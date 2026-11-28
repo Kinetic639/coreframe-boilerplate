@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.5.2",
+    "date": "2026-11-28",
+    "groups": [
+      {
+        "kind": "patch",
+        "items": [
+          "Po zalogowaniu nie widać już na chwilę pustego formularza logowania: od razu pokazuje się ekran „Zalogowano. Otwieramy Ambrę…”, aż otworzy się wybór aplikacji albo aplikacja domyślna. Wybór aplikacji na stronie wyboru i w kafelku aplikacji w nagłówku (ERP, Zgłoszenia, VMI) od razu pokazuje ekran „Otwieramy …” z ikoną aplikacji i blokuje ponowne kliknięcia, dopóki nowa aplikacja się nie wczyta."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.5.1",
     "date": "2026-11-28",
     "groups": [
