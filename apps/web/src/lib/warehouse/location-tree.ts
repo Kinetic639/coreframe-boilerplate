@@ -53,6 +53,12 @@ export interface WarehouseLocation {
   physical_height_m?: number | null;
   /** Maximum load the location takes, in kilograms. */
   weight_capacity_kg?: number | null;
+  /** false = inbound blocked. */
+  can_receive?: boolean | null;
+  /** false = outbound blocked. */
+  can_pick?: boolean | null;
+  block_reason?: string | null;
+  blocked_at?: string | null;
   /** Vertical bottom offset within the parent front elevation in meters. */
   physical_elevation_start_m?: number | null;
   /** Visual top-down stacking order. Higher values render above lower ones. */

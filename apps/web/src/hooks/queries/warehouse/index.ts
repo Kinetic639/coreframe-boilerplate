@@ -9,6 +9,7 @@ import {
   getLocationAction,
   createLocationAction,
   updateLocationAction,
+  setLocationBlockAction,
   deleteLocationAction,
   reorderLocationsAction,
   listPlacedLocationIdsAction,
@@ -295,6 +296,37 @@ export function useUpdateLocationMutation(branchId: string | null | undefined) {
           queryClient.setQueryData(warehouseKeys.location(input.id), context.previousSingle);
         }
       }
+      toast.error(getWarehouseFeedbackErrorMessage(t, err, "locationUpdateFailed"));
+    },
+  });
+}
+
+// ─── Block ────────────────────────────────────────────────────────────────────
+
+export interface SetLocationBlockVariables {
+  id: string;
+  inbound: boolean;
+  outbound: boolean;
+  reason?: string | null;
+}
+
+export function useSetLocationBlockMutation(branchId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  const t = useTranslations("warehouseFeedback");
+
+  return useMutation({
+    mutationFn: async (input: SetLocationBlockVariables) =>
+      unwrapSR((await setLocationBlockAction(input)) as SR<WarehouseLocation>),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(warehouseKeys.location(data.id), data);
+      queryClient.invalidateQueries({
+        queryKey: branchId ? warehouseKeys.locationsByBranch(branchId) : warehouseKeys.locations(),
+      });
+      toast.success(
+        t(variables.inbound || variables.outbound ? "locationBlocked" : "locationUnblocked")
+      );
+    },
+    onError: (err: Error) => {
       toast.error(getWarehouseFeedbackErrorMessage(t, err, "locationUpdateFailed"));
     },
   });

@@ -19,6 +19,7 @@ import type { DataViewListParams } from "@/lib/data-view/types";
 import {
   createLocationSchema,
   updateLocationSchema,
+  setLocationBlockSchema,
   deleteLocationSchema,
   getLocationSchema,
   reorderLocationsSchema,
@@ -161,6 +162,80 @@ export async function createLocationAction(rawInput: unknown) {
       if (!emitResult.success) {
         console.error("[createLocationAction] Failed to emit warehouse.location.created:", {
           locationId: result.data.id,
+          error: (emitResult as { success: false; error: string }).error,
+        });
+      }
+    }
+
+    return result;
+  } catch (error) {
+    const mapped = mapEntitlementError(error);
+    if (mapped) return { success: false, error: mapped.message };
+    return { success: false, error: "Unexpected error" };
+  }
+}
+
+/**
+ * Block or unblock a location for inbound and/or outbound stock.
+ */
+export async function setLocationBlockAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+
+    if (!checkPermission(auth.context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)) {
+      return { success: false, error: "Unauthorized" };
+    }
+    if (!auth.context.app.activeBranchId) {
+      return { success: false, error: "No active branch — select a branch to manage locations" };
+    }
+
+    const parsed = setLocationBlockSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+
+    const { id, inbound, outbound, reason } = parsed.data;
+    const blockInput = { inbound: inbound === true, outbound: outbound === true, reason };
+    const userId = auth.context.user.user?.id;
+    if (!userId) return { success: false, error: "User identity unavailable" };
+
+    const supabase = await createClient();
+    const orgId = auth.context.app.activeOrgId;
+
+    const fetchResult = await WarehouseLocationsService.getById(supabase, orgId, id);
+    if (!fetchResult.success) return fetchResult;
+    if (!fetchResult.data) return { success: false, error: "Location not found" };
+    if (fetchResult.data.branch_id !== auth.context.app.activeBranchId) {
+      return { success: false, error: "Location does not belong to the active branch" };
+    }
+
+    const result = await WarehouseLocationsService.setBlock(
+      supabase,
+      orgId,
+      id,
+      blockInput,
+      userId
+    );
+
+    if (result.success) {
+      const emitResult = await eventService.emit({
+        actionKey: "warehouse.location.updated",
+        actorType: "user",
+        actorUserId: userId,
+        organizationId: orgId,
+        branchId: result.data.branch_id,
+        entityType: "warehouse_location",
+        entityId: id,
+        metadata: {
+          location_id: id,
+          location_name: result.data.name,
+          branch_id: result.data.branch_id,
+          updated_fields: ["can_receive", "can_pick", "block_reason"],
+        },
+        eventTier: "baseline",
+      });
+      if (!emitResult.success) {
+        console.error("[setLocationBlockAction] Failed to emit warehouse.location.updated:", {
+          locationId: id,
           error: (emitResult as { success: false; error: string }).error,
         });
       }

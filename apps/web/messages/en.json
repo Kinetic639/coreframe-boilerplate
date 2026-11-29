@@ -1516,7 +1516,9 @@
     "noLayoutSelected": "No layout selected",
     "saveCanvasFailed": "Failed to save canvas — please try again",
     "shapeSaveFailed": "Failed to save shape",
-    "shapeDeleteFailed": "Failed to delete shape"
+    "shapeDeleteFailed": "Failed to delete shape",
+    "locationBlocked": "Location blocked",
+    "locationUnblocked": "Location unblocked"
   },
   "Navigation": {
     "home": "Home",

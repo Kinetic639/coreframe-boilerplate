@@ -79,6 +79,13 @@ export const createLocationSchema = z.object({
   sort_order: z.number().int().min(0).optional(),
 });
 
+export const setLocationBlockSchema = z.object({
+  id: z.string().uuid(),
+  inbound: z.boolean(),
+  outbound: z.boolean(),
+  reason: z.string().trim().max(200).nullable().optional(),
+});
+
 export const updateLocationSchema = z.object({
   id: z.string().uuid("Invalid location id"),
   name: z.string().min(1, "Name is required").max(200).optional(),

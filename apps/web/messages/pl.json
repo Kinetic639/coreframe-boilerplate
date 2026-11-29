@@ -1577,7 +1577,9 @@
     "noLayoutSelected": "Nie wybrano układu",
     "saveCanvasFailed": "Nie udało się zapisać planszy — spróbuj ponownie",
     "shapeSaveFailed": "Nie udało się zapisać kształtu",
-    "shapeDeleteFailed": "Nie udało się usunąć kształtu"
+    "shapeDeleteFailed": "Nie udało się usunąć kształtu",
+    "locationBlocked": "Lokalizacja zablokowana",
+    "locationUnblocked": "Blokada lokalizacji zdjęta"
   },
   "Navigation": {
     "home": "Strona główna",
