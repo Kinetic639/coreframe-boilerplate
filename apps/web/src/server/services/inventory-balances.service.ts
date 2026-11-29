@@ -134,16 +134,21 @@ export class InventoryBalancesService {
     supabase: SupabaseClient,
     orgId: string,
     branchId: string,
-    productId: string
+    productId: string,
+    // The item page already knows the variants; it passes them to skip a read.
+    knownVariantIds?: string[]
   ): Promise<ServiceResult<InventoryBalanceListRow[]>> {
-    const { data: variants, error: variantsError } = await supabase
-      .from("inventory_variants")
-      .select("id")
-      .eq("organization_id", orgId)
-      .eq("product_id", productId)
-      .is("deleted_at", null);
-    if (variantsError) return { success: false, error: variantsError.message };
-    const variantIds = ((variants ?? []) as { id: string }[]).map((variant) => variant.id);
+    let variantIds = knownVariantIds;
+    if (!variantIds) {
+      const { data: variants, error: variantsError } = await supabase
+        .from("inventory_variants")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("product_id", productId)
+        .is("deleted_at", null);
+      if (variantsError) return { success: false, error: variantsError.message };
+      variantIds = ((variants ?? []) as { id: string }[]).map((variant) => variant.id);
+    }
     if (variantIds.length === 0) return { success: true, data: [] };
 
     const { data, error } = await supabase

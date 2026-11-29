@@ -54,6 +54,7 @@ import {
 import { labelClass, requiredLabelClass, selectClass } from "./product-create-styles";
 import { InventoryRichTextFormField } from "../../_components/inventory-rich-text";
 import { invalidateInventoryProducts } from "../../_components/inventory-product-query";
+import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   MAX_ITEM_IMAGE_BYTES,
@@ -634,36 +635,51 @@ export function InventoryProductCreateClient({
   const uploadImages = async (productId: string, variantIds: string[]) => {
     const uploadedByPreview = new Map<string, UploadedImageRecord>();
 
-    for (const [index, image] of productImages.entries()) {
+    // Up to three photos upload at once; the first one stays primary.
+    const uploads = await mapWithConcurrency(productImages, 3, async (image, index) => {
       const formData = new FormData();
       formData.set("product_id", productId);
       formData.set("is_primary", String(index === 0));
       await setInventoryImageFiles(formData, image.file);
-      const result = await uploadInventoryItemImageAction(formData);
-      if (!result.success)
-        throw new Error("error" in result ? result.error : t("imageUploadFailed"));
-      if ("data" in result) {
+      return { image, result: await uploadInventoryItemImageAction(formData) };
+    });
+    for (const { image, result } of uploads) {
+      if (result.success && "data" in result) {
         uploadedByPreview.set(image.preview, result.data as UploadedImageRecord);
       }
     }
+    const failedUpload = uploads.find(({ result }) => !result.success);
+    if (failedUpload)
+      throw new Error(
+        "error" in failedUpload.result ? failedUpload.result.error : t("imageUploadFailed")
+      );
 
-    for (const [index, variant] of variants.entries()) {
+    const assignments = variants.flatMap((variant, index) => {
       const variantId = variantIds[index];
-      if (!variantId) continue;
-      for (const [imageIndex, preview] of variant.imagePreviews.entries()) {
+      if (!variantId) return [];
+      return variant.imagePreviews.flatMap((preview, imageIndex) => {
         const image = uploadedByPreview.get(preview);
-        if (!image) continue;
-        const result = await assignInventoryVariantGalleryImageAction({
-          product_id: productId,
-          variant_id: variantId,
-          image_id: image.id,
-          sort_order: imageIndex,
-          is_primary: imageIndex === 0,
-        });
-        if (!result.success)
-          throw new Error("error" in result ? result.error : t("variantImageAssignFailed"));
-      }
-    }
+        return image
+          ? [
+              {
+                product_id: productId,
+                variant_id: variantId,
+                image_id: image.id,
+                sort_order: imageIndex,
+                is_primary: imageIndex === 0,
+              },
+            ]
+          : [];
+      });
+    });
+    const assigned = await mapWithConcurrency(assignments, 4, (assignment) =>
+      assignInventoryVariantGalleryImageAction(assignment)
+    );
+    const failedAssignment = assigned.find((result) => !result.success);
+    if (failedAssignment)
+      throw new Error(
+        "error" in failedAssignment ? failedAssignment.error : t("variantImageAssignFailed")
+      );
   };
 
   const numericValue = (value: string) => {
@@ -1376,8 +1392,10 @@ export function InventoryProductCreateClient({
                 <Input
                   name="tax_rate_percent"
                   type="number"
-                  step="0.0001"
+                  step="1"
                   min={0}
+                  max={100}
+                  inputMode="decimal"
                   placeholder="%"
                   defaultValue={defaultTaxRate ? String(defaultTaxRate.rate_percent) : ""}
                 />
@@ -1564,11 +1582,24 @@ export function InventoryProductCreateClient({
                 name="length_value"
                 placeholder={t("length")}
                 type="number"
+                step="0.1"
               />
-              <Field label=" " name="width_value" placeholder={t("width")} type="number" />
-              <Field label=" " name="height_value" placeholder={t("height")} type="number" />
+              <Field
+                label=" "
+                name="width_value"
+                placeholder={t("width")}
+                type="number"
+                step="0.1"
+              />
+              <Field
+                label=" "
+                name="height_value"
+                placeholder={t("height")}
+                type="number"
+                step="0.1"
+              />
               <Field label={t("dimensionUnit")} name="dimension_unit" placeholder="cm" />
-              <Field label={t("weight")} name="weight_value" type="number" />
+              <Field label={t("weight")} name="weight_value" type="number" step="any" />
               <Field label={t("weightUnit")} name="weight_unit" placeholder="kg" />
               <MasterDataField
                 label={t("manufacturer")}
@@ -1610,7 +1641,7 @@ export function InventoryProductCreateClient({
               {t("trackInventory")}
             </label>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Field label={t("reorderPoint")} name="reorder_point" type="number" />
+              <Field label={t("reorderPoint")} name="reorder_point" type="number" step="any" />
               <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
                 <label className="text-sm">{t("openingStock")}</label>
                 <label className="flex items-center gap-2 text-sm">
@@ -1624,7 +1655,12 @@ export function InventoryProductCreateClient({
               </div>
               {includeOpeningStock ? (
                 <>
-                  <Field label={t("openingStock")} name="opening_quantity" type="number" />
+                  <Field
+                    label={t("openingStock")}
+                    name="opening_quantity"
+                    type="number"
+                    step="any"
+                  />
                   <Field label={t("ratePerUnit")} name="opening_unit_cost" type="number" />
                   <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
                     <label className="text-sm">{tc("location")}</label>

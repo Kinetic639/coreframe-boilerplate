@@ -225,6 +225,8 @@ export function Field({
   placeholder,
   required,
   list,
+  step,
+  max,
 }: {
   label: string;
   name: string;
@@ -233,6 +235,9 @@ export function Field({
   placeholder?: string;
   required?: boolean;
   list?: string;
+  /** Arrow-key step of a number field: 0.01 (money) unless given. */
+  step?: string;
+  max?: string;
 }) {
   const t = useTranslations("warehouseInventory.create");
   return (
@@ -253,8 +258,10 @@ export function Field({
           placeholder={placeholder}
           required={required}
           className={cn("h-9", prefix ? "rounded-l-none" : "")}
-          step={type === "number" ? "0.01" : undefined}
+          step={type === "number" ? (step ?? "0.01") : undefined}
           min={type === "number" ? "0" : undefined}
+          max={type === "number" ? max : undefined}
+          inputMode={type === "number" ? "decimal" : undefined}
         />
       </div>
     </div>

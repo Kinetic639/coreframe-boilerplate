@@ -807,3 +807,12 @@ export const setReorderSuggestionActionSchema = z.object({
   status: z.enum(["accepted", "ignored"]),
   count_session_id: uuidSchema.nullable().optional(),
 });
+
+/**
+ * The product edit form saves in one call: the product, then the custom field
+ * values of the product and its variants (each one is still checked by
+ * setCustomFieldValueSchema).
+ */
+export const saveInventoryProductSchema = updateInventoryProductSchema.extend({
+  custom_field_values: z.array(setCustomFieldValueSchema).max(500).optional(),
+});
