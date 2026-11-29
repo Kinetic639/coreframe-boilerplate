@@ -63,8 +63,6 @@ export type AppSwitcherProps = {
     isDefault?: string;
     /** Full-page screen while the chosen app loads, e.g. "Otwieramy ERP…". */
     opening?: (appName: string) => string;
-    /** Second line on that screen. */
-    openingHint?: string;
   };
   websiteHref: string;
   /** App opened straight after sign-in, marked with a filled star. */
@@ -107,7 +105,6 @@ export function AppSwitcher({
       {pendingItem && pendingLook ? (
         <AppTransitionScreen
           title={labels.opening?.(pendingItem.name) ?? pendingItem.name}
-          hint={labels.openingHint}
           icon={pendingLook.icon}
           tileClassName={pendingLook.tile}
         />

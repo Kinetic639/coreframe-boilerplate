@@ -508,8 +508,7 @@
       "forgotPassword": "Zapomniałeś hasła?",
       "submit": "Zaloguj się",
       "pending": "Logowanie...",
-      "redirecting": "Zalogowano. Otwieramy Ambrę…",
-      "redirectingHint": "To może potrwać kilka sekund."
+      "redirecting": "Zalogowano. Otwieramy Ambrę…"
     },
     "SignUpForm": {
       "title": "Rejestracja",
@@ -10694,8 +10693,7 @@
       "makeDefault": "Otwieraj {app} od razu po zalogowaniu",
       "removeDefault": "Nie otwieraj {app} od razu po zalogowaniu",
       "isDefault": "Otwiera się po zalogowaniu",
-      "opening": "Otwieramy {app}…",
-      "openingHint": "To może potrwać kilka sekund."
+      "opening": "Otwieramy {app}…"
     },
     "chooser": {
       "metaTitle": "Wybierz aplikację",
