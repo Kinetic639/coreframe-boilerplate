@@ -179,7 +179,11 @@ export function useMovementFormState(
         ? initialBranchFields
         : emptyPartyFields()
   );
-  const [supplierLocked, setSupplierLocked] = useState(initialSenderBranchLocked);
+  const [supplierLocked, setSupplierLocked] = useState(
+    initialSenderBranchLocked ||
+      (initialContract.sender === "select_crm_party" &&
+        Boolean(initialValues?.senderDetails?.crmPartyId))
+  );
   const [recipientFields, setRecipientFields] = useState(
     initialValues?.recipientDetails || initialValues?.recipientName
       ? partyFieldsFromDetails(initialValues?.recipientDetails, initialValues?.recipientName ?? "")
@@ -438,7 +442,10 @@ export function useMovementFormState(
         setSenderName(document.senderName ?? "");
         setSenderDetails(document.senderDetails ?? null);
         setSupplierFields(importedSenderFields);
-        setSupplierLocked(false);
+        // A counterparty from the CRM (e.g. the SVWMS default) comes confirmed.
+        setSupplierLocked(
+          nextContract.sender === "select_crm_party" && Boolean(importedSenderFields.crmPartyId)
+        );
       }
       if (nextContract.recipient === "current_branch_locked") {
         setRecipientName(branchFields.name);

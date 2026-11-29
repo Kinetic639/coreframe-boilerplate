@@ -110,6 +110,10 @@ import {
 import { validateInventoryImageFile, validateInventoryImageVariant } from "./image-upload-policy";
 import { imageVariantPath } from "@/lib/media/image-variant-paths";
 import { WarehouseStockService } from "@/server/services/warehouse-stock.service";
+import {
+  movementCrmPartyId,
+  movementRequiresCrmCounterparty,
+} from "@/lib/warehouse/movement-counterparty";
 import { splitByWarehouse, warehousesOf } from "@/lib/warehouse/split-by-warehouse";
 
 export async function listInventoryProductsAction(rawInput: unknown) {
@@ -1638,6 +1642,27 @@ export async function finalizePostingAction(rawInput: unknown) {
     if (!userId) return { success: false, error: "User identity unavailable" };
 
     const supabase = await createClient();
+    const { data: header } = await supabase
+      .from("inventory_movement_headers")
+      .select("organization_id, movement_type_code, sender_details, recipient_details")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    if (header) {
+      const h = header as {
+        organization_id: string;
+        movement_type_code: string | null;
+        sender_details: unknown;
+        recipient_details: unknown;
+      };
+      const refusal = await counterpartyRefusal(
+        supabase,
+        h.organization_id,
+        h.movement_type_code,
+        h.sender_details,
+        h.recipient_details
+      );
+      if (refusal) return { success: false, error: refusal };
+    }
     const result = await InventoryMovementsService.finalizePosting(
       supabase,
       parsed.data.id,
@@ -2094,6 +2119,15 @@ export async function createAndPostMovementAction(rawInput: unknown) {
       return { success: false, error: "warehouse_required" };
     }
 
+    const counterpartyError = await counterpartyRefusal(
+      supabase,
+      auth.context.app.activeOrgId,
+      movementInput.movement_type_code,
+      movementInput.sender_details,
+      movementInput.recipient_details
+    );
+    if (counterpartyError) return { success: false, error: counterpartyError };
+
     // One document = one magazyn (U3): a PZ whose lines belong to several
     // magazyny becomes one PZ per magazyn, all posted in one transaction.
     if (warehousesOf(movementInput.lines).length > 1) {
@@ -2172,6 +2206,36 @@ export async function createAndPostMovementAction(rawInput: unknown) {
   } catch (error) {
     return mapUnexpected(error);
   }
+}
+
+/**
+ * A movement leaving or entering the organization (PZ, KPZ) is posted only
+ * with a counterparty chosen from the CRM (decision 2026-11-29): an active
+ * party of this organization. Internal movements need none.
+ */
+async function counterpartyRefusal(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  typeCode: string | null | undefined,
+  senderDetails: unknown,
+  recipientDetails: unknown
+): Promise<string | null> {
+  if (!movementRequiresCrmCounterparty(typeCode)) return null;
+  const partyId = movementCrmPartyId(
+    senderDetails as { crmPartyId?: unknown } | null,
+    recipientDetails as { crmPartyId?: unknown } | null
+  );
+  if (!partyId) return "counterparty_required";
+  const { data, error } = await supabase
+    .from("crm_parties")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", partyId)
+    .eq("status", "active")
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) return error.message;
+  return data ? null : "counterparty_not_found";
 }
 
 /**
@@ -2336,6 +2400,14 @@ export async function quickReceiptAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const supabase = await createClient();
+    const counterpartyError = await counterpartyRefusal(
+      supabase,
+      auth.context.app.activeOrgId,
+      "101",
+      parsed.data.sender_details,
+      null
+    );
+    if (counterpartyError) return { success: false, error: counterpartyError };
     const draft = await InventoryMovementsService.createDraft(
       supabase,
       auth.context.app.activeOrgId,
@@ -2351,6 +2423,8 @@ export async function quickReceiptAction(rawInput: unknown) {
           },
         ],
         note: parsed.data.note,
+        sender_name: parsed.data.sender_name ?? null,
+        sender_details: (parsed.data.sender_details as any) ?? null,
         idempotency_key: crypto.randomUUID(),
       },
       userId

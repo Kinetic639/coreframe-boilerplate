@@ -13,6 +13,7 @@ import { InventoryMovementsService } from "../inventory-movements.service";
 import { svwmsWddMatcherMovementImportAdapter } from "../movement-import-adapters/svwms-wdd-matcher.adapter";
 import { WarehouseImportResolverService } from "../warehouse-import-resolver.service";
 import { WddMatcherService } from "../wdd-matcher.service";
+import { InventoryCounterpartySettingsService } from "../inventory-counterparty-settings.service";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -362,6 +363,179 @@ describe("InventoryMovementImportsService preview imports", () => {
     });
   });
 
+  it("names the organization's default SVWMS supplier from the CRM as the sender", async () => {
+    vi.spyOn(InventoryCounterpartySettingsService, "getSvwmsDefaultParty").mockResolvedValue({
+      id: "77777777-7777-4777-8777-777777777777",
+      counterparty_number: 5,
+      display_name: "VGP",
+      legal_name: "VGP Poland sp. z o.o.",
+      tax_id: "5250000000",
+      email: null,
+      phone: null,
+      status: "active",
+      address: {
+        country: "PL",
+        city: "Warszawa",
+        postal_code: "02-001",
+        street: "Prosta",
+        building_number: "1",
+        unit_number: null,
+        region: null,
+      },
+    });
+    vi.spyOn(WddMatcherService, "getMovementImportCandidates").mockResolvedValue({
+      success: true,
+      data: {
+        session: {
+          id: "session-1",
+          organization_id: "org-1",
+          branch_id: "branch-1",
+          session_number: "SVWMS-000123",
+          name: "Dostawa 26.06.2026 22:09",
+          status: "ready_for_review",
+          match_summary: null,
+          created_by: "user-1",
+          approved_by: null,
+          approved_at: null,
+          created_at: "2026-06-26T20:09:00.000Z",
+          updated_at: "2026-06-26T20:09:00.000Z",
+        },
+        lines: [
+          {
+            sourceBlockId: "wdd-block-1",
+            sourceLineId: "line-1",
+            sourceBlockType: "wdd_reconciliation",
+            lineNumber: 1,
+            productCode: "57H823031",
+            productName: "Pokrywa przednia",
+            quantity: 1,
+            unit: "SZT",
+            parsedLocation: "PRZY A1",
+            wddNumber: "WDD/1488/26/3142",
+            orderNumber: "BLWK/6",
+            zlNumber: "ZL/100",
+            zwNumber: null,
+            clientName: null,
+            groupName: "BRA_SKO",
+            destinationNote: null,
+            warehouseCode: "115",
+            warehouseLabel: "Magazyn",
+            documentBrand: "skoda",
+            matchType: "exact",
+            matchConfidence: 99,
+            blockMetadata: {},
+            lineMetadata: { idp_raw: "1" },
+          },
+          {
+            sourceBlockId: "wdd-block-2",
+            sourceLineId: "line-3",
+            sourceBlockType: "wdd_reconciliation",
+            lineNumber: 3,
+            productCode: "57H999999",
+            productName: "Second delivery item",
+            quantity: 3,
+            unit: "SZT",
+            parsedLocation: "PRZY A2",
+            wddNumber: "WDD/1500/26/3142",
+            orderNumber: "BLWK/6",
+            zlNumber: "ZL/100",
+            zwNumber: null,
+            clientName: null,
+            groupName: "BRA_SKO",
+            destinationNote: null,
+            warehouseCode: "115",
+            warehouseLabel: "Magazyn",
+            documentBrand: "skoda",
+            matchType: "exact",
+            matchConfidence: 99,
+            blockMetadata: {},
+            lineMetadata: {},
+          },
+          {
+            sourceBlockId: "direct-block-1",
+            sourceLineId: "line-2",
+            sourceBlockType: "direct_order",
+            lineNumber: 2,
+            productCode: "ABC123",
+            productName: "Direct item",
+            quantity: 2,
+            unit: "SZT",
+            parsedLocation: null,
+            wddNumber: null,
+            orderNumber: null,
+            zlNumber: null,
+            zwNumber: "ZW/200",
+            clientName: null,
+            groupName: null,
+            destinationNote: null,
+            warehouseCode: null,
+            warehouseLabel: null,
+            documentBrand: null,
+            matchType: null,
+            matchConfidence: null,
+            blockMetadata: {},
+            lineMetadata: {},
+          },
+        ],
+      },
+    });
+
+    const result = await svwmsWddMatcherMovementImportAdapter.loadCanonicalDocuments(
+      {} as never,
+      "org-1",
+      "branch-1",
+      { session_id: "session-1" }
+    );
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0]).toMatchObject({
+      sourceDocumentId: "svwms-session:session-1",
+      sourceDocumentNumber: "SVWMS-000123",
+      externalReference: "SVWMS-000123",
+      senderName: "VGP Poland sp. z o.o.",
+      senderDetails: {
+        name: "VGP Poland sp. z o.o.",
+        crmPartyId: "77777777-7777-4777-8777-777777777777",
+        counterpartyNumber: 5,
+        entityNumber: 5,
+        nip: "5250000000",
+        street: "Prosta 1",
+        postalCode: "02-001",
+        city: "Warszawa",
+      },
+      recipientName: null,
+    });
+    expect(result.data[0].externalReference).not.toContain("WDD");
+    expect(result.data[0].externalReference).not.toContain("Zlecenia");
+    expect(result.data[0].sourceMetadata).toMatchObject({
+      session_reference_number: "SVWMS-000123",
+      movement_order_numbers: ["ZL/100", "ZW/200"],
+    });
+    expect(result.data[0].lines).toHaveLength(3);
+    expect(result.data[0].lines[0].rawMetadata).toMatchObject({
+      wdd_number: "WDD/1488/26/3142",
+      order_number: "BLWK/6",
+      zl_number: "ZL/100",
+      movement_order_number: "ZL/100",
+      parsed_location: "PRZY A1",
+      source_block_type: "wdd_reconciliation",
+    });
+    expect(result.data[0].lines[1].rawMetadata).toMatchObject({
+      wdd_number: "WDD/1500/26/3142",
+      order_number: "BLWK/6",
+      zl_number: "ZL/100",
+      movement_order_number: "ZL/100",
+      source_block_type: "wdd_reconciliation",
+    });
+    expect(result.data[0].lines[2].rawMetadata).toMatchObject({
+      order_number: null,
+      zw_number: "ZW/200",
+      movement_order_number: "ZW/200",
+      source_block_type: "direct_order",
+    });
+  });
   it("normalizes SVWMS preview rows and groups unresolved product/unit exceptions", async () => {
     vi.spyOn(InventoryMovementsService, "listMovementTypes").mockResolvedValue({
       success: true,

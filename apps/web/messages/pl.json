@@ -7974,7 +7974,8 @@
         "warehouseShort": "W magazynie źródłowym jest za mało tej części.",
         "mmNoChange": "MM musi zmienić regał albo magazyn.",
         "warehouseRequired": "Wybierz magazyn dokumentu. Jeśli pozycje są z dostawy, magazyn z dokumentu nie jest skonfigurowany: dodaj go w Organizacja → Oddziały → Jednostki i magazyny.",
-        "wuOneWarehouse": "Jedno WU wydaje części z jednego magazynu. Wydaj drugi magazyn osobno albo najpierw przenieś części ruchem MM."
+        "wuOneWarehouse": "Jedno WU wydaje części z jednego magazynu. Wydaj drugi magazyn osobno albo najpierw przenieś części ruchem MM.",
+        "counterpartyNotFound": "Wybranego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego."
       },
       "documentWarehouse": {
         "title": "Magazyn",
@@ -7990,7 +7991,11 @@
         "transferTargetHint": "Inna jednostka, także w tym samym oddziale. W obrębie jednej jednostki części przenosi MM."
       },
       "warehouseRequired": "Wybierz magazyn dokumentu.",
-      "transferTargetRequired": "Wybierz jednostkę i magazyn docelowy MMJ."
+      "transferTargetRequired": "Wybierz jednostkę i magazyn docelowy MMJ.",
+      "counterpartyFromCrmHint": "Kontrahent pochodzi z CRM. Wpisz jego numer albo wyszukaj go.",
+      "counterpartyCurrent": "Wybrany",
+      "counterpartyRequired": "Wybierz kontrahenta z CRM.",
+      "addCounterpartyInCrm": "Dodaj kontrahenta w CRM"
     },
     "itemPicker": {
       "title": "Selektor pozycji WMS",
@@ -8118,7 +8123,9 @@
           "unexpected": "Nie udało się zaksięgować korekty."
         }
       },
-      "colWarehouse": "Magazyn"
+      "colWarehouse": "Magazyn",
+      "counterpartyRequiredToPost": "Ten dokument nie ma kontrahenta z CRM. Edytuj szkic, wybierz kontrahenta i zaksięguj ponownie.",
+      "counterpartyNotFoundToPost": "Kontrahenta z tego dokumentu nie ma już w CRM albo jest nieaktywny. Edytuj szkic i wybierz innego."
     },
     "transfers": {
       "title": "Przesunięcia między oddziałami",
@@ -9151,6 +9158,22 @@
       "empty": "Brak stanu dla wybranych filtrów.",
       "loadError": "Nie udało się wczytać stanów.",
       "noBranch": "Wybierz oddział."
+    },
+    "svwmsCounterparty": {
+      "title": "Import SVWMS: kontrahent PZ",
+      "description": "Każde PZ wymaga kontrahenta z CRM. PZ z importu SVWMS dostanie tego kontrahenta automatycznie, więc nie trzeba go wybierać za każdym razem. Bez ustawienia wybierzesz go przed zaksięgowaniem.",
+      "label": "Domyślny kontrahent PZ z SVWMS",
+      "none": "Nie ustawiono",
+      "save": "Zapisz",
+      "saved": "Zapisano domyślnego kontrahenta SVWMS.",
+      "noParties": "W CRM nie ma jeszcze aktywnych kontrahentów.",
+      "openCrm": "Dodaj kontrahenta w CRM",
+      "errors": {
+        "unauthorized": "Nie masz uprawnień do zmiany ustawień magazynu.",
+        "invalid_input": "Wybierz kontrahenta z listy.",
+        "counterparty_not_found": "Tego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego.",
+        "unexpected": "Nie udało się zapisać. Spróbuj ponownie."
+      }
     }
   },
   "warehouseReports": {
