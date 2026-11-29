@@ -18,6 +18,8 @@ import { BranchCodesSettings } from "./_components/branch-codes-settings";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
 import { InventoryCounterpartySettingsService } from "@/server/services/inventory-counterparty-settings.service";
 import { SvwmsCounterpartySettings } from "./_components/svwms-counterparty-settings";
+import { LocationKindsSettings } from "./_components/location-kinds-settings";
+import { WarehouseLocationKindsService } from "@/server/services/warehouse-location-kinds.service";
 
 export default async function WarehouseSettingsPage() {
   const locale = await getLocale();
@@ -45,6 +47,7 @@ export default async function WarehouseSettingsPage() {
     branchesResult,
     svwmsDefaultId,
     partiesResult,
+    kindsResult,
   ] = await Promise.all([
     InventoryProductsService.listUnits(supabase, context.app.activeOrgId),
     InventoryProductsService.listUnitConversions(supabase, context.app.activeOrgId),
@@ -65,6 +68,7 @@ export default async function WarehouseSettingsPage() {
       .is("deleted_at", null)
       .order("counterparty_number", { ascending: true })
       .limit(500),
+    WarehouseLocationKindsService.list(supabase, context.app.activeOrgId),
   ]);
   const crmParties = (
     (partiesResult.data ?? []) as Array<{
@@ -93,6 +97,10 @@ export default async function WarehouseSettingsPage() {
         initialConfig={
           labelSettingsResult.success ? (labelSettingsResult.data?.label_config ?? null) : null
         }
+        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)}
+      />
+      <LocationKindsSettings
+        kinds={kindsResult.success ? kindsResult.data : []}
         canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)}
       />
       <SvwmsCounterpartySettings

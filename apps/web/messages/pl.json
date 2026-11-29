@@ -9174,6 +9174,32 @@
         "counterparty_not_found": "Tego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego.",
         "unexpected": "Nie udało się zapisać. Spróbuj ponownie."
       }
+    },
+    "locationKinds": {
+      "title": "Lokalizacje: rodzaje",
+      "description": "Rodzaj to tylko nazwa, ikona i kolor lokalizacji oraz prefiks kodu dla generatora (np. Regał = R). Nie zmienia tego, jak system traktuje towar. Używanego rodzaju nie można usunąć, można go ukryć.",
+      "color": "Kolor",
+      "name": "Nazwa",
+      "icon": "Ikona",
+      "prefix": "Prefiks kodu",
+      "hidden": "ukryty",
+      "hide": "Ukryj rodzaj",
+      "show": "Pokaż rodzaj",
+      "delete": "Usuń rodzaj {name}",
+      "save": "Zapisz",
+      "addTitle": "Nowy rodzaj",
+      "add": "Dodaj rodzaj",
+      "added": "Dodano rodzaj",
+      "saved": "Zapisano rodzaj",
+      "deleted": "Usunięto rodzaj",
+      "errors": {
+        "kind_name_taken": "Rodzaj o tej nazwie już istnieje",
+        "kind_in_use": "Tego rodzaju używają lokalizacje. Możesz go ukryć albo przenieść lokalizacje na inny rodzaj.",
+        "kind_not_found": "Nie znaleziono rodzaju",
+        "invalid_input": "Sprawdź nazwę (do 40 znaków) i prefiks (do 4 liter lub cyfr)",
+        "unauthorized": "Nie masz uprawnień do zarządzania lokalizacjami",
+        "unexpected": "Nie udało się zapisać. Spróbuj ponownie."
+      }
     }
   },
   "warehouseReports": {

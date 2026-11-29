@@ -33,7 +33,11 @@ export type { WarehouseLocation, WarehouseLocationTreeNode } from "@/lib/warehou
 export { buildLocationTree } from "@/lib/warehouse/location-tree";
 
 import type { WarehouseLocation } from "@/lib/warehouse/location-tree";
-import { archiveErrorMessage, duplicateCodeMessage } from "@/lib/warehouse/location-errors";
+import {
+  archiveErrorMessage,
+  duplicateCodeMessage,
+  LOCATION_RECEIVING_LOCKED,
+} from "@/lib/warehouse/location-errors";
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -71,6 +75,11 @@ export interface CreateLocationInput {
   storage_mode?: string;
   allow_top_storage?: boolean;
   can_store_inventory?: boolean;
+  /** Optional look-only kind (Settings → Lokalizacje → Rodzaje). */
+  kind_id?: string | null;
+  /** Behaviour the form may set; "receiving" is set up elsewhere. */
+  purpose?: "standard" | "fixed";
+  only_assigned_items?: boolean;
   sort_order?: number;
 }
 
@@ -102,13 +111,18 @@ export interface UpdateLocationInput {
   storage_mode?: string;
   allow_top_storage?: boolean;
   can_store_inventory?: boolean;
+  /** Optional look-only kind (Settings → Lokalizacje → Rodzaje). */
+  kind_id?: string | null;
+  /** Behaviour the form may set; "receiving" is set up elsewhere. */
+  purpose?: "standard" | "fixed";
+  only_assigned_items?: boolean;
   sort_order?: number;
 }
 
 // ─── Column select ────────────────────────────────────────────────────────────
 
 const LOCATION_COLUMNS =
-  "id, organization_id, branch_id, name, code, description, icon_name, color, parent_id, group_id, inherit_group_color, inherit_parent_color, physical_width_m, physical_depth_m, physical_height_m, physical_elevation_start_m, weight_capacity_kg, can_receive, can_pick, elevation_level, map_role, storage_mode, allow_top_storage, can_store_inventory, purpose, level, sort_order, qr_code, created_by, updated_by, created_at, updated_at, deleted_at" as const;
+  "id, organization_id, branch_id, name, code, description, icon_name, color, parent_id, group_id, inherit_group_color, inherit_parent_color, physical_width_m, physical_depth_m, physical_height_m, physical_elevation_start_m, weight_capacity_kg, can_receive, can_pick, kind_id, only_assigned_items, elevation_level, map_role, storage_mode, allow_top_storage, can_store_inventory, purpose, level, sort_order, qr_code, created_by, updated_by, created_at, updated_at, deleted_at" as const;
 
 const GROUP_SCOPE_COLUMNS =
   "id, organization_id, branch_id, parent_location_id, deleted_at" as const;
@@ -312,7 +326,12 @@ export class WarehouseLocationsService {
         map_role: input.map_role ?? "logical",
         storage_mode: input.storage_mode ?? "standard",
         allow_top_storage: input.allow_top_storage ?? false,
-        can_store_inventory: input.can_store_inventory ?? false,
+        can_store_inventory: (input.can_store_inventory ?? false) || input.purpose === "fixed",
+        ...(input.kind_id !== undefined ? { kind_id: input.kind_id } : {}),
+        ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
+        ...(input.only_assigned_items !== undefined
+          ? { only_assigned_items: input.purpose === "fixed" && input.only_assigned_items }
+          : {}),
         level,
         sort_order: input.sort_order ?? 0,
         created_by: userId,
@@ -382,6 +401,19 @@ export class WarehouseLocationsService {
     }
     if (input.weight_capacity_kg !== undefined) {
       updatePayload.weight_capacity_kg = input.weight_capacity_kg;
+    }
+    if (input.kind_id !== undefined) updatePayload.kind_id = input.kind_id;
+    if (input.purpose !== undefined && input.purpose !== current.purpose) {
+      if (current.purpose === "receiving") {
+        return { success: false, error: LOCATION_RECEIVING_LOCKED };
+      }
+      updatePayload.purpose = input.purpose;
+      if (input.purpose === "fixed") updatePayload.can_store_inventory = true;
+      if (input.purpose !== "fixed") updatePayload.only_assigned_items = false;
+    }
+    if (input.only_assigned_items !== undefined) {
+      const purpose = input.purpose ?? current.purpose;
+      updatePayload.only_assigned_items = purpose === "fixed" && input.only_assigned_items;
     }
     if (input.elevation_level !== undefined) {
       updatePayload.elevation_level = input.elevation_level;

@@ -9091,6 +9091,32 @@
         "counterparty_not_found": "This counterparty is no longer in the CRM or is inactive. Choose another one.",
         "unexpected": "Could not save. Try again."
       }
+    },
+    "locationKinds": {
+      "title": "Locations: kinds",
+      "description": "A kind is only the name, icon and colour of a location, plus a code prefix for the generator (e.g. Rack = R). It never changes how stock is handled. A kind in use cannot be deleted, only hidden.",
+      "color": "Colour",
+      "name": "Name",
+      "icon": "Icon",
+      "prefix": "Code prefix",
+      "hidden": "hidden",
+      "hide": "Hide kind",
+      "show": "Show kind",
+      "delete": "Delete kind {name}",
+      "save": "Save",
+      "addTitle": "New kind",
+      "add": "Add kind",
+      "added": "Kind added",
+      "saved": "Kind saved",
+      "deleted": "Kind deleted",
+      "errors": {
+        "kind_name_taken": "A kind with this name already exists",
+        "kind_in_use": "Locations use this kind. Hide it, or move those locations to another kind.",
+        "kind_not_found": "Kind not found",
+        "invalid_input": "Check the name (up to 40 characters) and the prefix (up to 4 letters or digits)",
+        "unauthorized": "You are not allowed to manage locations",
+        "unexpected": "Could not save. Try again."
+      }
     }
   },
   "warehouseReports": {
