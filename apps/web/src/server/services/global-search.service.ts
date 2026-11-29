@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DetectedSearchId } from "@/lib/global-search/id-patterns";
 import type { SearchSourceId } from "@/lib/global-search/sources";
-import { objectRoute, type ObjectRef } from "@/lib/object-links";
+import { objectRoute, personProfilePath, type ObjectRef } from "@/lib/object-links";
+import { OrgMemberPublicProfileService } from "@/server/services/org-member-public-profile.service";
 
 export type { SearchSourceId };
 
@@ -438,7 +439,15 @@ export class GlobalSearchService {
       .abortSignal(AbortSignal.timeout(TEXT_SEARCH_TIMEOUT_MS));
     if (error) throw new Error(error.message);
 
-    return ((data ?? []) as SearchGlobalRow[]).map((row) => ({
+    const rows = (data ?? []) as SearchGlobalRow[];
+    // People open at /members/<slug> (jan-kowalski), not their user id
+    const personIds = rows.filter((row) => row.type === "person").map((row) => row.id);
+    const slugs = personIds.length
+      ? await OrgMemberPublicProfileService.listProfileSlugs(supabase, scope.orgId, personIds)
+      : null;
+    const slugFor = (id: string) => (slugs?.success ? slugs.data.get(id) : undefined);
+
+    return rows.map((row) => ({
       type: row.type,
       id: row.id,
       code: row.code,
@@ -446,7 +455,9 @@ export class GlobalSearchService {
       subtitle: null,
       status: row.status,
       meta: row.meta ?? undefined,
-      ...hrefFor(row.type, row),
+      ...(row.type === "person"
+        ? { href: personProfilePath(slugFor(row.id) ?? row.id) }
+        : hrefFor(row.type, row)),
     }));
   }
 

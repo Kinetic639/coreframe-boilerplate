@@ -7,22 +7,38 @@ let granted: string[] = [];
 vi.mock("@/hooks/v2/use-permissions", () => ({
   usePermissions: () => ({ can: (permission: string) => granted.includes(permission) }),
 }));
+let profileSlugs = new Map<string, string>();
+vi.mock("@/hooks/queries/mentions", () => ({
+  useMemberProfileSlugs: () => ({ data: profileSlugs }),
+}));
+vi.mock("@/lib/stores/v2/app-store", () => ({
+  useAppStoreV2: (select: (state: { activeOrgId: string }) => unknown) =>
+    select({ activeOrgId: "org-1" }),
+}));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
     href,
     children,
     ...rest
   }: {
-    href: string | { pathname: string; query?: Record<string, string> };
+    href:
+      | string
+      | { pathname: string; query?: Record<string, string>; params?: Record<string, string> };
     children: React.ReactNode;
-  }) => (
-    <a
-      href={typeof href === "string" ? href : `${href.pathname}?${new URLSearchParams(href.query)}`}
-      {...rest}
-    >
-      {children}
-    </a>
-  ),
+  }) => {
+    let url = typeof href === "string" ? href : href.pathname;
+    if (typeof href !== "string") {
+      for (const [key, value] of Object.entries(href.params ?? {})) {
+        url = url.replace(`[${key}]`, value);
+      }
+      if (href.query) url += `?${new URLSearchParams(href.query)}`;
+    }
+    return (
+      <a href={url} {...rest}>
+        {children}
+      </a>
+    );
+  },
 }));
 
 const order = {
@@ -48,6 +64,18 @@ describe("MentionChip", () => {
       );
       unmount();
     }
+  });
+
+  it("a person with a slug links to /members/<slug>, without a redirect from the id", () => {
+    profileSlugs = new Map([[PERSON_ID, "anna-nowak"]]);
+    render(
+      <MentionChip mention={{ type: "person", id: PERSON_ID, label: "Anna Nowak" }} access="ok" />
+    );
+    expect(screen.getByRole("link", { name: "@Anna Nowak" })).toHaveAttribute(
+      "href",
+      "/dashboard/organization/public-profile/members/anna-nowak"
+    );
+    profileSlugs = new Map();
   });
 
   it("a person is a tag; the reader's own mention stands out", () => {

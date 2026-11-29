@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { getSignedAvatarUrls } from "@/server/storage/avatar-signed-url";
+import { OrgMemberPublicProfileService } from "@/server/services/org-member-public-profile.service";
 import { MENTION_PERSON, UUID_RE, type MentionPerson } from "@/lib/mentions";
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
@@ -124,6 +125,29 @@ export async function resolveMentionsAction(rawRefs: unknown): Promise<ActionRes
     return { success: true, data: readable.flat() };
   } catch (error) {
     console.error("[resolveMentionsAction]", error);
+    return { success: false, error: "Failed" };
+  }
+}
+
+/**
+ * Profile slugs of the organization's members ({ userId: "jan-kowalski" }), so
+ * mentions and avatar cards link to /members/jan-kowalski directly instead of
+ * the user id, which the profile page would have to redirect.
+ */
+export async function listMemberProfileSlugsAction(): Promise<
+  ActionResult<Record<string, string>>
+> {
+  try {
+    const ctx = await getContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    const result = await OrgMemberPublicProfileService.listProfileSlugs(ctx.supabase, ctx.orgId);
+    if (!result.success) {
+      console.error("[listMemberProfileSlugsAction]", (result as { error: string }).error);
+      return { success: false, error: "Failed" };
+    }
+    return { success: true, data: Object.fromEntries(result.data) };
+  } catch (error) {
+    console.error("[listMemberProfileSlugsAction]", error);
     return { success: false, error: "Failed" };
   }
 }
