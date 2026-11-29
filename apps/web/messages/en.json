@@ -508,8 +508,7 @@
       "forgotPassword": "Forgot password?",
       "submit": "Sign in",
       "pending": "Signing in...",
-      "redirecting": "Signed in. Opening Ambra…",
-      "redirectingHint": "This can take a few seconds."
+      "redirecting": "Signed in. Opening Ambra…"
     },
     "SignUpForm": {
       "title": "Sign up",
@@ -10612,8 +10611,7 @@
       "makeDefault": "Open {app} straight after sign-in",
       "removeDefault": "Stop opening {app} straight after sign-in",
       "isDefault": "Opens after sign-in",
-      "opening": "Opening {app}…",
-      "openingHint": "This can take a few seconds."
+      "opening": "Opening {app}…"
     },
     "chooser": {
       "metaTitle": "Choose an app",
