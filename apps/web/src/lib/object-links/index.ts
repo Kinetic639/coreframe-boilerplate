@@ -8,6 +8,15 @@
  * by the Link / router that renders them.
  */
 
+/**
+ * Where a person opens: their public profile, which every member of the
+ * organization can see. Managing the member (roles, access) is a button on that
+ * profile, shown only to people allowed to manage members.
+ */
+export function personProfilePath(userId: string): string {
+  return `/dashboard/organization/public-profile/members/${encodeURIComponent(userId)}`;
+}
+
 export interface ObjectRoute {
   pathname: string;
   query?: Record<string, string>;
@@ -69,7 +78,7 @@ export function objectRoute(type: string, ref: ObjectRef): ObjectRoute | null {
     case "item":
       return path(`/dashboard/warehouse/items/${seg}`);
     case "person":
-      return path(`/dashboard/organization/users/members/${seg}`);
+      return path(`/dashboard/organization/public-profile/members/${seg}`);
     case "party":
       return path("/dashboard/crm/parties", { selected: id });
     case "contact":

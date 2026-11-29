@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/utils/supabase/service";
 import type { ServiceResult } from "./organization.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
+import { personProfilePath } from "@/lib/object-links";
 
 const USER_AVATAR_BUCKET = "user-avatars";
 const AVATAR_SIGNED_URL_TTL_SECONDS = 2 * 60 * 60;
@@ -121,7 +122,7 @@ async function loadProfileDetails(
 }
 
 function profileHref(userId: string): string {
-  return `/dashboard/organization/users/members/${userId}`;
+  return personProfilePath(userId);
 }
 
 function canSignAvatarPath(user: UserProfileRow): user is UserProfileRow & { avatar_path: string } {

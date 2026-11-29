@@ -94,7 +94,7 @@ describe("OrgMemberPublicProfileService", () => {
           display_name: "Alice Smith",
           email: "alice@example.com",
           avatar_url: "https://signed.example.com/avatar.png",
-          profile_href: `/dashboard/organization/users/members/${USER_ID}`,
+          profile_href: `/dashboard/organization/public-profile/members/${USER_ID}`,
         },
       ],
     });
