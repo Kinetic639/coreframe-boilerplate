@@ -36,7 +36,6 @@ import type {
   LogicalLocation,
   VisualNode,
 } from "../_ambra/types";
-import type { InventoryVariantOption } from "@/lib/warehouse/inventory-types";
 import type { WarehouseLocation } from "@/lib/warehouse/location-tree";
 import {
   ambraLocationToCreateInput,
@@ -44,6 +43,7 @@ import {
   warehouseLocationsToAmbra,
 } from "../_lib/warehouse-location-adapter";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
+import type { LocationQrAssignment } from "@/server/services/location-qr-assignments";
 import { LocationsListWorkspace } from "./list/locations-list-workspace";
 
 type AmbraLocationsClientProps = {
@@ -52,7 +52,6 @@ type AmbraLocationsClientProps = {
   initialLocations: LogicalLocation[];
   rawLocations: WarehouseLocation[];
   initialInventorySnapshot: AmbraLocationInventorySnapshot;
-  variantOptions: InventoryVariantOption[];
   /** The list view's columns, the person's layout and its labels. */
   list: {
     path: string;
@@ -64,6 +63,8 @@ type AmbraLocationsClientProps = {
   };
   /** Whether the current user is allowed to create locations (gates the empty-state CTA). */
   canCreateLocation: boolean;
+  /** The active QR code of each location, read with the page; null when that read failed. */
+  initialQrAssignments: Record<string, LocationQrAssignment> | null;
 };
 
 export function AmbraLocationsClient({
@@ -71,9 +72,9 @@ export function AmbraLocationsClient({
   initialLocations,
   rawLocations,
   initialInventorySnapshot,
-  variantOptions,
   list,
   canCreateLocation,
+  initialQrAssignments,
 }: AmbraLocationsClientProps) {
   const t = useTranslations("warehouseLocations.listView");
   const router = useRouter();
@@ -181,7 +182,15 @@ export function AmbraLocationsClient({
     label: string | null;
     status: string;
   };
-  const [qrCache, setQrCache] = useState<Map<string, QrAssignmentInfo | null>>(new Map());
+  // Every location's QR code came with the page, so selecting a location needs
+  // no request. Only when that read failed is it asked for per location.
+  const [qrCache, setQrCache] = useState<Map<string, QrAssignmentInfo | null>>(() =>
+    initialQrAssignments
+      ? new Map(
+          rawLocations.map((location) => [location.id, initialQrAssignments[location.id] ?? null])
+        )
+      : new Map()
+  );
   const [qrAssignment, setQrAssignment] = useState<QrAssignmentInfo | null>(null);
 
   useEffect(() => {
@@ -317,7 +326,6 @@ export function AmbraLocationsClient({
               )}
               ambraLocations={branchLocations}
               inventorySnapshot={initialInventorySnapshot}
-              variantOptions={variantOptions}
               qrCache={qrCache}
               onQrChange={handleQrChange}
               onShowInTree={showInTree}
@@ -338,7 +346,6 @@ export function AmbraLocationsClient({
                 visuals={branchVisuals}
                 layouts={branchLayouts}
                 inventorySnapshot={initialInventorySnapshot}
-                variantOptions={variantOptions}
                 selectedLocationId={selectedLocationId}
                 onSelectLocation={setSelectedLocationId}
                 onCreateLocation={handleCreateLocation}

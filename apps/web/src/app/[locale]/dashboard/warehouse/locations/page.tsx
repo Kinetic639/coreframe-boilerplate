@@ -11,7 +11,7 @@ import {
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
 import { AmbraLocationInventoryService } from "@/server/services/ambra-location-inventory.service";
-import { InventoryProductsService } from "@/server/services/inventory-products.service";
+import { listLocationQrAssignments } from "@/server/services/location-qr-assignments";
 import { createClient } from "@/utils/supabase/server";
 import { AmbraLocationsClient } from "./_components/ambra-locations-client";
 import { createAmbraBranch, warehouseLocationsToAmbra } from "./_lib/warehouse-location-adapter";
@@ -76,23 +76,29 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
   }
 
   const branchId = context.app.activeBranchId;
+  const orgId = context.app.activeOrgId;
   const supabase = await createClient();
-  const locationsResult = branchId
-    ? await WarehouseLocationsService.listByBranch(supabase, context.app.activeOrgId, branchId)
-    : { success: true as const, data: [] };
-  const inventorySnapshotResult = branchId
-    ? await AmbraLocationInventoryService.getSnapshot(supabase, context.app.activeOrgId, branchId)
-    : {
-        success: true as const,
-        data: { balances: [], movements: [], containers: [], putawayRules: [] },
-      };
+  // One round trip: the locations, the stock the tree sums up, and the QR code
+  // of every location are read side by side. The movement history is read per
+  // location when its tab is opened.
+  const [locationsResult, inventorySnapshotResult, qrAssignments] = branchId
+    ? await Promise.all([
+        WarehouseLocationsService.listByBranch(supabase, orgId, branchId),
+        AmbraLocationInventoryService.getSnapshot(supabase, orgId, branchId),
+        listLocationQrAssignments(supabase, orgId, branchId),
+      ])
+    : [
+        { success: true as const, data: [] },
+        {
+          success: true as const,
+          data: { balances: [], movements: [], containers: [], putawayRules: [] },
+        },
+        null,
+      ];
   // A failed read must not render as an empty tree with zero stock.
   if (!locationsResult.success || !inventorySnapshotResult.success) {
     throw new Error("Failed to load warehouse locations or their stock");
   }
-  const variantOptionsResult = branchId
-    ? await InventoryProductsService.listVariantOptions(supabase, context.app.activeOrgId, branchId)
-    : { success: true as const, data: [] };
 
   const pl = locale === "pl";
   const labels: Record<string, string> = {
@@ -156,11 +162,7 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
           ? inventorySnapshotResult.data
           : { balances: [], movements: [], containers: [], putawayRules: [] }
       }
-      variantOptions={
-        variantOptionsResult.success
-          ? variantOptionsResult.data.filter((v) => (v.on_hand_quantity ?? 0) > 0)
-          : []
-      }
+      initialQrAssignments={qrAssignments}
       list={{
         path,
         set,

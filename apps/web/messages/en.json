@@ -9287,7 +9287,11 @@
         "issue": "Issue to repair order (RW)",
         "adjustment": "Adjustment (INW)",
         "reversal": "Reversal"
-      }
+      },
+      "loading": "Loading history…",
+      "loadFailed": "The movement history didn't load.",
+      "retry": "Try again",
+      "loadMore": "Show older"
     },
     "export": {
       "title": "Location data export",

@@ -4,7 +4,9 @@ import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import { entitlements, mapEntitlementError } from "@/server/guards/entitlements-guards";
+import { z } from "zod";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
+import { AmbraLocationInventoryService } from "@/server/services/ambra-location-inventory.service";
 import { eventService } from "@/server/services/event.service";
 import { MODULE_WAREHOUSE } from "@/lib/constants/modules";
 import {
@@ -422,5 +424,45 @@ export async function listPlacedLocationIdsAction() {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
     return { success: false, error: "Unexpected error" };
+  }
+}
+
+const locationMovementsSchema = z.object({
+  locationIds: z.array(z.string().uuid()).min(1).max(2000),
+  before: z.string().datetime({ offset: true }).nullable().optional(),
+});
+
+/**
+ * One page of the movement history of a location (and, for a grouping
+ * location, of everything under it), newest first. The page loads it when the
+ * history is opened instead of shipping the whole branch's history up front.
+ */
+export async function listLocationMovementsAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+
+    if (!checkPermission(auth.context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_READ)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    if (!auth.context.app.activeBranchId) {
+      return { success: false as const, error: "No active branch" };
+    }
+
+    const parsed = locationMovementsSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const supabase = await createClient();
+    return AmbraLocationInventoryService.listMovements(
+      supabase,
+      auth.context.app.activeOrgId,
+      auth.context.app.activeBranchId,
+      parsed.data.locationIds,
+      { before: parsed.data.before ?? null }
+    );
+  } catch (error) {
+    const mapped = mapEntitlementError(error);
+    if (mapped) return { success: false as const, error: mapped.message };
+    return { success: false as const, error: "Unexpected error" };
   }
 }

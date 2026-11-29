@@ -9370,7 +9370,11 @@
         "issue": "Wydanie na zlecenie (RW)",
         "adjustment": "Korekta (INW)",
         "reversal": "Storno"
-      }
+      },
+      "loading": "Wczytuję historię…",
+      "loadFailed": "Nie udało się wczytać historii ruchów.",
+      "retry": "Spróbuj ponownie",
+      "loadMore": "Pokaż starsze"
     },
     "export": {
       "title": "Eksport danych lokalizacji",
