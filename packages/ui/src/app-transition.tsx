@@ -9,8 +9,6 @@ import { cn } from "./utils";
 export type AppTransitionScreenProps = {
   /** Main line, e.g. "Otwieramy ERP…". */
   title: string;
-  /** Optional second line under the title. */
-  hint?: string;
   /** Icon of the app being opened, shown in its coloured tile. */
   icon?: LucideIcon;
   /** Tile colours of the app (see AMBRA_APP_LOOK). */
@@ -26,7 +24,6 @@ export type AppTransitionScreenProps = {
  */
 export function AppTransitionScreen({
   title,
-  hint,
   icon: Icon,
   tileClassName,
 }: AppTransitionScreenProps) {
@@ -59,7 +56,6 @@ export function AppTransitionScreen({
           />
           <p className="m-0 text-base font-semibold">{title}</p>
         </div>
-        {hint ? <p className="m-0 text-sm text-muted-foreground">{hint}</p> : null}
       </div>
     </div>,
     document.body

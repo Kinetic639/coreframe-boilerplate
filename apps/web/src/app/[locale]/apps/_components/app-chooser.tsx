@@ -208,7 +208,6 @@ export function AppChooser({
       {pendingApp && pendingLook ? (
         <AppTransitionScreen
           title={t("switcher.opening", { app: t(`names.${pendingApp}`) })}
-          hint={t("switcher.openingHint")}
           icon={pendingLook.icon}
           tileClassName={pendingLook.tile}
         />
