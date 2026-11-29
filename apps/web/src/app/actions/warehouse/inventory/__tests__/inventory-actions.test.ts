@@ -134,11 +134,23 @@ describe("inventory operation actions", () => {
       makeContext([WAREHOUSE_INVENTORY_OPERATE]) as never
     );
 
+    // The supplier is checked in the CRM before anything is posted.
+    const supplierId = "66666666-6666-4666-8666-666666666666";
+    const chain: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "is"]) chain[m] = () => chain;
+    chain.maybeSingle = async () => ({ data: { id: supplierId }, error: null });
+    vi.mocked(createClient).mockResolvedValueOnce({
+      client: "supabase",
+      from: () => chain,
+    } as never);
+
     const result = await receiveStockAction({
       variant_id: VARIANT_ID,
       destination_location_id: DESTINATION_LOCATION_ID,
       unit_id: UNIT_ID,
       quantity: 5,
+      sender_name: "VGP Poland",
+      sender_details: { name: "VGP Poland", crmPartyId: supplierId },
     });
 
     expect(result.success).toBe(true);
@@ -230,6 +242,22 @@ describe("inventory operation actions", () => {
     });
 
     expect(result.success).toBe(false);
+    expect(InventoryMovementsService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it("receiveStockAction refuses a receipt without a counterparty from the CRM", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_INVENTORY_OPERATE]) as never
+    );
+
+    const result = await receiveStockAction({
+      variant_id: VARIANT_ID,
+      destination_location_id: DESTINATION_LOCATION_ID,
+      unit_id: UNIT_ID,
+      quantity: 5,
+    });
+
+    expect(result).toEqual({ success: false, error: "counterparty_required" });
     expect(InventoryMovementsService.createDraft).not.toHaveBeenCalled();
   });
 

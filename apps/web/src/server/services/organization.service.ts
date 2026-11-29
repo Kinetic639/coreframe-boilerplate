@@ -1422,7 +1422,7 @@ export class OrganizationEntityNumbersService {
     };
   }
 
-  private static async resolveParty(
+  static async resolveParty(
     supabase: SupabaseClient,
     orgId: string,
     partyId: string,

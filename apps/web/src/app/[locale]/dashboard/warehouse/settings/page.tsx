@@ -16,6 +16,8 @@ import { WarehouseInventorySettingsClient } from "./warehouse-inventory-settings
 import { LocationLabelDefaultsSettings } from "./_components/location-label-defaults-settings";
 import { BranchCodesSettings } from "./_components/branch-codes-settings";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
+import { InventoryCounterpartySettingsService } from "@/server/services/inventory-counterparty-settings.service";
+import { SvwmsCounterpartySettings } from "./_components/svwms-counterparty-settings";
 
 export default async function WarehouseSettingsPage() {
   const locale = await getLocale();
@@ -41,6 +43,8 @@ export default async function WarehouseSettingsPage() {
     tagsResult,
     labelSettingsResult,
     branchesResult,
+    svwmsDefaultId,
+    partiesResult,
   ] = await Promise.all([
     InventoryProductsService.listUnits(supabase, context.app.activeOrgId),
     InventoryProductsService.listUnitConversions(supabase, context.app.activeOrgId),
@@ -49,7 +53,31 @@ export default async function WarehouseSettingsPage() {
     InventoryProductsService.listTags(supabase, context.app.activeOrgId),
     WarehouseLocationLabelSettingsService.get(supabase, context.app.activeOrgId),
     InternalOrderOperationsService.listBranches(supabase, context.app.activeOrgId),
+    InventoryCounterpartySettingsService.getSvwmsDefaultCounterpartyId(
+      supabase,
+      context.app.activeOrgId
+    ),
+    supabase
+      .from("crm_parties")
+      .select("id, counterparty_number, display_name, legal_name")
+      .eq("organization_id", context.app.activeOrgId)
+      .eq("status", "active")
+      .is("deleted_at", null)
+      .order("counterparty_number", { ascending: true })
+      .limit(500),
   ]);
+  const crmParties = (
+    (partiesResult.data ?? []) as Array<{
+      id: string;
+      counterparty_number: number;
+      display_name: string;
+      legal_name: string | null;
+    }>
+  ).map((p) => ({
+    id: p.id,
+    counterparty_number: p.counterparty_number,
+    name: p.legal_name ?? p.display_name,
+  }));
 
   return (
     <div className="grid gap-6">
@@ -66,6 +94,13 @@ export default async function WarehouseSettingsPage() {
           labelSettingsResult.success ? (labelSettingsResult.data?.label_config ?? null) : null
         }
         canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)}
+      />
+      <SvwmsCounterpartySettings
+        parties={crmParties}
+        currentPartyId={
+          svwmsDefaultId && crmParties.some((p) => p.id === svwmsDefaultId) ? svwmsDefaultId : null
+        }
+        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_SETTINGS_MANAGE)}
       />
       <BranchCodesSettings
         branches={branchesResult.success ? branchesResult.data : []}

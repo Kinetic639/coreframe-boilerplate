@@ -299,6 +299,9 @@ export const receiveStockSchema = z.object({
   unit_id: uuidSchema,
   quantity: quantitySchema,
   note: z.string().max(1000).nullable().optional(),
+  // A PZ names its supplier from the CRM.
+  sender_name: z.string().max(200).nullable().optional(),
+  sender_details: partyDetailsSchema,
 });
 
 export const issueStockSchema = z.object({

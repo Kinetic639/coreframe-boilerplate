@@ -12,6 +12,7 @@ const UNIT = "22222222-2222-4222-8222-222222222222";
 const SHELF = "33333333-3333-4333-8333-333333333333";
 const MATCHER_LINE = "44444444-4444-4444-8444-444444444444";
 const WH_315 = "55555555-5555-4555-8555-555555555555";
+const SUPPLIER = "66666666-6666-4666-8666-666666666666";
 
 const h = vi.hoisted(() => ({
   createAndFinalize: vi.fn(),
@@ -19,12 +20,17 @@ const h = vi.hoisted(() => ({
   createAndFinalizeReceipts: vi.fn(),
   createDraft: vi.fn(),
   getReceivingLocationId: vi.fn(),
+  // The CRM party the counterparty check finds (null: not in the CRM).
+  crmParty: { id: "66666666-6666-4666-8666-666666666666" } as { id: string } | null,
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/utils/supabase/server", () => ({
-  createClient: vi.fn().mockResolvedValue({}),
-}));
+vi.mock("@/utils/supabase/server", () => {
+  const chain: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "is"]) chain[m] = () => chain;
+  chain.maybeSingle = async () => ({ data: h.crmParty, error: null });
+  return { createClient: vi.fn().mockResolvedValue({ from: () => chain }) };
+});
 vi.mock("@/server/loaders/v2/load-dashboard-context.v2", () => ({
   loadDashboardContextV2: vi.fn().mockResolvedValue({
     app: { activeOrgId: "org-1", activeBranchId: "branch-1" },
@@ -74,8 +80,16 @@ vi.mock("@/server/services/inventory-receiving.service", async () => {
 
 import { createAndPostMovementAction, createDraftMovementAction } from "../index";
 
+// A PZ names its supplier from the CRM (decision 2026-11-29).
 function payload(code: string, lines: Array<Record<string, unknown>>) {
-  return { movement_type_code: code, lines };
+  return code === "101"
+    ? {
+        movement_type_code: code,
+        lines,
+        sender_name: "VGP Poland",
+        sender_details: { name: "VGP Poland", crmPartyId: SUPPLIER, counterpartyNumber: 1 },
+      }
+    : { movement_type_code: code, lines };
 }
 
 const matcherLine = {
@@ -91,6 +105,7 @@ const matcherLine = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.crmParty = { id: SUPPLIER };
   h.getReceivingLocationId.mockResolvedValue("prz");
   h.createAndFinalize.mockResolvedValue({ success: true, data: { movement_id: "mv-1" } });
   h.createAndFinalizeReceipt.mockResolvedValue({
@@ -256,5 +271,38 @@ describe("A PZ with lines for a ZL reserves them in the same transaction", () =>
     const result = await createAndPostMovementAction(payload("101", [matcherLine]));
     expect(result).toEqual({ success: false, error: "boom" });
     expect(h.createAndFinalize).not.toHaveBeenCalled();
+  });
+});
+
+describe("A PZ names its counterparty from the CRM", () => {
+  const line = { variant_id: VARIANT, unit_id: UNIT, quantity: 1, destination_location_id: SHELF };
+
+  it("refuses a PZ whose sender is free text", async () => {
+    const result = await createAndPostMovementAction({
+      movement_type_code: "101",
+      lines: [line],
+      sender_name: "Hurtownia",
+      sender_details: { name: "Hurtownia" },
+    });
+    expect(result).toEqual({ success: false, error: "counterparty_required" });
+    expect(h.createAndFinalize).not.toHaveBeenCalled();
+  });
+
+  it("refuses a PZ whose CRM party is gone or inactive", async () => {
+    h.crmParty = null;
+    const result = await createAndPostMovementAction(payload("101", [line]));
+    expect(result).toEqual({ success: false, error: "counterparty_not_found" });
+    expect(h.createAndFinalize).not.toHaveBeenCalled();
+  });
+
+  it("posts an internal movement without a counterparty", async () => {
+    h.crmParty = null;
+    await createAndPostMovementAction(payload("402", [{ ...line, source_location_id: SHELF }]));
+    expect(h.createAndFinalize).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a PZ draft without a counterparty (it is checked at posting)", async () => {
+    await createDraftMovementAction({ movement_type_code: "101", lines: [line] });
+    expect(h.createDraft).toHaveBeenCalledTimes(1);
   });
 });

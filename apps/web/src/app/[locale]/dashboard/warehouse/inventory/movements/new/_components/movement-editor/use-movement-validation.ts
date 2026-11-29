@@ -17,7 +17,9 @@ export function useMovementValidation(
   warehouse: { warehouseMissing: boolean; transferTargetMissing: boolean } = {
     warehouseMissing: false,
     transferTargetMissing: false,
-  }
+  },
+  /** A PZ/KPZ names no counterparty from the CRM yet */
+  counterpartyMissing = false
 ): ValidationResult {
   const t = useTranslations("warehouseInventory.movementEditor");
   return useMemo(() => {
@@ -27,6 +29,7 @@ export function useMovementValidation(
     if (!typeCode) documentErrors.push(t("movementTypeRequired"));
     if (warehouse.warehouseMissing) documentErrors.push(t("warehouseRequired"));
     if (warehouse.transferTargetMissing) documentErrors.push(t("transferTargetRequired"));
+    if (counterpartyMissing) documentErrors.push(t("counterpartyRequired"));
     if (senderName.length > 200) documentErrors.push(t("senderNameTooLong"));
     if (recipientName.length > 200) documentErrors.push(t("recipientNameTooLong"));
 
@@ -66,6 +69,7 @@ export function useMovementValidation(
     changesWarehouse,
     warehouse.warehouseMissing,
     warehouse.transferTargetMissing,
+    counterpartyMissing,
     t,
   ]);
 }

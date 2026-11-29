@@ -7883,7 +7883,8 @@
         "warehouseShort": "The source warehouse does not hold enough of this part.",
         "mmNoChange": "An MM must change the shelf or the warehouse.",
         "warehouseRequired": "Choose the document's warehouse. For delivery lines, the warehouse of the document is not configured: add it in Organization → Branches → Units and warehouses.",
-        "wuOneWarehouse": "One WU issues parts of one warehouse. Issue the other warehouse separately or move the parts by MM first."
+        "wuOneWarehouse": "One WU issues parts of one warehouse. Issue the other warehouse separately or move the parts by MM first.",
+        "counterpartyNotFound": "The chosen counterparty is no longer in the CRM or is inactive. Choose another one."
       },
       "documentWarehouse": {
         "title": "Warehouse",
@@ -7899,7 +7900,11 @@
         "transferTargetHint": "Another unit, also in the same branch. Within one unit parts move by MM."
       },
       "warehouseRequired": "Choose the document's warehouse.",
-      "transferTargetRequired": "Choose the target unit and warehouse of the MMJ."
+      "transferTargetRequired": "Choose the target unit and warehouse of the MMJ.",
+      "counterpartyFromCrmHint": "The counterparty comes from the CRM. Enter its number or search for it.",
+      "counterpartyCurrent": "Selected",
+      "counterpartyRequired": "Choose a counterparty from the CRM.",
+      "addCounterpartyInCrm": "Add a counterparty in the CRM"
     },
     "itemPicker": {
       "title": "WMS Item Picker",
@@ -8027,7 +8032,9 @@
           "unexpected": "The correction failed."
         }
       },
-      "colWarehouse": "Warehouse"
+      "colWarehouse": "Warehouse",
+      "counterpartyRequiredToPost": "This document has no counterparty from the CRM. Edit the draft, choose one and post again.",
+      "counterpartyNotFoundToPost": "The counterparty of this document is no longer in the CRM or is inactive. Edit the draft and choose another one."
     },
     "transfers": {
       "title": "Branch transfers",
@@ -9060,6 +9067,22 @@
       "empty": "No stock for these filters.",
       "loadError": "Could not load the stock.",
       "noBranch": "Choose a branch."
+    },
+    "svwmsCounterparty": {
+      "title": "SVWMS import: PZ counterparty",
+      "description": "Every PZ needs a counterparty from the CRM. A PZ from the SVWMS import gets this counterparty automatically, so it need not be chosen each time. Without it, you choose one before posting.",
+      "label": "Default counterparty of an SVWMS PZ",
+      "none": "Not set",
+      "save": "Save",
+      "saved": "Default SVWMS counterparty saved.",
+      "noParties": "There are no active counterparties in the CRM yet.",
+      "openCrm": "Add a counterparty in the CRM",
+      "errors": {
+        "unauthorized": "You are not allowed to change warehouse settings.",
+        "invalid_input": "Choose a counterparty from the list.",
+        "counterparty_not_found": "This counterparty is no longer in the CRM or is inactive. Choose another one.",
+        "unexpected": "Could not save. Try again."
+      }
     }
   },
   "warehouseReports": {

@@ -7,6 +7,9 @@ import type {
   MovementImportSourceAdapter,
 } from "./types";
 import { formatDateTime } from "@/lib/date-time/format";
+import type { MovementPartyDetails } from "@/lib/warehouse/inventory-types";
+import { movementPartyDetailsFromCrm } from "@/lib/warehouse/movement-counterparty";
+import { InventoryCounterpartySettingsService } from "../inventory-counterparty-settings.service";
 
 function serviceError(result: ServiceResult<unknown>) {
   return (result as { success: false; error: string }).error;
@@ -78,7 +81,9 @@ function candidatesToCanonicalDocument(
     status: string;
     session_number?: string | null;
   },
-  lines: WddMovementImportCandidateLine[]
+  lines: WddMovementImportCandidateLine[],
+  /** The organization's default SVWMS supplier from the CRM, when set */
+  sender: MovementPartyDetails | null = null
 ): CanonicalMovementImportDocument {
   const movementOrderNumbers = uniqueValues(lines.map(movementOrderNumber));
   const sessionReference = compactSessionReference(session);
@@ -87,8 +92,10 @@ function candidatesToCanonicalDocument(
     sourceDocumentId: `svwms-session:${session.id}`,
     sourceDocumentNumber: sessionReference,
     externalReference: sessionReference,
-    senderName: SVWMS_SENDER_NAME,
-    senderDetails: { name: SVWMS_SENDER_NAME },
+    // The PZ needs a counterparty from the CRM: the organization's SVWMS
+    // default when set, otherwise the user chooses one before posting.
+    senderName: sender?.name ?? SVWMS_SENDER_NAME,
+    senderDetails: sender ?? { name: SVWMS_SENDER_NAME },
     recipientName: null,
     recipientDetails: null,
     sourceMetadata: {
@@ -206,9 +213,20 @@ export const svwmsWddMatcherMovementImportAdapter: MovementImportSourceAdapter =
       return { success: false, error: "Matcher session has no importable incoming items" };
     }
 
+    const defaultParty = await InventoryCounterpartySettingsService.getSvwmsDefaultParty(
+      supabase,
+      orgId
+    );
+
     return {
       success: true,
-      data: [candidatesToCanonicalDocument(candidates.data.session, candidates.data.lines)],
+      data: [
+        candidatesToCanonicalDocument(
+          candidates.data.session,
+          candidates.data.lines,
+          defaultParty ? movementPartyDetailsFromCrm(defaultParty) : null
+        ),
+      ],
     };
   },
 };

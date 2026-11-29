@@ -15,6 +15,10 @@ import { MovementImportDialog } from "./movement-import-dialog";
 import { MovementPositionsTab } from "./movement-positions-tab";
 import { useMovementFormState } from "./use-movement-form-state";
 import { useMovementValidation } from "./use-movement-validation";
+import {
+  movementCrmPartyId,
+  movementRequiresCrmCounterparty,
+} from "@/lib/warehouse/movement-counterparty";
 import { useMovementSubmission } from "./use-movement-submission";
 import type { MovementFormProps } from "./types";
 import { UnitTransferPrompt } from "./unit-transfer-prompt";
@@ -94,6 +98,14 @@ export function MovementDocumentForm({
     (!isEdit || warehouseTouched);
   const transferTargetMissing = isUnitTransfer && hasWarehouses && !destinationWarehouseId;
 
+  // PZ/KPZ: the counterparty comes from the CRM (decision 2026-11-29).
+  const counterpartyMissing =
+    movementRequiresCrmCounterparty(form.typeCode) &&
+    !movementCrmPartyId(
+      form.allowsSender ? form.senderDetails : null,
+      form.allowsRecipient ? form.recipientDetails : null
+    );
+
   const validation = useMovementValidation(
     form.typeCode,
     form.requiresSourceLocation,
@@ -104,7 +116,8 @@ export function MovementDocumentForm({
     form.dstLoc,
     form.lines,
     changesWarehouse,
-    { warehouseMissing, transferTargetMissing }
+    { warehouseMissing, transferTargetMissing },
+    counterpartyMissing
   );
   const { isPending, submit, transferPrompt, confirmTransfer, cancelTransferPrompt } =
     useMovementSubmission(
@@ -252,6 +265,8 @@ export function MovementDocumentForm({
               senderCanUnlock={form.senderCanUnlock}
               recipientCanUnlock={form.recipientCanUnlock}
               senderEntityTypes={form.partyContract.senderEntityTypes}
+              senderCrmOnly={form.partyContract.sender === "select_crm_party"}
+              counterpartyMissing={counterpartyMissing}
               recipientEntityTypes={form.partyContract.recipientEntityTypes}
               senderName={form.senderName}
               recipientName={form.recipientName}
