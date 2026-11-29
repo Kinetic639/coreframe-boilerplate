@@ -44,13 +44,32 @@ type PageProps = {
 };
 
 export default async function WarehouseItemDetailPage({ params }: PageProps) {
-  const locale = await getLocale();
-  const tc = await getTranslations("warehouseInventory.common");
-  const tList = await getTranslations("warehouseInventory.list");
-  const tDetail = await getTranslations("warehouseInventory.detail");
-  const tCrmSuppliers = await getTranslations("warehouseInventory.create.crmSuppliers");
-  const context = await loadDashboardContextV2();
-  const { productId } = await params;
+  // Everything the card needs is read in two waves: the context, then all the
+  // reads at once (the stock reads start as soon as the variant ids are known,
+  // alongside the product itself).
+  const [
+    locale,
+    context,
+    { productId },
+    tc,
+    tList,
+    tDetail,
+    tCrmSuppliers,
+    tStock,
+    tWarehouseStock,
+    tCommit,
+  ] = await Promise.all([
+    getLocale(),
+    loadDashboardContextV2(),
+    params,
+    getTranslations("warehouseInventory.common"),
+    getTranslations("warehouseInventory.list"),
+    getTranslations("warehouseInventory.detail"),
+    getTranslations("warehouseInventory.create.crmSuppliers"),
+    getTranslations("warehouseInventory.detail.stockByLocation"),
+    getTranslations("warehouseInventory.detail.warehouseStock"),
+    getTranslations("modules.warehouse.stockCommitments"),
+  ]);
 
   if (!context?.app.activeOrgId) return redirect({ href: "/sign-in", locale });
   if (
@@ -64,19 +83,71 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
   }
 
   const supabase = await createClient();
+  const orgId = context.app.activeOrgId;
+  const activeBranchId = context.app.activeBranchId ?? null;
+  const normalizedProductId = productId.includes("::") ? productId.split("::")[0] : productId;
   const canReadCrmParties = checkPermission(context.user.permissionSnapshot, CRM_PARTIES_READ);
-  const [productResult, customFieldsResult, crmSuppliersResult] = await Promise.all([
-    InventoryProductsService.getProductDetail(
-      supabase,
-      context.app.activeOrgId,
-      productId,
-      context.app.activeBranchId
-    ),
-    InventoryProductsService.listCustomFields(supabase, context.app.activeOrgId),
-    canReadCrmParties
-      ? WarehouseItemSuppliersService.listByItem(supabase, context.app.activeOrgId, productId)
-      : Promise.resolve({ success: true as const, data: [] }),
-  ]);
+  const canReadStock = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ);
+  const canManage = checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE);
+  const canOperateStock = checkPermission(
+    context.user.permissionSnapshot,
+    WAREHOUSE_INVENTORY_OPERATE
+  );
+
+  // Stock of the active branch: per location (with the reservations and blocks
+  // behind the numbers) and per AutoStacja magazyn. Needs only the variant ids.
+  const stockPromise =
+    activeBranchId && canReadStock
+      ? Promise.resolve(
+          supabase
+            .from("inventory_variants")
+            .select("id")
+            .eq("organization_id", orgId)
+            .eq("product_id", normalizedProductId)
+            .is("deleted_at", null)
+        ).then(async ({ data, error }) => {
+          if (error) return null;
+          const variantIds = ((data ?? []) as { id: string }[]).map((variant) => variant.id);
+          const [stock, reservations, blocks, warehouse] = await Promise.all([
+            InventoryBalancesService.listForProduct(
+              supabase,
+              orgId,
+              activeBranchId,
+              normalizedProductId,
+              variantIds
+            ),
+            variantIds.length > 0
+              ? InventoryReservationsService.listActiveDetailed(supabase, orgId, activeBranchId, {
+                  variantIds,
+                })
+              : null,
+            variantIds.length > 0
+              ? InventoryBlocksService.listActiveDetailed(supabase, orgId, activeBranchId, {
+                  variantIds,
+                })
+              : null,
+            WarehouseStockService.forVariants(supabase, orgId, activeBranchId, variantIds),
+          ]);
+          return { stock, reservations, blocks, warehouse };
+        })
+      : Promise.resolve(null);
+
+  const [productResult, customFieldsResult, crmSuppliersResult, handlingResult, stockBundle] =
+    await Promise.all([
+      InventoryProductsService.getProductDetail(supabase, orgId, productId, activeBranchId),
+      InventoryProductsService.listCustomFields(supabase, orgId),
+      canReadCrmParties
+        ? WarehouseItemSuppliersService.listByItem(supabase, orgId, productId)
+        : Promise.resolve({ success: true as const, data: [] }),
+      activeBranchId
+        ? InventoryReceivingService.getProductSettings(
+            supabase,
+            activeBranchId,
+            normalizedProductId
+          )
+        : Promise.resolve(null),
+      stockPromise,
+    ]);
   if (!productResult.success || !productResult.data) notFound();
   const product = productResult.data;
   const customFields = customFieldsResult.success ? customFieldsResult.data : [];
@@ -86,77 +157,46 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     .map((field) => ({ field, value: product.custom_field_values[field.id] }))
     .filter((row) => row.value);
   const productImages = product.images.filter((image) => !image.variant_id);
-  const canManage = checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE);
   const hasVisibleVariants = product.variant_count > 1;
-  const activeBranchId = context.app.activeBranchId ?? null;
-  const handlingResult = activeBranchId
-    ? await InventoryReceivingService.getProductSettings(supabase, activeBranchId, product.id)
-    : null;
   const handling = handlingResult?.success ? handlingResult.data : null;
-  // Stock per location (replaces the old "Inventory" list page)
-  const tStock = await getTranslations("warehouseInventory.detail.stockByLocation");
-  const canReadStock = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ);
+  // A failed variant read shows as a stock read error, like a failed stock read.
   const stockResult =
     activeBranchId && canReadStock
-      ? await InventoryBalancesService.listForProduct(
-          supabase,
-          context.app.activeOrgId,
-          activeBranchId,
-          product.id
-        )
+      ? (stockBundle?.stock ?? { success: false as const, error: "Could not read variants" })
       : null;
   const stockRows = stockResult?.success ? stockResult.data : [];
-  // R and B of this item: the documents behind the numbers (stages E4-E6).
-  const variantIds = product.variants.map((variant) => variant.id);
-  const [reservationsResult, blocksResult] =
-    activeBranchId && canReadStock && variantIds.length > 0
-      ? await Promise.all([
-          InventoryReservationsService.listActiveDetailed(
-            supabase,
-            context.app.activeOrgId,
-            activeBranchId,
-            { variantIds }
-          ),
-          InventoryBlocksService.listActiveDetailed(
-            supabase,
-            context.app.activeOrgId,
-            activeBranchId,
-            {
-              variantIds,
-            }
-          ),
-        ])
-      : [null, null];
+  const reservationsResult = stockBundle?.reservations ?? null;
+  const blocksResult = stockBundle?.blocks ?? null;
   const reservationLines = reservationsResult?.success ? reservationsResult.data : [];
-  // Stock per AutoStacja magazyn (U2)
-  const warehouseStock =
-    activeBranchId && canReadStock
-      ? await Promise.all(
-          product.variants.map(async (variant) => {
-            const res = await WarehouseStockService.forVariant(
-              supabase,
-              context.app.activeOrgId,
-              activeBranchId,
-              variant.id
-            );
-            return res.success
-              ? {
-                  variantId: variant.id,
-                  sku: variant.sku ?? null,
-                  rows: res.data.rows,
-                  withoutWarehouse: res.data.withoutWarehouse,
-                }
-              : null;
-          })
-        )
-      : [];
-  const tWarehouseStock = await getTranslations("warehouseInventory.detail.warehouseStock");
   const blockLines = blocksResult?.success ? blocksResult.data : [];
-  const canOperateStock = checkPermission(
-    context.user.permissionSnapshot,
-    WAREHOUSE_INVENTORY_OPERATE
-  );
-  const tCommit = await getTranslations("modules.warehouse.stockCommitments");
+  const warehouseStockById = stockBundle?.warehouse.success ? stockBundle.warehouse.data : null;
+  const warehouseStock = warehouseStockById
+    ? product.variants.map((variant) => {
+        const stock = warehouseStockById.get(variant.id);
+        return stock
+          ? {
+              variantId: variant.id,
+              sku: variant.sku ?? null,
+              rows: stock.rows,
+              withoutWarehouse: stock.withoutWarehouse,
+            }
+          : null;
+      })
+    : [];
+  const pl = locale === "pl";
+  const statusLabels: Record<string, string> = {
+    active: pl ? "Aktywny" : "Active",
+    archived: pl ? "Archiwalny" : "Archived",
+    discontinued: pl ? "Wycofany" : "Discontinued",
+  };
+  const typeLabels: Record<string, string> = {
+    stocked: pl ? "Magazynowy" : "Stocked",
+    consumable: pl ? "Eksploatacyjny" : "Consumable",
+    service: pl ? "Usługa" : "Service",
+    serialized: pl ? "Numerowany" : "Serialized",
+    lot_tracked: pl ? "Śledzony partiami" : "Lot tracked",
+    bundle: pl ? "Zestaw" : "Bundle",
+  };
 
   return (
     <div className="mx-auto grid w-full max-w-7xl gap-6 p-6">
@@ -240,8 +280,14 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
 
         <div className="grid min-w-0 gap-4">
           <div className="grid gap-3 rounded-md border p-4 sm:grid-cols-3">
-            <Info label={tc("status")} value={<Badge>{product.status}</Badge>} />
-            <Info label={tc("type")} value={product.product_type.replace("_", " ")} />
+            <Info
+              label={tc("status")}
+              value={<Badge>{statusLabels[product.status] ?? product.status}</Badge>}
+            />
+            <Info
+              label={tc("type")}
+              value={typeLabels[product.product_type] ?? product.product_type.replace("_", " ")}
+            />
             <Info label={tc("unit")} value={product.unit_code} />
             <Info
               label={tList("onHand")}

@@ -17,6 +17,7 @@ import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types"
 import { CommentsService, type AppComment } from "./comments.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { getSignedAvatarUrls } from "@/server/storage/avatar-signed-url";
+import { personProfilePath } from "@/lib/object-links";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -177,7 +178,7 @@ export interface HelpdeskTicket {
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
 function memberProfileHref(userId: string): string {
-  return `/dashboard/organization/users/members/${userId}`;
+  return personProfilePath(userId);
 }
 
 // One batch call to Supabase storage for all users — O(1) network round-trips regardless of count.

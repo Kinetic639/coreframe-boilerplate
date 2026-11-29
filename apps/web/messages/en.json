@@ -9568,7 +9568,8 @@
       "phone": "Phone",
       "email": "Email",
       "memberSince": "Member since",
-      "showPhoto": "Show profile photo"
+      "showPhoto": "Show profile photo",
+      "manage": "Manage member"
     },
     "empty": {
       "description": "No public description has been added yet.",

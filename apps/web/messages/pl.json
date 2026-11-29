@@ -9651,7 +9651,8 @@
       "phone": "Telefon",
       "email": "E-mail",
       "memberSince": "Członek od",
-      "showPhoto": "Pokaż zdjęcie profilowe"
+      "showPhoto": "Pokaż zdjęcie profilowe",
+      "manage": "Zarządzaj użytkownikiem"
     },
     "empty": {
       "description": "Nie dodano jeszcze publicznego opisu.",

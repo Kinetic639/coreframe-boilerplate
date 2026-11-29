@@ -102,6 +102,7 @@ import {
   updateInventoryVariantSchema,
   updateInventoryVariantOptionsSchema,
   updateInventoryProductSchema,
+  saveInventoryProductSchema,
   updateInventoryProductImagesSchema,
   updateCustomFieldSchema,
   updateInventorySkuTemplateSchema,
@@ -493,6 +494,57 @@ export async function assignInventoryVariantGalleryImageAction(rawInput: unknown
   }
 }
 
+/**
+ * Removes the stored files (the photo and its small versions) of image rows
+ * that were just deleted, unless another live row still points at the same
+ * file (a variant gallery shares the product's photo). Best effort: a file that
+ * cannot be removed only costs storage, so the save itself never fails on it.
+ */
+async function removeDeletedImageFiles(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  imageIds: string[]
+) {
+  if (imageIds.length === 0) return;
+  try {
+    const { data: deleted } = await supabase
+      .from("inventory_item_images")
+      .select("storage_path")
+      .eq("organization_id", orgId)
+      .in("id", imageIds)
+      .not("deleted_at", "is", null);
+    const paths = [
+      ...new Set(
+        ((deleted ?? []) as Array<{ storage_path: string | null }>)
+          .map((row) => row.storage_path)
+          .filter((path): path is string => !!path && path.startsWith(`${orgId}/`))
+      ),
+    ];
+    if (paths.length === 0) return;
+    const { data: stillUsed } = await supabase
+      .from("inventory_item_images")
+      .select("storage_path")
+      .eq("organization_id", orgId)
+      .in("storage_path", paths)
+      .is("deleted_at", null);
+    const used = new Set(
+      ((stillUsed ?? []) as Array<{ storage_path: string }>).map((row) => row.storage_path)
+    );
+    const files = paths
+      .filter((path) => !used.has(path))
+      .flatMap((path) => [
+        path,
+        imageVariantPath(path, "thumb"),
+        imageVariantPath(path, "card"),
+        imageVariantPath(path, "thumb", "image/jpeg"),
+        imageVariantPath(path, "card", "image/jpeg"),
+      ]);
+    if (files.length > 0) await supabase.storage.from("inventory-item-images").remove(files);
+  } catch {
+    // Leftover files are swept by scripts/image-backfill; nothing to tell the user.
+  }
+}
+
 export async function updateInventoryProductImagesAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
@@ -506,7 +558,10 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
 
     const userId = userIdFrom(auth);
     const supabase = await createClient();
-    const deletedCount = parsed.data.images.filter((image) => image.deleted).length;
+    const deletedIds = parsed.data.images
+      .filter((image) => image.deleted)
+      .map((image) => image.id!);
+    const deletedCount = deletedIds.length;
     if (parsed.data.variant_id) {
       const result = await InventoryProductsService.updateVariantImages(
         supabase,
@@ -521,6 +576,7 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
         }))
       );
       if (result.success) {
+        await removeDeletedImageFiles(supabase, auth.context.app.activeOrgId, deletedIds);
         await emitInventoryEvent(auth, userId, {
           actionKey: "warehouse.inventory.product.images.updated",
           entityType: "inventory_product",
@@ -548,6 +604,7 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
       }))
     );
     if (result.success) {
+      await removeDeletedImageFiles(supabase, auth.context.app.activeOrgId, deletedIds);
       await emitInventoryEvent(auth, userId, {
         actionKey: "warehouse.inventory.product.images.updated",
         entityType: "inventory_product",
@@ -1140,8 +1197,7 @@ export async function updateInventoryProductAction(rawInput: unknown) {
           rounding_mode: conversion.rounding_mode,
         })),
       },
-      userId,
-      auth.context.app.activeBranchId
+      userId
     );
 
     if (result.success) {
@@ -1162,6 +1218,78 @@ export async function updateInventoryProductAction(rawInput: unknown) {
     }
 
     return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/**
+ * Saves the product edit form in one call: the product (as
+ * updateInventoryProductAction) and then the custom field values of the
+ * product and its variants, a few at a time, under the same permission check.
+ */
+export async function saveInventoryProductAction(rawInput: unknown) {
+  try {
+    const parsed = saveInventoryProductSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { custom_field_values: values = [], ...product } = parsed.data;
+
+    const updated = await updateInventoryProductAction(product);
+    if (!updated.success || values.length === 0) return updated;
+
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    const orgId = auth.context.app.activeOrgId;
+    const supabase = await createClient();
+
+    // Values may target only this product and its own variants.
+    const variantTargets = [
+      ...new Set(values.map((value) => value.variant_id).filter((id): id is string => !!id)),
+    ];
+    if (variantTargets.length > 0) {
+      const { data: variants, error } = await supabase
+        .from("inventory_variants")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("product_id", product.id!)
+        .in("id", variantTargets);
+      if (error) return { success: false, error: error.message };
+      if ((variants ?? []).length !== variantTargets.length)
+        return { success: false, error: "Custom field target is invalid" };
+    }
+    if (
+      values.some(
+        (value) =>
+          value.lot_id ||
+          value.serial_id ||
+          (value.product_id ? value.product_id !== product.id : !value.variant_id)
+      )
+    ) {
+      return { success: false, error: "Custom field target is invalid" };
+    }
+
+    const userId = userIdFrom(auth);
+    const CONCURRENCY = 8;
+    for (let start = 0; start < values.length; start += CONCURRENCY) {
+      const results = await Promise.all(
+        values.slice(start, start + CONCURRENCY).map((value) =>
+          InventoryEnterpriseService.setCustomFieldValue(supabase, orgId, {
+            field_id: value.field_id!,
+            product_id: value.product_id,
+            variant_id: value.variant_id,
+            value_text: value.value_text,
+            value_number: value.value_number,
+            value_date: value.value_date,
+            value_boolean: value.value_boolean,
+            value_json: value.value_json,
+            actor_user_id: userId,
+          })
+        )
+      );
+      const failed = results.find((result) => !result.success);
+      if (failed) return failed;
+    }
+    return updated;
   } catch (error) {
     return mapUnexpected(error);
   }
@@ -3306,6 +3434,60 @@ export async function createMovementImportProductsAction(rawInput: unknown) {
         unit_code: string;
       };
     }> = [];
+
+    // One call creates the whole batch in one transaction; a SKU that exists
+    // already comes back as that variant. The loop below stays for databases
+    // without inventory_create_import_products.
+    const batch = await InventoryProductsService.createImportProducts(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.products.map(({ key, sku, name, unit_id }) => ({ key, sku, name, unit_id })),
+      userId
+    );
+    if (!batch.success) {
+      return { success: false as const, error: (batch as { error: string }).error };
+    }
+    if (batch.data) {
+      const requested = new Map(parsed.data.products.map((product) => [product.key, product]));
+      // An existing part may keep another base unit than the import asked for.
+      const otherUnitIds = [
+        ...new Set(
+          batch.data
+            .filter((row) => row.unit_id !== requested.get(row.key)?.unit_id)
+            .map((row) => row.unit_id)
+        ),
+      ];
+      const unitCodes = new Map<string, string>();
+      if (otherUnitIds.length > 0) {
+        const { data: units } = await supabase
+          .from("inventory_units")
+          .select("id, code")
+          .eq("organization_id", auth.context.app.activeOrgId)
+          .in("id", otherUnitIds);
+        for (const unit of (units ?? []) as Array<{ id: string; code: string }>) {
+          unitCodes.set(unit.id, unit.code);
+        }
+      }
+      for (const row of batch.data) {
+        const product = requested.get(row.key);
+        if (!product) continue;
+        created.push({
+          key: row.key,
+          variant: {
+            id: row.variant_id,
+            sku: row.sku,
+            label: `${row.sku} - ${row.product_name}`,
+            product_name: row.product_name,
+            unit_id: row.unit_id,
+            unit_code:
+              row.unit_id === product.unit_id
+                ? product.unit_code
+                : (unitCodes.get(row.unit_id) ?? product.unit_code),
+          },
+        });
+      }
+      return { success: true, data: { created } };
+    }
 
     for (const product of parsed.data.products) {
       const result = await InventoryProductsService.createEnhancedProduct(

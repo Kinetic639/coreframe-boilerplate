@@ -433,6 +433,84 @@ export class WarehouseStockService {
     return { success: true, data: out };
   }
 
+  /**
+   * forVariant for several variants at once: two reads in total instead of two
+   * per variant. Every requested variant gets an entry, empty when it holds nothing.
+   */
+  static async forVariants(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string,
+    variantIds: string[]
+  ): Promise<ServiceResult<Map<string, VariantWarehouseStock>>> {
+    const out = new Map<string, VariantWarehouseStock>();
+    if (variantIds.length === 0) return { success: true, data: out };
+    const [stockRes, balanceRes] = await Promise.all([
+      supabase
+        .from("inventory_warehouse_stock")
+        .select(
+          "variant_id, quantity, unit_warehouses!inner(id, code, name, branch_warehouses!unit_warehouses_unit_id_fkey(code, name))"
+        )
+        .eq("organization_id", orgId)
+        .eq("branch_id", branchId)
+        .in("variant_id", variantIds),
+      supabase
+        .from("inventory_balances")
+        .select("variant_id, on_hand_quantity")
+        .eq("organization_id", orgId)
+        .eq("branch_id", branchId)
+        .in("variant_id", variantIds),
+    ]);
+    if (stockRes.error) return { success: false, error: stockRes.error.message };
+    if (balanceRes.error) return { success: false, error: balanceRes.error.message };
+
+    type Row = {
+      variant_id: string;
+      quantity: number | string;
+      unit_warehouses: {
+        id: string;
+        code: string;
+        name: string | null;
+        branch_warehouses: { code: string; name: string | null } | null;
+      };
+    };
+    const rowsByVariant = new Map<string, VariantWarehouseStock["rows"]>();
+    for (const r of (stockRes.data ?? []) as unknown as Row[]) {
+      const quantity = Number(r.quantity);
+      if (quantity === 0) continue;
+      const list = rowsByVariant.get(r.variant_id) ?? [];
+      list.push({
+        warehouseId: r.unit_warehouses.id,
+        warehouseCode: r.unit_warehouses.code,
+        warehouseName: r.unit_warehouses.name,
+        unitCode: r.unit_warehouses.branch_warehouses?.code ?? "",
+        unitName: r.unit_warehouses.branch_warehouses?.name ?? null,
+        quantity,
+      });
+      rowsByVariant.set(r.variant_id, list);
+    }
+    const onHandByVariant = new Map<string, number>();
+    for (const b of (balanceRes.data ?? []) as Array<{
+      variant_id: string;
+      on_hand_quantity: number | string;
+    }>) {
+      onHandByVariant.set(
+        b.variant_id,
+        (onHandByVariant.get(b.variant_id) ?? 0) + Number(b.on_hand_quantity)
+      );
+    }
+    for (const variantId of variantIds) {
+      const rows = (rowsByVariant.get(variantId) ?? []).sort(
+        (a, b) =>
+          a.unitCode.localeCompare(b.unitCode) || a.warehouseCode.localeCompare(b.warehouseCode)
+      );
+      const onHand = onHandByVariant.get(variantId) ?? 0;
+      const booked = rows.reduce((sum, r) => sum + r.quantity, 0);
+      out.set(variantId, { rows, onHand, withoutWarehouse: Math.max(0, onHand - booked) });
+    }
+    return { success: true, data: out };
+  }
+
   /** How much of a part each magazyn of the branch holds, and what is not booked to one. */
   static async forVariant(
     supabase: SupabaseClient,

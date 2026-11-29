@@ -4,16 +4,16 @@ import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
 import { useMemo, useState, useTransition } from "react";
 import { InventoryImage } from "@/components/warehouse/inventory-image";
 import { useTranslations } from "next-intl";
+import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
 import {
   createInventoryBrandAction,
   createInventoryManufacturerAction,
-  setInventoryCustomFieldValueAction,
   updateInventoryVariantAction,
   updateInventoryVariantOptionsAction,
-  updateInventoryProductAction,
+  saveInventoryProductAction,
   updateInventoryProductImagesAction,
   uploadInventoryItemImageAction,
 } from "@/app/actions/warehouse/inventory";
@@ -169,7 +169,9 @@ function customFieldPayload(
   };
   if (field.field_type === "boolean") return { ...base, value_boolean: Boolean(value) };
   if (field.field_type === "number") {
-    const number = Number(value);
+    // An emptied number field clears the value instead of saving 0.
+    if (typeof value === "string" && !value.trim()) return base;
+    const number = Number(String(value).replace(",", "."));
     return Number.isFinite(number) ? { ...base, value_number: number } : base;
   }
   if (field.field_type === "date") return value ? { ...base, value_date: String(value) } : base;
@@ -295,7 +297,34 @@ export function InventoryProductEditClient({
   const save = (formData: FormData) => {
     setMessage(null);
     startTransition(async () => {
-      const result = await updateInventoryProductAction({
+      // Custom field values go with the product in one call.
+      const customFieldValues = [
+        ...productCustomFields.map((field) =>
+          customFieldPayload(
+            field,
+            field.field_type === "multi_select"
+              ? (productCustomTokens[field.id] ?? [])
+              : field.field_type === "boolean"
+                ? formData.get(`custom_field_${field.id}`) === "on"
+                : String(formData.get(`custom_field_${field.id}`) ?? ""),
+            { product_id: product.id }
+          )
+        ),
+        ...product.variants.flatMap((variant) =>
+          variantCustomFields.map((field) =>
+            customFieldPayload(
+              field,
+              field.field_type === "multi_select"
+                ? (variantCustomTokens[variant.id]?.[field.id] ?? [])
+                : field.field_type === "boolean"
+                  ? variantCustomValues[variant.id]?.[field.id] === "true"
+                  : (variantCustomValues[variant.id]?.[field.id] ?? ""),
+              { variant_id: variant.id }
+            )
+          )
+        ),
+      ];
+      const result = await saveInventoryProductAction({
         id: product.id,
         name: String(formData.get("name") ?? ""),
         description: textOrNull(formData.get("description")),
@@ -332,46 +361,12 @@ export function InventoryProductEditClient({
             (conversion) =>
               conversion.from_unit_id && conversion.to_unit_id && conversion.factor > 0
           ),
+        custom_field_values: customFieldValues,
       });
       setMessage(
         result.success ? t("productSaved") : "error" in result ? result.error : t("unexpectedError")
       );
       if (!result.success) return;
-
-      for (const field of productCustomFields) {
-        const value =
-          field.field_type === "multi_select"
-            ? (productCustomTokens[field.id] ?? [])
-            : field.field_type === "boolean"
-              ? formData.get(`custom_field_${field.id}`) === "on"
-              : String(formData.get(`custom_field_${field.id}`) ?? "");
-        const customResult = await setInventoryCustomFieldValueAction(
-          customFieldPayload(field, value, { product_id: product.id })
-        );
-        if (!customResult.success) {
-          setMessage("error" in customResult ? customResult.error : t("customFieldSaveFailed"));
-          return;
-        }
-      }
-
-      for (const variant of product.variants) {
-        for (const field of variantCustomFields) {
-          const value =
-            field.field_type === "multi_select"
-              ? (variantCustomTokens[variant.id]?.[field.id] ?? [])
-              : field.field_type === "boolean"
-                ? variantCustomValues[variant.id]?.[field.id] === "true" ||
-                  variantCustomValues[variant.id]?.[field.id] === "true"
-                : (variantCustomValues[variant.id]?.[field.id] ?? "");
-          const customResult = await setInventoryCustomFieldValueAction(
-            customFieldPayload(field, value, { variant_id: variant.id })
-          );
-          if (!customResult.success) {
-            setMessage("error" in customResult ? customResult.error : t("customFieldSaveFailed"));
-            return;
-          }
-        }
-      }
 
       await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
       router.refresh();
@@ -441,29 +436,41 @@ export function InventoryProductEditClient({
     ) {
       setMessage(t("imageSkipped"));
     }
+    const startCount = images.length;
     startTransition(async () => {
-      for (const file of imageFiles.slice(0, 15 - images.length)) {
-        const formData = new FormData();
-        formData.set("product_id", product.id);
-        formData.set("is_primary", String(images.length === 0));
-        await setInventoryImageFiles(formData, file);
-        const result = await uploadInventoryItemImageAction(formData);
-        if (!result.success || !("data" in result)) {
-          setMessage("error" in result ? result.error : t("imageUploadFailed"));
-          return;
+      // Up to three uploads at once; the first image of an empty product is primary.
+      const results = await mapWithConcurrency(
+        imageFiles.slice(0, 15 - startCount),
+        3,
+        async (file, index) => {
+          const formData = new FormData();
+          formData.set("product_id", product.id);
+          formData.set("is_primary", String(startCount === 0 && index === 0));
+          await setInventoryImageFiles(formData, file);
+          return uploadInventoryItemImageAction(formData);
         }
+      );
+      const uploaded = results.flatMap((result) =>
+        result.success && "data" in result ? [result.data] : []
+      );
+      if (uploaded.length > 0) {
         setImages((current) => [
           ...current,
-          {
-            product_id: product.id,
-            variant_id: null,
-            sort_order: current.length,
-            is_primary: current.length === 0,
-            ...result.data,
-          } as InventoryProductImageRow,
+          ...uploaded.map(
+            (data, index) =>
+              ({
+                product_id: product.id,
+                variant_id: null,
+                sort_order: current.length + index,
+                is_primary: current.length === 0 && index === 0,
+                ...data,
+              }) as InventoryProductImageRow
+          ),
         ]);
         await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
       }
+      const failed = results.find((result) => !result.success || !("data" in result));
+      if (failed) setMessage("error" in failed ? failed.error : t("imageUploadFailed"));
     });
   };
 
@@ -526,28 +533,41 @@ export function InventoryProductEditClient({
     }
     const currentImages = variantImages.filter((image) => image.variant_id === variantId);
     startTransition(async () => {
-      for (const file of imageFiles.slice(0, 15 - currentImages.length)) {
-        const formData = new FormData();
-        formData.set("product_id", product.id);
-        formData.set("variant_id", variantId);
-        formData.set("is_primary", String(currentImages.length === 0));
-        await setInventoryImageFiles(formData, file);
-        const result = await uploadInventoryItemImageAction(formData);
-        if (!result.success || !("data" in result)) {
-          setMessage("error" in result ? result.error : t("variantImageUploadFailed"));
-          return;
+      const results = await mapWithConcurrency(
+        imageFiles.slice(0, 15 - currentImages.length),
+        3,
+        async (file, index) => {
+          const formData = new FormData();
+          formData.set("product_id", product.id);
+          formData.set("variant_id", variantId);
+          formData.set("is_primary", String(currentImages.length === 0 && index === 0));
+          await setInventoryImageFiles(formData, file);
+          return uploadInventoryItemImageAction(formData);
         }
-        setVariantImages((current) => [
-          ...current,
-          {
-            product_id: product.id,
-            variant_id: variantId,
-            sort_order: current.filter((image) => image.variant_id === variantId).length,
-            is_primary: currentImages.length === 0,
-            ...result.data,
-          } as InventoryProductImageRow,
-        ]);
+      );
+      const uploaded = results.flatMap((result) =>
+        result.success && "data" in result ? [result.data] : []
+      );
+      if (uploaded.length > 0) {
+        setVariantImages((current) => {
+          const already = current.filter((image) => image.variant_id === variantId).length;
+          return [
+            ...current,
+            ...uploaded.map(
+              (data, index) =>
+                ({
+                  product_id: product.id,
+                  variant_id: variantId,
+                  sort_order: already + index,
+                  is_primary: already === 0 && index === 0,
+                  ...data,
+                }) as InventoryProductImageRow
+            ),
+          ];
+        });
       }
+      const failed = results.find((result) => !result.success || !("data" in result));
+      if (failed) setMessage("error" in failed ? failed.error : t("variantImageUploadFailed"));
     });
   };
 
@@ -1269,7 +1289,10 @@ export function InventoryProductEditClient({
               <Input
                 name="tax_rate_percent"
                 type="number"
-                step="0.01"
+                step="1"
+                min={0}
+                max={100}
+                inputMode="decimal"
                 defaultValue={
                   product.tax_rate_percent == null ? "" : String(product.tax_rate_percent)
                 }
@@ -1499,6 +1522,10 @@ function FormField({
         type={type}
         required={required}
         disabled={disabled}
+        // Number fields here are dimensions and weights: any decimal, never below 0.
+        step={type === "number" ? "any" : undefined}
+        min={type === "number" ? "0" : undefined}
+        inputMode={type === "number" ? "decimal" : undefined}
         className="h-9"
       />
     </div>

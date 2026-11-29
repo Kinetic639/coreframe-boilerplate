@@ -38,13 +38,17 @@ let profileDetailsResult: { data: unknown; error: unknown } = { data: [], error:
 function makeSupabase(...results: Array<{ data: unknown; error: unknown; count?: number | null }>) {
   const queries = results.map(makeQuery);
   mockGetAuthUser.mockResolvedValue({ data: { user: { id: VIEWER_ID } }, error: null });
+  // The viewer's own membership is read as the viewer; the member list and names
+  // through the service client. Both draw from the same ordered queue.
+  const from = vi.fn().mockImplementation(() => {
+    const query = queries.shift();
+    if (!query) throw new Error("Unexpected query");
+    return query;
+  });
+  mockCreateServiceClient.mockReturnValue({ storage: { from: mockStorageFrom }, from });
   return {
     rpc: vi.fn().mockImplementation(() => Promise.resolve(profileDetailsResult)),
-    from: vi.fn().mockImplementation(() => {
-      const query = queries.shift();
-      if (!query) throw new Error("Unexpected query");
-      return query;
-    }),
+    from,
   };
 }
 
@@ -94,7 +98,7 @@ describe("OrgMemberPublicProfileService", () => {
           display_name: "Alice Smith",
           email: "alice@example.com",
           avatar_url: "https://signed.example.com/avatar.png",
-          profile_href: `/dashboard/organization/users/members/${USER_ID}`,
+          profile_href: `/dashboard/organization/public-profile/members/${USER_ID}`,
         },
       ],
     });
@@ -112,6 +116,7 @@ describe("OrgMemberPublicProfileService", () => {
           job_title: "Magazynier",
           branch_name: "Poznań",
           joined_at: "2026-01-02T00:00:00Z",
+          profile_slug: "alice-smith",
         },
       ],
       error: null,
@@ -153,7 +158,64 @@ describe("OrgMemberPublicProfileService", () => {
         job_title: "Magazynier",
         branch_name: "Poznań",
         joined_at: "2026-01-02T00:00:00Z",
+        profile_slug: "alice-smith",
+        profile_href: "/dashboard/organization/public-profile/members/alice-smith",
       },
+    });
+  });
+
+  describe("resolveMemberUserId", () => {
+    const UUID = "bb263937-97fe-432e-b5b9-2c2bb4b1ddf6";
+
+    it("passes a user id through without a lookup", async () => {
+      const supabase = makeSupabase();
+      const result = await OrgMemberPublicProfileService.resolveMemberUserId(
+        supabase as never,
+        ORG_ID,
+        UUID.toUpperCase()
+      );
+      expect(result).toEqual({ success: true, data: UUID });
+      expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it("finds the member by slug in the viewer's organization", async () => {
+      const slugQuery = { data: { user_id: USER_ID }, error: null };
+      const supabase = makeSupabase({ data: { user_id: VIEWER_ID }, error: null }, slugQuery);
+      const result = await OrgMemberPublicProfileService.resolveMemberUserId(
+        supabase as never,
+        ORG_ID,
+        "jan-kowalski-2"
+      );
+      expect(result).toEqual({ success: true, data: USER_ID });
+      const lookup = supabase.from.mock.results[1]?.value as { eq: ReturnType<typeof vi.fn> };
+      expect(lookup.eq).toHaveBeenCalledWith("organization_id", ORG_ID);
+      expect(lookup.eq).toHaveBeenCalledWith("profile_slug", "jan-kowalski-2");
+    });
+
+    it("returns null for an unknown or malformed slug", async () => {
+      const supabase = makeSupabase(
+        { data: { user_id: VIEWER_ID }, error: null },
+        {
+          data: null,
+          error: null,
+        }
+      );
+      expect(
+        await OrgMemberPublicProfileService.resolveMemberUserId(supabase as never, ORG_ID, "nobody")
+      ).toEqual({ success: true, data: null });
+      expect(
+        await OrgMemberPublicProfileService.resolveMemberUserId(supabase as never, ORG_ID, "a/../b")
+      ).toEqual({ success: true, data: null });
+    });
+
+    it("refuses a viewer outside the organization", async () => {
+      const supabase = makeSupabase({ data: null, error: null });
+      const result = await OrgMemberPublicProfileService.resolveMemberUserId(
+        supabase as never,
+        ORG_ID,
+        "jan-kowalski"
+      );
+      expect(result).toEqual({ success: false, error: "Unauthorized" });
     });
   });
 
@@ -217,7 +279,7 @@ describe("OrgMemberPublicProfileService", () => {
     expect(
       (result as { success: true; data: Array<{ avatar_url: string | null }> }).data[0].avatar_url
     ).toBe("https://provider.example.com/avatar.png");
-    expect(mockCreateServiceClient).not.toHaveBeenCalled();
+    expect(mockCreateSignedUrl).not.toHaveBeenCalled();
   });
 
   it("fails closed when the viewer is not an active member of the org", async () => {
