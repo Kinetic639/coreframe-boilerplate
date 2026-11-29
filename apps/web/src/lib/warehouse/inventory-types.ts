@@ -52,6 +52,8 @@ export type InventoryProductDetail = InventoryProductListRow & {
   unit_conversions: InventoryProductUnitConversionRow[];
   /** Other codes of the product's variants (old supplier codes, OE numbers). */
   codes: InventoryVariantCodeRow[];
+  /** The product's group (main group or subgroup), null when it has none. */
+  group_id: string | null;
   tags: string[];
   variants: InventoryProductVariantListRow[];
 };
@@ -790,4 +792,37 @@ export type CreateCustomFieldInput = {
   options?: string[];
   display_order?: number;
   actor_user_id?: string | null;
+};
+
+/** Settings a main group passes to its products; a subgroup can override single keys. */
+export type InventoryProductGroupSettings = {
+  default_product_type?: "stocked" | "consumable" | "service";
+  default_unit_id?: string;
+  require_supplier?: boolean;
+};
+
+export type InventoryProductGroupField = {
+  field_id: string;
+  is_required: boolean;
+  sort_order: number;
+};
+
+export type InventoryProductGroupRow = {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  description: string | null;
+  color: string | null;
+  sort_order: number;
+  settings: InventoryProductGroupSettings;
+  fields: InventoryProductGroupField[];
+  product_count: number;
+};
+
+/** What a product of a group gets: the main group's settings and fields with the subgroup's on top. */
+export type InventoryProductGroupEffective = {
+  group_id: string;
+  main_group_id: string;
+  settings: InventoryProductGroupSettings;
+  fields: InventoryProductGroupField[];
 };

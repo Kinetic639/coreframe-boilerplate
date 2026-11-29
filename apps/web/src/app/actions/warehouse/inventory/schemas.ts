@@ -838,3 +838,38 @@ export const removeInventoryVariantCodeSchema = z.object({
   product_id: z.string().uuid(),
   code_id: z.string().uuid(),
 });
+
+const productGroupSettingsSchema = z.object({
+  default_product_type: z.enum(["stocked", "consumable", "service"]).nullable().optional(),
+  default_unit_id: z.string().uuid().nullable().optional(),
+  require_supplier: z.boolean().nullable().optional(),
+});
+
+const productGroupFieldsSchema = z
+  .array(z.object({ field_id: z.string().uuid(), is_required: z.boolean().default(false) }))
+  .max(50)
+  .default([]);
+
+export const createProductGroupSchema = z.object({
+  parent_id: z.string().uuid().nullable().optional(),
+  name: z.string().trim().min(1, "Wpisz nazwę grupy").max(80, "Nazwa może mieć najwyżej 80 znaków"),
+  description: z.string().trim().max(500).nullable().optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .nullable()
+    .optional(),
+  settings: productGroupSettingsSchema.default({}),
+  fields: productGroupFieldsSchema,
+});
+
+export const updateProductGroupSchema = createProductGroupSchema
+  .omit({ parent_id: true })
+  .extend({ id: z.string().uuid() });
+
+export const archiveProductGroupSchema = z.object({ id: z.string().uuid() });
+
+export const setProductGroupSchema = z.object({
+  product_id: z.string().uuid(),
+  group_id: z.string().uuid().nullable(),
+});

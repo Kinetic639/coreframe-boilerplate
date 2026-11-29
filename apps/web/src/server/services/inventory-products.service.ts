@@ -1,3 +1,4 @@
+import { InventoryProductGroupsService } from "./inventory-product-groups.service";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -610,6 +611,7 @@ export class InventoryProductsService {
       InventoryProductsService.listProductImages(supabase, orgId, normalizedProductId),
       InventoryProductsService.listProductUnitConversions(supabase, orgId, normalizedProductId),
       InventoryProductsService.listProductCodes(supabase, orgId, normalizedProductId),
+      InventoryProductGroupsService.getProductGroupId(supabase, orgId, normalizedProductId),
     ]);
     const { data, error } = await supabase
       .from("inventory_products")
@@ -622,7 +624,7 @@ export class InventoryProductsService {
     if (error) return { success: false, error: error.message };
     if (!data) return { success: true, data: null };
 
-    const [enriched, [images, unitConversions, codes]] = await Promise.all([
+    const [enriched, [images, unitConversions, codes, groupId]] = await Promise.all([
       InventoryProductsService.enrichProducts(supabase, orgId, [data as ProductRow], branchId),
       sidePromise,
     ]);
@@ -655,6 +657,7 @@ export class InventoryProductsService {
         images,
         unit_conversions: unitConversions,
         codes,
+        group_id: groupId,
         tags: enriched.data[0].tags,
         variants: enriched.data[0].variants,
       },

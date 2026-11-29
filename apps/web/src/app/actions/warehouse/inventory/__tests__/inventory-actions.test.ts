@@ -40,6 +40,15 @@ vi.mock("@/server/services/inventory-products.service", () => ({
   },
 }));
 
+vi.mock("@/server/services/inventory-product-groups.service", () => ({
+  InventoryProductGroupsService: {
+    create: vi.fn(),
+    update: vi.fn(),
+    archive: vi.fn(),
+    setProductGroup: vi.fn(),
+  },
+}));
+
 vi.mock("@/server/services/inventory-enterprise.service", () => ({
   InventoryEnterpriseService: { setCustomFieldValue: vi.fn() },
 }));
@@ -63,6 +72,9 @@ vi.mock("@/server/services/inventory-movements.service", () => ({
 
 import {
   addInventoryVariantCodeAction,
+  archiveProductGroupAction,
+  createProductGroupAction,
+  setProductGroupAction,
   assignInventoryVariantGalleryImageAction,
   adjustStockAction,
   createEnhancedInventoryProductAction,
@@ -83,6 +95,7 @@ import { eventService } from "@/server/services/event.service";
 import { InventoryMovementsService } from "@/server/services/inventory-movements.service";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
 import { InventoryEnterpriseService } from "@/server/services/inventory-enterprise.service";
+import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import {
   MODULE_WAREHOUSE_ACCESS,
   WAREHOUSE_IMPORTS_MANAGE,
@@ -982,5 +995,114 @@ describe("product edit save", () => {
 
     expect(result).toEqual({ success: false, error: "Custom field target is invalid" });
     expect(InventoryEnterpriseService.setCustomFieldValue).not.toHaveBeenCalled();
+  });
+});
+
+describe("product groups", () => {
+  const GROUP_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const FIELD_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+  it("refuses to create a group without product management permission", async () => {
+    const result = await createProductGroupAction({ name: "Spoza VGP" });
+
+    expect(result).toEqual({ success: false, error: "Unauthorized" });
+    expect(InventoryProductGroupsService.create).not.toHaveBeenCalled();
+  });
+
+  it("creates a subgroup that inherits unset settings and records it", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductGroupsService.create).mockResolvedValue({
+      success: true,
+      data: { id: PRODUCT_ID },
+    });
+
+    const result = await createProductGroupAction({
+      parent_id: GROUP_ID,
+      name: "  z VGP ",
+      settings: { default_product_type: null, require_supplier: true },
+      fields: [{ field_id: FIELD_ID, is_required: true }],
+    });
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductGroupsService.create).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      {
+        parent_id: GROUP_ID,
+        name: "z VGP",
+        description: null,
+        color: null,
+        settings: {
+          default_product_type: undefined,
+          default_unit_id: undefined,
+          require_supplier: true,
+        },
+        fields: [{ field_id: FIELD_ID, is_required: true }],
+      },
+      USER_ID
+    );
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ actionKey: "warehouse.inventory.product_group.created" })
+    );
+  });
+
+  it("rejects an unknown default product type", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+
+    const result = await createProductGroupAction({
+      name: "Lakiery",
+      settings: { default_product_type: "lot_tracked" },
+    });
+
+    expect(result.success).toBe(false);
+    expect(InventoryProductGroupsService.create).not.toHaveBeenCalled();
+  });
+
+  it("removes a group and records it", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductGroupsService.archive).mockResolvedValue({
+      success: true,
+      data: { id: GROUP_ID },
+    });
+
+    const result = await archiveProductGroupAction({ id: GROUP_ID });
+
+    expect(result.success).toBe(true);
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ actionKey: "warehouse.inventory.product_group.archived" })
+    );
+  });
+
+  it("moves a product to a group and records the previous group", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductGroupsService.setProductGroup).mockResolvedValue({
+      success: true,
+      data: { previous_group_id: null },
+    });
+
+    const result = await setProductGroupAction({ product_id: PRODUCT_ID, group_id: GROUP_ID });
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductGroupsService.setProductGroup).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      PRODUCT_ID,
+      GROUP_ID,
+      USER_ID
+    );
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionKey: "warehouse.inventory.product.group_changed",
+        metadata: expect.objectContaining({ group_id: GROUP_ID, previous_group_id: null }),
+      })
+    );
   });
 });
