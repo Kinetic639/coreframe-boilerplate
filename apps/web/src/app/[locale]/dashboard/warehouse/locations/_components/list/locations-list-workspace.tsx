@@ -10,7 +10,6 @@ import { FilterBar, type FilterField } from "@/components/data-table/filter-bar"
 import { Button } from "@/components/ui/button";
 import { getQrAssignmentForLocationAction } from "@/app/actions/qr/assign-location";
 import type { WarehouseLocation } from "@/lib/warehouse/location-tree";
-import type { InventoryVariantOption } from "@/lib/warehouse/inventory-types";
 import { cn } from "@/lib/utils";
 import type { AmbraLocationInventorySnapshot, LogicalLocation } from "../../_ambra/types";
 import { LocationDetailPanel } from "../location-detail-panel";
@@ -44,7 +43,6 @@ export function LocationsListWorkspace({
   locations,
   ambraLocations,
   inventorySnapshot,
-  variantOptions,
   set,
   layout: savedLayout,
   widths,
@@ -62,7 +60,6 @@ export function LocationsListWorkspace({
   /** The same locations, as the detail panel reads them. */
   ambraLocations: LogicalLocation[];
   inventorySnapshot: AmbraLocationInventorySnapshot;
-  variantOptions: InventoryVariantOption[];
   set: ColumnSet<string>;
   layout: ColumnLayout;
   widths: ColumnWidths;
@@ -299,7 +296,6 @@ export function LocationsListWorkspace({
               pathCode={selectedRow?.path ?? ""}
               ambraLocations={ambraLocations}
               inventorySnapshot={inventorySnapshot}
-              variantOptions={variantOptions}
               labels={labels}
               onShowInTree={() => onShowInTree(state.selected!)}
               qrCache={qrCache}
@@ -329,7 +325,6 @@ function LocationRecordPanel({
   pathCode,
   ambraLocations,
   inventorySnapshot,
-  variantOptions,
   labels,
   onShowInTree,
   qrCache,
@@ -344,7 +339,6 @@ function LocationRecordPanel({
   pathCode: string;
   ambraLocations: LogicalLocation[];
   inventorySnapshot: AmbraLocationInventorySnapshot;
-  variantOptions: InventoryVariantOption[];
   labels: Record<string, string>;
   onShowInTree: () => void;
   qrCache: Map<string, QrAssignmentInfo | null>;
@@ -438,7 +432,6 @@ function LocationRecordPanel({
             location={location}
             allLocations={ambraLocations}
             inventorySnapshot={inventorySnapshot}
-            variantOptions={variantOptions}
             pathCode={pathCode}
             compact={compact}
             qrAssignment={qrCache.get(locationId) ?? null}

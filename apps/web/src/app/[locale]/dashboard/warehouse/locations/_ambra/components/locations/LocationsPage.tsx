@@ -18,7 +18,6 @@ import {
   type LocationMovementLine,
   type LocationPutawayRule,
 } from "../../types";
-import type { InventoryVariantOption } from "@/lib/warehouse/inventory-types";
 import {
   Search,
   Plus,
@@ -96,6 +95,16 @@ import {
   RibbonAction,
 } from "./location-page-atoms";
 import { formatDateTime } from "@/lib/date-time/format";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const LocationModal = dynamic(() => import("./LocationModal"), { ssr: false });
 const InteractiveLocationMapPreview = dynamic<InteractiveLocationMapPreviewProps>(
@@ -116,7 +125,6 @@ interface LocationsPageProps {
   visuals: VisualNode[];
   layouts: Layout[];
   inventorySnapshot: AmbraLocationInventorySnapshot;
-  variantOptions: InventoryVariantOption[];
   selectedLocationId?: string | null;
   onSelectLocation?: (id: string | null) => void;
   onCreateLocation: (loc: LogicalLocation) => void | Promise<void>;
@@ -142,325 +150,11 @@ interface LocationsPageProps {
   canCreateLocation?: boolean;
 }
 
-function InventoryMetric({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        <div className="rounded-md border border-border bg-muted p-2 text-muted-foreground">
-          {icon}
-        </div>
-      </div>
-      <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">{value}</p>
-    </div>
-  );
-}
-
-function InventoryLinesTable({
-  lines,
-  locationNameById,
-  showLocation,
-  emptyLabel,
-  t,
-}: {
-  lines: LocationInventoryLine[];
-  locationNameById: Map<string, string>;
-  showLocation: boolean;
-  emptyLabel: string;
-  t: any;
-}) {
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border bg-muted/40 px-5 py-4">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("inventory.stockLines")}
-        </span>
-        <Package className="h-4 w-4 text-muted-foreground" />
-      </div>
-      {lines.length === 0 ? (
-        <div className="p-10 text-center text-xs font-medium text-muted-foreground">
-          {emptyLabel}
-        </div>
-      ) : (
-        <div className="divide-y divide-border">
-          {lines.map((line) => (
-            <div
-              key={line.id}
-              className="grid gap-3 px-5 py-3 text-xs md:grid-cols-[1.4fr_1fr_0.8fr_0.8fr]"
-            >
-              <div>
-                <p className="font-semibold text-foreground">{line.productName || line.sku}</p>
-                <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{line.sku}</p>
-              </div>
-              <div className={showLocation ? "" : "hidden md:block"}>
-                {showLocation ? (
-                  <>
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {t("inventory.location")}
-                    </p>
-                    <p className="mt-0.5 text-foreground">
-                      {locationNameById.get(line.locationId) ?? line.locationId}
-                    </p>
-                  </>
-                ) : null}
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("inventory.onHand")}
-                </p>
-                <p className="mt-0.5 font-mono text-foreground">
-                  {line.onHandQuantity} {line.unitCode}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("inventory.available")}
-                </p>
-                <p className="mt-0.5 font-mono text-foreground">
-                  {line.availableQuantity} {line.unitCode}
-                </p>
-                {line.reservedQuantity + line.allocatedQuantity > 0 || line.blockedQuantity > 0 ? (
-                  <p
-                    className="mt-0.5 font-mono text-[11px] text-muted-foreground"
-                    data-testid="location-line-rb"
-                  >
-                    {line.reservedQuantity + line.allocatedQuantity > 0
-                      ? `R ${line.reservedQuantity + line.allocatedQuantity}`
-                      : null}
-                    {line.reservedQuantity + line.allocatedQuantity > 0 && line.blockedQuantity > 0
-                      ? " · "
-                      : null}
-                    {line.blockedQuantity > 0 ? (
-                      <span className="text-destructive">B {line.blockedQuantity}</span>
-                    ) : null}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ContainerList({
-  containers,
-  locationNameById,
-  emptyLabel,
-  t,
-}: {
-  containers: LocationContainer[];
-  locationNameById: Map<string, string>;
-  emptyLabel: string;
-  t: any;
-}) {
-  const [expandedId, setExpandedId] = React.useState<string | null>(null);
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border bg-muted/40 px-5 py-4">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("inventory.containerizedStock")}
-        </span>
-        <Archive className="h-4 w-4 text-muted-foreground" />
-      </div>
-      {containers.length === 0 ? (
-        <div className="p-8 text-center text-xs font-medium text-muted-foreground">
-          {emptyLabel}
-        </div>
-      ) : (
-        <div className="divide-y divide-border">
-          {containers.map((container) => (
-            <div key={container.id} className="px-5 py-3 text-xs">
-              <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => setExpandedId(expandedId === container.id ? null : container.id)}
-                  className="flex items-center gap-2 font-mono font-semibold text-foreground hover:text-primary"
-                >
-                  {expandedId === container.id ? (
-                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-                  )}
-                  {container.code}
-                  {container.referenceId && (
-                    <span className="ml-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-normal text-primary">
-                      {container.referenceId}
-                    </span>
-                  )}
-                </button>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-[10px] uppercase text-muted-foreground">
-                    {container.status}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">
-                    {container.lines.length} {t("inventory.items")}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-1 pl-5 text-muted-foreground">
-                {locationNameById.get(container.currentLocationId) ?? container.currentLocationId}
-              </p>
-
-              {expandedId === container.id && (
-                <div className="mt-3 pl-5 space-y-1">
-                  {container.lines.length > 0 ? (
-                    container.lines.map((line: ContainerLine) => (
-                      <div
-                        key={line.id}
-                        className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2 py-1.5"
-                      >
-                        <div>
-                          <span className="font-medium text-foreground">
-                            {line.productName || line.sku}
-                          </span>
-                          <span className="ml-2 font-mono text-muted-foreground">
-                            {line.quantity} {line.unitCode}
-                          </span>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-[10px] text-muted-foreground">{t("inventory.noItems")}</p>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PutawayRuleList({
-  rules,
-  variants,
-  emptyLabel,
-  t,
-}: {
-  rules: LocationPutawayRule[];
-  variants: InventoryVariantOption[];
-  emptyLabel: string;
-  t: any;
-}) {
-  const variantById = new Map(variants.map((variant) => [variant.id, variant]));
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border bg-muted/40 px-5 py-4">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("inventory.preferredStorage")}
-        </span>
-        <Tag className="h-4 w-4 text-muted-foreground" />
-      </div>
-      {rules.length === 0 ? (
-        <div className="p-8 text-center text-xs font-medium text-muted-foreground">
-          {emptyLabel}
-        </div>
-      ) : (
-        <div className="divide-y divide-border">
-          {rules.map((rule) => (
-            <div key={rule.id} className="px-5 py-3 text-xs">
-              <p className="font-semibold text-foreground">
-                {rule.variantId
-                  ? (variantById.get(rule.variantId)?.label ?? rule.variantId)
-                  : rule.productCategory || rule.productId || t("inventory.defaultRule")}
-              </p>
-              <p className="mt-1 text-muted-foreground">
-                {t("inventory.priority")}: {rule.priority}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MovementHistoryList({ movements, t }: { movements: LocationMovementLine[]; t: any }) {
-  if (movements.length === 0) {
-    return (
-      <div className="p-12 text-center flex flex-col items-center justify-center">
-        <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4 opacity-60">
-          <Layers className="w-5 h-5 text-muted-foreground" />
-        </div>
-        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-          {t("history.noActivity")}
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-border">
-      {movements.map((movement) => {
-        const isRelocation =
-          movement.movementKind === "transfer" &&
-          movement.sourceLocationId &&
-          movement.destinationLocationId;
-        return (
-          <div
-            key={movement.id}
-            className="grid gap-3 px-5 py-4 text-xs md:grid-cols-[1fr_1fr_1fr_0.7fr]"
-          >
-            <div>
-              <p className="font-semibold text-foreground">
-                {isRelocation
-                  ? t("history.internalRelocation")
-                  : t.has(`history.kind.${movement.movementKind}`)
-                    ? t(`history.kind.${movement.movementKind}`)
-                    : movement.movementKind}
-              </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                {movement.movementNumber}
-              </p>
-            </div>
-            <div>
-              <p className="font-semibold text-foreground">
-                {movement.productName || movement.sku}
-              </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{movement.sku}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">
-                {movement.sourceLocationName ?? t("history.external")}
-                {" -> "}
-                {movement.destinationLocationName ?? t("history.external")}
-              </p>
-              <p className="mt-0.5 text-muted-foreground">
-                {formatDateTime(movement.postedAt ?? movement.createdAt)}
-                {movement.actorName ? ` · ${movement.actorName}` : ""}
-              </p>
-            </div>
-            <p className="font-mono text-foreground">
-              {movement.quantity} {movement.unitCode}
-            </p>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export default function LocationsPage({
   locations,
   visuals,
   layouts,
   inventorySnapshot,
-  variantOptions,
   selectedLocationId: controlledSelectedId,
   onSelectLocation: controlledOnSelect,
   onCreateLocation,
@@ -497,6 +191,8 @@ export default function LocationsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<LogicalLocation | null>(null);
+  const [isArchiving, setIsArchiving] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -592,62 +288,6 @@ export default function LocationsPage({
     return summary;
   }, [getDescendantIds, inventorySnapshot.balances, locations]);
 
-  const selectedInventoryScopeIds = useMemo(() => {
-    if (!selectedLocation) return new Set<string>();
-    const includeChildren =
-      selectedLocation.stockPolicy !== "stockable" &&
-      !selectedLocation.capabilities?.canStoreInventory;
-    return new Set([
-      selectedLocation.id,
-      ...(includeChildren ? getDescendantIds(selectedLocation.id) : []),
-    ]);
-  }, [getDescendantIds, selectedLocation]);
-
-  const selectedInventoryLines = useMemo(
-    () =>
-      inventorySnapshot.balances.filter((line) => selectedInventoryScopeIds.has(line.locationId)),
-    [inventorySnapshot.balances, selectedInventoryScopeIds]
-  );
-
-  const selectedMovementLines = useMemo(
-    () =>
-      inventorySnapshot.movements.filter(
-        (line) =>
-          (line.sourceLocationId && selectedInventoryScopeIds.has(line.sourceLocationId)) ||
-          (line.destinationLocationId && selectedInventoryScopeIds.has(line.destinationLocationId))
-      ),
-    [inventorySnapshot.movements, selectedInventoryScopeIds]
-  );
-
-  const selectedContainers = useMemo(
-    () =>
-      inventorySnapshot.containers.filter((container) =>
-        selectedInventoryScopeIds.has(container.currentLocationId)
-      ),
-    [inventorySnapshot.containers, selectedInventoryScopeIds]
-  );
-
-  const selectedPutawayRules = useMemo(
-    () =>
-      inventorySnapshot.putawayRules.filter((rule) =>
-        selectedInventoryScopeIds.has(rule.destinationLocationId)
-      ),
-    [inventorySnapshot.putawayRules, selectedInventoryScopeIds]
-  );
-
-  const selectedSummary = selectedLocation
-    ? locationStockSummaryById.get(selectedLocation.id)
-    : null;
-
-  const selectedCanHoldStock =
-    selectedLocation?.stockPolicy === "stockable" ||
-    selectedLocation?.capabilities?.canStoreInventory;
-
-  const locationNameById = useMemo(
-    () => new Map(locations.map((location) => [location.id, location.name])),
-    [locations]
-  );
-
   const getCategoryLabel = (role: LocationRole) =>
     t(`categories.${role}.label`, { fallback: LOCATION_CATEGORIES[role]?.label || role });
 
@@ -690,24 +330,33 @@ export default function LocationsPage({
   };
 
   const handleEditLocation = async (data: Partial<LogicalLocation>) => {
-    if (onUpdateLocation && selectedLocation) {
+    if (!onUpdateLocation || !selectedLocation) return;
+    try {
       await onUpdateLocation({ ...data, id: selectedLocation.id });
-    } else {
-      console.log("Update location (no-op prototype):", data);
+      setIsEditModalOpen(false);
+    } catch {
+      // The mutation already showed why; the form stays open with what was typed.
     }
-    setIsEditModalOpen(false);
   };
 
   const handleAddLocation = async (data: Partial<LogicalLocation>) => {
-    const newId = `l-${Date.now()}`;
+    const parentId =
+      data.parentId === "ROOT-SYS" || data.parentId === "" ? null : data.parentId || null;
     const newLoc: LogicalLocation = {
-      id: newId,
+      id: `l-${Date.now()}`,
       branchId: locations[0]?.branchId || "main-branch",
-      code: data.code || `NEW-${newId.slice(-4)}`,
-      name: data.name || t("defaults.newLocation"),
+      code: data.code?.trim() ?? "",
+      name: data.name?.trim() ?? "",
       description: data.description || "",
-      parentId: data.parentId === "ROOT-SYS" || data.parentId === "" ? null : data.parentId || null,
+      parentId,
       role: data.role || LocationRole.BIN,
+      // Everything the form asked for reaches the save: type, stock policy,
+      // profile and dimensions used to be dropped here, so every new location
+      // became a stockable bin.
+      physicalKind: data.physicalKind,
+      stockPolicy: data.stockPolicy,
+      operationProfile: data.operationProfile,
+      physicalMetadata: data.physicalMetadata,
       capabilities: data.capabilities || {
         canStoreInventory: true,
         canPick: true,
@@ -720,17 +369,22 @@ export default function LocationsPage({
       status: data.status || "active",
       icon: data.icon,
       color: data.color,
-      pathCode: "", // Calculated via server/backend or util
+      pathCode: "",
       pathName: "",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    await onCreateLocation(newLoc);
+    try {
+      await onCreateLocation(newLoc);
+    } catch {
+      // The mutation already showed why; the form stays open with what was typed.
+      return;
+    }
     setIsAddModalOpen(false);
 
     // Auto-expand parent
-    if (newLoc.parentId && !expandedIds?.includes(newLoc.parentId)) {
-      setExpandedIds((prev) => [...prev, newLoc.parentId!]);
+    if (parentId && !expandedIds?.includes(parentId)) {
+      setExpandedIds((prev) => [...prev, parentId]);
     }
   };
 
@@ -1260,7 +914,6 @@ export default function LocationsPage({
                 location={selectedLocation}
                 allLocations={locations}
                 inventorySnapshot={inventorySnapshot}
-                variantOptions={variantOptions}
                 pathCode={getLocationPath(selectedLocation.id)
                   .map((p) => p.code)
                   .join(" / ")}
@@ -1287,13 +940,15 @@ export default function LocationsPage({
                         <LayoutList className="w-4 h-4" />
                       </button>
                     </div>
-                    <button
-                      onClick={() => setIsEditModalOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-muted hover:bg-muted font-bold text-xs text-foreground/80 transition-all shadow-sm"
-                    >
-                      <Pencil className="w-4 h-4" />
-                      {t("actions.edit")}
-                    </button>
+                    {canCreateLocation && (
+                      <button
+                        onClick={() => setIsEditModalOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-muted hover:bg-muted font-bold text-xs text-foreground/80 transition-all shadow-sm"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        {t("actions.edit")}
+                      </button>
+                    )}
                     <button
                       onClick={() =>
                         router.push({
@@ -1339,16 +994,20 @@ export default function LocationsPage({
                         }}
                         title={t("actions.moveLocation")}
                       />
-                      <div className="w-px h-4 bg-muted mx-1" />
-                      <RibbonAction
-                        icon={<Trash2 className="w-3 h-3" />}
-                        onClick={() => {
-                          if (!onDeleteLocation || !selectedLocation) return;
-                          void onDeleteLocation(selectedLocation.id);
-                        }}
-                        title={t("actions.archive")}
-                        variant="danger"
-                      />
+                      {canCreateLocation && onDeleteLocation && (
+                        <>
+                          <div className="w-px h-4 bg-muted mx-1" />
+                          <RibbonAction
+                            icon={<Trash2 className="w-3 h-3" />}
+                            onClick={() => {
+                              if (!onDeleteLocation || !selectedLocation) return;
+                              setArchiveTarget(selectedLocation);
+                            }}
+                            title={t("actions.archive")}
+                            variant="danger"
+                          />
+                        </>
+                      )}
                     </div>
                   </>
                 }
@@ -1386,6 +1045,48 @@ export default function LocationsPage({
             initialData={selectedLocation}
           />
         )}
+
+        <AlertDialog
+          open={archiveTarget !== null}
+          onOpenChange={(open) => {
+            if (!open && !isArchiving) setArchiveTarget(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {t("archive.title", { name: archiveTarget?.code || archiveTarget?.name || "" })}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{t("archive.description")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isArchiving}>{t("archive.cancel")}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                disabled={isArchiving}
+                onClick={async (event) => {
+                  event.preventDefault();
+                  if (!archiveTarget || !onDeleteLocation) return;
+                  setIsArchiving(true);
+                  try {
+                    await onDeleteLocation(archiveTarget.id);
+                    setArchiveTarget(null);
+                  } catch {
+                    // The mutation already showed why the location was kept.
+                  } finally {
+                    setIsArchiving(false);
+                  }
+                }}
+              >
+                {isArchiving
+                  ? t("archive.archiving")
+                  : t("archive.confirm", {
+                      name: archiveTarget?.code || archiveTarget?.name || "",
+                    })}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Move Location Confirmation Modal */}
         {isMoveModalOpen && locationToMove && (

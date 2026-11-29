@@ -33,6 +33,7 @@ export type { WarehouseLocation, WarehouseLocationTreeNode } from "@/lib/warehou
 export { buildLocationTree } from "@/lib/warehouse/location-tree";
 
 import type { WarehouseLocation } from "@/lib/warehouse/location-tree";
+import { archiveErrorMessage, duplicateCodeMessage } from "@/lib/warehouse/location-errors";
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -64,12 +65,21 @@ export interface CreateLocationInput {
   physical_depth_m?: number | null;
   physical_height_m?: number | null;
   physical_elevation_start_m?: number | null;
+  weight_capacity_kg?: number | null;
   elevation_level?: number;
   map_role?: WarehouseLocation["map_role"];
   storage_mode?: string;
   allow_top_storage?: boolean;
   can_store_inventory?: boolean;
   sort_order?: number;
+}
+
+export interface SetLocationBlockInput {
+  /** Nothing can be put into the location. */
+  inbound: boolean;
+  /** Nothing can be taken out of the location. */
+  outbound: boolean;
+  reason?: string | null;
 }
 
 export interface UpdateLocationInput {
@@ -86,6 +96,7 @@ export interface UpdateLocationInput {
   physical_depth_m?: number | null;
   physical_height_m?: number | null;
   physical_elevation_start_m?: number | null;
+  weight_capacity_kg?: number | null;
   elevation_level?: number;
   map_role?: WarehouseLocation["map_role"];
   storage_mode?: string;
@@ -97,7 +108,7 @@ export interface UpdateLocationInput {
 // ─── Column select ────────────────────────────────────────────────────────────
 
 const LOCATION_COLUMNS =
-  "id, organization_id, branch_id, name, code, description, icon_name, color, parent_id, group_id, inherit_group_color, inherit_parent_color, physical_width_m, physical_depth_m, physical_height_m, physical_elevation_start_m, elevation_level, map_role, storage_mode, allow_top_storage, can_store_inventory, purpose, level, sort_order, qr_code, created_by, updated_by, created_at, updated_at, deleted_at" as const;
+  "id, organization_id, branch_id, name, code, description, icon_name, color, parent_id, group_id, inherit_group_color, inherit_parent_color, physical_width_m, physical_depth_m, physical_height_m, physical_elevation_start_m, weight_capacity_kg, can_receive, can_pick, elevation_level, map_role, storage_mode, allow_top_storage, can_store_inventory, purpose, level, sort_order, qr_code, created_by, updated_by, created_at, updated_at, deleted_at" as const;
 
 const GROUP_SCOPE_COLUMNS =
   "id, organization_id, branch_id, parent_location_id, deleted_at" as const;
@@ -296,6 +307,7 @@ export class WarehouseLocationsService {
         physical_depth_m: input.physical_depth_m ?? null,
         physical_height_m: input.physical_height_m ?? null,
         physical_elevation_start_m: input.physical_elevation_start_m ?? null,
+        weight_capacity_kg: input.weight_capacity_kg ?? null,
         elevation_level: input.elevation_level ?? 1,
         map_role: input.map_role ?? "logical",
         storage_mode: input.storage_mode ?? "standard",
@@ -311,10 +323,7 @@ export class WarehouseLocationsService {
 
     if (error) {
       if (error.code === "23505") {
-        return {
-          success: false,
-          error: "A location with this code already exists under the same parent location",
-        };
+        return { success: false, error: duplicateCodeMessage(error) };
       }
       return { success: false, error: error.message };
     }
@@ -370,6 +379,9 @@ export class WarehouseLocationsService {
     }
     if (input.physical_elevation_start_m !== undefined) {
       updatePayload.physical_elevation_start_m = input.physical_elevation_start_m;
+    }
+    if (input.weight_capacity_kg !== undefined) {
+      updatePayload.weight_capacity_kg = input.weight_capacity_kg;
     }
     if (input.elevation_level !== undefined) {
       updatePayload.elevation_level = input.elevation_level;
@@ -492,10 +504,7 @@ export class WarehouseLocationsService {
 
     if (error) {
       if (error.code === "23505") {
-        return {
-          success: false,
-          error: "A location with this code already exists under the same parent location",
-        };
+        return { success: false, error: duplicateCodeMessage(error) };
       }
       return { success: false, error: error.message };
     }
@@ -511,6 +520,38 @@ export class WarehouseLocationsService {
       if (cascadeError) return { success: false, error: cascadeError.message };
     }
 
+    return { success: true, data: data as WarehouseLocation };
+  }
+
+  /**
+   * Block or unblock a location for inbound and/or outbound stock.
+   * The database enforces the block on every posting (counts and reversals
+   * stay allowed) and stamps blocked_at / blocked_by; unblocking clears them.
+   */
+  static async setBlock(
+    supabase: SupabaseClient,
+    orgId: string,
+    id: string,
+    input: SetLocationBlockInput,
+    userId: string
+  ): Promise<ServiceResult<WarehouseLocation>> {
+    const blocked = input.inbound || input.outbound;
+    const reason = input.reason?.trim();
+    const { data, error } = await supabase
+      .from("warehouse_locations")
+      .update({
+        can_receive: !input.inbound,
+        can_pick: !input.outbound,
+        block_reason: blocked && reason ? reason : null,
+        updated_by: userId,
+      })
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .is("deleted_at", null)
+      .select(LOCATION_COLUMNS)
+      .single();
+
+    if (error) return { success: false, error: error.message };
     return { success: true, data: data as WarehouseLocation };
   }
 
@@ -531,7 +572,7 @@ export class WarehouseLocationsService {
       p_location_id: id,
     });
 
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: archiveErrorMessage(error.message) };
     return { success: true, data: undefined };
   }
 

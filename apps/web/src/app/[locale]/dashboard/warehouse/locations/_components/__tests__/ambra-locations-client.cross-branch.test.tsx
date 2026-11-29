@@ -95,7 +95,7 @@ const defaultProps = {
   initialLocations: [],
   rawLocations: [],
   initialInventorySnapshot: {} as never,
-  variantOptions: [],
+  initialQrAssignments: null,
   list: {
     path: "/dashboard/warehouse/locations",
     set: {

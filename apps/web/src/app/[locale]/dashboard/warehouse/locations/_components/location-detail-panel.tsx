@@ -32,7 +32,9 @@ import {
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { unassignQrFromLocationAction } from "@/app/actions/qr/assign-location";
+import { listLocationMovementsAction } from "@/app/actions/warehouse/locations";
 import { AssignQrLocationDialog } from "./assign-qr-location-dialog";
 import { PrintLocationLabelDialog } from "./print-location-label-dialog";
 import type {
@@ -45,7 +47,6 @@ import type {
   LocationRole,
   LogicalLocation,
 } from "../_ambra/types";
-import type { InventoryVariantOption } from "@/lib/warehouse/inventory-types";
 import { LOCATION_CATEGORIES } from "../_ambra/constants/locationCategories";
 import { IconRenderer } from "../_ambra/components/locations/location-icons";
 import { BehaviorIndicator, DetailItem } from "../_ambra/components/locations/location-page-atoms";
@@ -270,17 +271,13 @@ function ContainerList({
 
 function PutawayRuleList({
   rules,
-  variants,
   emptyLabel,
   t,
 }: {
   rules: LocationPutawayRule[];
-  variants: InventoryVariantOption[];
   emptyLabel: string;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const variantById = new Map(variants.map((variant) => [variant.id, variant]));
-
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex items-center justify-between border-b border-border bg-muted/40 px-5 py-4">
@@ -298,9 +295,7 @@ function PutawayRuleList({
           {rules.map((rule) => (
             <div key={rule.id} className="px-5 py-3 text-xs">
               <p className="font-semibold text-foreground">
-                {rule.variantId
-                  ? (variantById.get(rule.variantId)?.label ?? rule.variantId)
-                  : rule.productCategory || rule.productId || t("inventory.defaultRule")}
+                {rule.label || rule.productCategory || t("inventory.defaultRule")}
               </p>
               <p className="mt-1 text-muted-foreground">
                 {t("inventory.priority")}: {rule.priority}
@@ -400,7 +395,6 @@ type Props = {
   location: LogicalLocation;
   allLocations: LogicalLocation[];
   inventorySnapshot: AmbraLocationInventorySnapshot;
-  variantOptions: InventoryVariantOption[];
   pathCode: string;
   compact?: boolean;
   onSelectLocation?: (id: string) => void;
@@ -414,7 +408,6 @@ export function LocationDetailPanel({
   location,
   allLocations,
   inventorySnapshot,
-  variantOptions,
   pathCode,
   compact,
   onSelectLocation,
@@ -516,14 +509,33 @@ export function LocationDetailPanel({
     [inventorySnapshot.balances, selectedInventoryScopeIds]
   );
 
+  // The history is read when it is opened, a page at a time, for this location
+  // and (for a grouping location) everything under it.
+  const scopeIdList = useMemo(
+    () => [...selectedInventoryScopeIds].sort(),
+    [selectedInventoryScopeIds]
+  );
+  const movementsQuery = useInfiniteQuery({
+    queryKey: ["warehouse", "location-movements", scopeIdList],
+    enabled: activeTab === "history",
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }) => {
+      const result = await listLocationMovementsAction({
+        locationIds: scopeIdList,
+        before: pageParam,
+      });
+      if (!result.success || !("data" in result)) {
+        throw new Error("error" in result && result.error ? result.error : "Failed");
+      }
+      return result.data as { lines: LocationMovementLine[]; hasMore: boolean };
+    },
+    getNextPageParam: (last) =>
+      last.hasMore ? (last.lines[last.lines.length - 1]?.createdAt ?? null) : null,
+    staleTime: 60 * 1000,
+  });
   const selectedMovementLines = useMemo(
-    () =>
-      inventorySnapshot.movements.filter(
-        (line) =>
-          (line.sourceLocationId && selectedInventoryScopeIds.has(line.sourceLocationId)) ||
-          (line.destinationLocationId && selectedInventoryScopeIds.has(line.destinationLocationId))
-      ),
-    [inventorySnapshot.movements, selectedInventoryScopeIds]
+    () => movementsQuery.data?.pages.flatMap((page) => page.lines) ?? [],
+    [movementsQuery.data]
   );
 
   const selectedContainers = useMemo(
@@ -1076,7 +1088,6 @@ export function LocationDetailPanel({
                 />
                 <PutawayRuleList
                   rules={selectedPutawayRules}
-                  variants={variantOptions}
                   emptyLabel={t("inventory.noPutawayRules")}
                   t={t}
                 />
@@ -1098,7 +1109,40 @@ export function LocationDetailPanel({
                   </span>
                   <Clock className="h-4 w-4 text-muted-foreground" />
                 </div>
-                <MovementHistoryList movements={selectedMovementLines} t={t} />
+                {movementsQuery.isPending ? (
+                  <div className="p-8 text-center text-xs text-muted-foreground">
+                    {t("history.loading")}
+                  </div>
+                ) : movementsQuery.isError ? (
+                  <div className="flex flex-col items-center gap-3 p-8 text-center text-xs text-muted-foreground">
+                    {t("history.loadFailed")}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void movementsQuery.refetch()}
+                    >
+                      {t("history.retry")}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <MovementHistoryList movements={selectedMovementLines} t={t} />
+                    {movementsQuery.hasNextPage && (
+                      <div className="border-t border-border p-3 text-center">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={movementsQuery.isFetchingNextPage}
+                          onClick={() => void movementsQuery.fetchNextPage()}
+                        >
+                          {movementsQuery.isFetchingNextPage
+                            ? t("history.loading")
+                            : t("history.loadMore")}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             </motion.div>
           )}

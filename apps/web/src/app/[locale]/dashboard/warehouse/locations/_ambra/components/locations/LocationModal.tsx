@@ -165,6 +165,15 @@ interface LocationModalProps {
   initialData?: Partial<LogicalLocation>;
 }
 
+/** Same rule as the server (locationCodeSchema): the code is saved exactly as typed. */
+const LOCATION_CODE_PATTERN = /^[A-Za-z0-9_/-]{1,20}$/;
+
+/** "12,5" and "12.5" both mean 12.5; anything else that is not a number is 0. */
+function parseMeasure(value: string): number {
+  const n = Number(value.replace(",", ".").trim());
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 export default function LocationModal({
   onClose,
   onSubmit,
@@ -206,6 +215,25 @@ export default function LocationModal({
   });
 
   const [currentStep, setCurrentStep] = useState<"BASIC" | "TYPE" | "PHYSICAL">("BASIC");
+  const [errors, setErrors] = useState<{ name?: string; code?: string }>({});
+
+  const validate = (data: LocationFormData) => {
+    const next: { name?: string; code?: string } = {};
+    if (!data.name.trim()) next.name = t("modal.errors.nameRequired");
+    const code = data.code.trim();
+    if (code && !LOCATION_CODE_PATTERN.test(code)) next.code = t("modal.errors.codeInvalid");
+    return next;
+  };
+
+  const handleSubmit = () => {
+    const next = validate(formData);
+    setErrors(next);
+    if (next.name || next.code) {
+      setCurrentStep("BASIC");
+      return;
+    }
+    onSubmit(formData);
+  };
 
   const handlePhysicalKindSelect = (physicalKind: PhysicalLocationKind) => {
     const definition = PHYSICAL_LOCATION_KINDS[physicalKind];
@@ -369,13 +397,21 @@ export default function LocationModal({
                       label={t("modal.fields.code")}
                       placeholder={t("modal.placeholders.code")}
                       value={formData.code}
-                      onChange={(v) => setFormData({ ...formData, code: v })}
+                      error={errors.code}
+                      onChange={(v) => {
+                        setFormData({ ...formData, code: v });
+                        if (errors.code) setErrors((prev) => ({ ...prev, code: undefined }));
+                      }}
                     />
                     <Input
                       label={t("modal.fields.name")}
                       placeholder={t("modal.placeholders.name")}
                       value={formData.name}
-                      onChange={(v) => setFormData({ ...formData, name: v })}
+                      error={errors.name}
+                      onChange={(v) => {
+                        setFormData({ ...formData, name: v });
+                        if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                      }}
                     />
                     <Select
                       label={t("modal.fields.parent")}
@@ -601,7 +637,7 @@ export default function LocationModal({
                               ...formData,
                               physicalMetadata: {
                                 ...formData.physicalMetadata,
-                                width: parseInt(v) || 0,
+                                width: parseMeasure(v),
                               },
                             })
                           }
@@ -615,7 +651,7 @@ export default function LocationModal({
                               ...formData,
                               physicalMetadata: {
                                 ...formData.physicalMetadata,
-                                height: parseInt(v) || 0,
+                                height: parseMeasure(v),
                               },
                             })
                           }
@@ -629,7 +665,7 @@ export default function LocationModal({
                               ...formData,
                               physicalMetadata: {
                                 ...formData.physicalMetadata,
-                                depth: parseInt(v) || 0,
+                                depth: parseMeasure(v),
                               },
                             })
                           }
@@ -643,7 +679,7 @@ export default function LocationModal({
                               ...formData,
                               physicalMetadata: {
                                 ...formData.physicalMetadata,
-                                weightCapacity: parseInt(v) || 0,
+                                weightCapacity: parseMeasure(v),
                               },
                             })
                           }
@@ -686,7 +722,7 @@ export default function LocationModal({
               </button>
             ) : (
               <button
-                onClick={() => onSubmit(formData)}
+                onClick={handleSubmit}
                 className="px-6 py-2.5 rounded-md bg-primary text-primary-foreground font-semibold text-[10px] uppercase tracking-wide hover:bg-primary/90 transition-colors shadow-sm"
               >
                 {initialData?.code ? t("actions.updateEntity") : t("actions.finalizeCreation")}
@@ -748,25 +784,46 @@ function Input({
   value,
   onChange,
   isNumber,
+  error,
 }: {
   label: string;
   placeholder?: string;
   value: string;
   onChange: (v: string) => void;
   isNumber?: boolean;
+  error?: string;
 }) {
+  const id = React.useId();
+  // A measure is a text field with a decimal keypad: a number input changes on
+  // the mouse wheel and shows "0" when it is empty.
+  const [draft, setDraft] = useState(isNumber && value === "0" ? "" : value);
   return (
     <div className="space-y-2 relative">
-      <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground ml-1">
+      <label
+        htmlFor={id}
+        className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground ml-1"
+      >
         {label}
       </label>
       <input
-        type={isNumber ? "number" : "text"}
+        id={id}
+        type="text"
+        inputMode={isNumber ? "decimal" : undefined}
         placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full bg-background border border-input rounded-md py-2.5 px-3 text-sm font-medium text-foreground focus:ring-1 focus:ring-ring/50 outline-none transition-colors placeholder:text-muted-foreground placeholder:font-normal"
+        value={isNumber ? draft : value}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(e) => {
+          if (isNumber) setDraft(e.target.value);
+          onChange(e.target.value);
+        }}
+        className="w-full bg-background border border-input rounded-md py-2.5 px-3 text-sm font-medium text-foreground focus:ring-1 focus:ring-ring/50 outline-none transition-colors placeholder:text-muted-foreground placeholder:font-normal aria-[invalid=true]:border-destructive"
       />
+      {error && (
+        <p id={`${id}-error`} className="ml-1 text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
