@@ -61,6 +61,16 @@ export type {
   UpdateInventoryProductInput,
 } from "@/lib/warehouse/inventory-types";
 
+export type ImportProductResult = {
+  key: string;
+  product_id: string;
+  variant_id: string;
+  sku: string;
+  product_name: string;
+  unit_id: string;
+  existing: boolean;
+};
+
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
 /** A6 simplification pass: moved from inventory-enterprise.service.ts
@@ -592,6 +602,12 @@ export class InventoryProductsService {
     branchId?: string | null
   ): Promise<ServiceResult<InventoryProductDetail | null>> {
     const normalizedProductId = productId.includes("::") ? productId.split("::")[0] : productId;
+    // The card's images and unit conversions need only the id: they are read
+    // alongside the product instead of after it.
+    const sidePromise = Promise.all([
+      InventoryProductsService.listProductImages(supabase, orgId, normalizedProductId),
+      InventoryProductsService.listProductUnitConversions(supabase, orgId, normalizedProductId),
+    ]);
     const { data, error } = await supabase
       .from("inventory_products")
       .select(PRODUCT_COLUMNS)
@@ -603,11 +619,9 @@ export class InventoryProductsService {
     if (error) return { success: false, error: error.message };
     if (!data) return { success: true, data: null };
 
-    // The card's images and unit conversions do not wait for the enrichment.
-    const [enriched, images, unitConversions] = await Promise.all([
+    const [enriched, [images, unitConversions]] = await Promise.all([
       InventoryProductsService.enrichProducts(supabase, orgId, [data as ProductRow], branchId),
-      InventoryProductsService.listProductImages(supabase, orgId, normalizedProductId),
-      InventoryProductsService.listProductUnitConversions(supabase, orgId, normalizedProductId),
+      sidePromise,
     ]);
     if (!enriched.success)
       return { success: false, error: (enriched as { success: false; error: string }).error };
@@ -841,13 +855,37 @@ export class InventoryProductsService {
     };
   }
 
+  /**
+   * Creates the parts a quick import (svwms matcher → PZ) does not find in the
+   * catalog, all in one call and one transaction. A SKU that already exists
+   * (same fingerprint) comes back as that variant with existing: true instead
+   * of failing. Returns null when the RPC is not deployed yet, so the caller
+   * can fall back to creating the parts one by one.
+   */
+  static async createImportProducts(
+    supabase: SupabaseClient,
+    orgId: string,
+    products: Array<{ key: string; sku: string; name: string; unit_id: string }>,
+    userId: string
+  ): Promise<ServiceResult<ImportProductResult[] | null>> {
+    const { data, error } = await supabase.rpc("inventory_create_import_products", {
+      p_organization_id: orgId,
+      p_products: products,
+      p_actor_user_id: userId,
+    });
+    if (error) {
+      if (error.code === "PGRST202" || error.code === "42883") return { success: true, data: null };
+      return { success: false, error: error.message };
+    }
+    return { success: true, data: (Array.isArray(data) ? data : []) as ImportProductResult[] };
+  }
+
   static async updateProduct(
     supabase: SupabaseClient,
     orgId: string,
     input: UpdateInventoryProductInput,
-    userId: string,
-    branchId?: string | null
-  ): Promise<ServiceResult<InventoryProductDetail>> {
+    userId: string
+  ): Promise<ServiceResult<{ id: string }>> {
     const { data, error } = await supabase
       .from("inventory_products")
       .update({
@@ -877,44 +915,38 @@ export class InventoryProductsService {
       .eq("organization_id", orgId)
       .eq("id", input.id)
       .is("deleted_at", null)
-      .select(PRODUCT_COLUMNS)
+      .select("id")
       .single();
 
     if (error) return { success: false, error: error.message };
 
-    if (input.tags) {
-      const tagResult = await InventoryProductsService.ensureTagsForProduct(
-        supabase,
-        orgId,
-        input.id,
-        input.tags,
-        userId
-      );
-      if (!tagResult.success) return { success: false, error: serviceError(tagResult) };
-    }
+    // Tags and unit conversions do not depend on each other. The edit form
+    // reloads the card itself, so the full detail is not read back here.
+    const [tagResult, unitConversionResult] = await Promise.all([
+      input.tags
+        ? InventoryProductsService.ensureTagsForProduct(
+            supabase,
+            orgId,
+            input.id,
+            input.tags,
+            userId
+          )
+        : Promise.resolve({ success: true as const, data: undefined }),
+      input.unit_conversions
+        ? InventoryProductsService.replaceProductUnitConversions(
+            supabase,
+            orgId,
+            input.id,
+            input.unit_conversions,
+            userId
+          )
+        : Promise.resolve({ success: true as const, data: undefined }),
+    ]);
+    if (!tagResult.success) return { success: false, error: serviceError(tagResult) };
+    if (!unitConversionResult.success)
+      return { success: false, error: serviceError(unitConversionResult) };
 
-    if (input.unit_conversions) {
-      const unitConversionResult = await InventoryProductsService.replaceProductUnitConversions(
-        supabase,
-        orgId,
-        input.id,
-        input.unit_conversions,
-        userId
-      );
-      if (!unitConversionResult.success)
-        return { success: false, error: serviceError(unitConversionResult) };
-    }
-
-    const detail = await InventoryProductsService.getProductDetail(
-      supabase,
-      orgId,
-      (data as ProductRow).id,
-      branchId
-    );
-    if (!detail.success)
-      return { success: false, error: (detail as { success: false; error: string }).error };
-    if (!detail.data) return { success: false, error: "Product not found after update" };
-    return { success: true, data: detail.data };
+    return { success: true, data: { id: (data as { id: string }).id } };
   }
 
   static async replaceVariantOptions(

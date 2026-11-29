@@ -25,6 +25,7 @@ vi.mock("@/server/services/inventory-products.service", () => ({
   InventoryProductsService: {
     createProduct: vi.fn(),
     createEnhancedProduct: vi.fn(),
+    createImportProducts: vi.fn(),
     updateProduct: vi.fn(),
     archiveProduct: vi.fn(),
     createUnit: vi.fn(),
@@ -35,6 +36,10 @@ vi.mock("@/server/services/inventory-products.service", () => ({
     addImageRecord: vi.fn(),
     assignExistingImageToVariant: vi.fn(),
   },
+}));
+
+vi.mock("@/server/services/inventory-enterprise.service", () => ({
+  InventoryEnterpriseService: { setCustomFieldValue: vi.fn() },
 }));
 
 vi.mock("@/server/services/inventory-balances.service", () => ({
@@ -60,8 +65,10 @@ import {
   createEnhancedInventoryProductAction,
   createInventoryProductAction,
   createInventoryUnitAction,
+  createMovementImportProductsAction,
   issueStockAction,
   receiveStockAction,
+  saveInventoryProductAction,
   reverseMovementAction,
   transferStockAction,
   uploadInventoryItemImageAction,
@@ -71,8 +78,10 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { eventService } from "@/server/services/event.service";
 import { InventoryMovementsService } from "@/server/services/inventory-movements.service";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
+import { InventoryEnterpriseService } from "@/server/services/inventory-enterprise.service";
 import {
   MODULE_WAREHOUSE_ACCESS,
+  WAREHOUSE_IMPORTS_MANAGE,
   WAREHOUSE_INVENTORY_ADJUST,
   WAREHOUSE_INVENTORY_OPERATE,
   WAREHOUSE_PRODUCTS_MANAGE,
@@ -567,5 +576,174 @@ describe("inventory product and reversal actions", () => {
     const result = await reverseMovementAction({ id: MOVEMENT_ID, reason: "  " });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("quick import product creation", () => {
+  const OTHER_UNIT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const products = [
+    { key: "k1", sku: "NEW-1", name: "New part", unit_id: UNIT_ID, unit_code: "SZT" },
+    { key: "k2", sku: "OLD-1", name: "Known part", unit_id: UNIT_ID, unit_code: "SZT" },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_IMPORTS_MANAGE, WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+  });
+
+  it("creates the whole batch in one call and returns existing SKUs as variants", async () => {
+    const inMock = vi.fn().mockResolvedValue({ data: [{ id: OTHER_UNIT_ID, code: "KPL" }] });
+    vi.mocked(createClient).mockResolvedValue({
+      from: () => ({ select: () => ({ eq: () => ({ in: inMock }) }) }),
+    } as never);
+    vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          key: "k1",
+          product_id: PRODUCT_ID,
+          variant_id: VARIANT_ID,
+          sku: "NEW-1",
+          product_name: "New part",
+          unit_id: UNIT_ID,
+          existing: false,
+        },
+        {
+          key: "k2",
+          product_id: PRODUCT_ID,
+          variant_id: IMAGE_ID,
+          sku: "OLD1",
+          product_name: "Known part",
+          unit_id: OTHER_UNIT_ID,
+          existing: true,
+        },
+      ],
+    });
+
+    const result = await createMovementImportProductsAction({ products });
+
+    expect(result).toEqual({
+      success: true,
+      data: {
+        created: [
+          {
+            key: "k1",
+            variant: {
+              id: VARIANT_ID,
+              sku: "NEW-1",
+              label: "NEW-1 - New part",
+              product_name: "New part",
+              unit_id: UNIT_ID,
+              unit_code: "SZT",
+            },
+          },
+          {
+            key: "k2",
+            variant: {
+              id: IMAGE_ID,
+              sku: "OLD1",
+              label: "OLD1 - Known part",
+              product_name: "Known part",
+              unit_id: OTHER_UNIT_ID,
+              unit_code: "KPL",
+            },
+          },
+        ],
+      },
+    });
+    expect(InventoryProductsService.createImportProducts).toHaveBeenCalledTimes(1);
+    expect(InventoryProductsService.createEnhancedProduct).not.toHaveBeenCalled();
+    expect(inMock).toHaveBeenCalledWith("id", [OTHER_UNIT_ID]);
+  });
+
+  it("falls back to one-by-one creation when the batch RPC is not deployed", async () => {
+    vi.mocked(createClient).mockResolvedValue({} as never);
+    vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    vi.mocked(InventoryProductsService.createEnhancedProduct).mockResolvedValue({
+      success: true,
+      data: { product_id: PRODUCT_ID, variant_ids: [VARIANT_ID], sku: "NEW-1" },
+    });
+
+    const result = await createMovementImportProductsAction({ products: [products[0]] });
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductsService.createEnhancedProduct).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the batch error without creating anything one by one", async () => {
+    vi.mocked(createClient).mockResolvedValue({} as never);
+    vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
+      success: false,
+      error: "Unit is required for NEW-1",
+    });
+
+    const result = await createMovementImportProductsAction({ products });
+
+    expect(result).toEqual({ success: false, error: "Unit is required for NEW-1" });
+    expect(InventoryProductsService.createEnhancedProduct).not.toHaveBeenCalled();
+  });
+});
+
+describe("product edit save", () => {
+  const FIELD_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const FOREIGN_VARIANT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+  function mockVariants(ids: string[]) {
+    vi.mocked(createClient).mockResolvedValue({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({ in: vi.fn().mockResolvedValue({ data: ids.map((id) => ({ id })) }) }),
+          }),
+        }),
+      }),
+    } as never);
+  }
+
+  beforeEach(() => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductsService.updateProduct).mockResolvedValue({
+      success: true,
+      data: { id: PRODUCT_ID },
+    });
+    vi.mocked(InventoryEnterpriseService.setCustomFieldValue).mockResolvedValue({
+      success: true,
+      data: { id: IMAGE_ID },
+    });
+  });
+
+  it("saves the product and its custom field values in one call", async () => {
+    mockVariants([VARIANT_ID]);
+    const result = await saveInventoryProductAction({
+      id: PRODUCT_ID,
+      name: "Brake pad",
+      custom_field_values: [
+        { field_id: FIELD_ID, product_id: PRODUCT_ID, value_text: "A" },
+        { field_id: FIELD_ID, variant_id: VARIANT_ID, value_number: 2 },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductsService.updateProduct).toHaveBeenCalledTimes(1);
+    expect(InventoryEnterpriseService.setCustomFieldValue).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses values aimed at another product's variant", async () => {
+    mockVariants([]);
+    const result = await saveInventoryProductAction({
+      id: PRODUCT_ID,
+      custom_field_values: [
+        { field_id: FIELD_ID, variant_id: FOREIGN_VARIANT_ID, value_text: "A" },
+      ],
+    });
+
+    expect(result).toEqual({ success: false, error: "Custom field target is invalid" });
+    expect(InventoryEnterpriseService.setCustomFieldValue).not.toHaveBeenCalled();
   });
 });
