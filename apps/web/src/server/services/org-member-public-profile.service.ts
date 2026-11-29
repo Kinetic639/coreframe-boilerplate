@@ -46,6 +46,8 @@ type ProfileDetailsRow = {
   job_title: string | null;
   branch_name: string | null;
   joined_at: string | null;
+  /** Readable link segment, e.g. "jan-kowalski"; null until the member has a name. */
+  profile_slug?: string | null;
 };
 
 export interface OrgMemberPublicProfile {
@@ -58,6 +60,8 @@ export interface OrgMemberPublicProfile {
   /** First + last name, when set (shown under a custom display name). */
   full_name: string | null;
   avatar_url: string | null;
+  /** Readable link segment ("jan-kowalski"), unique in the org; null without a name. */
+  profile_slug: string | null;
   profile_href: string;
   phone: string | null;
   job_title: string | null;
@@ -121,8 +125,15 @@ async function loadProfileDetails(
   return details;
 }
 
-function profileHref(userId: string): string {
-  return personProfilePath(userId);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a profile link segment is a user id (old links) rather than a slug. */
+export function isMemberUserId(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+function profileHref(userId: string, slug?: string | null): string {
+  return personProfilePath(slug || userId);
 }
 
 function canSignAvatarPath(user: UserProfileRow): user is UserProfileRow & { avatar_path: string } {
@@ -259,7 +270,8 @@ async function listAuthorizedProfiles(
       display_name: buildDisplayName(user, detail),
       full_name: buildFullName(user),
       avatar_url: signedAvatarUrls.get(user.id) ?? user.avatar_url,
-      profile_href: profileHref(user.id),
+      profile_slug: detail?.profile_slug ?? null,
+      profile_href: profileHref(user.id, detail?.profile_slug),
       phone: detail?.phone ?? null,
       job_title: detail?.job_title ?? null,
       branch_name: detail?.branch_name ?? null,
@@ -464,6 +476,35 @@ export class OrgMemberPublicProfileService {
     if (authorizedUserIds.size === 0) return { success: true, data: [] };
 
     return listAuthorizedProfiles(supabase, orgId, Array.from(authorizedUserIds));
+  }
+
+  /**
+   * The user id behind a profile link segment: a user id as is, or a member's
+   * slug looked up in the viewer's organization. Null when no active member has it.
+   */
+  static async resolveMemberUserId(
+    supabase: SupabaseClient,
+    orgId: string,
+    slugOrUserId: string
+  ): Promise<ServiceResult<string | null>> {
+    const segment = decodeURIComponent(slugOrUserId).trim().toLowerCase();
+    if (isMemberUserId(segment)) return { success: true, data: segment };
+    if (!/^[a-z0-9-]{1,80}$/.test(segment)) return { success: true, data: null };
+
+    const authResult = await authorizeViewer(supabase, orgId);
+    if (!authResult.success) return authResult as { success: false; error: string };
+
+    const { data, error } = await directoryClient(supabase)
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", orgId)
+      .eq("profile_slug", segment)
+      .eq("status", "active")
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: (data as MembershipRow | null)?.user_id ?? null };
   }
 
   static async getProfile(

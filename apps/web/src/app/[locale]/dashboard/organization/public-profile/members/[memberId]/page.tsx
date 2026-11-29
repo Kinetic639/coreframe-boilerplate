@@ -20,6 +20,10 @@ import { AvatarPreview, UserAvatar } from "@/components/primitives/avatar";
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { OrganizationPublicProfileService } from "@/server/services/organization-public-profile.service";
+import {
+  isMemberUserId,
+  OrgMemberPublicProfileService,
+} from "@/server/services/org-member-public-profile.service";
 import type { PublicMemberProfile } from "@/server/services/organization-public-profile.service";
 import { formatDate } from "@/lib/date-time/format";
 
@@ -45,15 +49,33 @@ export default async function PublicMemberProfilePage({ params }: PageProps) {
 
   const t = await getTranslations("publicOrgProfile");
   const supabase = await createClient();
-  const result = await OrganizationPublicProfileService.getMemberProfile(
+  // The link segment is the member's slug ("jan-kowalski") or, in older links, their user id
+  const resolved = await OrgMemberPublicProfileService.resolveMemberUserId(
     supabase,
     context.app.activeOrgId,
     memberId
+  );
+  if (!resolved.success || !resolved.data) notFound();
+
+  const result = await OrganizationPublicProfileService.getMemberProfile(
+    supabase,
+    context.app.activeOrgId,
+    resolved.data
   );
 
   if (!result.success) notFound();
 
   const member = result.data;
+  // Old user-id links move to the readable address
+  if (isMemberUserId(memberId) && member.profile_slug) {
+    return redirect({
+      href: {
+        pathname: "/dashboard/organization/public-profile/members/[memberId]",
+        params: { memberId: member.profile_slug },
+      },
+      locale,
+    });
+  }
   // Roles and access of the member live on the management page (members.read)
   const canManageMember = checkPermission(context.user.permissionSnapshot, MEMBERS_READ);
   const showFullName = Boolean(member.full_name && member.full_name !== member.display_name);

@@ -113,7 +113,6 @@ function mapBranch(row: BranchRow): PublicBranchProfile {
 function mapMember(profile: OrgMemberPublicProfile): PublicMemberProfile {
   return {
     ...profile,
-    profile_href: `/dashboard/organization/public-profile/members/${profile.user_id}`,
     bio: null,
     portrait_url: null,
   };
