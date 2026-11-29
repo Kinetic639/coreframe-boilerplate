@@ -7,8 +7,8 @@ import { Link } from "@/i18n/navigation";
 import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { cn } from "@/lib/utils";
 import { MENTION_PERSON, UUID_RE, mentionObjectRoute } from "@/lib/mentions";
-import { objectRoute } from "@/lib/object-links";
-import type { MentionAccess } from "@/hooks/queries/mentions";
+import { useMemberProfileSlugs, type MentionAccess } from "@/hooks/queries/mentions";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { HIT_ICONS } from "@/components/v2/global-search/hit-display";
 import type { ExactHitType } from "@/server/services/global-search.service";
 
@@ -31,6 +31,10 @@ export function MentionChip({
   meId?: string | null;
 }) {
   const t = useTranslations("mentions");
+  const orgId = useAppStoreV2((s) => s.activeOrgId);
+  const { data: profileSlugs } = useMemberProfileSlugs(
+    mention.type === MENTION_PERSON ? orgId : null
+  );
 
   if (mention.type === MENTION_PERSON) {
     const className = cn(
@@ -40,10 +44,7 @@ export function MentionChip({
         : "bg-primary/10 text-primary"
     );
     // A person opens their public profile, which every member may see
-    const personRoute = UUID_RE.test(mention.id)
-      ? objectRoute(MENTION_PERSON, { id: mention.id })
-      : null;
-    if (!personRoute) {
+    if (!UUID_RE.test(mention.id)) {
       return (
         <span data-mention="person" className={className}>
           @{mention.label}
@@ -53,11 +54,11 @@ export function MentionChip({
     return (
       <Link
         data-mention="person"
-        href={
-          personRoute.query
-            ? { pathname: toUnsafeI18nHref(personRoute.pathname), query: personRoute.query }
-            : toUnsafeI18nHref(personRoute.pathname)
-        }
+        // Localized address with the member's slug (/czlonkowie/jan-kowalski): no redirect
+        href={{
+          pathname: "/dashboard/organization/public-profile/members/[memberId]",
+          params: { memberId: profileSlugs?.get(mention.id) ?? mention.id },
+        }}
         className={cn(
           className,
           "underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

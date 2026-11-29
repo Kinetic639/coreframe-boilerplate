@@ -283,7 +283,7 @@ function MembersTab({
             key={member.user_id}
             href={{
               pathname: "/dashboard/organization/public-profile/members/[memberId]",
-              params: { memberId: member.user_id },
+              params: { memberId: member.profile_slug ?? member.user_id },
             }}
             className="group overflow-hidden rounded-md border bg-muted/20 transition-colors hover:bg-muted/40"
           >

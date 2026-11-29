@@ -29,6 +29,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { getPathname, useRouter } from "@/i18n/navigation";
+import { personProfileRoute } from "@/lib/object-links";
 import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { getIconComponent } from "@/lib/sidebar/v2/icon-map";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
@@ -147,6 +148,9 @@ function recentItemId(item: RecentSearchItem): string {
 }
 
 function routeHref(href: string, query?: Record<string, string>) {
+  // A person's profile: the localized address, so opening it needs no redirect
+  const person = personProfileRoute(href);
+  if (person) return person;
   const pathname = toUnsafeI18nHref(href);
   return query ? { pathname, query } : pathname;
 }
