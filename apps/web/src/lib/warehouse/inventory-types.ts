@@ -50,6 +50,8 @@ export type InventoryProductDetail = InventoryProductListRow & {
   tax_rate_percent: number | null;
   images: InventoryProductImageRow[];
   unit_conversions: InventoryProductUnitConversionRow[];
+  /** Other codes of the product's variants (old supplier codes, OE numbers). */
+  codes: InventoryVariantCodeRow[];
   tags: string[];
   variants: InventoryProductVariantListRow[];
 };
@@ -116,6 +118,18 @@ export type InventoryProductImageRow = {
   file_size: number | null;
   sort_order: number;
   is_primary: boolean;
+};
+
+/**
+ * Another code of a variant: same goods, different number (an old supplier
+ * code, the OE number). Unique in the organization together with the SKUs.
+ */
+export type InventoryVariantCodeRow = {
+  id: string;
+  variant_id: string;
+  code: string;
+  note: string | null;
+  created_at: string;
 };
 
 export type InventoryProductUnitConversionRow = {

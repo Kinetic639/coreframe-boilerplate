@@ -60,7 +60,7 @@ export class WarehouseImportResolverService {
     supabase: SupabaseClient,
     orgId: string
   ): Promise<ServiceResult<WarehouseImportResolverContext>> {
-    const [variantsRes, unitsRes] = await Promise.all([
+    const [variantsRes, unitsRes, codesRes] = await Promise.all([
       (supabase as any)
         .from("inventory_variants")
         .select("id, product_id, sku, barcode")
@@ -72,10 +72,31 @@ export class WarehouseImportResolverService {
         .select("id, code, name")
         .eq("organization_id", orgId)
         .is("deleted_at", null),
+      // Other codes of a variant (an old supplier code, the OE number) match
+      // like its SKU, so a delivery under an old code finds the product.
+      (supabase as any)
+        .from("inventory_variant_codes")
+        .select("variant_id, code")
+        .eq("organization_id", orgId)
+        .is("deleted_at", null),
     ]);
 
     if (variantsRes.error) return { success: false, error: variantsRes.error.message };
     if (unitsRes.error) return { success: false, error: unitsRes.error.message };
+    // Before the codes migration is applied the table does not exist: match
+    // by SKU and barcode only, as before.
+    if (codesRes.error && codesRes.error.code !== "42P01" && codesRes.error.code !== "PGRST205") {
+      return { success: false, error: codesRes.error.message };
+    }
+    const codesByVariant = new Map<string, string[]>();
+    for (const row of (codesRes.error ? [] : (codesRes.data ?? [])) as Array<{
+      variant_id: string;
+      code: string;
+    }>) {
+      const list = codesByVariant.get(row.variant_id) ?? [];
+      list.push(row.code);
+      codesByVariant.set(row.variant_id, list);
+    }
 
     const variants = (variantsRes.data ?? []) as Array<{
       id: string;
@@ -119,7 +140,7 @@ export class WarehouseImportResolverService {
             ? product.base_unit_id
             : null,
       };
-      for (const raw of [row.sku, row.barcode]) {
+      for (const raw of [row.sku, row.barcode, ...(codesByVariant.get(row.id) ?? [])]) {
         pushCandidate(context.variantsByExactToken, normalizeImportToken(raw), candidate);
         pushCandidate(context.variantsByFingerprint, skuCollisionFingerprint(raw), candidate);
       }

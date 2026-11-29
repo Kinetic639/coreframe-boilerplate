@@ -703,6 +703,8 @@ export const createMovementImportProductsSchema = z.object({
         name: z.string().trim().min(1).max(200),
         unit_id: uuidSchema,
         unit_code: z.string().trim().max(20).optional().default(""),
+        // The delivery's sender: becomes the new part's primary supplier.
+        supplier_party_id: uuidSchema.nullable().optional(),
       })
     )
     .min(1)
@@ -818,4 +820,21 @@ export const setReorderSuggestionActionSchema = z.object({
  */
 export const saveInventoryProductSchema = updateInventoryProductSchema.extend({
   custom_field_values: z.array(setCustomFieldValueSchema).max(500).optional(),
+});
+
+export const addInventoryVariantCodeSchema = z.object({
+  product_id: z.string().uuid(),
+  variant_id: z.string().uuid(),
+  code: z
+    .string()
+    .trim()
+    .min(1, "Wpisz kod")
+    .max(100, "Kod może mieć najwyżej 100 znaków")
+    .refine((value) => /[\p{L}\p{N}]/u.test(value), "Kod musi zawierać literę lub cyfrę"),
+  note: z.string().trim().max(200).nullable().optional(),
+});
+
+export const removeInventoryVariantCodeSchema = z.object({
+  product_id: z.string().uuid(),
+  code_id: z.string().uuid(),
 });
