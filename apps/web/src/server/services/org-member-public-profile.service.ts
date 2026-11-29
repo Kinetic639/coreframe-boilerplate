@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/utils/supabase/service";
 import type { ServiceResult } from "./organization.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
+import { personProfilePath } from "@/lib/object-links";
 
 const USER_AVATAR_BUCKET = "user-avatars";
 const AVATAR_SIGNED_URL_TTL_SECONDS = 2 * 60 * 60;
@@ -121,7 +122,7 @@ async function loadProfileDetails(
 }
 
 function profileHref(userId: string): string {
-  return `/dashboard/organization/users/members/${userId}`;
+  return personProfilePath(userId);
 }
 
 function canSignAvatarPath(user: UserProfileRow): user is UserProfileRow & { avatar_path: string } {
@@ -168,6 +169,23 @@ async function createSignedAvatarUrls(users: UserProfileRow[]): Promise<Map<stri
   return signedUrls;
 }
 
+/**
+ * Client for reading the org's member list and names once the viewer has been
+ * authorized as an active member. Row-level security lets a member without
+ * `members.read` see only their own membership and user row, which made every
+ * other member's public profile return "not found" and the members tab show only
+ * the viewer. The service role reads them; every query stays scoped to the
+ * viewer's organization and returns only public profile fields.
+ */
+function directoryClient(supabase: SupabaseClient): SupabaseClient {
+  try {
+    return createServiceClient();
+  } catch (error) {
+    console.error("[OrgMemberPublicProfileService] Service client unavailable", error);
+    return supabase;
+  }
+}
+
 async function authorizeViewer(
   supabase: SupabaseClient,
   orgId: string
@@ -209,7 +227,7 @@ async function listAuthorizedProfiles(
 ): Promise<ServiceResult<OrgMemberPublicProfile[]>> {
   if (userIds.length === 0) return { success: true, data: [] };
 
-  const { data: users, error: usersError } = await supabase
+  const { data: users, error: usersError } = await directoryClient(supabase)
     .from("users")
     .select("id, email, first_name, last_name, avatar_url, avatar_path")
     .in("id", userIds);
@@ -260,7 +278,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return authResult as { success: false; error: string };
 
-    const { error, count } = await supabase
+    const { error, count } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id", { count: "exact", head: true })
       .eq("organization_id", orgId)
@@ -279,7 +297,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return authResult as { success: false; error: string };
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)
@@ -315,7 +333,7 @@ export class OrgMemberPublicProfileService {
       data: memberships,
       error: membershipError,
       count,
-    } = await supabase
+    } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id", { count: "exact" })
       .eq("organization_id", orgId)
@@ -369,7 +387,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return urls;
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)
@@ -380,7 +398,7 @@ export class OrgMemberPublicProfileService {
     const memberIds = ((memberships ?? []) as MembershipRow[]).map((row) => row.user_id);
     if (memberIds.length === 0) return urls;
 
-    const { data: users, error: usersError } = await supabase
+    const { data: users, error: usersError } = await directoryClient(supabase)
       .from("users")
       .select("id, email, first_name, last_name, avatar_url, avatar_path")
       .in("id", memberIds);
@@ -428,7 +446,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return authResult as { success: false; error: string };
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)

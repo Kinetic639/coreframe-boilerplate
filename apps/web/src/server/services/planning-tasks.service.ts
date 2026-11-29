@@ -11,6 +11,7 @@ import type {
   AssignTaskInput,
 } from "@/lib/validations/planning";
 import { getSignedAvatarUrls } from "@/server/storage/avatar-signed-url";
+import { personProfilePath } from "@/lib/object-links";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -153,7 +154,7 @@ function displayName(
 }
 
 function memberProfileHref(userId: string): string {
-  return `/dashboard/organization/users/members/${userId}`;
+  return personProfilePath(userId);
 }
 
 async function batchSignAvatarUrls(

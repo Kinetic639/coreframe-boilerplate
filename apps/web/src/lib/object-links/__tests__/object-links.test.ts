@@ -31,7 +31,7 @@ describe("objectRoute", () => {
     ["location", `/dashboard/warehouse/locations?selected=${ID}&view=tree`],
     ["party", `/dashboard/crm/parties?selected=${ID}`],
     ["contact", `/dashboard/crm/contacts?selected=${ID}`],
-    ["person", `/dashboard/organization/users/members/${ID}`],
+    ["person", `/dashboard/organization/public-profile/members/${ID}`],
     ["board", `/dashboard/planning/boards?board=${ID}`],
     ["map", `/dashboard/warehouse/map/${ID}`],
     ["ticketType", `/dashboard/help-desk/ticket-types/${ID}`],

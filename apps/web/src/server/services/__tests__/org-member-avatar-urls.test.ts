@@ -35,9 +35,13 @@ function supabaseWith(memberships: unknown[], users: unknown[], signedIn = true)
     data: { user: signedIn ? { id: "viewer" } : null },
     error: null,
   });
-  return {
-    from: vi.fn().mockImplementation(() => queries.shift()),
-  } as never;
+  // The viewer's client and the service client read the same queue, in call order
+  const from = vi.fn().mockImplementation(() => queries.shift());
+  mockCreateServiceClient.mockReturnValue({
+    storage: { from: () => ({ createSignedUrls: mockCreateSignedUrls }) },
+    from,
+  });
+  return { from } as never;
 }
 
 const user = (id: string, avatar_path: string | null, avatar_url: string | null = null) => ({

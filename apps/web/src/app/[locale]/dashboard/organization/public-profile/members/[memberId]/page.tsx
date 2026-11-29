@@ -7,11 +7,15 @@ import {
   CalendarDays,
   Mail,
   Phone,
+  Settings2,
   UserRound,
 } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Link, redirect } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { checkPermission } from "@/lib/utils/permissions";
+import { MEMBERS_READ } from "@/lib/constants/permissions";
 import { AvatarPreview, UserAvatar } from "@/components/primitives/avatar";
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
@@ -50,6 +54,8 @@ export default async function PublicMemberProfilePage({ params }: PageProps) {
   if (!result.success) notFound();
 
   const member = result.data;
+  // Roles and access of the member live on the management page (members.read)
+  const canManageMember = checkPermission(context.user.permissionSnapshot, MEMBERS_READ);
   const showFullName = Boolean(member.full_name && member.full_name !== member.display_name);
   const details = [
     member.job_title
@@ -90,16 +96,30 @@ export default async function PublicMemberProfilePage({ params }: PageProps) {
 
   return (
     <div className="min-w-0 space-y-6">
-      <Link
-        href={{
-          pathname: "/dashboard/organization/public-profile/[tab]",
-          params: { tab: "members" },
-        }}
-        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("memberProfile.back")}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href={{
+            pathname: "/dashboard/organization/public-profile/[tab]",
+            params: { tab: "members" },
+          }}
+          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          {t("memberProfile.back")}
+        </Link>
+        {canManageMember && (
+          <Link
+            href={{
+              pathname: "/dashboard/organization/users/members/[memberId]",
+              params: { memberId: member.user_id },
+            }}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <Settings2 className="h-4 w-4" />
+            {t("memberProfile.manage")}
+          </Link>
+        )}
+      </div>
 
       <section className="overflow-hidden rounded-md border bg-muted/20">
         <div className="flex min-h-48 items-center justify-center bg-muted sm:min-h-64">

@@ -38,13 +38,17 @@ let profileDetailsResult: { data: unknown; error: unknown } = { data: [], error:
 function makeSupabase(...results: Array<{ data: unknown; error: unknown; count?: number | null }>) {
   const queries = results.map(makeQuery);
   mockGetAuthUser.mockResolvedValue({ data: { user: { id: VIEWER_ID } }, error: null });
+  // The viewer's own membership is read as the viewer; the member list and names
+  // through the service client. Both draw from the same ordered queue.
+  const from = vi.fn().mockImplementation(() => {
+    const query = queries.shift();
+    if (!query) throw new Error("Unexpected query");
+    return query;
+  });
+  mockCreateServiceClient.mockReturnValue({ storage: { from: mockStorageFrom }, from });
   return {
     rpc: vi.fn().mockImplementation(() => Promise.resolve(profileDetailsResult)),
-    from: vi.fn().mockImplementation(() => {
-      const query = queries.shift();
-      if (!query) throw new Error("Unexpected query");
-      return query;
-    }),
+    from,
   };
 }
 
@@ -94,7 +98,7 @@ describe("OrgMemberPublicProfileService", () => {
           display_name: "Alice Smith",
           email: "alice@example.com",
           avatar_url: "https://signed.example.com/avatar.png",
-          profile_href: `/dashboard/organization/users/members/${USER_ID}`,
+          profile_href: `/dashboard/organization/public-profile/members/${USER_ID}`,
         },
       ],
     });
@@ -217,7 +221,7 @@ describe("OrgMemberPublicProfileService", () => {
     expect(
       (result as { success: true; data: Array<{ avatar_url: string | null }> }).data[0].avatar_url
     ).toBe("https://provider.example.com/avatar.png");
-    expect(mockCreateServiceClient).not.toHaveBeenCalled();
+    expect(mockCreateSignedUrl).not.toHaveBeenCalled();
   });
 
   it("fails closed when the viewer is not an active member of the org", async () => {
