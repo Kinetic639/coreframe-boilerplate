@@ -96,6 +96,16 @@ import {
   RibbonAction,
 } from "./location-page-atoms";
 import { formatDateTime } from "@/lib/date-time/format";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const LocationModal = dynamic(() => import("./LocationModal"), { ssr: false });
 const InteractiveLocationMapPreview = dynamic<InteractiveLocationMapPreviewProps>(
@@ -497,6 +507,8 @@ export default function LocationsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<LogicalLocation | null>(null);
+  const [isArchiving, setIsArchiving] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -690,24 +702,33 @@ export default function LocationsPage({
   };
 
   const handleEditLocation = async (data: Partial<LogicalLocation>) => {
-    if (onUpdateLocation && selectedLocation) {
+    if (!onUpdateLocation || !selectedLocation) return;
+    try {
       await onUpdateLocation({ ...data, id: selectedLocation.id });
-    } else {
-      console.log("Update location (no-op prototype):", data);
+      setIsEditModalOpen(false);
+    } catch {
+      // The mutation already showed why; the form stays open with what was typed.
     }
-    setIsEditModalOpen(false);
   };
 
   const handleAddLocation = async (data: Partial<LogicalLocation>) => {
-    const newId = `l-${Date.now()}`;
+    const parentId =
+      data.parentId === "ROOT-SYS" || data.parentId === "" ? null : data.parentId || null;
     const newLoc: LogicalLocation = {
-      id: newId,
+      id: `l-${Date.now()}`,
       branchId: locations[0]?.branchId || "main-branch",
-      code: data.code || `NEW-${newId.slice(-4)}`,
-      name: data.name || t("defaults.newLocation"),
+      code: data.code?.trim() ?? "",
+      name: data.name?.trim() ?? "",
       description: data.description || "",
-      parentId: data.parentId === "ROOT-SYS" || data.parentId === "" ? null : data.parentId || null,
+      parentId,
       role: data.role || LocationRole.BIN,
+      // Everything the form asked for reaches the save: type, stock policy,
+      // profile and dimensions used to be dropped here, so every new location
+      // became a stockable bin.
+      physicalKind: data.physicalKind,
+      stockPolicy: data.stockPolicy,
+      operationProfile: data.operationProfile,
+      physicalMetadata: data.physicalMetadata,
       capabilities: data.capabilities || {
         canStoreInventory: true,
         canPick: true,
@@ -720,17 +741,22 @@ export default function LocationsPage({
       status: data.status || "active",
       icon: data.icon,
       color: data.color,
-      pathCode: "", // Calculated via server/backend or util
+      pathCode: "",
       pathName: "",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    await onCreateLocation(newLoc);
+    try {
+      await onCreateLocation(newLoc);
+    } catch {
+      // The mutation already showed why; the form stays open with what was typed.
+      return;
+    }
     setIsAddModalOpen(false);
 
     // Auto-expand parent
-    if (newLoc.parentId && !expandedIds?.includes(newLoc.parentId)) {
-      setExpandedIds((prev) => [...prev, newLoc.parentId!]);
+    if (parentId && !expandedIds?.includes(parentId)) {
+      setExpandedIds((prev) => [...prev, parentId]);
     }
   };
 
@@ -1287,13 +1313,15 @@ export default function LocationsPage({
                         <LayoutList className="w-4 h-4" />
                       </button>
                     </div>
-                    <button
-                      onClick={() => setIsEditModalOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-muted hover:bg-muted font-bold text-xs text-foreground/80 transition-all shadow-sm"
-                    >
-                      <Pencil className="w-4 h-4" />
-                      {t("actions.edit")}
-                    </button>
+                    {canCreateLocation && (
+                      <button
+                        onClick={() => setIsEditModalOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-muted hover:bg-muted font-bold text-xs text-foreground/80 transition-all shadow-sm"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        {t("actions.edit")}
+                      </button>
+                    )}
                     <button
                       onClick={() =>
                         router.push({
@@ -1339,16 +1367,20 @@ export default function LocationsPage({
                         }}
                         title={t("actions.moveLocation")}
                       />
-                      <div className="w-px h-4 bg-muted mx-1" />
-                      <RibbonAction
-                        icon={<Trash2 className="w-3 h-3" />}
-                        onClick={() => {
-                          if (!onDeleteLocation || !selectedLocation) return;
-                          void onDeleteLocation(selectedLocation.id);
-                        }}
-                        title={t("actions.archive")}
-                        variant="danger"
-                      />
+                      {canCreateLocation && onDeleteLocation && (
+                        <>
+                          <div className="w-px h-4 bg-muted mx-1" />
+                          <RibbonAction
+                            icon={<Trash2 className="w-3 h-3" />}
+                            onClick={() => {
+                              if (!onDeleteLocation || !selectedLocation) return;
+                              setArchiveTarget(selectedLocation);
+                            }}
+                            title={t("actions.archive")}
+                            variant="danger"
+                          />
+                        </>
+                      )}
                     </div>
                   </>
                 }
@@ -1386,6 +1418,48 @@ export default function LocationsPage({
             initialData={selectedLocation}
           />
         )}
+
+        <AlertDialog
+          open={archiveTarget !== null}
+          onOpenChange={(open) => {
+            if (!open && !isArchiving) setArchiveTarget(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {t("archive.title", { name: archiveTarget?.code || archiveTarget?.name || "" })}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{t("archive.description")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isArchiving}>{t("archive.cancel")}</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                disabled={isArchiving}
+                onClick={async (event) => {
+                  event.preventDefault();
+                  if (!archiveTarget || !onDeleteLocation) return;
+                  setIsArchiving(true);
+                  try {
+                    await onDeleteLocation(archiveTarget.id);
+                    setArchiveTarget(null);
+                  } catch {
+                    // The mutation already showed why the location was kept.
+                  } finally {
+                    setIsArchiving(false);
+                  }
+                }}
+              >
+                {isArchiving
+                  ? t("archive.archiving")
+                  : t("archive.confirm", {
+                      name: archiveTarget?.code || archiveTarget?.name || "",
+                    })}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Move Location Confirmation Modal */}
         {isMoveModalOpen && locationToMove && (

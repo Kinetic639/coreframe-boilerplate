@@ -1488,6 +1488,12 @@
     "locationUpdateFailed": "Failed to update location",
     "locationDeleted": "Location deleted",
     "locationDeleteFailed": "Failed to delete location",
+    "locationArchived": "Location archived",
+    "locationCodeDuplicateInBranch": "A location with this code already exists in this branch",
+    "locationArchiveHasStock": "Can't archive: the location holds stock or a reservation. Move it first.",
+    "locationArchiveHasContainers": "Can't archive: a container is in this location. Move it first.",
+    "locationArchiveHasChildren": "Can't archive: the location has child locations. Move or archive them first.",
+    "locationArchiveIsReceiving": "Can't archive the branch receiving location: receipts and putaway use it.",
     "locationReorderFailed": "Failed to reorder locations",
     "locationGroupCreated": "Group created",
     "locationGroupCreateFailed": "Failed to create group",
@@ -9414,6 +9420,10 @@
         "Briefcase": "Briefcase",
         "Key": "Key",
         "Hammer": "Hammer"
+      },
+      "errors": {
+        "nameRequired": "Enter the location name",
+        "codeInvalid": "The code may have up to 20 characters: letters, digits, \"-\", \"_\" and \"/\""
       }
     },
     "categories": {
@@ -9514,6 +9524,13 @@
         "qrToken": "QR Token",
         "scanUrl": "Scan URL"
       }
+    },
+    "archive": {
+      "title": "Archive location {name}?",
+      "description": "The location leaves the tree and its QR code is released. Its movement history stays. A location that holds stock, a container or child locations, or the receiving location, can't be archived.",
+      "cancel": "Cancel",
+      "confirm": "Archive {name}",
+      "archiving": "Archiving…"
     }
   },
   "publicOrgProfile": {

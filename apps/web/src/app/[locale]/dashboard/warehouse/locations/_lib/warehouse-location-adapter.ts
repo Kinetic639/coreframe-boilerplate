@@ -99,12 +99,22 @@ function centimetersToMeters(value: number | null | undefined) {
   return value && value > 0 ? value / 100 : null;
 }
 
+/**
+ * The code is saved exactly as typed (trimmed). It used to be rewritten
+ * silently ("A.01" became "A-01", long codes were cut), so a movement import
+ * looking up the code it knew found nothing. The form and the server validate it.
+ */
 function normalizeLocationCode(value: string | null | undefined) {
-  const cleaned = value
-    ?.trim()
-    .replace(/[^A-Za-z0-9_/-]/g, "-")
-    .slice(0, 20);
-  return cleaned || null;
+  return value?.trim() || null;
+}
+
+function positiveOrNull(value: number | null | undefined) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** A map role the map editor set (a placed unit or segment) belongs to the map. */
+function isFormOwnedMapRole(role: WarehouseLocation["map_role"] | null | undefined) {
+  return !role || role === "logical" || role === "layout_root";
 }
 
 function normalizeParentId(value: string | null | undefined) {
@@ -188,7 +198,7 @@ export function warehouseLocationsToAmbra(locations: WarehouseLocation[]): Logic
         width: metersToCentimeters(location.physical_width_m),
         height: metersToCentimeters(location.physical_height_m),
         depth: metersToCentimeters(location.physical_depth_m),
-        weightCapacity: 0,
+        weightCapacity: location.weight_capacity_kg ?? 0,
       },
       assignment: {
         allowedCategories: [],
@@ -224,45 +234,93 @@ export function ambraLocationToCreateInput(location: LogicalLocation): CreateLoc
     physical_width_m: centimetersToMeters(location.physicalMetadata?.width),
     physical_height_m: centimetersToMeters(location.physicalMetadata?.height),
     physical_depth_m: centimetersToMeters(location.physicalMetadata?.depth),
+    weight_capacity_kg: positiveOrNull(location.physicalMetadata?.weightCapacity),
     sort_order: location.sortOrder,
   };
 }
 
+/**
+ * The edit form sends every field it shows. Only what differs from the stored
+ * location is written, so an edit never resets what the form does not own:
+ * a map role set by the map editor, the stock flag of an unchanged type, or the
+ * dimensions the form rounds to centimetres.
+ */
 export function ambraLocationToUpdateInput(
-  location: Partial<LogicalLocation> & { id: string }
+  location: Partial<LogicalLocation> & { id: string },
+  stored?: WarehouseLocation
 ): UpdateLocationInput & { id: string } {
+  const input: UpdateLocationInput & { id: string } = { id: location.id };
+  const changed = <T>(next: T, current: T | undefined) => !stored || next !== current;
+
+  if (location.name !== undefined) {
+    const name = location.name.trim();
+    if (changed(name, stored?.name)) input.name = name;
+  }
+  if (location.code !== undefined) {
+    const code = normalizeLocationCode(location.code);
+    if (changed(code, stored?.code ?? null)) input.code = code;
+  }
+  if (location.description !== undefined) {
+    const description = location.description?.trim() || null;
+    if (changed(description, stored?.description ?? null)) input.description = description;
+  }
+  if (location.parentId !== undefined) {
+    const parentId = normalizeParentId(location.parentId);
+    if (changed(parentId, stored?.parent_id ?? null)) input.parent_id = parentId;
+  }
+
   const physicalKind = location.physicalKind;
   const physicalDefinition = physicalKind ? PHYSICAL_LOCATION_KINDS[physicalKind] : null;
+  if (location.icon !== undefined) {
+    const icon = location.icon || physicalDefinition?.iconName || null;
+    if (changed(icon, stored?.icon_name ?? null)) input.icon_name = icon;
+  }
+  // The tree shows a type colour, not the stored one: only a colour the person
+  // picked in the form is written, never the shown default over a custom hex.
+  const shownColor = stored ? warehouseLocationsToAmbra([stored])[0]?.color : undefined;
+  if (location.color !== undefined && location.color !== shownColor) {
+    const color = normalizeColor(location.color);
+    if (color !== null && changed(color, stored?.color ?? null)) input.color = color;
+  }
 
-  return {
-    id: location.id,
-    ...(location.name !== undefined ? { name: location.name.trim() } : {}),
-    ...(location.code !== undefined ? { code: normalizeLocationCode(location.code) } : {}),
-    ...(location.description !== undefined
-      ? { description: location.description?.trim() || null }
-      : {}),
-    ...(location.parentId !== undefined ? { parent_id: normalizeParentId(location.parentId) } : {}),
-    ...(location.icon !== undefined
-      ? { icon_name: location.icon || physicalDefinition?.iconName || null }
-      : {}),
-    ...(location.color !== undefined ? { color: normalizeColor(location.color) } : {}),
-    ...(physicalKind ? { storage_mode: physicalKind } : {}),
-    ...(location.stockPolicy !== undefined
-      ? { allow_top_storage: location.stockPolicy === "stockable" }
-      : {}),
-    ...(location.stockPolicy !== undefined
-      ? { can_store_inventory: location.stockPolicy === "stockable" }
-      : {}),
-    ...(physicalKind ? { map_role: physicalKind === "warehouse" ? "layout_root" : "logical" } : {}),
-    ...(location.physicalMetadata?.width !== undefined
-      ? { physical_width_m: centimetersToMeters(location.physicalMetadata.width) }
-      : {}),
-    ...(location.physicalMetadata?.height !== undefined
-      ? { physical_height_m: centimetersToMeters(location.physicalMetadata.height) }
-      : {}),
-    ...(location.physicalMetadata?.depth !== undefined
-      ? { physical_depth_m: centimetersToMeters(location.physicalMetadata.depth) }
-      : {}),
-    ...(location.sortOrder !== undefined ? { sort_order: location.sortOrder } : {}),
-  };
+  const kindChanged =
+    physicalKind !== undefined &&
+    changed(physicalKind, stored ? resolvePhysicalKind(stored) : undefined);
+  if (physicalKind && kindChanged) {
+    input.storage_mode = physicalKind;
+    if (isFormOwnedMapRole(stored?.map_role)) {
+      input.map_role = physicalKind === "warehouse" ? "layout_root" : "logical";
+    }
+  }
+  if (location.stockPolicy !== undefined) {
+    const stockable = location.stockPolicy === "stockable";
+    if (changed(stockable, stored?.can_store_inventory)) {
+      input.can_store_inventory = stockable;
+      input.allow_top_storage = stockable;
+    }
+  }
+
+  const metadata = location.physicalMetadata;
+  if (metadata) {
+    const sameCentimetres = (next: number | undefined, meters: number | null | undefined) =>
+      stored !== undefined && (next ?? 0) === metersToCentimeters(meters);
+    if (metadata.width !== undefined && !sameCentimetres(metadata.width, stored?.physical_width_m))
+      input.physical_width_m = centimetersToMeters(metadata.width);
+    if (
+      metadata.height !== undefined &&
+      !sameCentimetres(metadata.height, stored?.physical_height_m)
+    )
+      input.physical_height_m = centimetersToMeters(metadata.height);
+    if (metadata.depth !== undefined && !sameCentimetres(metadata.depth, stored?.physical_depth_m))
+      input.physical_depth_m = centimetersToMeters(metadata.depth);
+    const weight = metadata.weightCapacity;
+    if (weight !== undefined) {
+      const kg = positiveOrNull(weight);
+      if (changed(kg, stored?.weight_capacity_kg ?? null)) input.weight_capacity_kg = kg;
+    }
+  }
+  if (location.sortOrder !== undefined && changed(location.sortOrder, stored?.sort_order)) {
+    input.sort_order = location.sortOrder;
+  }
+  return input;
 }

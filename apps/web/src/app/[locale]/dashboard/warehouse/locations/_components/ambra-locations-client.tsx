@@ -263,7 +263,11 @@ export function AmbraLocationsClient({
   };
 
   const handleUpdateLocation = async (location: Partial<LogicalLocation> & { id: string }) => {
-    const updated = await updateLocation.mutateAsync(ambraLocationToUpdateInput(location));
+    const stored = storedLocations.find((item) => item.id === location.id);
+    const input = ambraLocationToUpdateInput(location, stored);
+    // Nothing differs from what is stored: no write, no "updated" toast.
+    if (Object.keys(input).length === 1) return;
+    const updated = await updateLocation.mutateAsync(input);
     const [updatedAmbraLocation] = warehouseLocationsToAmbra([updated]);
     if (!updatedAmbraLocation) return;
 

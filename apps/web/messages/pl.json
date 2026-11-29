@@ -1549,6 +1549,12 @@
     "locationUpdateFailed": "Nie udało się zaktualizować lokalizacji",
     "locationDeleted": "Lokalizacja została usunięta",
     "locationDeleteFailed": "Nie udało się usunąć lokalizacji",
+    "locationArchived": "Lokalizacja została zarchiwizowana",
+    "locationCodeDuplicateInBranch": "Lokalizacja z tym kodem już istnieje w tym oddziale",
+    "locationArchiveHasStock": "Nie można zarchiwizować: w lokalizacji jest towar albo rezerwacja. Najpierw go przesuń.",
+    "locationArchiveHasContainers": "Nie można zarchiwizować: w lokalizacji stoi kontener. Najpierw go przesuń.",
+    "locationArchiveHasChildren": "Nie można zarchiwizować: lokalizacja ma podlokalizacje. Najpierw je przenieś albo zarchiwizuj.",
+    "locationArchiveIsReceiving": "Nie można zarchiwizować strefy przyjęć oddziału, bo korzystają z niej przyjęcia i rozlokowanie.",
     "locationReorderFailed": "Nie udało się zmienić kolejności lokalizacji",
     "locationGroupCreated": "Grupa została utworzona",
     "locationGroupCreateFailed": "Nie udało się utworzyć grupy",
@@ -9497,6 +9503,10 @@
         "Briefcase": "Teczka",
         "Key": "Klucz",
         "Hammer": "Młotek"
+      },
+      "errors": {
+        "nameRequired": "Podaj nazwę lokalizacji",
+        "codeInvalid": "Kod może mieć do 20 znaków: litery, cyfry, „-”, „_” i „/”"
       }
     },
     "categories": {
@@ -9597,6 +9607,13 @@
         "qrToken": "Token QR",
         "scanUrl": "Adres URL skanowania"
       }
+    },
+    "archive": {
+      "title": "Zarchiwizować lokalizację {name}?",
+      "description": "Lokalizacja zniknie z drzewa, a jej kod QR zostanie zwolniony. Historia ruchów zostaje. Nie da się zarchiwizować lokalizacji, w której jest towar, kontener albo podlokalizacje, ani strefy przyjęć.",
+      "cancel": "Anuluj",
+      "confirm": "Archiwizuj {name}",
+      "archiving": "Archiwizuję…"
     }
   },
   "publicOrgProfile": {

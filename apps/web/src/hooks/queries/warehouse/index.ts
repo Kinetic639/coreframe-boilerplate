@@ -38,6 +38,11 @@ import {
 } from "@/app/actions/warehouse/shapes";
 import { setBranchPublicWarehouseMapsAction } from "@/app/actions/warehouse/public-maps";
 import type { WarehouseLocation, WarehouseLocationGroup } from "@/lib/warehouse/location-tree";
+import {
+  LOCATION_ARCHIVE_ERRORS,
+  LOCATION_CODE_TAKEN,
+  LOCATION_CODE_TAKEN_SAME_PARENT,
+} from "@/lib/warehouse/location-errors";
 import type {
   WarehouseLayout,
   WarehouseLayoutWithShapes,
@@ -74,8 +79,18 @@ function getWarehouseFeedbackErrorMessage(
   fallbackKey: string
 ) {
   switch (error.message) {
-    case "A location with this code already exists under the same parent location":
+    case LOCATION_CODE_TAKEN_SAME_PARENT:
       return t("locationCodeDuplicateSameParent");
+    case LOCATION_CODE_TAKEN:
+      return t("locationCodeDuplicateInBranch");
+    case LOCATION_ARCHIVE_ERRORS.LOCATION_HAS_STOCK:
+      return t("locationArchiveHasStock");
+    case LOCATION_ARCHIVE_ERRORS.LOCATION_HAS_CONTAINERS:
+      return t("locationArchiveHasContainers");
+    case LOCATION_ARCHIVE_ERRORS.LOCATION_HAS_CHILDREN:
+      return t("locationArchiveHasChildren");
+    case LOCATION_ARCHIVE_ERRORS.LOCATION_IS_RECEIVING:
+      return t("locationArchiveIsReceiving");
     default:
       return error.message || t(fallbackKey as never);
   }
@@ -301,10 +316,10 @@ export function useDeleteLocationMutation(branchId: string | null | undefined) {
       } else {
         queryClient.invalidateQueries({ queryKey: warehouseKeys.locations() });
       }
-      toast.success(t("locationDeleted"));
+      toast.success(t("locationArchived"));
     },
     onError: (err: Error) => {
-      toast.error(err.message || t("locationDeleteFailed"));
+      toast.error(getWarehouseFeedbackErrorMessage(t, err, "locationDeleteFailed"));
     },
   });
 }
