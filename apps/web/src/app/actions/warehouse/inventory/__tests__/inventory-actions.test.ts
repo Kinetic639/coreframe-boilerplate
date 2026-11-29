@@ -35,6 +35,8 @@ vi.mock("@/server/services/inventory-products.service", () => ({
     verifyImageTarget: vi.fn(),
     addImageRecord: vi.fn(),
     assignExistingImageToVariant: vi.fn(),
+    addVariantCode: vi.fn(),
+    removeVariantCode: vi.fn(),
   },
 }));
 
@@ -60,6 +62,7 @@ vi.mock("@/server/services/inventory-movements.service", () => ({
 }));
 
 import {
+  addInventoryVariantCodeAction,
   assignInventoryVariantGalleryImageAction,
   adjustStockAction,
   createEnhancedInventoryProductAction,
@@ -68,6 +71,7 @@ import {
   createMovementImportProductsAction,
   issueStockAction,
   receiveStockAction,
+  removeInventoryVariantCodeAction,
   saveInventoryProductAction,
   reverseMovementAction,
   transferStockAction,
@@ -685,6 +689,211 @@ describe("quick import product creation", () => {
 
     expect(result).toEqual({ success: false, error: "Unit is required for NEW-1" });
     expect(InventoryProductsService.createEnhancedProduct).not.toHaveBeenCalled();
+  });
+
+  it("links the delivery sender as primary supplier of newly created parts only", async () => {
+    const PARTY_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const FOREIGN_PARTY_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const partiesIn = vi.fn().mockResolvedValue({ data: [{ id: PARTY_ID }], error: null });
+    vi.mocked(createClient).mockResolvedValue({
+      from: (table: string) => {
+        if (table === "crm_parties") {
+          return { select: () => ({ eq: () => ({ is: () => ({ in: partiesIn }) }) }) };
+        }
+        if (table === "warehouse_item_suppliers") return { insert };
+        throw new Error(`Unexpected table ${table}`);
+      },
+    } as never);
+    vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          key: "k1",
+          product_id: PRODUCT_ID,
+          variant_id: VARIANT_ID,
+          sku: "NEW-1",
+          product_name: "New part",
+          unit_id: UNIT_ID,
+          existing: false,
+        },
+        {
+          key: "k2",
+          product_id: IMAGE_ID,
+          variant_id: IMAGE_ID,
+          sku: "OLD-1",
+          product_name: "Known part",
+          unit_id: UNIT_ID,
+          existing: true,
+        },
+        {
+          key: "k3",
+          product_id: OTHER_UNIT_ID,
+          variant_id: OTHER_UNIT_ID,
+          sku: "NEW-2",
+          product_name: "Other part",
+          unit_id: UNIT_ID,
+          existing: false,
+        },
+      ],
+    });
+
+    const result = await createMovementImportProductsAction({
+      products: [
+        { ...products[0], supplier_party_id: PARTY_ID },
+        { ...products[1], supplier_party_id: PARTY_ID },
+        {
+          key: "k3",
+          sku: "NEW-2",
+          name: "Other part",
+          unit_id: UNIT_ID,
+          unit_code: "SZT",
+          supplier_party_id: FOREIGN_PARTY_ID,
+        },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(partiesIn).toHaveBeenCalledWith("id", [PARTY_ID, FOREIGN_PARTY_ID]);
+    expect(insert).toHaveBeenCalledWith([
+      {
+        organization_id: ORG_ID,
+        item_id: PRODUCT_ID,
+        party_id: PARTY_ID,
+        is_primary: true,
+        created_by: USER_ID,
+      },
+    ]);
+  });
+
+  it("does not touch suppliers when the import has no sender", async () => {
+    const from = vi.fn();
+    vi.mocked(createClient).mockResolvedValue({ from } as never);
+    vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          key: "k1",
+          product_id: PRODUCT_ID,
+          variant_id: VARIANT_ID,
+          sku: "NEW-1",
+          product_name: "New part",
+          unit_id: UNIT_ID,
+          existing: false,
+        },
+      ],
+    });
+
+    const result = await createMovementImportProductsAction({ products: [products[0]] });
+
+    expect(result.success).toBe(true);
+    expect(from).not.toHaveBeenCalled();
+  });
+});
+
+describe("other product codes", () => {
+  const CODE_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+  it("refuses to add a code without product management permission", async () => {
+    const result = await addInventoryVariantCodeAction({
+      product_id: PRODUCT_ID,
+      variant_id: VARIANT_ID,
+      code: "5E3 845 011 A",
+    });
+
+    expect(result).toEqual({ success: false, error: "Unauthorized" });
+    expect(InventoryProductsService.addVariantCode).not.toHaveBeenCalled();
+  });
+
+  it("rejects a code with no letter or digit", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+
+    const result = await addInventoryVariantCodeAction({
+      product_id: PRODUCT_ID,
+      variant_id: VARIANT_ID,
+      code: " -/ ",
+    });
+
+    expect(result.success).toBe(false);
+    expect(InventoryProductsService.addVariantCode).not.toHaveBeenCalled();
+  });
+
+  it("adds a trimmed code and records it in the audit trail", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductsService.addVariantCode).mockResolvedValue({
+      success: true,
+      data: {
+        id: CODE_ID,
+        variant_id: VARIANT_ID,
+        code: "5E3 845 011 A",
+        note: null,
+        created_at: "2026-11-29T10:00:00Z",
+      },
+    } as never);
+
+    const result = await addInventoryVariantCodeAction({
+      product_id: PRODUCT_ID,
+      variant_id: VARIANT_ID,
+      code: "  5E3 845 011 A  ",
+    });
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductsService.addVariantCode).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      expect.objectContaining({
+        product_id: PRODUCT_ID,
+        variant_id: VARIANT_ID,
+        code: "5E3 845 011 A",
+      }),
+      USER_ID
+    );
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ actionKey: "warehouse.inventory.product.code.added" })
+    );
+  });
+
+  it("passes a duplicate-code message through without an audit event", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductsService.addVariantCode).mockResolvedValue({
+      success: false,
+      error: "Kod AB-1 ma już produkt Klocki (AB1)",
+    } as never);
+
+    const result = await addInventoryVariantCodeAction({
+      product_id: PRODUCT_ID,
+      variant_id: VARIANT_ID,
+      code: "AB-1",
+    });
+
+    expect(result).toEqual({ success: false, error: "Kod AB-1 ma już produkt Klocki (AB1)" });
+    expect(eventService.emit).not.toHaveBeenCalled();
+  });
+
+  it("removes a code and records it in the audit trail", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+    vi.mocked(InventoryProductsService.removeVariantCode).mockResolvedValue({
+      success: true,
+      data: { id: CODE_ID },
+    } as never);
+
+    const result = await removeInventoryVariantCodeAction({
+      product_id: PRODUCT_ID,
+      code_id: CODE_ID,
+    });
+
+    expect(result.success).toBe(true);
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ actionKey: "warehouse.inventory.product.code.removed" })
+    );
   });
 });
 

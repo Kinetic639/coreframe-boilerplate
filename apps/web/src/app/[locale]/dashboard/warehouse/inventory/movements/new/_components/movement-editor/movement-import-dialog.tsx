@@ -806,12 +806,17 @@ export function MovementImportDialog({
 
           const ambiguousKeys = new Set<string>();
           const missingByKey = new Map<string, EditableLine>();
-          for (const line of nextDocuments.flatMap((document) => document.lines)) {
-            if (line.variant_id || !line.raw_product_code) continue;
-            const key = rawProductKey(line);
-            if (!key) continue;
-            if (isProductAmbiguous(line)) ambiguousKeys.add(key);
-            else if (!missingByKey.has(key)) missingByKey.set(key, line);
+          const supplierByKey = new Map<string, string>();
+          for (const document of nextDocuments) {
+            const supplierId = document.sender_details?.crmPartyId;
+            for (const line of document.lines) {
+              if (line.variant_id || !line.raw_product_code) continue;
+              const key = rawProductKey(line);
+              if (!key) continue;
+              if (isProductAmbiguous(line)) ambiguousKeys.add(key);
+              else if (!missingByKey.has(key)) missingByKey.set(key, line);
+              if (supplierId && !supplierByKey.has(key)) supplierByKey.set(key, supplierId);
+            }
           }
           for (const key of ambiguousKeys) missingByKey.delete(key);
 
@@ -836,6 +841,7 @@ export function MovementImportDialog({
                   name: name.slice(0, 200),
                   unit_id: line.unit_id,
                   unit_code: unit?.code ?? "",
+                  supplier_party_id: supplierByKey.get(key) ?? null,
                 },
               ];
             });
@@ -1184,6 +1190,7 @@ export function MovementImportDialog({
             name,
             unit_id: unitId,
             unit_code: unit?.code ?? first.raw_unit ?? "",
+            supplier_party_id: selectedDocument?.sender_details?.crmPartyId ?? null,
           },
         ];
       }),

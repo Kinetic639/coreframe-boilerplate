@@ -45,6 +45,8 @@ import {
   archiveInventoryUnitConversionSchema,
   archiveInventoryUnitSchema,
   addCollectionItemSchema,
+  addInventoryVariantCodeSchema,
+  removeInventoryVariantCodeSchema,
   acceptBranchTransferSchema,
   assignInventoryVariantGalleryImageSchema,
   adjustStockSchema,
@@ -500,6 +502,41 @@ export async function assignInventoryVariantGalleryImageAction(rawInput: unknown
  * file (a variant gallery shares the product's photo). Best effort: a file that
  * cannot be removed only costs storage, so the save itself never fails on it.
  */
+/**
+ * Parts created while importing a delivery get the delivery's sender (a CRM
+ * counterparty) as their primary supplier. Only counterparties of this
+ * organization are linked; a failure here never fails the import, the part
+ * just stays without a supplier.
+ */
+async function linkImportSuppliers(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  userId: string,
+  links: Array<{ product_id: string; party_id: string }>
+) {
+  if (links.length === 0) return;
+  const partyIds = [...new Set(links.map((link) => link.party_id))];
+  const { data: parties, error } = await supabase
+    .from("crm_parties")
+    .select("id")
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .in("id", partyIds);
+  if (error) return;
+  const known = new Set(((parties ?? []) as Array<{ id: string }>).map((party) => party.id));
+  const rows = links
+    .filter((link) => known.has(link.party_id))
+    .map((link) => ({
+      organization_id: orgId,
+      item_id: link.product_id,
+      party_id: link.party_id,
+      is_primary: true,
+      created_by: userId,
+    }));
+  if (rows.length === 0) return;
+  await supabase.from("warehouse_item_suppliers").insert(rows);
+}
+
 async function removeDeletedImageFiles(
   supabase: Awaited<ReturnType<typeof createClient>>,
   orgId: string,
@@ -542,6 +579,82 @@ async function removeDeletedImageFiles(
     if (files.length > 0) await supabase.storage.from("inventory-item-images").remove(files);
   } catch {
     // Leftover files are swept by scripts/image-backfill; nothing to tell the user.
+  }
+}
+
+/** Adds another code (old supplier code, OE number) to a product's variant. */
+export async function addInventoryVariantCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = addInventoryVariantCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductsService.addVariantCode(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        product_id: parsed.data.product_id,
+        variant_id: parsed.data.variant_id,
+        code: parsed.data.code,
+        note: parsed.data.note,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.code.added",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: {
+          product_id: parsed.data.product_id,
+          variant_id: parsed.data.variant_id,
+          code_id: result.data.id,
+          code: result.data.code,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Removes another code from a product's variant (kept in history). */
+export async function removeInventoryVariantCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = removeInventoryVariantCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductsService.removeVariantCode(
+      supabase,
+      auth.context.app.activeOrgId,
+      { product_id: parsed.data.product_id, code_id: parsed.data.code_id },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.code.removed",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: { product_id: parsed.data.product_id, code_id: parsed.data.code_id },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
   }
 }
 
@@ -3468,6 +3581,17 @@ export async function createMovementImportProductsAction(rawInput: unknown) {
           unitCodes.set(unit.id, unit.code);
         }
       }
+      await linkImportSuppliers(
+        supabase,
+        auth.context.app.activeOrgId,
+        userId,
+        batch.data.flatMap((row) => {
+          const partyId = requested.get(row.key)?.supplier_party_id;
+          return !row.existing && partyId
+            ? [{ product_id: row.product_id, party_id: partyId }]
+            : [];
+        })
+      );
       for (const row of batch.data) {
         const product = requested.get(row.key);
         if (!product) continue;
