@@ -80,6 +80,40 @@ export async function assignFixedProductsAction(rawInput: unknown) {
   }
 }
 
+export async function assignFixedGroupsAction(rawInput: unknown) {
+  try {
+    const auth = await requireBranchContext(WAREHOUSE_LOCATIONS_MANAGE);
+    if (!auth) return { success: false as const, error: "unauthorized" };
+    const parsed = z
+      .object({
+        locationId: z.string().uuid(),
+        groupIds: z.array(z.string().uuid()).min(1).max(50),
+      })
+      .safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: "invalid_input" };
+    const supabase = await createClient();
+    const location = await locationInBranch(
+      supabase,
+      auth.orgId,
+      auth.branchId,
+      parsed.data.locationId
+    );
+    if (!location) return { success: false as const, error: "location_not_found" };
+    if (location.purpose !== "fixed") return { success: false as const, error: "not_fixed" };
+    return LocationFixedAssignmentsService.assignGroups(
+      supabase,
+      auth.orgId,
+      auth.branchId,
+      parsed.data.locationId,
+      parsed.data.groupIds,
+      auth.userId
+    );
+  } catch {
+    return { success: false as const, error: "unexpected" };
+  }
+}
+
+/** Removes a product or group assignment (one putaway rule). */
 export async function unassignFixedProductAction(rawInput: unknown) {
   try {
     const auth = await requireBranchContext(WAREHOUSE_LOCATIONS_MANAGE);

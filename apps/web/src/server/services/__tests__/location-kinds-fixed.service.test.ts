@@ -19,7 +19,7 @@ function makeClient(results: unknown[]) {
       calls.push({ table, method, args });
       return chain;
     };
-  for (const m of ["select", "eq", "in", "is", "not", "order", "limit", "update", "delete"]) {
+  for (const m of ["select", "eq", "in", "is", "not", "or", "order", "limit", "update", "delete"]) {
     chain[m] = vi.fn(record(m));
   }
   chain.insert = vi.fn((...args: unknown[]) => {
@@ -127,6 +127,75 @@ describe("LocationFixedAssignmentsService", () => {
       success: true,
       data: { p1: { productId: "p1", locationId: "k12" } },
     });
+  });
+
+  it("falls back to the group rule, then the main group rule", async () => {
+    const loc = (id: string, archived = false) => ({
+      destination_location_id: id,
+      warehouse_locations: { deleted_at: archived ? "2026-01-01" : null },
+    });
+    const { supabase } = makeClient([
+      // product rules: only p1 has one
+      { data: [{ product_id: "p1", group_id: null, ...loc("own") }], error: null },
+      // products p2 (subgroup sub), p3 (main group main), p4 (no group)
+      {
+        data: [
+          { id: "p2", group_id: "sub" },
+          { id: "p3", group_id: "main2" },
+          { id: "p4", group_id: null },
+        ],
+        error: null,
+      },
+      // groups
+      {
+        data: [
+          { id: "sub", parent_id: "main" },
+          { id: "main2", parent_id: null },
+        ],
+        error: null,
+      },
+      // group rules: the main group covers its subgroup; main2 only on an archived place
+      {
+        data: [
+          { product_id: null, group_id: "main", ...loc("shelf-main") },
+          { product_id: null, group_id: "main2", ...loc("gone", true) },
+        ],
+        error: null,
+      },
+    ]);
+    const res = await LocationFixedAssignmentsService.placementsForProducts(
+      supabase,
+      "org",
+      "branch",
+      ["p1", "p2", "p3", "p4"]
+    );
+    expect(res).toEqual({
+      success: true,
+      data: {
+        p1: { productId: "p1", locationId: "own" },
+        p2: { productId: "p2", locationId: "shelf-main" },
+      },
+    });
+  });
+
+  it("adds only groups not yet assigned to the location", async () => {
+    const { supabase, calls } = makeClient([
+      { data: [{ group_id: "g1" }], error: null },
+      { error: null },
+    ]);
+    const res = await LocationFixedAssignmentsService.assignGroups(
+      supabase,
+      "org",
+      "branch",
+      "loc",
+      ["g1", "g2"],
+      "user"
+    );
+    expect(res).toEqual({ success: true, data: { added: 1 } });
+    const rows = calls.find((c) => c.method === "insert")?.args[0] as Record<string, unknown>[];
+    expect(rows).toEqual([
+      expect.objectContaining({ group_id: "g2", destination_location_id: "loc" }),
+    ]);
   });
 
   it("asks nothing for an empty product list", async () => {

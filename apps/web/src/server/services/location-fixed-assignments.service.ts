@@ -2,12 +2,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
-/** A product with a fixed home location ("stałe miejsce"). */
+/** A product or product group with a fixed home location ("stałe miejsce"). */
 export interface FixedAssignment {
   id: string;
   locationId: string;
-  productId: string;
+  target: "product" | "group";
+  /** Set when target is "product". */
+  productId: string | null;
   productName: string | null;
+  /** Set when target is "group". */
+  groupId: string | null;
+  groupName: string | null;
   priority: number;
 }
 
@@ -18,28 +23,44 @@ export interface FixedPlacement {
 }
 
 const RULE_COLUMNS =
-  "id, destination_location_id, product_id, priority, inventory_products!inventory_putaway_rules_product_fk(name)" as const;
+  "id, destination_location_id, product_id, group_id, priority, inventory_products!inventory_putaway_rules_product_fk(name), inventory_product_groups!inventory_putaway_rules_group_fk(name)" as const;
+
+type Named = { name: string | null } | { name: string | null }[] | null;
 
 type RuleRow = {
   id: string;
   destination_location_id: string;
   product_id: string | null;
+  group_id: string | null;
   priority: number;
-  inventory_products: { name: string | null } | { name: string | null }[] | null;
+  inventory_products: Named;
+  inventory_product_groups: Named;
 };
 
+const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
+
 function toAssignment(row: RuleRow): FixedAssignment {
-  const product = Array.isArray(row.inventory_products)
-    ? row.inventory_products[0]
-    : row.inventory_products;
   return {
     id: row.id,
     locationId: row.destination_location_id,
-    productId: row.product_id ?? "",
-    productName: product?.name ?? null,
+    target: row.group_id ? "group" : "product",
+    productId: row.product_id,
+    productName: one(row.inventory_products)?.name ?? null,
+    groupId: row.group_id,
+    groupName: one(row.inventory_product_groups)?.name ?? null,
     priority: row.priority,
   };
 }
+
+type PlacementRow = {
+  product_id: string | null;
+  group_id: string | null;
+  destination_location_id: string;
+  warehouse_locations: { deleted_at: string | null } | { deleted_at: string | null }[] | null;
+};
+
+const PLACEMENT_COLUMNS =
+  "product_id, group_id, destination_location_id, priority, warehouse_locations!inventory_putaway_rules_destination_location_fk(deleted_at)" as const;
 
 /**
  * Fixed locations: products assigned to a home location, stored as putaway
@@ -61,7 +82,7 @@ export class LocationFixedAssignmentsService {
       .eq("destination_location_id", locationId)
       .eq("is_active", true)
       .is("deleted_at", null)
-      .not("product_id", "is", null)
+      .or("product_id.not.is.null,group_id.not.is.null")
       .order("priority", { ascending: true });
     if (error) return { success: false, error: error.message };
     return { success: true, data: ((data ?? []) as unknown as RuleRow[]).map(toAssignment) };
@@ -111,6 +132,50 @@ export class LocationFixedAssignmentsService {
     return { success: true, data: { added: rows.length } };
   }
 
+  /** Assigns product groups to a location. A group already assigned there is skipped. */
+  static async assignGroups(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string,
+    locationId: string,
+    groupIds: string[],
+    userId: string
+  ): Promise<ServiceResult<{ added: number }>> {
+    const unique = Array.from(new Set(groupIds));
+    if (unique.length === 0) return { success: true, data: { added: 0 } };
+
+    const { data: existing, error: existingError } = await supabase
+      .from("inventory_putaway_rules")
+      .select("group_id")
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .eq("destination_location_id", locationId)
+      .is("deleted_at", null)
+      .in("group_id", unique);
+    if (existingError) return { success: false, error: existingError.message };
+
+    const taken = new Set(
+      ((existing ?? []) as { group_id: string | null }[]).map((r) => r.group_id)
+    );
+    const rows = unique
+      .filter((id) => !taken.has(id))
+      .map((groupId) => ({
+        organization_id: orgId,
+        branch_id: branchId,
+        group_id: groupId,
+        destination_location_id: locationId,
+        priority: 0,
+        is_active: true,
+        created_by: userId,
+        updated_by: userId,
+      }));
+    if (rows.length === 0) return { success: true, data: { added: 0 } };
+
+    const { error } = await supabase.from("inventory_putaway_rules").insert(rows);
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: { added: rows.length } };
+  }
+
   static async unassign(
     supabase: SupabaseClient,
     orgId: string,
@@ -130,8 +195,10 @@ export class LocationFixedAssignmentsService {
   }
 
   /**
-   * The fixed location of each product, for putaway suggestions: the active
-   * rule with the lowest priority, on a location that is not archived.
+   * The fixed location of each product, for putaway suggestions. A rule for
+   * the product wins; otherwise a rule for its group; otherwise a rule for the
+   * main group above it. Within one level the lowest priority wins, and rules
+   * on archived locations are skipped.
    */
   static async placementsForProducts(
     supabase: SupabaseClient,
@@ -142,11 +209,14 @@ export class LocationFixedAssignmentsService {
     const unique = Array.from(new Set(productIds)).filter(Boolean);
     if (unique.length === 0) return { success: true, data: {} };
 
+    const usable = (row: PlacementRow) => {
+      const location = one(row.warehouse_locations);
+      return !!location && !location.deleted_at;
+    };
+
     const { data, error } = await supabase
       .from("inventory_putaway_rules")
-      .select(
-        "product_id, destination_location_id, priority, warehouse_locations!inventory_putaway_rules_destination_location_fk(deleted_at)"
-      )
+      .select(PLACEMENT_COLUMNS)
       .eq("organization_id", orgId)
       .eq("branch_id", branchId)
       .eq("is_active", true)
@@ -156,21 +226,71 @@ export class LocationFixedAssignmentsService {
     if (error) return { success: false, error: error.message };
 
     const out: Record<string, FixedPlacement> = {};
-    for (const row of (data ?? []) as unknown as Array<{
-      product_id: string;
-      destination_location_id: string;
-      warehouse_locations: { deleted_at: string | null } | { deleted_at: string | null }[] | null;
-    }>) {
-      const location = Array.isArray(row.warehouse_locations)
-        ? row.warehouse_locations[0]
-        : row.warehouse_locations;
-      if (!location || location.deleted_at) continue;
-      if (!out[row.product_id]) {
-        out[row.product_id] = {
-          productId: row.product_id,
-          locationId: row.destination_location_id,
-        };
-      }
+    for (const row of (data ?? []) as unknown as PlacementRow[]) {
+      if (!row.product_id || !usable(row) || out[row.product_id]) continue;
+      out[row.product_id] = { productId: row.product_id, locationId: row.destination_location_id };
+    }
+
+    const missing = unique.filter((id) => !out[id]);
+    if (missing.length === 0) return { success: true, data: out };
+
+    // Group rules for the products without a product rule.
+    const { data: products, error: productsError } = await supabase
+      .from("inventory_products")
+      .select("id, group_id")
+      .eq("organization_id", orgId)
+      .in("id", missing);
+    if (productsError) return { success: false, error: productsError.message };
+    const groupOf = new Map<string, string>();
+    for (const p of (products ?? []) as { id: string; group_id: string | null }[]) {
+      if (p.group_id) groupOf.set(p.id, p.group_id);
+    }
+    if (groupOf.size === 0) return { success: true, data: out };
+
+    const { data: groups, error: groupsError } = await supabase
+      .from("inventory_product_groups")
+      .select("id, parent_id")
+      .eq("organization_id", orgId)
+      .is("deleted_at", null)
+      .in("id", Array.from(new Set(groupOf.values())));
+    if (groupsError) return { success: false, error: groupsError.message };
+    const parentOf = new Map<string, string | null>();
+    for (const g of (groups ?? []) as { id: string; parent_id: string | null }[]) {
+      parentOf.set(g.id, g.parent_id);
+    }
+
+    const candidateGroups = new Set<string>();
+    for (const [id, parent] of parentOf) {
+      candidateGroups.add(id);
+      if (parent) candidateGroups.add(parent);
+    }
+    if (candidateGroups.size === 0) return { success: true, data: out };
+
+    const { data: groupRules, error: groupRulesError } = await supabase
+      .from("inventory_putaway_rules")
+      .select(PLACEMENT_COLUMNS)
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .eq("is_active", true)
+      .is("deleted_at", null)
+      .in("group_id", Array.from(candidateGroups))
+      .order("priority", { ascending: true });
+    if (groupRulesError) return { success: false, error: groupRulesError.message };
+
+    const locationOfGroup = new Map<string, string>();
+    for (const row of (groupRules ?? []) as unknown as PlacementRow[]) {
+      if (!row.group_id || !usable(row) || locationOfGroup.has(row.group_id)) continue;
+      locationOfGroup.set(row.group_id, row.destination_location_id);
+    }
+
+    for (const productId of missing) {
+      const groupId = groupOf.get(productId);
+      // A soft-deleted group is not in parentOf, so it gives no suggestion.
+      if (!groupId || !parentOf.has(groupId)) continue;
+      const parentId = parentOf.get(groupId) ?? null;
+      const locationId =
+        locationOfGroup.get(groupId) ?? (parentId ? locationOfGroup.get(parentId) : undefined);
+      if (locationId) out[productId] = { productId, locationId };
     }
     return { success: true, data: out };
   }
