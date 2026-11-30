@@ -12,40 +12,6 @@ import type {
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
-type BalanceRow = {
-  id: string;
-  location_id: string;
-  variant_id: string;
-  on_hand_quantity: number | string;
-  available_quantity: number | string | null;
-  reserved_quantity: number | string;
-  allocated_quantity: number | string;
-  blocked: number | string | null;
-  last_movement_id: string | null;
-};
-
-type MovementLineRow = {
-  id: string;
-  movement_id: string;
-  variant_id: string;
-  source_location_id: string | null;
-  destination_location_id: string | null;
-  unit_id: string;
-  quantity: number | string;
-};
-
-type MovementHeaderRow = {
-  id: string;
-  document_number: string | null;
-  draft_number: string | null;
-  movement_type_code: string;
-  status: string;
-  created_at: string;
-  posted_at: string | null;
-  posted_by: string | null;
-  created_by: string | null;
-};
-
 /**
  * Zone 6: the history shows what a movement IS, not its numeric code --
  * 801 / 311 / 312 move stock between locations, 261 issues it to a repair
@@ -83,21 +49,60 @@ function isMissingRelationError(error: { code?: string; message?: string } | nul
   return error?.code === "42P01" || /does not exist/i.test(error?.message ?? "");
 }
 
+/** PostgREST returns a to-one embed as an object, or as an array on older shapes. */
+function one<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+type PersonRow = { first_name: string | null; last_name: string | null; email: string | null };
+
+function personName(person: PersonRow | null): string | null {
+  if (!person) return null;
+  return [person.first_name, person.last_name].filter(Boolean).join(" ") || person.email || null;
+}
+
+/** variant → product (by its own FK, not the product's default variant) → base unit. */
+const VARIANT_EMBED =
+  "inventory_variants!inventory_balances_variant_fk(sku, product_id, inventory_products!inventory_variants_product_fk(name, inventory_units!inventory_products_base_unit_fk(code)))";
+
+type VariantEmbed = {
+  sku: string | null;
+  product_id?: string | null;
+  inventory_products:
+    | { name: string | null; inventory_units: { code: string | null } | null }
+    | { name: string | null; inventory_units: { code: string | null } | null }[]
+    | null;
+} | null;
+
+/** Rows per page when reading every balance of a branch. */
+const BALANCE_PAGE = 1000;
+/** Safety stop: a branch with more stock lines than this is read up to here. */
+const BALANCE_MAX = 50_000;
+/** Movement lines per history page. */
+export const MOVEMENT_PAGE = 50;
+/** Location ids per history query, so the request URL stays short. */
+const LOCATION_IDS_PER_QUERY = 120;
+
 export class AmbraLocationInventoryService {
+  /**
+   * What the location tree needs up front, in one round trip of three queries
+   * run side by side: every stock line with its names, the containers with
+   * their lines, and the putaway rules. The movement history is not part of it:
+   * it is read per location, page by page (listMovements).
+   */
   static async getSnapshot(
     supabase: SupabaseClient,
     orgId: string,
     branchId: string
   ): Promise<ServiceResult<AmbraLocationInventorySnapshot>> {
-    const [balances, movements, containers, putawayRules] = await Promise.all([
+    const [balances, containers, putawayRules] = await Promise.all([
       AmbraLocationInventoryService.listBalances(supabase, orgId, branchId),
-      AmbraLocationInventoryService.listMovements(supabase, orgId, branchId),
       AmbraLocationInventoryService.listContainers(supabase, orgId, branchId),
       AmbraLocationInventoryService.listPutawayRules(supabase, orgId, branchId),
     ]);
 
     if (balances.success === false) return { success: false, error: balances.error };
-    if (movements.success === false) return { success: false, error: movements.error };
     if (containers.success === false) return { success: false, error: containers.error };
     if (putawayRules.success === false) return { success: false, error: putawayRules.error };
 
@@ -105,7 +110,7 @@ export class AmbraLocationInventoryService {
       success: true,
       data: {
         balances: balances.data,
-        movements: movements.data,
+        movements: [],
         containers: containers.data,
         putawayRules: putawayRules.data,
       },
@@ -117,109 +122,62 @@ export class AmbraLocationInventoryService {
     orgId: string,
     branchId: string
   ): Promise<ServiceResult<LocationInventoryLine[]>> {
-    const { data, error } = await supabase
-      .from("inventory_balances")
-      .select(
-        "id, location_id, variant_id, on_hand_quantity, available_quantity, reserved_quantity, allocated_quantity, blocked, last_movement_id"
-      )
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .gt("on_hand_quantity", 0)
-      .limit(2000);
-    if (error) return { success: false, error: error.message };
-
-    const balances = (data ?? []) as BalanceRow[];
-    if (balances.length === 0) return { success: true, data: [] };
-
-    const variantIds = [...new Set(balances.map((balance) => balance.variant_id))];
-    const movementIds = [
-      ...new Set(
-        balances
-          .map((balance) => balance.last_movement_id)
-          .filter((id): id is string => Boolean(id))
-      ),
-    ];
-
-    const { data: variantsData, error: variantsError } = await supabase
-      .from("inventory_variants")
-      .select("id, product_id, sku")
-      .eq("organization_id", orgId)
-      .in("id", variantIds);
-    if (variantsError) return { success: false, error: variantsError.message };
-
-    const variants = (variantsData ?? []) as Array<{ id: string; product_id: string; sku: string }>;
-    const productIds = [...new Set(variants.map((variant) => variant.product_id))];
-    const { data: productsData, error: productsError } = productIds.length
-      ? await supabase
-          .from("inventory_products")
-          .select("id, name, base_unit_id")
-          .eq("organization_id", orgId)
-          .in("id", productIds)
-      : { data: [], error: null };
-    if (productsError) return { success: false, error: productsError.message };
-
-    const products = (productsData ?? []) as Array<{
+    type Row = {
       id: string;
-      name: string;
-      base_unit_id: string;
-    }>;
-    const unitIds = [...new Set(products.map((product) => product.base_unit_id))];
-    const { data: unitsData, error: unitsError } = unitIds.length
-      ? await supabase
-          .from("inventory_units")
-          .select("id, code")
-          .eq("organization_id", orgId)
-          .in("id", unitIds)
-      : { data: [], error: null };
-    if (unitsError) return { success: false, error: unitsError.message };
+      location_id: string;
+      variant_id: string;
+      on_hand_quantity: number | string;
+      available_quantity: number | string | null;
+      reserved_quantity: number | string;
+      allocated_quantity: number | string;
+      blocked: number | string | null;
+      inventory_variants: VariantEmbed | VariantEmbed[];
+      inventory_movement_headers:
+        | { document_number: string | null; draft_number: string | null }
+        | { document_number: string | null; draft_number: string | null }[]
+        | null;
+    };
 
-    const { data: movementsData, error: movementsError } = movementIds.length
-      ? await supabase
-          .from("inventory_movement_headers")
-          .select("id, document_number, draft_number")
-          .eq("organization_id", orgId)
-          .eq("branch_id", branchId)
-          .in("id", movementIds)
-      : { data: [], error: null };
-    if (movementsError) return { success: false, error: movementsError.message };
-
-    const variantsById = new Map(variants.map((variant) => [variant.id, variant]));
-    const productsById = new Map(products.map((product) => [product.id, product]));
-    const unitsById = new Map(
-      ((unitsData ?? []) as Array<{ id: string; code: string }>).map((unit) => [unit.id, unit])
-    );
-    const movementsById = new Map(
-      (
-        (movementsData ?? []) as Array<{
-          id: string;
-          document_number: string | null;
-          draft_number: string | null;
-        }>
-      ).map((movement) => [movement.id, movement])
-    );
+    const rows: Row[] = [];
+    // Every line, page by page: a fixed limit made the tree's totals too low
+    // once a branch had more stock lines than the limit.
+    for (let from = 0; from < BALANCE_MAX; from += BALANCE_PAGE) {
+      const { data, error } = await supabase
+        .from("inventory_balances")
+        .select(
+          `id, location_id, variant_id, on_hand_quantity, available_quantity, reserved_quantity, allocated_quantity, blocked, ${VARIANT_EMBED}, inventory_movement_headers!inventory_balances_last_movement_id_fkey(document_number, draft_number)`
+        )
+        .eq("organization_id", orgId)
+        .eq("branch_id", branchId)
+        .gt("on_hand_quantity", 0)
+        .order("id", { ascending: true })
+        .range(from, from + BALANCE_PAGE - 1);
+      if (error) return { success: false, error: error.message };
+      const page = (data ?? []) as unknown as Row[];
+      rows.push(...page);
+      if (page.length < BALANCE_PAGE) break;
+    }
 
     return {
       success: true,
-      data: balances.map((balance) => {
-        const variant = variantsById.get(balance.variant_id);
-        const product = variant ? productsById.get(variant.product_id) : undefined;
-        const unit = product ? unitsById.get(product.base_unit_id) : undefined;
-        const movement = balance.last_movement_id
-          ? movementsById.get(balance.last_movement_id)
-          : undefined;
-
+      data: rows.map((row) => {
+        const variant = one(row.inventory_variants);
+        const product = one(variant?.inventory_products ?? null);
+        const unit = one(product?.inventory_units ?? null);
+        const movement = one(row.inventory_movement_headers);
         return {
-          id: balance.id,
-          locationId: balance.location_id,
-          variantId: balance.variant_id,
+          id: row.id,
+          locationId: row.location_id,
+          variantId: row.variant_id,
+          productId: variant?.product_id ?? null,
           sku: variant?.sku ?? "",
           productName: product?.name ?? "",
           unitCode: unit?.code ?? "",
-          onHandQuantity: toNumber(balance.on_hand_quantity),
-          availableQuantity: toNumber(balance.available_quantity),
-          reservedQuantity: toNumber(balance.reserved_quantity),
-          allocatedQuantity: toNumber(balance.allocated_quantity),
-          blockedQuantity: toNumber(balance.blocked),
+          onHandQuantity: toNumber(row.on_hand_quantity),
+          availableQuantity: toNumber(row.available_quantity),
+          reservedQuantity: toNumber(row.reserved_quantity),
+          allocatedQuantity: toNumber(row.allocated_quantity),
+          blockedQuantity: toNumber(row.blocked),
           lastMovementNumber: movement?.document_number ?? movement?.draft_number ?? null,
           containerId: null,
           containerCode: null,
@@ -228,160 +186,119 @@ export class AmbraLocationInventoryService {
     };
   }
 
-  private static async listMovements(
+  /**
+   * One page of the movement history of these locations, newest first, in one
+   * query per 120 locations (names, units and people come embedded).
+   * `before` is the createdAt of the last line already shown.
+   */
+  static async listMovements(
     supabase: SupabaseClient,
     orgId: string,
-    branchId: string
-  ): Promise<ServiceResult<LocationMovementLine[]>> {
-    const { data, error } = await supabase
-      .from("inventory_movement_lines")
-      .select(
-        "id, movement_id, variant_id, source_location_id, destination_location_id, unit_id, quantity"
-      )
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(500);
-    if (error) return { success: false, error: error.message };
+    branchId: string,
+    locationIds: string[],
+    options: { before?: string | null; limit?: number } = {}
+  ): Promise<ServiceResult<{ lines: LocationMovementLine[]; hasMore: boolean }>> {
+    const ids = [...new Set(locationIds)];
+    if (ids.length === 0) return { success: true, data: { lines: [], hasMore: false } };
+    const limit = Math.min(Math.max(options.limit ?? MOVEMENT_PAGE, 1), 200);
 
-    const lines = (data ?? []) as MovementLineRow[];
-    if (lines.length === 0) return { success: true, data: [] };
+    type Row = {
+      id: string;
+      movement_id: string;
+      variant_id: string;
+      source_location_id: string | null;
+      destination_location_id: string | null;
+      quantity: number | string;
+      created_at: string;
+      header: {
+        document_number: string | null;
+        draft_number: string | null;
+        movement_type_code: string;
+        status: string;
+        created_at: string;
+        posted_at: string | null;
+        poster: PersonRow | PersonRow[] | null;
+        creator: PersonRow | PersonRow[] | null;
+      } | null;
+      variant: {
+        sku: string | null;
+        product: { name: string | null } | { name: string | null }[] | null;
+      } | null;
+      unit: { code: string | null } | null;
+      source: { name: string | null } | null;
+      destination: { name: string | null } | null;
+    };
 
-    const movementIds = [...new Set(lines.map((line) => line.movement_id))];
-    const variantIds = [...new Set(lines.map((line) => line.variant_id))];
-    const unitIds = [...new Set(lines.map((line) => line.unit_id))];
-    const locationIds = [
-      ...new Set(
-        lines
-          .flatMap((line) => [line.source_location_id, line.destination_location_id])
-          .filter((id): id is string => Boolean(id))
-      ),
-    ];
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += LOCATION_IDS_PER_QUERY) {
+      chunks.push(ids.slice(i, i + LOCATION_IDS_PER_QUERY));
+    }
 
-    const { data: headersData, error: headersError } = await supabase
-      .from("inventory_movement_headers")
-      .select(
-        "id, document_number, draft_number, movement_type_code, status, created_at, posted_at, posted_by, created_by"
-      )
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .in("id", movementIds);
-    if (headersError) return { success: false, error: headersError.message };
-
-    const { data: variantsData, error: variantsError } = await supabase
-      .from("inventory_variants")
-      .select("id, product_id, sku")
-      .eq("organization_id", orgId)
-      .in("id", variantIds);
-    if (variantsError) return { success: false, error: variantsError.message };
-
-    const variants = (variantsData ?? []) as Array<{ id: string; product_id: string; sku: string }>;
-    const productIds = [...new Set(variants.map((variant) => variant.product_id))];
-    const { data: productsData, error: productsError } = productIds.length
-      ? await supabase
-          .from("inventory_products")
-          .select("id, name")
-          .eq("organization_id", orgId)
-          .in("id", productIds)
-      : { data: [], error: null };
-    if (productsError) return { success: false, error: productsError.message };
-
-    const { data: unitsData, error: unitsError } = await supabase
-      .from("inventory_units")
-      .select("id, code")
-      .eq("organization_id", orgId)
-      .in("id", unitIds);
-    if (unitsError) return { success: false, error: unitsError.message };
-
-    const { data: locationsData, error: locationsError } = locationIds.length
-      ? await supabase
-          .from("warehouse_locations")
-          .select("id, name")
+    const results = await Promise.all(
+      chunks.map((chunk) => {
+        const list = chunk.join(",");
+        let query = supabase
+          .from("inventory_movement_lines")
+          .select(
+            "id, movement_id, variant_id, source_location_id, destination_location_id, quantity, created_at, header:inventory_movement_headers!inventory_movement_lines_header_fk(document_number, draft_number, movement_type_code, status, created_at, posted_at, poster:users!inventory_movement_headers_posted_by_fkey(first_name, last_name, email), creator:users!inventory_movement_headers_created_by_fkey(first_name, last_name, email)), variant:inventory_variants!inventory_movement_lines_variant_fk(sku, product:inventory_products!inventory_variants_product_fk(name)), unit:inventory_units!inventory_movement_lines_unit_fk(code), source:warehouse_locations!inventory_movement_lines_source_location_fk(name), destination:warehouse_locations!inventory_movement_lines_destination_location_fk(name)"
+          )
           .eq("organization_id", orgId)
           .eq("branch_id", branchId)
-          .in("id", locationIds)
-      : { data: [], error: null };
-    if (locationsError) return { success: false, error: locationsError.message };
-
-    const headersById = new Map(
-      ((headersData ?? []) as MovementHeaderRow[]).map((row) => [row.id, row])
+          .is("deleted_at", null)
+          .or(`source_location_id.in.(${list}),destination_location_id.in.(${list})`)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(limit + 1);
+        if (options.before) query = query.lt("created_at", options.before);
+        return query;
+      })
     );
 
-    // Zone 6: who performed each movement (posted_by, else the creator).
-    const actorIds = [
-      ...new Set(
-        ((headersData ?? []) as MovementHeaderRow[])
-          .map((row) => row.posted_by ?? row.created_by)
-          .filter((id): id is string => Boolean(id))
-      ),
-    ];
-    const { data: actorsData } = actorIds.length
-      ? await supabase.from("users").select("id, first_name, last_name, email").in("id", actorIds)
-      : { data: [] };
-    const actorNameById = new Map(
-      (
-        (actorsData ?? []) as Array<{
-          id: string;
-          first_name: string | null;
-          last_name: string | null;
-          email: string | null;
-        }>
-      ).map((u) => [u.id, [u.first_name, u.last_name].filter(Boolean).join(" ") || u.email || null])
+    const rows: Row[] = [];
+    for (const result of results) {
+      if (result.error) return { success: false, error: result.error.message };
+      rows.push(...((result.data ?? []) as unknown as Row[]));
+    }
+    const unique = [...new Map(rows.map((row) => [row.id, row])).values()].sort((a, b) =>
+      a.created_at === b.created_at
+        ? b.id.localeCompare(a.id)
+        : b.created_at.localeCompare(a.created_at)
     );
-    const variantsById = new Map(variants.map((variant) => [variant.id, variant]));
-    const productsById = new Map(
-      ((productsData ?? []) as Array<{ id: string; name: string }>).map((product) => [
-        product.id,
-        product,
-      ])
-    );
-    const unitsById = new Map(
-      ((unitsData ?? []) as Array<{ id: string; code: string }>).map((unit) => [unit.id, unit])
-    );
-    const locationsById = new Map(
-      ((locationsData ?? []) as Array<{ id: string; name: string }>).map((location) => [
-        location.id,
-        location,
-      ])
-    );
+    const page = unique.slice(0, limit);
 
     return {
       success: true,
-      data: lines
-        .map((line): LocationMovementLine | null => {
-          const header = headersById.get(line.movement_id);
-          if (!header) return null;
-          const variant = variantsById.get(line.variant_id);
-          const product = variant ? productsById.get(variant.product_id) : undefined;
-          return {
-            id: line.id,
-            movementId: line.movement_id,
-            movementNumber: header.document_number ?? header.draft_number ?? "",
-            movementKind: movementKindForCode(header.movement_type_code),
-            movementTypeCode: header.movement_type_code,
-            status: header.status,
-            variantId: line.variant_id,
-            sku: variant?.sku ?? "",
-            productName: product?.name ?? "",
-            unitCode: unitsById.get(line.unit_id)?.code ?? "",
-            quantity: toNumber(line.quantity),
-            sourceLocationId: line.source_location_id,
-            sourceLocationName: line.source_location_id
-              ? (locationsById.get(line.source_location_id)?.name ?? null)
-              : null,
-            destinationLocationId: line.destination_location_id,
-            destinationLocationName: line.destination_location_id
-              ? (locationsById.get(line.destination_location_id)?.name ?? null)
-              : null,
-            containerId: null,
-            containerCode: null,
-            createdAt: header.created_at,
-            postedAt: header.posted_at,
-            actorName: actorNameById.get(header.posted_by ?? header.created_by ?? "") ?? null,
-          };
-        })
-        .filter((line): line is LocationMovementLine => line !== null),
+      data: {
+        hasMore: unique.length > limit,
+        lines: page
+          .filter((row) => row.header)
+          .map((row) => {
+            const header = row.header!;
+            const product = one(row.variant?.product ?? null);
+            return {
+              id: row.id,
+              movementId: row.movement_id,
+              movementNumber: header.document_number ?? header.draft_number ?? "",
+              movementKind: movementKindForCode(header.movement_type_code),
+              movementTypeCode: header.movement_type_code,
+              status: header.status,
+              variantId: row.variant_id,
+              sku: row.variant?.sku ?? "",
+              productName: product?.name ?? "",
+              unitCode: row.unit?.code ?? "",
+              quantity: toNumber(row.quantity),
+              sourceLocationId: row.source_location_id,
+              sourceLocationName: row.source?.name ?? null,
+              destinationLocationId: row.destination_location_id,
+              destinationLocationName: row.destination?.name ?? null,
+              containerId: null,
+              containerCode: null,
+              createdAt: header.created_at,
+              postedAt: header.posted_at,
+              actorName: personName(one(header.poster)) ?? personName(one(header.creator)),
+            };
+          }),
+      },
     };
   }
 
@@ -390,22 +307,20 @@ export class AmbraLocationInventoryService {
     orgId: string,
     branchId: string
   ): Promise<ServiceResult<LocationContainer[]>> {
-    const client = supabase as any;
-    const { data, error } = await client
-      .from("inventory_containers")
-      .select(
-        "id, code, type, status, current_location_id, reference_type, reference_id, created_at, updated_at"
-      )
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .is("deleted_at", null)
-      .order("updated_at", { ascending: false })
-      .limit(500);
-
-    if (isMissingRelationError(error)) return { success: true, data: [] };
-    if (error) return { success: false, error: error.message };
-
-    const containers = (data ?? []) as Array<{
+    type LineRow = {
+      id: string;
+      container_id: string;
+      variant_id: string;
+      unit_id: string;
+      quantity: number | string;
+      deleted_at: string | null;
+      variant: {
+        sku: string | null;
+        product: { name: string | null } | { name: string | null }[] | null;
+      } | null;
+      unit: { code: string | null } | null;
+    };
+    type Row = {
       id: string;
       code: string;
       type: string;
@@ -415,110 +330,26 @@ export class AmbraLocationInventoryService {
       reference_id: string | null;
       created_at: string;
       updated_at: string;
-    }>;
+      lines?: LineRow[] | null;
+    };
 
-    if (containers.length === 0) return { success: true, data: [] };
-
-    const containerIds = containers.map((c) => c.id);
-    const { data: linesData, error: linesError } = await client
-      .from("inventory_container_lines")
-      .select("id, container_id, variant_id, unit_id, quantity")
+    const select =
+      "id, code, type, status, current_location_id, reference_type, reference_id, created_at, updated_at, lines:inventory_container_lines!inventory_container_lines_container_fk(id, container_id, variant_id, unit_id, quantity, deleted_at, variant:inventory_variants!inventory_container_lines_variant_fk(sku, product:inventory_products!inventory_variants_product_fk(name)), unit:inventory_units!inventory_container_lines_unit_fk(code))";
+    const { data, error } = await (supabase as any)
+      .from("inventory_containers")
+      .select(select)
       .eq("organization_id", orgId)
       .eq("branch_id", branchId)
       .is("deleted_at", null)
-      .in("container_id", containerIds);
+      .order("updated_at", { ascending: false })
+      .limit(500);
 
-    if (isMissingRelationError(linesError)) {
-      return {
-        success: true,
-        data: containers.map((row) => ({
-          id: row.id,
-          code: row.code,
-          type: row.type,
-          status: row.status,
-          currentLocationId: row.current_location_id,
-          referenceType: row.reference_type,
-          referenceId: row.reference_id,
-          lines: [],
-          createdAt: row.created_at,
-          updatedAt: row.updated_at,
-        })),
-      };
-    }
-    if (linesError) return { success: false, error: linesError.message };
-
-    const rawLines = (linesData ?? []) as Array<{
-      id: string;
-      container_id: string;
-      variant_id: string;
-      unit_id: string;
-      quantity: number | string;
-    }>;
-
-    const variantIds = [...new Set(rawLines.map((l) => l.variant_id))];
-    const unitIds = [...new Set(rawLines.map((l) => l.unit_id))];
-
-    const [variantsRes, unitsRes] = await Promise.all([
-      variantIds.length
-        ? supabase
-            .from("inventory_variants")
-            .select("id, product_id, sku")
-            .eq("organization_id", orgId)
-            .in("id", variantIds)
-        : Promise.resolve({ data: [], error: null }),
-      unitIds.length
-        ? supabase
-            .from("inventory_units")
-            .select("id, code")
-            .eq("organization_id", orgId)
-            .in("id", unitIds)
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-
-    const variants = (variantsRes.data ?? []) as Array<{
-      id: string;
-      product_id: string;
-      sku: string;
-    }>;
-    const productIds = [...new Set(variants.map((v) => v.product_id))];
-    const { data: productsData } = productIds.length
-      ? await supabase
-          .from("inventory_products")
-          .select("id, name")
-          .eq("organization_id", orgId)
-          .in("id", productIds)
-      : { data: [] };
-
-    const variantsById = new Map(variants.map((v) => [v.id, v]));
-    const productsById = new Map(
-      ((productsData ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p])
-    );
-    const unitsById = new Map(
-      ((unitsRes.data ?? []) as Array<{ id: string; code: string }>).map((u) => [u.id, u])
-    );
-
-    const linesByContainer = new Map<string, ContainerLine[]>();
-    for (const line of rawLines) {
-      const variant = variantsById.get(line.variant_id);
-      const product = variant ? productsById.get(variant.product_id) : undefined;
-      const unit = unitsById.get(line.unit_id);
-      const bucket = linesByContainer.get(line.container_id) ?? [];
-      bucket.push({
-        id: line.id,
-        containerId: line.container_id,
-        variantId: line.variant_id,
-        unitId: line.unit_id,
-        quantity: toNumber(line.quantity),
-        sku: variant?.sku ?? "",
-        productName: product?.name ?? "",
-        unitCode: unit?.code ?? "",
-      });
-      linesByContainer.set(line.container_id, bucket);
-    }
+    if (isMissingRelationError(error)) return { success: true, data: [] };
+    if (error) return { success: false, error: error.message };
 
     return {
       success: true,
-      data: containers.map((row) => ({
+      data: ((data ?? []) as Row[]).map((row) => ({
         id: row.id,
         code: row.code,
         type: row.type,
@@ -526,7 +357,20 @@ export class AmbraLocationInventoryService {
         currentLocationId: row.current_location_id,
         referenceType: row.reference_type,
         referenceId: row.reference_id,
-        lines: linesByContainer.get(row.id) ?? [],
+        lines: (row.lines ?? [])
+          .filter((line) => line.deleted_at === null)
+          .map(
+            (line): ContainerLine => ({
+              id: line.id,
+              containerId: line.container_id,
+              variantId: line.variant_id,
+              unitId: line.unit_id,
+              quantity: toNumber(line.quantity),
+              sku: line.variant?.sku ?? "",
+              productName: one(line.variant?.product ?? null)?.name ?? "",
+              unitCode: line.unit?.code ?? "",
+            })
+          ),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       })),
@@ -538,11 +382,26 @@ export class AmbraLocationInventoryService {
     orgId: string,
     branchId: string
   ): Promise<ServiceResult<LocationPutawayRule[]>> {
-    const client = supabase as any;
-    const { data, error } = await client
+    type Row = {
+      id: string;
+      branch_id: string;
+      product_id: string | null;
+      variant_id: string | null;
+      product_category: string | null;
+      destination_location_id: string;
+      priority: number;
+      is_active: boolean;
+      variant: {
+        sku: string | null;
+        product: { name: string | null } | { name: string | null }[] | null;
+      } | null;
+      product: { name: string | null } | null;
+    };
+
+    const { data, error } = await (supabase as any)
       .from("inventory_putaway_rules")
       .select(
-        "id, branch_id, product_id, variant_id, product_category, destination_location_id, priority, is_active"
+        "id, branch_id, product_id, variant_id, product_category, destination_location_id, priority, is_active, variant:inventory_variants!inventory_putaway_rules_variant_fk(sku, product:inventory_products!inventory_variants_product_fk(name)), product:inventory_products!inventory_putaway_rules_product_fk(name)"
       )
       .eq("organization_id", orgId)
       .eq("branch_id", branchId)
@@ -555,27 +414,23 @@ export class AmbraLocationInventoryService {
 
     return {
       success: true,
-      data: (
-        (data ?? []) as Array<{
-          id: string;
-          branch_id: string;
-          product_id: string | null;
-          variant_id: string | null;
-          product_category: string | null;
-          destination_location_id: string;
-          priority: number;
-          is_active: boolean;
-        }>
-      ).map((row) => ({
-        id: row.id,
-        branchId: row.branch_id,
-        productId: row.product_id,
-        variantId: row.variant_id,
-        productCategory: row.product_category,
-        destinationLocationId: row.destination_location_id,
-        priority: row.priority,
-        isActive: row.is_active,
-      })),
+      data: ((data ?? []) as Row[]).map((row) => {
+        const variantProduct = one(row.variant?.product ?? null)?.name ?? null;
+        const label = row.variant
+          ? [row.variant.sku, variantProduct].filter(Boolean).join(" · ") || null
+          : (row.product?.name ?? null);
+        return {
+          id: row.id,
+          branchId: row.branch_id,
+          productId: row.product_id,
+          variantId: row.variant_id,
+          productCategory: row.product_category,
+          destinationLocationId: row.destination_location_id,
+          priority: row.priority,
+          isActive: row.is_active,
+          label,
+        };
+      }),
     };
   }
 }

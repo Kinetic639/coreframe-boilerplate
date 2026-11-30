@@ -93,7 +93,10 @@ function line(overrides: Partial<MovementImportPreviewLine>): MovementImportPrev
   };
 }
 
-function preview(lines: MovementImportPreviewLine[]): MovementImportPreview {
+function preview(
+  lines: MovementImportPreviewLine[],
+  senderDetails: MovementImportPreview["documents"][number]["sender_details"] = null
+): MovementImportPreview {
   return {
     source_type: "svwms_wdd_matcher",
     source_label: "SVWMS WDD matcher",
@@ -106,7 +109,7 @@ function preview(lines: MovementImportPreviewLine[]): MovementImportPreview {
         movement_type_code: "101",
         external_reference: "SVWMS-20261015-ABCDEF12",
         sender_name: null,
-        sender_details: null,
+        sender_details: senderDetails,
         recipient_name: null,
         recipient_details: null,
         validation_errors: [],
@@ -279,18 +282,21 @@ describe("MovementImportDialog", () => {
   it("quick import creates repair orders and missing parts in SZT, then fills the form", async () => {
     actions.previewMovementImportFromSourceAction.mockResolvedValue({
       success: true,
-      data: preview([
-        line({}),
-        line({
-          source_line_id: "l2",
-          line_number: 2,
-          raw_product_code: "WHT005263",
-          normalized_product_code: "WHT005263",
-          variant_id: "v-known",
-          unit_id: null,
-          product_resolution_status: "resolved",
-        }),
-      ]),
+      data: preview(
+        [
+          line({}),
+          line({
+            source_line_id: "l2",
+            line_number: 2,
+            raw_product_code: "WHT005263",
+            normalized_product_code: "WHT005263",
+            variant_id: "v-known",
+            unit_id: null,
+            product_resolution_status: "resolved",
+          }),
+        ],
+        { name: "VGP Poland", crmPartyId: "party-vgp" }
+      ),
     });
     actions.previewRepairOrderImportAction.mockResolvedValue({
       success: true,
@@ -345,6 +351,7 @@ describe("MovementImportDialog", () => {
           name: "Zderzak przedni",
           unit_id: "u-szt",
           unit_code: "SZT",
+          supplier_party_id: "party-vgp",
         },
       ],
     });

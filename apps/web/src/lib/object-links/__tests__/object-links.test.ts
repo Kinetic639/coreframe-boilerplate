@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { objectHref, objectRoute } from "@/lib/object-links";
+import { objectHref, objectRoute, personProfileRoute } from "@/lib/object-links";
 
 const ID = "1d557143-d529-4046-bb07-5adce1b68100";
 
@@ -31,7 +31,7 @@ describe("objectRoute", () => {
     ["location", `/dashboard/warehouse/locations?selected=${ID}&view=tree`],
     ["party", `/dashboard/crm/parties?selected=${ID}`],
     ["contact", `/dashboard/crm/contacts?selected=${ID}`],
-    ["person", `/dashboard/organization/users/members/${ID}`],
+    ["person", `/dashboard/organization/public-profile/members/${ID}`],
     ["board", `/dashboard/planning/boards?board=${ID}`],
     ["map", `/dashboard/warehouse/map/${ID}`],
     ["ticketType", `/dashboard/help-desk/ticket-types/${ID}`],
@@ -54,5 +54,22 @@ describe("objectRoute", () => {
 
   it("has no route for unknown types", () => {
     expect(objectRoute("nope", { id: ID })).toBeNull();
+  });
+});
+
+describe("personProfileRoute", () => {
+  it("turns a profile link into a typed route, so it renders localized", () => {
+    expect(
+      personProfileRoute("/dashboard/organization/public-profile/members/jan-kowalski-2")
+    ).toEqual({
+      pathname: "/dashboard/organization/public-profile/members/[memberId]",
+      params: { memberId: "jan-kowalski-2" },
+    });
+  });
+
+  it("leaves other links alone", () => {
+    expect(personProfileRoute("/dashboard/organization/users/members/u1")).toBeNull();
+    expect(personProfileRoute("/dashboard/organization/public-profile/members/")).toBeNull();
+    expect(personProfileRoute("/dashboard/organization/public-profile/members/a/b")).toBeNull();
   });
 });

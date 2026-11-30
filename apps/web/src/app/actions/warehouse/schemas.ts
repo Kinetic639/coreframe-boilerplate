@@ -29,6 +29,13 @@ const positiveMetersSchema = z
   .nullable()
   .optional();
 
+const positiveKilogramsSchema = z
+  .number({ invalid_type_error: "Must be a number" })
+  .positive("Must be greater than 0")
+  .max(1_000_000, "Must be 1,000,000 kg or less")
+  .nullable()
+  .optional();
+
 const nonNegativeMetersSchema = z
   .number({ invalid_type_error: "Must be a number" })
   .min(0, "Must be greater than or equal to 0")
@@ -63,12 +70,23 @@ export const createLocationSchema = z.object({
   physical_depth_m: positiveMetersSchema,
   physical_height_m: positiveMetersSchema,
   physical_elevation_start_m: nonNegativeMetersSchema,
+  weight_capacity_kg: positiveKilogramsSchema,
   elevation_level: elevationLevelSchema,
   map_role: locationMapRoleSchema,
   storage_mode: z.string().max(50).optional(),
   allow_top_storage: z.boolean().optional(),
   can_store_inventory: z.boolean().optional(),
+  kind_id: z.string().uuid("Invalid kind").nullable().optional(),
+  purpose: z.enum(["standard", "fixed"]).optional(),
+  only_assigned_items: z.boolean().optional(),
   sort_order: z.number().int().min(0).optional(),
+});
+
+export const setLocationBlockSchema = z.object({
+  id: z.string().uuid(),
+  inbound: z.boolean(),
+  outbound: z.boolean(),
+  reason: z.string().trim().max(200).nullable().optional(),
 });
 
 export const updateLocationSchema = z.object({
@@ -86,11 +104,15 @@ export const updateLocationSchema = z.object({
   physical_depth_m: positiveMetersSchema,
   physical_height_m: positiveMetersSchema,
   physical_elevation_start_m: nonNegativeMetersSchema,
+  weight_capacity_kg: positiveKilogramsSchema,
   elevation_level: elevationLevelSchema,
   map_role: locationMapRoleSchema,
   storage_mode: z.string().max(50).optional(),
   allow_top_storage: z.boolean().optional(),
   can_store_inventory: z.boolean().optional(),
+  kind_id: z.string().uuid("Invalid kind").nullable().optional(),
+  purpose: z.enum(["standard", "fixed"]).optional(),
+  only_assigned_items: z.boolean().optional(),
   sort_order: z.number().int().min(0).optional(),
 });
 

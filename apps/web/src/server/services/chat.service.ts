@@ -30,8 +30,11 @@ const LEGACY_MESSAGE_COLUMNS =
 const MESSAGE_COLUMNS = `${LEGACY_MESSAGE_COLUMNS}, reactions, media`;
 /** Postgres "undefined column": the reactions migration is not applied yet */
 const UNDEFINED_COLUMN = "42703";
-/** Postgres "undefined function": a newer chat migration is not applied yet */
-const UNDEFINED_FUNCTION = "42883";
+/**
+ * A newer chat function is not in the database yet: Postgres "undefined
+ * function", or PostgREST's "function not found in the schema cache".
+ */
+const UNDEFINED_FUNCTION_CODES = new Set(["42883", "PGRST202"]);
 
 /** Postgres error → stable error code for the client (no internal messages leak) */
 export function chatErrorCode(error: { code?: string } | null | undefined): ChatErrorCode {
@@ -286,7 +289,8 @@ export class ChatService {
     orgId: string
   ): Promise<ServiceResult<Set<string> | null>> {
     const { data, error } = await supabase.rpc("chat_list_people", { p_org: orgId });
-    if (error?.code === UNDEFINED_FUNCTION) return { success: true, data: null };
+    if (error?.code && UNDEFINED_FUNCTION_CODES.has(error.code))
+      return { success: true, data: null };
     if (error) return fail(error, "listPeopleIds");
     return { success: true, data: new Set((data ?? []) as string[]) };
   }

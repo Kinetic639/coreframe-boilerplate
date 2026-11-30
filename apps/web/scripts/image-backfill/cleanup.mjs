@@ -1,14 +1,25 @@
-// Removes files in app-attachments that no live attachment uses: files with no
-// app_attachments row (uploads that were never recorded) and files of deleted
-// attachments. A file's .thumb/.card versions stay while the file itself is used.
+// Removes files that no live row uses: files with no row (uploads that were
+// never recorded, rows of products deleted outright) and files of deleted rows.
+// A file's .thumb/.card versions stay while the file itself is used.
+//   app-attachments        → app_attachments
+//   inventory-item-images  → inventory_item_images (product photos)
 //
 // Run from apps/web:
 //   node scripts/image-backfill/cleanup.mjs          (dry run: lists the files)
 //   node scripts/image-backfill/cleanup.mjs --apply  (deletes them; this cannot be undone)
+//   node scripts/image-backfill/cleanup.mjs --bucket=inventory-item-images [--apply]
 import { supabaseAdmin } from "./env.mjs";
 
 const APPLY = process.argv.includes("--apply");
-const BUCKET = "app-attachments";
+const TABLES = {
+  "app-attachments": "app_attachments",
+  "inventory-item-images": "inventory_item_images",
+};
+const BUCKET =
+  process.argv.find((arg) => arg.startsWith("--bucket="))?.slice("--bucket=".length) ??
+  "app-attachments";
+const TABLE = TABLES[BUCKET];
+if (!TABLE) throw new Error(`Unknown bucket ${BUCKET}; known: ${Object.keys(TABLES).join(", ")}`);
 const stem = (path) => path.replace(/\.[a-zA-Z0-9]{1,12}$/, "");
 
 const supabase = supabaseAdmin();
@@ -31,11 +42,11 @@ async function listAll(prefix = "") {
 }
 
 const files = await listAll();
-const { data: rows, error } = await supabase
-  .from("app_attachments")
-  .select("storage_path, deleted_at");
+const { data: rows, error } = await supabase.from(TABLE).select("storage_path, deleted_at");
 if (error) throw error;
-const used = new Set(rows.filter((row) => !row.deleted_at).map((row) => stem(row.storage_path)));
+const used = new Set(
+  rows.filter((row) => !row.deleted_at && row.storage_path).map((row) => stem(row.storage_path))
+);
 
 const unused = files.filter((file) => !used.has(stem(file.path).replace(/\.(thumb|card)$/, "")));
 const bytes = unused.reduce((sum, file) => sum + file.size, 0);

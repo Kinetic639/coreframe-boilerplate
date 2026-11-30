@@ -7,6 +7,8 @@ import { createClient } from "@/utils/supabase/server";
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { PutawayScanService } from "@/server/services/putaway-scan.service";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
+import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
+import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
 import { PutawayBoard } from "./_components/putaway-board";
 import type { RepairOrderInfo } from "./_components/putaway-utils";
 
@@ -63,8 +65,20 @@ export default async function PutawayPage() {
         pending.data.items
       )
     : null;
-  const items = sourced?.success ? sourced.data : [];
+  let items = sourced?.success ? sourced.data : [];
   let loadError = !pending.success || !sourced?.success;
+  // Free stock with no default location of its own goes to the fixed
+  // location of its product or its product group, when there is one. A
+  // failed read only loses the suggestion.
+  items = await withFixedLocations(supabase, context.app.activeOrgId, branchId, items);
+  // Locations that take only their assigned products: which waiting products
+  // each takes. Without it the warning is simply not shown.
+  const onlyAssigned = await LocationFixedAssignmentsService.onlyAssignedAllowance(
+    supabase,
+    context.app.activeOrgId,
+    branchId,
+    items.map((i) => i.productId)
+  );
   const orderIds = [
     ...new Set(items.map((i) => i.repairOrderId).filter((id): id is string => !!id)),
   ];
@@ -149,6 +163,68 @@ export default async function PutawayPage() {
       transfers={transfers.success ? transfers.data : { incoming: [], toSend: [], outgoing: [] }}
       transfersLoadError={!transfers.success}
       branches={(branches.success ? branches.data : []).filter((b) => b.id !== branchId)}
+      onlyAssigned={onlyAssigned.success ? onlyAssigned.data : {}}
     />
   );
+}
+
+async function withFixedLocations(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  branchId: string,
+  items: ReceivingPendingItem[]
+): Promise<ReceivingPendingItem[]> {
+  const open = items.filter((i) => !i.defaultLocation && !i.repairOrderId && !i.internalOrder);
+  if (open.length === 0) return items;
+  const placements = await LocationFixedAssignmentsService.placementsForProducts(
+    supabase,
+    orgId,
+    branchId,
+    open.map((i) => i.productId)
+  );
+  if (!placements.success) return items;
+  const locationIds = [...new Set(Object.values(placements.data).map((p) => p.locationId))];
+  if (locationIds.length === 0) return items;
+  const groupIds = [
+    ...new Set(Object.values(placements.data).flatMap((p) => (p.groupId ? [p.groupId] : []))),
+  ];
+  const [locationsResult, groupsResult] = await Promise.all([
+    supabase
+      .from("warehouse_locations")
+      .select("id, code, name")
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .is("deleted_at", null)
+      .in("id", locationIds),
+    groupIds.length
+      ? supabase
+          .from("inventory_product_groups")
+          .select("id, name")
+          .eq("organization_id", orgId)
+          .in("id", groupIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (locationsResult.error) return items;
+  const byId = new Map(
+    (
+      (locationsResult.data ?? []) as { id: string; code: string | null; name: string | null }[]
+    ).map((l) => [l.id, l])
+  );
+  const groupName = new Map(
+    ((groupsResult.data ?? []) as { id: string; name: string }[]).map((g) => [g.id, g.name])
+  );
+  return items.map((item) => {
+    if (item.defaultLocation || item.repairOrderId || item.internalOrder) return item;
+    const placement = placements.data[item.productId];
+    const location = placement ? byId.get(placement.locationId) : undefined;
+    if (!placement || !location) return item;
+    return {
+      ...item,
+      defaultLocation: location,
+      fixedSource: {
+        via: placement.via,
+        groupName: placement.groupId ? (groupName.get(placement.groupId) ?? null) : null,
+      },
+    };
+  });
 }

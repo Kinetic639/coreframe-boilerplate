@@ -1,7 +1,7 @@
 import { InventoryImage } from "@/components/warehouse/inventory-image";
 import type React from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Edit, PackagePlus } from "lucide-react";
+import { ArrowLeft, ChevronDown, Edit, PackagePlus } from "lucide-react";
 import { redirect, Link } from "@/i18n/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { checkPermission } from "@/lib/utils/permissions";
@@ -31,7 +31,15 @@ import {
 } from "@/server/services/warehouse-item-suppliers.service";
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { InventoryBalancesService } from "@/server/services/inventory-balances.service";
-import { ProductHandlingCard } from "./_components/product-handling-card";
+import { ProductHandlingCard, type RulePlacement } from "./_components/product-handling-card";
+import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
+import { ProductGallery } from "../_components/product-gallery";
+import { productGalleryImages } from "../_components/product-gallery-images";
+import { ProductStockSummary } from "../_components/product-stock-summary";
+import { ProductCodesSection } from "../_components/product-codes-section";
+import { CopyTextButton } from "../_components/copy-text-button";
+import { ProductGroupPicker } from "./_components/product-group-picker";
+import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import { InventoryReservationsService } from "@/server/services/inventory-reservations.service";
 import { InventoryBlocksService } from "@/server/services/inventory-blocks.service";
 import { ItemStockActions } from "@/components/warehouse/stock-commitments";
@@ -44,13 +52,36 @@ type PageProps = {
 };
 
 export default async function WarehouseItemDetailPage({ params }: PageProps) {
-  const locale = await getLocale();
-  const tc = await getTranslations("warehouseInventory.common");
-  const tList = await getTranslations("warehouseInventory.list");
-  const tDetail = await getTranslations("warehouseInventory.detail");
-  const tCrmSuppliers = await getTranslations("warehouseInventory.create.crmSuppliers");
-  const context = await loadDashboardContextV2();
-  const { productId } = await params;
+  // Everything the card needs is read in two waves: the context, then all the
+  // reads at once (the stock reads start as soon as the variant ids are known,
+  // alongside the product itself).
+  const [
+    locale,
+    context,
+    { productId },
+    tc,
+    tList,
+    tDetail,
+    tCrmSuppliers,
+    tStock,
+    tWarehouseStock,
+    tCommit,
+    tCard,
+    tCodes,
+  ] = await Promise.all([
+    getLocale(),
+    loadDashboardContextV2(),
+    params,
+    getTranslations("warehouseInventory.common"),
+    getTranslations("warehouseInventory.list"),
+    getTranslations("warehouseInventory.detail"),
+    getTranslations("warehouseInventory.create.crmSuppliers"),
+    getTranslations("warehouseInventory.detail.stockByLocation"),
+    getTranslations("warehouseInventory.detail.warehouseStock"),
+    getTranslations("modules.warehouse.stockCommitments"),
+    getTranslations("warehouseInventory.card"),
+    getTranslations("warehouseInventory.productCodes"),
+  ]);
 
   if (!context?.app.activeOrgId) return redirect({ href: "/sign-in", locale });
   if (
@@ -64,19 +95,79 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
   }
 
   const supabase = await createClient();
+  const orgId = context.app.activeOrgId;
+  const activeBranchId = context.app.activeBranchId ?? null;
+  const normalizedProductId = productId.includes("::") ? productId.split("::")[0] : productId;
   const canReadCrmParties = checkPermission(context.user.permissionSnapshot, CRM_PARTIES_READ);
-  const [productResult, customFieldsResult, crmSuppliersResult] = await Promise.all([
-    InventoryProductsService.getProductDetail(
-      supabase,
-      context.app.activeOrgId,
-      productId,
-      context.app.activeBranchId
-    ),
-    InventoryProductsService.listCustomFields(supabase, context.app.activeOrgId),
+  const canReadStock = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ);
+  const canManage = checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE);
+  const canOperateStock = checkPermission(
+    context.user.permissionSnapshot,
+    WAREHOUSE_INVENTORY_OPERATE
+  );
+
+  // Stock of the active branch: per location (with the reservations and blocks
+  // behind the numbers) and per AutoStacja magazyn. Needs only the variant ids.
+  const stockPromise =
+    activeBranchId && canReadStock
+      ? Promise.resolve(
+          supabase
+            .from("inventory_variants")
+            .select("id")
+            .eq("organization_id", orgId)
+            .eq("product_id", normalizedProductId)
+            .is("deleted_at", null)
+        ).then(async ({ data, error }) => {
+          if (error) return null;
+          const variantIds = ((data ?? []) as { id: string }[]).map((variant) => variant.id);
+          const [stock, reservations, blocks, warehouse] = await Promise.all([
+            InventoryBalancesService.listForProduct(
+              supabase,
+              orgId,
+              activeBranchId,
+              normalizedProductId,
+              variantIds
+            ),
+            variantIds.length > 0
+              ? InventoryReservationsService.listActiveDetailed(supabase, orgId, activeBranchId, {
+                  variantIds,
+                })
+              : null,
+            variantIds.length > 0
+              ? InventoryBlocksService.listActiveDetailed(supabase, orgId, activeBranchId, {
+                  variantIds,
+                })
+              : null,
+            WarehouseStockService.forVariants(supabase, orgId, activeBranchId, variantIds),
+          ]);
+          return { stock, reservations, blocks, warehouse };
+        })
+      : Promise.resolve(null);
+
+  const [
+    productResult,
+    customFieldsResult,
+    crmSuppliersResult,
+    handlingResult,
+    stockBundle,
+    groupsResult,
+  ] = await Promise.all([
+    InventoryProductsService.getProductDetail(supabase, orgId, productId, activeBranchId),
+    InventoryProductsService.listCustomFields(supabase, orgId),
     canReadCrmParties
-      ? WarehouseItemSuppliersService.listByItem(supabase, context.app.activeOrgId, productId)
+      ? WarehouseItemSuppliersService.listByItem(supabase, orgId, productId)
       : Promise.resolve({ success: true as const, data: [] }),
+    activeBranchId
+      ? InventoryReceivingService.getProductSettings(supabase, activeBranchId, normalizedProductId)
+      : Promise.resolve(null),
+    stockPromise,
+    InventoryProductGroupsService.list(supabase, orgId),
   ]);
+  const rulePlacement =
+    activeBranchId && handlingResult?.success
+      ? await loadRulePlacement(supabase, orgId, activeBranchId, normalizedProductId)
+      : null;
+  const productGroups = groupsResult.success ? groupsResult.data : [];
   if (!productResult.success || !productResult.data) notFound();
   const product = productResult.data;
   const customFields = customFieldsResult.success ? customFieldsResult.data : [];
@@ -85,252 +176,304 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     .filter((field) => field.entity_type === "product")
     .map((field) => ({ field, value: product.custom_field_values[field.id] }))
     .filter((row) => row.value);
-  const productImages = product.images.filter((image) => !image.variant_id);
-  const canManage = checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE);
   const hasVisibleVariants = product.variant_count > 1;
-  const activeBranchId = context.app.activeBranchId ?? null;
-  const handlingResult = activeBranchId
-    ? await InventoryReceivingService.getProductSettings(supabase, activeBranchId, product.id)
-    : null;
   const handling = handlingResult?.success ? handlingResult.data : null;
-  // Stock per location (replaces the old "Inventory" list page)
-  const tStock = await getTranslations("warehouseInventory.detail.stockByLocation");
-  const canReadStock = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ);
+  // A failed variant read shows as a stock read error, like a failed stock read.
   const stockResult =
     activeBranchId && canReadStock
-      ? await InventoryBalancesService.listForProduct(
-          supabase,
-          context.app.activeOrgId,
-          activeBranchId,
-          product.id
-        )
+      ? (stockBundle?.stock ?? { success: false as const, error: "Could not read variants" })
       : null;
   const stockRows = stockResult?.success ? stockResult.data : [];
-  // R and B of this item: the documents behind the numbers (stages E4-E6).
-  const variantIds = product.variants.map((variant) => variant.id);
-  const [reservationsResult, blocksResult] =
-    activeBranchId && canReadStock && variantIds.length > 0
-      ? await Promise.all([
-          InventoryReservationsService.listActiveDetailed(
-            supabase,
-            context.app.activeOrgId,
-            activeBranchId,
-            { variantIds }
-          ),
-          InventoryBlocksService.listActiveDetailed(
-            supabase,
-            context.app.activeOrgId,
-            activeBranchId,
-            {
-              variantIds,
-            }
-          ),
-        ])
-      : [null, null];
+  const reservationsResult = stockBundle?.reservations ?? null;
+  const blocksResult = stockBundle?.blocks ?? null;
   const reservationLines = reservationsResult?.success ? reservationsResult.data : [];
-  // Stock per AutoStacja magazyn (U2)
-  const warehouseStock =
-    activeBranchId && canReadStock
-      ? await Promise.all(
-          product.variants.map(async (variant) => {
-            const res = await WarehouseStockService.forVariant(
-              supabase,
-              context.app.activeOrgId,
-              activeBranchId,
-              variant.id
-            );
-            return res.success
-              ? {
-                  variantId: variant.id,
-                  sku: variant.sku ?? null,
-                  rows: res.data.rows,
-                  withoutWarehouse: res.data.withoutWarehouse,
-                }
-              : null;
-          })
-        )
-      : [];
-  const tWarehouseStock = await getTranslations("warehouseInventory.detail.warehouseStock");
   const blockLines = blocksResult?.success ? blocksResult.data : [];
-  const canOperateStock = checkPermission(
-    context.user.permissionSnapshot,
-    WAREHOUSE_INVENTORY_OPERATE
+  const warehouseStockById = stockBundle?.warehouse.success ? stockBundle.warehouse.data : null;
+  const warehouseStock = warehouseStockById
+    ? product.variants.map((variant) => {
+        const stock = warehouseStockById.get(variant.id);
+        return stock
+          ? {
+              variantId: variant.id,
+              sku: variant.sku ?? null,
+              rows: stock.rows,
+              withoutWarehouse: stock.withoutWarehouse,
+            }
+          : null;
+      })
+    : [];
+  const pl = locale === "pl";
+  const statusLabels: Record<string, string> = {
+    active: pl ? "Aktywny" : "Active",
+    archived: pl ? "Archiwalny" : "Archived",
+    discontinued: pl ? "Wycofany" : "Discontinued",
+  };
+  const typeLabels: Record<string, string> = {
+    stocked: pl ? "Magazynowy" : "Stocked",
+    consumable: pl ? "Eksploatacyjny" : "Consumable",
+    service: pl ? "Usługa" : "Service",
+    serialized: pl ? "Numerowany" : "Serialized",
+    lot_tracked: pl ? "Śledzony partiami" : "Lot tracked",
+    bundle: pl ? "Zestaw" : "Bundle",
+  };
+
+  const galleryImages = productGalleryImages(product.images, product.name);
+  if (galleryImages.length === 0 && product.thumbnail_url) {
+    galleryImages.push({ id: "thumbnail", url: product.thumbnail_url, alt: product.name });
+  }
+  const defaultVariant =
+    product.variants.find((variant) => variant.is_default) ?? product.variants[0] ?? null;
+  const groupLabel = (() => {
+    const group = productGroups.find((item) => item.id === product.group_id);
+    if (!group) return null;
+    const parent = group.parent_id
+      ? productGroups.find((item) => item.id === group.parent_id)
+      : null;
+    return parent ? `${parent.name} / ${group.name}` : group.name;
+  })();
+  const hasDimensions = !!(
+    product.length_value ||
+    product.width_value ||
+    product.height_value ||
+    product.weight_value
   );
-  const tCommit = await getTranslations("modules.warehouse.stockCommitments");
+  const dimensionsSummary = [
+    product.length_value || product.width_value || product.height_value
+      ? `${product.length_value ?? "–"} × ${product.width_value ?? "–"} × ${product.height_value ?? "–"} ${product.dimension_unit ?? ""}`.trim()
+      : null,
+    product.weight_value ? `${product.weight_value} ${product.weight_unit ?? ""}`.trim() : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const hasAccounting = !!(
+    product.sales_account_code ||
+    product.purchase_account_code ||
+    product.tax_code ||
+    product.tax_rate_percent != null
+  );
+  const salesPrice = defaultVariant?.sales_price ?? null;
+  const purchasePrice = defaultVariant?.purchase_price ?? null;
+  const currency = defaultVariant?.price_currency ?? "PLN";
+  const money = (value: number) =>
+    new Intl.NumberFormat(pl ? "pl-PL" : "en-GB", { style: "currency", currency }).format(value);
+  const branchName = context.app.activeBranch?.name ?? "";
 
   return (
-    <div className="mx-auto grid w-full max-w-7xl gap-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <Button asChild type="button" variant="ghost" size="sm">
-              <Link href="/dashboard/warehouse/items">
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                {tc("products")}
+    <div className="mx-auto grid w-full max-w-[1400px] gap-6 p-4 md:p-6">
+      <nav className="flex min-w-0 items-center gap-1.5 text-sm" aria-label={tCard("back")}>
+        <Link
+          href="/dashboard/warehouse/items"
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          {tCard("back")}
+        </Link>
+        <span className="text-muted-foreground/60">/</span>
+        <span className="truncate font-mono text-[13px]">{product.sku}</span>
+      </nav>
+
+      <header className="grid items-start gap-5 sm:grid-cols-[176px_minmax(0,1fr)] lg:grid-cols-[176px_minmax(0,1fr)_auto]">
+        <ProductGallery images={galleryImages} name={product.name} />
+        <div className="min-w-0 pt-1">
+          <div className="flex items-center gap-1 text-muted-foreground">
+            <span className="font-mono text-[13px]">
+              {hasVisibleVariants
+                ? tc("variantsCount", { count: product.variant_count })
+                : product.sku}
+            </span>
+            {!hasVisibleVariants && product.sku ? (
+              <CopyTextButton
+                value={product.sku}
+                label={tCard("copySku")}
+                copiedText={tCard("skuCopied")}
+              />
+            ) : null}
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-[28px] md:leading-tight">
+            {product.name}
+          </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant="secondary"
+              className={cn(
+                "gap-1.5 rounded-full font-normal",
+                product.status === "active" &&
+                  "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+              )}
+            >
+              {product.status === "active" ? (
+                <span className="size-1.5 rounded-full bg-current" aria-hidden />
+              ) : null}
+              {statusLabels[product.status] ?? product.status}
+            </Badge>
+            <Badge variant="secondary" className="rounded-full font-normal">
+              {typeLabels[product.product_type] ?? product.product_type.replace("_", " ")}
+            </Badge>
+            {product.brand_name ? (
+              <Badge variant="secondary" className="rounded-full font-normal">
+                {product.brand_name}
+              </Badge>
+            ) : null}
+            {groupLabel ? (
+              <Badge variant="secondary" className="rounded-full font-normal">
+                {groupLabel}
+              </Badge>
+            ) : null}
+            <span className="px-1 text-sm text-muted-foreground">{product.unit_code}</span>
+          </div>
+        </div>
+        {canManage ? (
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-1 lg:justify-end">
+            <Button asChild variant="outline">
+              <Link
+                href={{
+                  pathname: "/dashboard/warehouse/items/[productId]/edit",
+                  params: { productId: product.id },
+                }}
+              >
+                <Edit className="mr-2 h-4 w-4" />
+                {tCard("edit")}
               </Link>
             </Button>
           </div>
-          <h1 className="text-2xl font-semibold">{product.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {hasVisibleVariants
-              ? tc("variantsCount", { count: product.variant_count })
-              : product.sku}
-          </p>
-        </div>
-        {canManage ? (
-          <Button asChild>
-            <Link
-              href={{
-                pathname: "/dashboard/warehouse/items/[productId]/edit",
-                params: { productId: product.id },
-              }}
-            >
-              <Edit className="mr-2 h-4 w-4" />
-              {tc("edit")}
-            </Link>
-          </Button>
         ) : null}
-      </div>
+      </header>
 
       {activeBranchId && handling && (
         <ProductHandlingCard
           productId={product.id}
           branchId={activeBranchId}
-          branchName={context.app.activeBranch?.name ?? ""}
+          branchName={branchName}
           handlingMode={handling.handlingMode}
           defaultLocationId={handling.defaultLocationId}
           canManage={canManage}
+          rulePlacement={rulePlacement}
         />
       )}
 
-      <section className="grid items-start gap-4 lg:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
-        <div className="grid min-w-0 gap-3">
-          <div className="grid aspect-square max-h-80 place-items-center overflow-hidden rounded-md border bg-muted/30">
-            {product.thumbnail_url ? (
-              <InventoryImage
-                src={product.thumbnail_url}
-                variant="card"
-                width={320}
-                height={320}
-                eager
-                className="h-full w-full rounded-md object-cover"
-              />
-            ) : (
-              <PackagePlus className="h-10 w-10 text-muted-foreground" />
-            )}
-          </div>
-          {productImages.length > 1 ? (
-            <div className="flex flex-wrap gap-2">
-              {productImages.map((image) => {
-                const url = image.public_url ?? image.storage_path;
-                return url ? (
-                  <InventoryImage
-                    key={image.id}
-                    src={url}
-                    variant="thumb"
-                    width={56}
-                    height={56}
-                    className="h-14 w-14 rounded-md border object-cover"
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 gap-6">
+          {canReadStock ? (
+            <section
+              className="grid gap-4 rounded-lg border p-4 md:p-5"
+              data-testid="stock-by-location"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold">
+                    {branchName
+                      ? tCard("stockTitle", { branch: branchName })
+                      : tCard("stockTitleNoBranch")}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{tCommit("breakdown.hint")}</p>
+                </div>
+                {canOperateStock && activeBranchId ? (
+                  <ItemStockActions
+                    stock={stockRows.map((row) => ({
+                      variantId: row.variant_id,
+                      sku: hasVisibleVariants ? row.sku : null,
+                      locationId: row.location_id,
+                      locationCode: row.location_code,
+                      locationName: row.location_name,
+                      available: row.available_quantity,
+                    }))}
                   />
-                ) : null;
-              })}
-            </div>
+                ) : null}
+              </div>
+              <ProductStockSummary
+                onHand={product.on_hand_quantity}
+                available={product.available_quantity}
+                reserved={product.reserved_total_quantity}
+                blocked={product.blocked_quantity}
+                unit={product.unit_code}
+                labels={{
+                  onHand: tCard("onHand"),
+                  available: tCard("available"),
+                  reserved: tCard("reserved"),
+                  blocked: tCard("blocked"),
+                }}
+              />
+              {stockResult && !stockResult.success ? (
+                <p className="text-sm text-destructive" data-testid="stock-load-error">
+                  {tCommit("pages.loadError")}
+                </p>
+              ) : null}
+              {(reservationsResult && !reservationsResult.success) ||
+              (blocksResult && !blocksResult.success) ? (
+                <p className="text-sm text-destructive">{tCommit("pages.loadError")}</p>
+              ) : null}
+              {stockResult && !stockResult.success ? null : (
+                <StockByLocationTable
+                  rows={stockRows}
+                  reservations={reservationLines}
+                  blocks={blockLines}
+                  showSku={hasVisibleVariants}
+                  locale={locale}
+                  canOperate={canOperateStock}
+                  branchId={activeBranchId}
+                  labels={{
+                    title: tStock("title"),
+                    empty: activeBranchId ? tStock("empty") : tStock("noBranch"),
+                    sku: tc("sku"),
+                    location: tc("location"),
+                    onHand: tList("onHand"),
+                    available: tCommit("states.available"),
+                    reserved: tCommit("states.reserved"),
+                    blocked: tCommit("states.blocked"),
+                    avgCost: tStock("avgCost"),
+                    value: tStock("value"),
+                    lastMovement: tStock("lastMovement"),
+                    total: tStock("total"),
+                  }}
+                />
+              )}
+            </section>
           ) : null}
-        </div>
 
-        <div className="grid min-w-0 gap-4">
-          <div className="grid gap-3 rounded-md border p-4 sm:grid-cols-3">
-            <Info label={tc("status")} value={<Badge>{product.status}</Badge>} />
-            <Info label={tc("type")} value={product.product_type.replace("_", " ")} />
-            <Info label={tc("unit")} value={product.unit_code} />
-            <Info
-              label={tList("onHand")}
-              value={`${product.on_hand_quantity} ${product.unit_code}`}
-            />
-            <Info
-              label={tList("available")}
-              value={`${product.available_quantity} ${product.unit_code}`}
-            />
-            {hasVisibleVariants ? (
-              <Info label={tc("variants")} value={product.variant_count} />
-            ) : null}
-          </div>
+          <WarehouseStockSection
+            variants={warehouseStock.filter((v): v is NonNullable<typeof v> => v !== null)}
+            showSku={hasVisibleVariants}
+            labels={{
+              title: tWarehouseStock("title"),
+              hint: tWarehouseStock("hint"),
+              unit: tWarehouseStock("unit"),
+              warehouse: tWarehouseStock("warehouse"),
+              quantity: tWarehouseStock("quantity"),
+              without: tWarehouseStock("without"),
+              withoutHint: tWarehouseStock("withoutHint"),
+            }}
+          />
 
-          <div className="grid gap-3 rounded-md border p-4 sm:grid-cols-2">
-            <Info label={tDetail("brand")} value={product.brand_name ?? tc("notSet")} />
-            <Info
-              label={tDetail("manufacturer")}
-              value={product.manufacturer_name ?? tc("notSet")}
-            />
-            <Info
-              label={tDetail("salesAccount")}
-              value={product.sales_account_code ?? tc("notSet")}
-            />
-            <Info
-              label={tDetail("purchaseAccount")}
-              value={product.purchase_account_code ?? tc("notSet")}
-            />
-            <Info label={tDetail("taxCode")} value={product.tax_code ?? tc("notSet")} />
-            <Info
-              label={tDetail("taxRate")}
-              value={
-                product.tax_rate_percent == null ? tc("notSet") : `${product.tax_rate_percent}%`
-              }
-            />
-            <Info
-              label={tDetail("dimensions")}
-              value={
-                product.length_value || product.width_value || product.height_value
-                  ? `${product.length_value ?? "-"} x ${product.width_value ?? "-"} x ${product.height_value ?? "-"} ${product.dimension_unit ?? ""}`
-                  : tc("notSet")
-              }
-            />
-            <Info
-              label={tDetail("weight")}
-              value={
-                product.weight_value
-                  ? `${product.weight_value} ${product.weight_unit ?? ""}`
-                  : tc("notSet")
-              }
-            />
-          </div>
-
-          <div className="rounded-md border p-4">
-            <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-              {tc("description")}
-            </p>
-            <InventoryRichTextDisplay value={product.description} emptyText={tc("noDescription")} />
-            {product.tags.length > 0 ? (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {product.tags.map((tag) => (
-                  <Badge key={tag} variant="secondary" className="rounded-md text-xs">
-                    {tag}
-                  </Badge>
+          {hasVisibleVariants ? (
+            <section className="grid gap-4 rounded-lg border p-4 md:p-5">
+              <h2 className="text-base font-semibold">{tCard("variants")}</h2>
+              <div className="overflow-hidden rounded-md border">
+                {product.variants.map((variant) => (
+                  <VariantProfileRow
+                    key={variant.id}
+                    variant={variant}
+                    images={product.images.filter((image) => image.variant_id === variant.id)}
+                    customFields={customFields}
+                    unitCode={product.unit_code}
+                    labels={{
+                      onHand: tList("onHand"),
+                      available: tList("available"),
+                      reorder: tDetail("reorderPoint"),
+                      status: tc("status"),
+                      barcode: tc("barcode"),
+                      purchase: tDetail("purchase"),
+                      sales: tDetail("sales"),
+                      attributes: tc("attributes"),
+                      notSet: tc("notSet"),
+                      availableSuffix: (quantity: number | string) =>
+                        tc("availableSuffix", { quantity, unit: product.unit_code }),
+                      noAttributes: tc("noAttributes"),
+                    }}
+                  />
                 ))}
               </div>
-            ) : null}
-          </div>
-
-          {productCustomFieldRows.length > 0 ? (
-            <div className="grid gap-3 rounded-md border p-4 sm:grid-cols-2">
-              {productCustomFieldRows.map(({ field, value }) => (
-                <Info key={field.id} label={field.name} value={value} />
-              ))}
-            </div>
+            </section>
           ) : null}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <DescriptionCard
-              title={tDetail("salesDescription")}
-              value={product.sales_description}
-              emptyText={tc("notSet")}
-            />
-            <DescriptionCard
-              title={tDetail("purchaseDescription")}
-              value={product.purchase_description}
-              emptyText={tc("notSet")}
-            />
-          </div>
 
           {canReadCrmParties ? (
             <CrmSuppliersDetailSection
@@ -344,129 +487,184 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
               price={(value, currency) => tCrmSuppliers("priceValue", { value, currency })}
             />
           ) : null}
+
+          <section className="rounded-lg border p-4 md:p-5">
+            <h2 className="mb-3 text-base font-semibold">{tCard("description")}</h2>
+            <InventoryRichTextDisplay value={product.description} emptyText={tc("noDescription")} />
+          </section>
         </div>
-      </section>
 
-      {hasVisibleVariants ? (
-        <section className="grid gap-4 rounded-md border p-4">
-          <h2 className="text-lg font-medium">{tc("variants")}</h2>
-          <div className="overflow-hidden rounded-md border">
-            {product.variants.map((variant) => (
-              <VariantProfileRow
-                key={variant.id}
-                variant={variant}
-                images={product.images.filter((image) => image.variant_id === variant.id)}
-                customFields={customFields}
-                unitCode={product.unit_code}
-                labels={{
-                  onHand: tList("onHand"),
-                  available: tList("available"),
-                  reorder: tDetail("reorderPoint"),
-                  status: tc("status"),
-                  barcode: tc("barcode"),
-                  purchase: tDetail("purchase"),
-                  sales: tDetail("sales"),
-                  attributes: tc("attributes"),
-                  notSet: tc("notSet"),
-                  availableSuffix: (quantity: number | string) =>
-                    tc("availableSuffix", { quantity, unit: product.unit_code }),
-                  noAttributes: tc("noAttributes"),
-                }}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
+        <aside className="divide-y rounded-lg border lg:sticky lg:top-4">
+          <AsideSection title={tCard("details")}>
+            <dl>
+              <Prop label={tCard("type")}>
+                {typeLabels[product.product_type] ?? product.product_type.replace("_", " ")}
+              </Prop>
+              <Prop label={tCard("unit")}>{product.unit_code}</Prop>
+              {product.brand_name ? <Prop label={tCard("brand")}>{product.brand_name}</Prop> : null}
+              {product.manufacturer_name ? (
+                <Prop label={tCard("manufacturer")}>{product.manufacturer_name}</Prop>
+              ) : null}
+              {productGroups.length > 0 || product.group_id ? (
+                <Prop label={tCard("group")}>
+                  <ProductGroupPicker
+                    productId={product.id}
+                    groupId={product.group_id}
+                    groups={productGroups}
+                    canManage={canManage}
+                  />
+                </Prop>
+              ) : null}
+              {product.tags.length > 0 ? (
+                <Prop label={tCard("tags")}>
+                  <span className="flex flex-wrap gap-1">
+                    {product.tags.map((tag) => (
+                      <Badge key={tag} variant="secondary" className="rounded-md font-normal">
+                        {tag}
+                      </Badge>
+                    ))}
+                  </span>
+                </Prop>
+              ) : null}
+              <Prop label={tCard("returnable")}>
+                {product.returnable ? tCard("yes") : tCard("no")}
+              </Prop>
+            </dl>
+          </AsideSection>
 
-      {canReadStock ? (
-        <section className="grid gap-3 rounded-md border p-4" data-testid="stock-by-location">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-medium">{tStock("title")}</h2>
-              <p className="text-xs text-muted-foreground">{tCommit("breakdown.hint")}</p>
-            </div>
-            {canOperateStock && activeBranchId ? (
-              <ItemStockActions
-                stock={stockRows.map((row) => ({
-                  variantId: row.variant_id,
-                  sku: hasVisibleVariants ? row.sku : null,
-                  locationId: row.location_id,
-                  locationCode: row.location_code,
-                  locationName: row.location_name,
-                  available: row.available_quantity,
-                }))}
-              />
-            ) : null}
-          </div>
-          {stockResult && !stockResult.success ? (
-            <p className="text-sm text-destructive" data-testid="stock-load-error">
-              {tCommit("pages.loadError")}
-            </p>
+          {!hasVisibleVariants && (salesPrice != null || purchasePrice != null) ? (
+            <AsideSection title={tCard("prices")}>
+              <dl>
+                {salesPrice != null ? (
+                  <Prop label={tCard("salesPrice")}>{money(salesPrice)}</Prop>
+                ) : null}
+                {salesPrice != null && product.tax_rate_percent != null ? (
+                  <Prop label={tCard("vat")}>
+                    {product.tax_rate_percent}% ·{" "}
+                    {money(salesPrice * (1 + product.tax_rate_percent / 100))}
+                  </Prop>
+                ) : null}
+                {purchasePrice != null ? (
+                  <Prop label={tCard("purchasePrice")}>{money(purchasePrice)}</Prop>
+                ) : null}
+              </dl>
+            </AsideSection>
           ) : null}
-          {(reservationsResult && !reservationsResult.success) ||
-          (blocksResult && !blocksResult.success) ? (
-            <p className="text-sm text-destructive">{tCommit("pages.loadError")}</p>
-          ) : null}
-          {stockResult && !stockResult.success ? null : (
-            <StockByLocationTable
-              rows={stockRows}
-              reservations={reservationLines}
-              blocks={blockLines}
-              showSku={hasVisibleVariants}
-              locale={locale}
-              canOperate={canOperateStock}
-              branchId={activeBranchId}
-              labels={{
-                title: tStock("title"),
-                empty: activeBranchId ? tStock("empty") : tStock("noBranch"),
-                sku: tc("sku"),
-                location: tc("location"),
-                onHand: tList("onHand"),
-                available: tCommit("states.available"),
-                reserved: tCommit("states.reserved"),
-                blocked: tCommit("states.blocked"),
-                avgCost: tStock("avgCost"),
-                value: tStock("value"),
-                lastMovement: tStock("lastMovement"),
-                total: tStock("total"),
-              }}
+
+          <AsideSection title={tCodes("title")}>
+            <ProductCodesSection
+              productId={product.id}
+              sku={product.sku}
+              variants={product.variants}
+              codes={product.codes}
+              canManage={canManage}
             />
-          )}
-        </section>
-      ) : null}
+          </AsideSection>
 
-      <WarehouseStockSection
-        variants={warehouseStock.filter((v): v is NonNullable<typeof v> => v !== null)}
-        showSku={hasVisibleVariants}
-        labels={{
-          title: tWarehouseStock("title"),
-          hint: tWarehouseStock("hint"),
-          unit: tWarehouseStock("unit"),
-          warehouse: tWarehouseStock("warehouse"),
-          quantity: tWarehouseStock("quantity"),
-          without: tWarehouseStock("without"),
-          withoutHint: tWarehouseStock("withoutHint"),
-        }}
-      />
+          <Fold title={tCard("unitConversions")} summary={String(product.unit_conversions.length)}>
+            {product.unit_conversions.length > 0 ? (
+              <ul className="grid gap-1.5 text-sm">
+                {product.unit_conversions.map((conversion) => (
+                  <li key={conversion.id}>
+                    1 {conversion.from_unit_code || conversion.from_unit_id} = {conversion.factor}{" "}
+                    {conversion.to_unit_code || conversion.to_unit_id}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">{tDetail("noProductConversions")}</p>
+            )}
+          </Fold>
 
-      <section className="grid gap-4 rounded-md border p-4">
-        <h2 className="text-lg font-medium">{tDetail("unitConversions")}</h2>
-        {product.unit_conversions.length > 0 ? (
-          <div className="grid gap-2">
-            {product.unit_conversions.map((conversion) => (
-              <div key={conversion.id} className="rounded-md bg-muted/30 px-3 py-2 text-sm">
-                1 {conversion.from_unit_code || conversion.from_unit_id} = {conversion.factor}{" "}
-                {conversion.to_unit_code || conversion.to_unit_id}
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {conversion.rounding_mode.replace("_", " ")}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">{tDetail("noProductConversions")}</p>
-        )}
-      </section>
+          {hasDimensions ? (
+            <Fold title={tCard("dimensions")} summary={dimensionsSummary}>
+              <dl>
+                {product.length_value || product.width_value || product.height_value ? (
+                  <Prop label={tCard("size")}>
+                    {product.length_value ?? "–"} × {product.width_value ?? "–"} ×{" "}
+                    {product.height_value ?? "–"} {product.dimension_unit ?? ""}
+                  </Prop>
+                ) : null}
+                {product.weight_value ? (
+                  <Prop label={tCard("weight")}>
+                    {product.weight_value} {product.weight_unit ?? ""}
+                  </Prop>
+                ) : null}
+              </dl>
+            </Fold>
+          ) : null}
+
+          {productCustomFieldRows.length > 0 ? (
+            <Fold title={tCard("customFields")} summary={String(productCustomFieldRows.length)}>
+              <dl>
+                {productCustomFieldRows.map(({ field, value }) => (
+                  <Prop key={field.id} label={field.name}>
+                    {value}
+                  </Prop>
+                ))}
+              </dl>
+            </Fold>
+          ) : null}
+
+          {hasAccounting ? (
+            <Fold title={tCard("accounting")}>
+              <dl>
+                <Prop label={tDetail("salesAccount")}>
+                  {product.sales_account_code ?? tc("notSet")}
+                </Prop>
+                <Prop label={tDetail("purchaseAccount")}>
+                  {product.purchase_account_code ?? tc("notSet")}
+                </Prop>
+                <Prop label={tDetail("taxCode")}>{product.tax_code ?? tc("notSet")}</Prop>
+                <Prop label={tDetail("taxRate")}>
+                  {product.tax_rate_percent == null ? tc("notSet") : `${product.tax_rate_percent}%`}
+                </Prop>
+              </dl>
+            </Fold>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function AsideSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="px-4 py-4 md:px-5">
+      <h2 className="mb-2 text-sm font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Fold({
+  title,
+  summary,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group px-4 md:px-5">
+      <summary className="flex cursor-pointer list-none items-center gap-3 py-3.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">{title}</span>
+        {summary ? (
+          <span className="truncate text-xs font-normal text-muted-foreground">{summary}</span>
+        ) : null}
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="pb-4">{children}</div>
+    </details>
+  );
+}
+
+function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(6.5rem,0.8fr)_minmax(0,1.2fr)] items-baseline gap-3 py-1.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
 }
@@ -531,23 +729,6 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
     <div>
       <p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p>
       <div className="mt-1 text-sm">{value}</div>
-    </div>
-  );
-}
-
-function DescriptionCard({
-  title,
-  value,
-  emptyText,
-}: {
-  title: string;
-  value: string | null;
-  emptyText: string;
-}) {
-  return (
-    <div className="rounded-md border p-4">
-      <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">{title}</p>
-      <InventoryRichTextDisplay value={value} emptyText={emptyText} />
     </div>
   );
 }
@@ -727,4 +908,53 @@ function formatVariantPrice(
   const value = variant[key];
   if (value == null) return emptyLabel;
   return `${value} ${variant.price_currency ?? ""}`.trim();
+}
+
+/**
+ * The fixed place a location rule gives this product in the branch: a rule
+ * for the product itself, else for its group or main group. Null when there
+ * is none or it cannot be read (the card then simply shows no hint).
+ */
+async function loadRulePlacement(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  branchId: string,
+  productId: string
+): Promise<RulePlacement | null> {
+  const placements = await LocationFixedAssignmentsService.placementsForProducts(
+    supabase,
+    orgId,
+    branchId,
+    [productId]
+  );
+  const placement = placements.success ? placements.data[productId] : undefined;
+  if (!placement) return null;
+  const [locationResult, groupResult] = await Promise.all([
+    supabase
+      .from("warehouse_locations")
+      .select("code, name")
+      .eq("organization_id", orgId)
+      .eq("id", placement.locationId)
+      .is("deleted_at", null)
+      .maybeSingle(),
+    placement.groupId
+      ? supabase
+          .from("inventory_product_groups")
+          .select("name")
+          .eq("organization_id", orgId)
+          .eq("id", placement.groupId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  const location = locationResult.data as { code: string | null; name: string | null } | null;
+  if (locationResult.error || !location) return null;
+  const label =
+    location.code && location.name
+      ? `${location.code} · ${location.name}`
+      : (location.code ?? location.name ?? "—");
+  return {
+    location: label,
+    via: placement.via,
+    groupName: (groupResult.data as { name: string } | null)?.name ?? null,
+  };
 }

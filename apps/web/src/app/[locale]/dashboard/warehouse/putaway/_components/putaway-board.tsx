@@ -38,6 +38,7 @@ import {
   isInternalOrderPart,
   itemKey,
   locLabel,
+  type OnlyAssigned,
   type RepairOrderInfo,
 } from "./putaway-utils";
 
@@ -60,6 +61,8 @@ type Props = {
   transfersLoadError?: boolean;
   /** Other branches of the organization (a ZW is shipped to one). */
   branches?: ShipBranch[];
+  /** Locations that take only their assigned products: which waiting products each takes. */
+  onlyAssigned?: OnlyAssigned;
 };
 
 type OrderGroup = {
@@ -162,6 +165,7 @@ export function PutawayBoard({
   transfers = { incoming: [], toSend: [], outgoing: [] },
   transfersLoadError = false,
   branches = [],
+  onlyAssigned = {},
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway");
   const [active, setActive] = useState<ReceivingPendingItem | null>(null);
@@ -199,6 +203,14 @@ export function PutawayBoard({
   );
   const shown = document ? items.filter((i) => documentNumbers(i).includes(document)) : items;
   const sections = useMemo(() => sectionsOf(shown, orders), [shown, orders]);
+  // "Do stałych miejsc" / "Na magazyn": the fixed places alone, or everything else.
+  const [place, setPlace] = useState<"all" | "fixed" | "stock">("all");
+  const fixedItems = useMemo(() => sections.fixed.flatMap((f) => f.items), [sections.fixed]);
+  const stockCount =
+    sections.loose.length +
+    [...sections.placedOrders, ...sections.newOrders].reduce((n, g) => n + g.items.length, 0);
+  const showFixed = place !== "stock";
+  const showStock = place !== "fixed";
   // Internal-order parts are not scanned onto shelves.
   const putawayItems = useMemo(() => items.filter((i) => !isInternalOrderPart(i)), [items]);
 
@@ -492,7 +504,41 @@ export function PutawayBoard({
               </p>
             )}
 
-            {sections.internal.length > 0 && (
+            {fixedItems.length > 0 && (
+              <div
+                className="-mt-1 inline-flex w-fit flex-wrap gap-0.5 rounded-md border p-0.5 text-xs"
+                role="group"
+                aria-label={t("board.placeFilter")}
+                data-testid="putaway-place-filter"
+              >
+                {(
+                  [
+                    ["all", t("board.placeAll"), fixedItems.length + stockCount],
+                    ["fixed", t("board.placeFixed"), fixedItems.length],
+                    ["stock", t("board.placeStock"), stockCount],
+                  ] as const
+                ).map(([value, label, count]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={place === value}
+                    onClick={() => setPlace(value)}
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 rounded px-2.5",
+                      place === value
+                        ? "bg-muted text-foreground font-medium"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                    data-testid={`putaway-place-${value}`}
+                  >
+                    {label}
+                    <span className="tabular-nums font-semibold">{count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {showStock && sections.internal.length > 0 && (
               <section className="flex flex-col gap-2" data-testid="putaway-section-internal">
                 {sectionTitle(
                   <Send className="text-muted-foreground h-4 w-4" />,
@@ -561,7 +607,7 @@ export function PutawayBoard({
               </section>
             )}
 
-            {sections.fixed.length > 0 && (
+            {showFixed && sections.fixed.length > 0 && (
               <section className="flex flex-col gap-2" data-testid="putaway-section-fixed">
                 {sectionTitle(
                   <MapPin className="text-muted-foreground h-4 w-4" />,
@@ -569,29 +615,83 @@ export function PutawayBoard({
                   t("board.fixedHint"),
                   "putaway-section-fixed-title",
                   {
-                    label: t("board.walkFixed", {
-                      count: sections.fixed.flatMap((f) => f.items).length,
-                    }),
-                    items: sections.fixed.flatMap((f) => f.items),
+                    label: t("board.walkFixed", { count: fixedItems.length }),
+                    items: fixedItems,
                   }
                 )}
-                {sections.fixed.map(({ location, items: list }) => (
-                  <div key={location.id} className="bg-card rounded-lg border px-3 py-1">
-                    <p className="flex items-center gap-1.5 pt-2 text-xs font-semibold">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {locLabel(location.code, location.name)}
-                    </p>
-                    <div className="divide-y">
-                      {list.map((item) =>
-                        itemRow(item, { action: t("board.putOne"), showOrder: true })
+                <div className="bg-card overflow-x-auto rounded-lg border">
+                  <table className="w-full min-w-[560px] border-collapse text-sm">
+                    <thead>
+                      <tr className="text-muted-foreground text-left text-xs">
+                        <th className="h-8 border-b px-3 font-medium">{t("board.colProduct")}</th>
+                        <th className="h-8 border-b px-3 text-right font-medium">
+                          {t("board.colQuantity")}
+                        </th>
+                        <th className="h-8 border-b px-3 font-medium">{t("board.colDelivery")}</th>
+                        <th className="h-8 border-b px-3 font-medium">{t("board.colFixed")}</th>
+                        <th className="h-8 border-b px-3" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sections.fixed.flatMap(({ location, items: list }) =>
+                        list.map((item) => (
+                          <tr key={itemKey(item)} data-testid="putaway-item">
+                            <td className="border-b px-3 py-1.5">
+                              <span className="block truncate">{item.productName ?? ""}</span>
+                              <span className="text-muted-foreground block font-mono text-xs">
+                                {item.sku ?? "—"}
+                                {item.zlNumber ? ` · ZL ${item.zlNumber}` : ""}
+                              </span>
+                            </td>
+                            <td className="border-b px-3 py-1.5 text-right font-mono whitespace-nowrap">
+                              {formatQty(item.quantity)}{" "}
+                              <span className="text-muted-foreground text-xs">
+                                {item.unitCode ?? ""}
+                              </span>
+                            </td>
+                            <td
+                              className="text-muted-foreground border-b px-3 py-1.5 font-mono text-xs"
+                              data-testid="putaway-item-meta"
+                            >
+                              {documentNumbers(item).join(", ") || "—"}
+                            </td>
+                            <td className="border-b px-3 py-1.5">
+                              <span className="flex items-center gap-1.5 font-medium">
+                                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                {locLabel(location.code, location.name)}
+                              </span>
+                              <span className="text-muted-foreground block text-xs">
+                                {item.fixedSource?.via === "group"
+                                  ? t("board.viaGroup", {
+                                      group: item.fixedSource.groupName ?? "—",
+                                    })
+                                  : t("board.viaProduct")}
+                              </span>
+                            </td>
+                            <td className="border-b px-2 py-1.5 text-right">
+                              {canOperate ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8"
+                                  onClick={() => setActive(item)}
+                                  data-testid="putaway-open"
+                                >
+                                  {t("board.putOne")}
+                                </Button>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))
                       )}
-                    </div>
-                  </div>
-                ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )}
 
-            {sections.loose.length > 0 && (
+            {showStock && sections.loose.length > 0 && (
               <section className="flex flex-col gap-2" data-testid="putaway-section-free">
                 {sectionTitle(
                   <Package className="text-muted-foreground h-4 w-4" />,
@@ -611,7 +711,7 @@ export function PutawayBoard({
               </section>
             )}
 
-            {sections.placedOrders.length > 0 && (
+            {showStock && sections.placedOrders.length > 0 && (
               <section className="flex flex-col gap-2" data-testid="putaway-section-placed">
                 {sectionTitle(
                   <Wrench className="text-muted-foreground h-4 w-4" />,
@@ -623,7 +723,7 @@ export function PutawayBoard({
               </section>
             )}
 
-            {sections.newOrders.length > 0 && (
+            {showStock && sections.newOrders.length > 0 && (
               <section className="flex flex-col gap-2" data-testid="putaway-section-new">
                 {sectionTitle(
                   <PackagePlus className="text-muted-foreground h-4 w-4" />,
@@ -662,6 +762,7 @@ export function PutawayBoard({
           items={putawayItems}
           orders={orders}
           scanIndex={scanIndex}
+          onlyAssigned={onlyAssigned}
         />
       )}
 
@@ -679,6 +780,7 @@ export function PutawayBoard({
             onDone: nextInSequence,
             onSkip: nextInSequence,
           }}
+          onlyAssigned={onlyAssigned}
         />
       )}
 
@@ -702,6 +804,7 @@ export function PutawayBoard({
           receivingLocationId={receivingLocationId}
           onClose={() => setActive(null)}
           lookupToken={scanIndex.lookupToken}
+          onlyAssigned={onlyAssigned}
         />
       )}
     </div>

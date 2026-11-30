@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/utils/supabase/service";
 import type { ServiceResult } from "./organization.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
+import { personProfilePath } from "@/lib/object-links";
 
 const USER_AVATAR_BUCKET = "user-avatars";
 const AVATAR_SIGNED_URL_TTL_SECONDS = 2 * 60 * 60;
@@ -45,6 +46,8 @@ type ProfileDetailsRow = {
   job_title: string | null;
   branch_name: string | null;
   joined_at: string | null;
+  /** Readable link segment, e.g. "jan-kowalski"; null until the member has a name. */
+  profile_slug?: string | null;
 };
 
 export interface OrgMemberPublicProfile {
@@ -57,6 +60,8 @@ export interface OrgMemberPublicProfile {
   /** First + last name, when set (shown under a custom display name). */
   full_name: string | null;
   avatar_url: string | null;
+  /** Readable link segment ("jan-kowalski"), unique in the org; null without a name. */
+  profile_slug: string | null;
   profile_href: string;
   phone: string | null;
   job_title: string | null;
@@ -120,8 +125,15 @@ async function loadProfileDetails(
   return details;
 }
 
-function profileHref(userId: string): string {
-  return `/dashboard/organization/users/members/${userId}`;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a profile link segment is a user id (old links) rather than a slug. */
+export function isMemberUserId(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+function profileHref(userId: string, slug?: string | null): string {
+  return personProfilePath(slug || userId);
 }
 
 function canSignAvatarPath(user: UserProfileRow): user is UserProfileRow & { avatar_path: string } {
@@ -168,6 +180,23 @@ async function createSignedAvatarUrls(users: UserProfileRow[]): Promise<Map<stri
   return signedUrls;
 }
 
+/**
+ * Client for reading the org's member list and names once the viewer has been
+ * authorized as an active member. Row-level security lets a member without
+ * `members.read` see only their own membership and user row, which made every
+ * other member's public profile return "not found" and the members tab show only
+ * the viewer. The service role reads them; every query stays scoped to the
+ * viewer's organization and returns only public profile fields.
+ */
+function directoryClient(supabase: SupabaseClient): SupabaseClient {
+  try {
+    return createServiceClient();
+  } catch (error) {
+    console.error("[OrgMemberPublicProfileService] Service client unavailable", error);
+    return supabase;
+  }
+}
+
 async function authorizeViewer(
   supabase: SupabaseClient,
   orgId: string
@@ -209,7 +238,7 @@ async function listAuthorizedProfiles(
 ): Promise<ServiceResult<OrgMemberPublicProfile[]>> {
   if (userIds.length === 0) return { success: true, data: [] };
 
-  const { data: users, error: usersError } = await supabase
+  const { data: users, error: usersError } = await directoryClient(supabase)
     .from("users")
     .select("id, email, first_name, last_name, avatar_url, avatar_path")
     .in("id", userIds);
@@ -241,7 +270,8 @@ async function listAuthorizedProfiles(
       display_name: buildDisplayName(user, detail),
       full_name: buildFullName(user),
       avatar_url: signedAvatarUrls.get(user.id) ?? user.avatar_url,
-      profile_href: profileHref(user.id),
+      profile_slug: detail?.profile_slug ?? null,
+      profile_href: profileHref(user.id, detail?.profile_slug),
       phone: detail?.phone ?? null,
       job_title: detail?.job_title ?? null,
       branch_name: detail?.branch_name ?? null,
@@ -260,7 +290,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return authResult as { success: false; error: string };
 
-    const { error, count } = await supabase
+    const { error, count } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id", { count: "exact", head: true })
       .eq("organization_id", orgId)
@@ -279,7 +309,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return authResult as { success: false; error: string };
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)
@@ -315,7 +345,7 @@ export class OrgMemberPublicProfileService {
       data: memberships,
       error: membershipError,
       count,
-    } = await supabase
+    } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id", { count: "exact" })
       .eq("organization_id", orgId)
@@ -369,7 +399,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return urls;
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)
@@ -380,7 +410,7 @@ export class OrgMemberPublicProfileService {
     const memberIds = ((memberships ?? []) as MembershipRow[]).map((row) => row.user_id);
     if (memberIds.length === 0) return urls;
 
-    const { data: users, error: usersError } = await supabase
+    const { data: users, error: usersError } = await directoryClient(supabase)
       .from("users")
       .select("id, email, first_name, last_name, avatar_url, avatar_path")
       .in("id", memberIds);
@@ -428,7 +458,7 @@ export class OrgMemberPublicProfileService {
     const authResult = await authorizeViewer(supabase, orgId);
     if (!authResult.success) return authResult as { success: false; error: string };
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await directoryClient(supabase)
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)
@@ -446,6 +476,69 @@ export class OrgMemberPublicProfileService {
     if (authorizedUserIds.size === 0) return { success: true, data: [] };
 
     return listAuthorizedProfiles(supabase, orgId, Array.from(authorizedUserIds));
+  }
+
+  /**
+   * Profile slugs of the organization's active members (all, or the users
+   * given), so links to a person can point at /members/jan-kowalski directly.
+   */
+  static async listProfileSlugs(
+    supabase: SupabaseClient,
+    orgId: string,
+    userIds?: string[]
+  ): Promise<ServiceResult<Map<string, string>>> {
+    const slugs = new Map<string, string>();
+    const ids = userIds ? uniqueUserIds(userIds) : null;
+    if (ids && ids.length === 0) return { success: true, data: slugs };
+
+    const authResult = await authorizeViewer(supabase, orgId);
+    if (!authResult.success) return authResult as { success: false; error: string };
+
+    let query = directoryClient(supabase)
+      .from("organization_members")
+      .select("user_id, profile_slug")
+      .eq("organization_id", orgId)
+      .eq("status", "active")
+      .is("deleted_at", null)
+      .not("profile_slug", "is", null);
+    if (ids) query = query.in("user_id", ids);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: error.message };
+
+    for (const row of (data ?? []) as { user_id: string; profile_slug: string | null }[]) {
+      if (row.profile_slug) slugs.set(row.user_id, row.profile_slug);
+    }
+    return { success: true, data: slugs };
+  }
+
+  /**
+   * The user id behind a profile link segment: a user id as is, or a member's
+   * slug looked up in the viewer's organization. Null when no active member has it.
+   */
+  static async resolveMemberUserId(
+    supabase: SupabaseClient,
+    orgId: string,
+    slugOrUserId: string
+  ): Promise<ServiceResult<string | null>> {
+    const segment = decodeURIComponent(slugOrUserId).trim().toLowerCase();
+    if (isMemberUserId(segment)) return { success: true, data: segment };
+    if (!/^[a-z0-9-]{1,80}$/.test(segment)) return { success: true, data: null };
+
+    const authResult = await authorizeViewer(supabase, orgId);
+    if (!authResult.success) return authResult as { success: false; error: string };
+
+    const { data, error } = await directoryClient(supabase)
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", orgId)
+      .eq("profile_slug", segment)
+      .eq("status", "active")
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: (data as MembershipRow | null)?.user_id ?? null };
   }
 
   static async getProfile(

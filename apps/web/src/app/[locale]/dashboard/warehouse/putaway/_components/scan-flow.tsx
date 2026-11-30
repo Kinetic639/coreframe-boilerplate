@@ -13,6 +13,7 @@ import {
   PackagePlus,
   Search,
   Tag,
+  TriangleAlert,
 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,8 @@ import {
   isLoosePart,
   itemKey,
   locLabel,
+  placementWarning,
+  type OnlyAssigned,
   type RepairOrderInfo,
 } from "./putaway-utils";
 
@@ -81,6 +84,8 @@ type Props = {
   scanIndex: ScanIndex;
   /** Open straight into a step (e.g. "new container" from the list). */
   initialStep?: Step;
+  /** Locations that take only their assigned products (see placementWarning). */
+  onlyAssigned?: OnlyAssigned;
 };
 
 const CONTAINER_TARGET = "inventory.container";
@@ -105,6 +110,7 @@ export function ScanFlow({
   orders,
   initialStep,
   scanIndex,
+  onlyAssigned,
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway.scan");
   const tErr = useTranslations("modules.warehouse.putaway.scan.errors");
@@ -885,6 +891,11 @@ export function ScanFlow({
   } else if (step.kind === "loose") {
     const loc = step.location;
     const lines = pickedLines(looseParts, pick);
+    // Picked parts whose place is not here: a fixed location elsewhere, or a
+    // location that takes only its assigned products.
+    const warned = looseParts.filter(
+      (i) => pick[itemKey(i)]?.checked && placementWarning(i, loc.id, onlyAssigned)
+    );
     title = t("looseTitle");
     body = (
       <div className="flex flex-col gap-3 p-4" data-testid="scan-flow-loose-step">
@@ -902,17 +913,31 @@ export function ScanFlow({
           onChange={setPick}
           hint={(item) => {
             if (item.defaultLocation?.id === loc.id) return t("fixedHere");
-            if (item.handlingMode === "bulk" && item.defaultLocation)
+            const warning = placementWarning(item, loc.id, onlyAssigned);
+            if (warning?.kind === "notAssigned") return t("notAssignedHere");
+            if (item.defaultLocation)
               return t("fixedElsewhere", {
                 location: locLabel(item.defaultLocation.code, item.defaultLocation.name),
               });
             return item.zlNumber ? `ZL ${item.zlNumber}` : null;
           }}
         />
+        {warned.length > 0 ? (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
+            data-testid="scan-flow-off-fixed"
+          >
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            {t("offFixedPicked", { count: warned.length })}
+          </p>
+        ) : null}
       </div>
     );
     foot = footer(
-      t("putLooseConfirm", { count: lines.length }),
+      warned.length > 0
+        ? t("putLooseAnyway", { count: lines.length })
+        : t("putLooseConfirm", { count: lines.length }),
       lines.length === 0,
       () =>
         submit({

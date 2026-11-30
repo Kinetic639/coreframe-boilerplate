@@ -1,6 +1,10 @@
 import { listAttachmentsForTargetAction } from "@/app/actions/attachments";
 import { listCommentsForTargetAction } from "@/app/actions/comments";
-import { listMentionPeopleAction, resolveMentionsAction } from "@/app/actions/mentions";
+import {
+  listMemberProfileSlugsAction,
+  listMentionPeopleAction,
+  resolveMentionsAction,
+} from "@/app/actions/mentions";
 import {
   getConversationAction,
   listChatInvitationsAction,
@@ -37,6 +41,7 @@ export const appReads = {
   comments: listCommentsForTargetAction,
   mentionPeople: listMentionPeopleAction,
   resolveMentions: resolveMentionsAction,
+  memberProfileSlugs: listMemberProfileSlugsAction,
   memberProfiles: listOrgMemberPublicProfilesAction,
   notifications: listNotificationsAction,
   unreadNotifications: getUnreadNotificationsCountAction,

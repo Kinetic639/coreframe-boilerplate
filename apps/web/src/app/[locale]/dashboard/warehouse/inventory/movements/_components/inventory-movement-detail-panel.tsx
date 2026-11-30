@@ -212,7 +212,13 @@ export function InventoryMovementDetailPanel({
                   router.refresh();
                   notifyMovementsChanged();
                 } else {
-                  toast.error(result.error ?? td("failedToPost"));
+                  toast.error(
+                    result.error === "counterparty_required"
+                      ? td("counterpartyRequiredToPost")
+                      : result.error === "counterparty_not_found"
+                        ? td("counterpartyNotFoundToPost")
+                        : (result.error ?? td("failedToPost"))
+                  );
                 }
               });
             }}

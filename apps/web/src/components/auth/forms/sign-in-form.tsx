@@ -54,9 +54,7 @@ export function SignInForm({ message, returnUrl }: SignInFormProps) {
         subdomain) loads. Cover the page from now until it unloads, so the
         emptied form is never seen and nobody signs in twice.
       */}
-      {isNavigating ? (
-        <AppTransitionScreen title={t("redirecting")} hint={t("redirectingHint")} />
-      ) : null}
+      {isNavigating ? <AppTransitionScreen title={t("redirecting")} /> : null}
       <form
         action={async (formData) => {
           const { redirectTo } = await signInAction(formData);

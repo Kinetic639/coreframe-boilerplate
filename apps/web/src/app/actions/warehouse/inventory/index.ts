@@ -17,6 +17,7 @@ import {
   BRANCHES_READ,
 } from "@/lib/constants/permissions";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
+import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import { InventoryProductImportsService } from "@/server/services/inventory-product-imports.service";
 import { InventoryBalancesService } from "@/server/services/inventory-balances.service";
 import { InventoryMovementsService } from "@/server/services/inventory-movements.service";
@@ -27,6 +28,9 @@ import {
 import { InventoryMovementImportsService } from "@/server/services/inventory-movement-imports.service";
 import { InventoryEnterpriseService } from "@/server/services/inventory-enterprise.service";
 import { CrmPartiesService } from "@/server/services/crm-parties.service";
+import { WarehouseItemSuppliersService } from "@/server/services/warehouse-item-suppliers.service";
+import { productGroupRequirementError, resolveProductGroup } from "@/lib/warehouse/product-groups";
+import type { InventoryProductGroupEffective } from "@/lib/warehouse/inventory-types";
 import { OrganizationEntityNumbersService } from "@/server/services/organization.service";
 import {
   emitInventoryEvent,
@@ -45,6 +49,12 @@ import {
   archiveInventoryUnitConversionSchema,
   archiveInventoryUnitSchema,
   addCollectionItemSchema,
+  addInventoryVariantCodeSchema,
+  removeInventoryVariantCodeSchema,
+  createProductGroupSchema,
+  updateProductGroupSchema,
+  archiveProductGroupSchema,
+  setProductGroupSchema,
   acceptBranchTransferSchema,
   assignInventoryVariantGalleryImageSchema,
   adjustStockSchema,
@@ -102,6 +112,7 @@ import {
   updateInventoryVariantSchema,
   updateInventoryVariantOptionsSchema,
   updateInventoryProductSchema,
+  saveInventoryProductSchema,
   updateInventoryProductImagesSchema,
   updateCustomFieldSchema,
   updateInventorySkuTemplateSchema,
@@ -109,6 +120,10 @@ import {
 import { validateInventoryImageFile, validateInventoryImageVariant } from "./image-upload-policy";
 import { imageVariantPath } from "@/lib/media/image-variant-paths";
 import { WarehouseStockService } from "@/server/services/warehouse-stock.service";
+import {
+  movementCrmPartyId,
+  movementRequiresCrmCounterparty,
+} from "@/lib/warehouse/movement-counterparty";
 import { splitByWarehouse, warehousesOf } from "@/lib/warehouse/split-by-warehouse";
 
 export async function listInventoryProductsAction(rawInput: unknown) {
@@ -225,6 +240,98 @@ export async function createInventoryProductAction(rawInput: unknown) {
   }
 }
 
+function hasCustomFieldValue(field: {
+  value_text?: string | null;
+  value_number?: number | null;
+  value_date?: string | null;
+  value_boolean?: boolean | null;
+  value_json?: unknown;
+}) {
+  if (typeof field.value_text === "string" && field.value_text.trim()) return true;
+  if (typeof field.value_number === "number") return true;
+  if (field.value_date) return true;
+  if (field.value_boolean === true) return true;
+  if (Array.isArray(field.value_json)) return field.value_json.length > 0;
+  return field.value_json != null;
+}
+
+/**
+ * What a new product gets after it is created: its group, its CRM suppliers
+ * (exactly one primary) and its other codes. A step that fails does not undo
+ * the product; it comes back as a warning to show.
+ */
+async function completeNewProduct(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  userId: string,
+  input: {
+    productId: string;
+    variantId: string | null;
+    groupId: string | null;
+    suppliers: Array<{
+      party_id?: string;
+      is_primary?: boolean;
+      supplier_sku?: string | null;
+      lead_time_days?: number | null;
+      minimum_order_quantity?: number | null;
+      purchase_price?: number | null;
+      currency_code?: string | null;
+    }>;
+    otherCodes: string[];
+  }
+): Promise<string[]> {
+  const warnings: string[] = [];
+
+  if (input.groupId) {
+    const grouped = await InventoryProductGroupsService.setProductGroup(
+      supabase,
+      orgId,
+      input.productId,
+      input.groupId,
+      userId
+    );
+    if ("error" in grouped) warnings.push(`Nie przypisano grupy: ${grouped.error}`);
+  }
+
+  const seen = new Set<string>();
+  const suppliers = input.suppliers.filter((supplier) => {
+    if (!supplier.party_id || seen.has(supplier.party_id)) return false;
+    seen.add(supplier.party_id);
+    return true;
+  });
+  const primaryIndex = Math.max(
+    suppliers.findIndex((supplier) => supplier.is_primary),
+    0
+  );
+  for (const [index, supplier] of suppliers.entries()) {
+    const linked = await WarehouseItemSuppliersService.create(supabase, orgId, userId, {
+      item_id: input.productId,
+      party_id: supplier.party_id!,
+      is_primary: index === primaryIndex,
+      supplier_sku: supplier.supplier_sku?.trim() || undefined,
+      lead_time_days: supplier.lead_time_days ?? null,
+      minimum_order_quantity: supplier.minimum_order_quantity ?? null,
+      purchase_price: supplier.purchase_price ?? null,
+      currency_code: supplier.currency_code?.trim().toUpperCase() || undefined,
+    });
+    if ("error" in linked) warnings.push(`Nie dodano dostawcy: ${linked.error}`);
+  }
+
+  if (input.variantId) {
+    for (const code of [...new Set(input.otherCodes.map((item) => item.trim()).filter(Boolean))]) {
+      const added = await InventoryProductsService.addVariantCode(
+        supabase,
+        orgId,
+        { product_id: input.productId, variant_id: input.variantId, code, note: null },
+        userId
+      );
+      if ("error" in added) warnings.push(`Nie dodano kodu ${code}: ${added.error}`);
+    }
+  }
+
+  return warnings;
+}
+
 export async function createEnhancedInventoryProductAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
@@ -251,7 +358,35 @@ export async function createEnhancedInventoryProductAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
+    const suppliers = parsed.data.suppliers ?? [];
+    if (suppliers.length > 0 && !hasPermission(auth, CRM_PARTIES_READ)) {
+      return { success: false, error: "Brak uprawnień do kontrahentów z CRM" };
+    }
+
     const supabase = await createClient();
+    const orgId = auth.context.app.activeOrgId;
+
+    // The group's rules are checked before anything is saved.
+    let group: InventoryProductGroupEffective | null = null;
+    if (parsed.data.group_id) {
+      const groups = await InventoryProductGroupsService.list(supabase, orgId);
+      if (!groups.success || !("data" in groups)) {
+        return { success: false, error: "error" in groups ? groups.error : "Nie wczytano grup" };
+      }
+      group = resolveProductGroup(groups.data, parsed.data.group_id);
+      if (!group) {
+        return { success: false, error: "Wybrana grupa nie istnieje albo została usunięta" };
+      }
+      const groupName = groups.data.find((item) => item.id === group!.group_id)?.name ?? "";
+      const groupError = productGroupRequirementError(group, groupName, {
+        supplierCount: suppliers.length,
+        filledFieldIds: (parsed.data.custom_fields ?? [])
+          .filter((field) => field.entity_type === "product" && hasCustomFieldValue(field))
+          .map((field) => field.field_id!),
+      });
+      if (groupError) return { success: false, error: groupError };
+    }
+
     const result = await InventoryProductsService.createEnhancedProduct(
       supabase,
       auth.context.app.activeOrgId,
@@ -339,8 +474,18 @@ export async function createEnhancedInventoryProductAction(rawInput: unknown) {
           product_id: result.data.product_id,
           variant_ids: result.data.variant_ids,
           sku: result.data.sku,
+          group_id: group?.group_id ?? null,
         },
       });
+
+      const warnings = await completeNewProduct(supabase, orgId, userId, {
+        productId: result.data.product_id,
+        variantId: result.data.variant_ids[0] ?? null,
+        groupId: group?.group_id ?? null,
+        suppliers,
+        otherCodes: parsed.data.other_codes ?? [],
+      });
+      return { ...result, data: { ...result.data, warnings } };
     }
 
     return result;
@@ -493,6 +638,168 @@ export async function assignInventoryVariantGalleryImageAction(rawInput: unknown
   }
 }
 
+/**
+ * Removes the stored files (the photo and its small versions) of image rows
+ * that were just deleted, unless another live row still points at the same
+ * file (a variant gallery shares the product's photo). Best effort: a file that
+ * cannot be removed only costs storage, so the save itself never fails on it.
+ */
+/**
+ * Parts created while importing a delivery get the delivery's sender (a CRM
+ * counterparty) as their primary supplier. Only counterparties of this
+ * organization are linked; a failure here never fails the import, the part
+ * just stays without a supplier.
+ */
+async function linkImportSuppliers(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  userId: string,
+  links: Array<{ product_id: string; party_id: string }>
+) {
+  if (links.length === 0) return;
+  const partyIds = [...new Set(links.map((link) => link.party_id))];
+  const { data: parties, error } = await supabase
+    .from("crm_parties")
+    .select("id")
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .in("id", partyIds);
+  if (error) return;
+  const known = new Set(((parties ?? []) as Array<{ id: string }>).map((party) => party.id));
+  const rows = links
+    .filter((link) => known.has(link.party_id))
+    .map((link) => ({
+      organization_id: orgId,
+      item_id: link.product_id,
+      party_id: link.party_id,
+      is_primary: true,
+      created_by: userId,
+    }));
+  if (rows.length === 0) return;
+  await supabase.from("warehouse_item_suppliers").insert(rows);
+}
+
+async function removeDeletedImageFiles(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  imageIds: string[]
+) {
+  if (imageIds.length === 0) return;
+  try {
+    const { data: deleted } = await supabase
+      .from("inventory_item_images")
+      .select("storage_path")
+      .eq("organization_id", orgId)
+      .in("id", imageIds)
+      .not("deleted_at", "is", null);
+    const paths = [
+      ...new Set(
+        ((deleted ?? []) as Array<{ storage_path: string | null }>)
+          .map((row) => row.storage_path)
+          .filter((path): path is string => !!path && path.startsWith(`${orgId}/`))
+      ),
+    ];
+    if (paths.length === 0) return;
+    const { data: stillUsed } = await supabase
+      .from("inventory_item_images")
+      .select("storage_path")
+      .eq("organization_id", orgId)
+      .in("storage_path", paths)
+      .is("deleted_at", null);
+    const used = new Set(
+      ((stillUsed ?? []) as Array<{ storage_path: string }>).map((row) => row.storage_path)
+    );
+    const files = paths
+      .filter((path) => !used.has(path))
+      .flatMap((path) => [
+        path,
+        imageVariantPath(path, "thumb"),
+        imageVariantPath(path, "card"),
+        imageVariantPath(path, "thumb", "image/jpeg"),
+        imageVariantPath(path, "card", "image/jpeg"),
+      ]);
+    if (files.length > 0) await supabase.storage.from("inventory-item-images").remove(files);
+  } catch {
+    // Leftover files are swept by scripts/image-backfill; nothing to tell the user.
+  }
+}
+
+/** Adds another code (old supplier code, OE number) to a product's variant. */
+export async function addInventoryVariantCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = addInventoryVariantCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductsService.addVariantCode(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        product_id: parsed.data.product_id,
+        variant_id: parsed.data.variant_id,
+        code: parsed.data.code,
+        note: parsed.data.note,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.code.added",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: {
+          product_id: parsed.data.product_id,
+          variant_id: parsed.data.variant_id,
+          code_id: result.data.id,
+          code: result.data.code,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Removes another code from a product's variant (kept in history). */
+export async function removeInventoryVariantCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = removeInventoryVariantCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductsService.removeVariantCode(
+      supabase,
+      auth.context.app.activeOrgId,
+      { product_id: parsed.data.product_id, code_id: parsed.data.code_id },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.code.removed",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: { product_id: parsed.data.product_id, code_id: parsed.data.code_id },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
 export async function updateInventoryProductImagesAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
@@ -506,7 +813,10 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
 
     const userId = userIdFrom(auth);
     const supabase = await createClient();
-    const deletedCount = parsed.data.images.filter((image) => image.deleted).length;
+    const deletedIds = parsed.data.images
+      .filter((image) => image.deleted)
+      .map((image) => image.id!);
+    const deletedCount = deletedIds.length;
     if (parsed.data.variant_id) {
       const result = await InventoryProductsService.updateVariantImages(
         supabase,
@@ -521,6 +831,7 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
         }))
       );
       if (result.success) {
+        await removeDeletedImageFiles(supabase, auth.context.app.activeOrgId, deletedIds);
         await emitInventoryEvent(auth, userId, {
           actionKey: "warehouse.inventory.product.images.updated",
           entityType: "inventory_product",
@@ -548,6 +859,7 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
       }))
     );
     if (result.success) {
+      await removeDeletedImageFiles(supabase, auth.context.app.activeOrgId, deletedIds);
       await emitInventoryEvent(auth, userId, {
         actionKey: "warehouse.inventory.product.images.updated",
         entityType: "inventory_product",
@@ -1140,8 +1452,7 @@ export async function updateInventoryProductAction(rawInput: unknown) {
           rounding_mode: conversion.rounding_mode,
         })),
       },
-      userId,
-      auth.context.app.activeBranchId
+      userId
     );
 
     if (result.success) {
@@ -1162,6 +1473,78 @@ export async function updateInventoryProductAction(rawInput: unknown) {
     }
 
     return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/**
+ * Saves the product edit form in one call: the product (as
+ * updateInventoryProductAction) and then the custom field values of the
+ * product and its variants, a few at a time, under the same permission check.
+ */
+export async function saveInventoryProductAction(rawInput: unknown) {
+  try {
+    const parsed = saveInventoryProductSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+    const { custom_field_values: values = [], ...product } = parsed.data;
+
+    const updated = await updateInventoryProductAction(product);
+    if (!updated.success || values.length === 0) return updated;
+
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    const orgId = auth.context.app.activeOrgId;
+    const supabase = await createClient();
+
+    // Values may target only this product and its own variants.
+    const variantTargets = [
+      ...new Set(values.map((value) => value.variant_id).filter((id): id is string => !!id)),
+    ];
+    if (variantTargets.length > 0) {
+      const { data: variants, error } = await supabase
+        .from("inventory_variants")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("product_id", product.id!)
+        .in("id", variantTargets);
+      if (error) return { success: false, error: error.message };
+      if ((variants ?? []).length !== variantTargets.length)
+        return { success: false, error: "Custom field target is invalid" };
+    }
+    if (
+      values.some(
+        (value) =>
+          value.lot_id ||
+          value.serial_id ||
+          (value.product_id ? value.product_id !== product.id : !value.variant_id)
+      )
+    ) {
+      return { success: false, error: "Custom field target is invalid" };
+    }
+
+    const userId = userIdFrom(auth);
+    const CONCURRENCY = 8;
+    for (let start = 0; start < values.length; start += CONCURRENCY) {
+      const results = await Promise.all(
+        values.slice(start, start + CONCURRENCY).map((value) =>
+          InventoryEnterpriseService.setCustomFieldValue(supabase, orgId, {
+            field_id: value.field_id!,
+            product_id: value.product_id,
+            variant_id: value.variant_id,
+            value_text: value.value_text,
+            value_number: value.value_number,
+            value_date: value.value_date,
+            value_boolean: value.value_boolean,
+            value_json: value.value_json,
+            actor_user_id: userId,
+          })
+        )
+      );
+      const failed = results.find((result) => !result.success);
+      if (failed) return failed;
+    }
+    return updated;
   } catch (error) {
     return mapUnexpected(error);
   }
@@ -1510,6 +1893,27 @@ export async function finalizePostingAction(rawInput: unknown) {
     if (!userId) return { success: false, error: "User identity unavailable" };
 
     const supabase = await createClient();
+    const { data: header } = await supabase
+      .from("inventory_movement_headers")
+      .select("organization_id, movement_type_code, sender_details, recipient_details")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    if (header) {
+      const h = header as {
+        organization_id: string;
+        movement_type_code: string | null;
+        sender_details: unknown;
+        recipient_details: unknown;
+      };
+      const refusal = await counterpartyRefusal(
+        supabase,
+        h.organization_id,
+        h.movement_type_code,
+        h.sender_details,
+        h.recipient_details
+      );
+      if (refusal) return { success: false, error: refusal };
+    }
     const result = await InventoryMovementsService.finalizePosting(
       supabase,
       parsed.data.id,
@@ -1966,6 +2370,15 @@ export async function createAndPostMovementAction(rawInput: unknown) {
       return { success: false, error: "warehouse_required" };
     }
 
+    const counterpartyError = await counterpartyRefusal(
+      supabase,
+      auth.context.app.activeOrgId,
+      movementInput.movement_type_code,
+      movementInput.sender_details,
+      movementInput.recipient_details
+    );
+    if (counterpartyError) return { success: false, error: counterpartyError };
+
     // One document = one magazyn (U3): a PZ whose lines belong to several
     // magazyny becomes one PZ per magazyn, all posted in one transaction.
     if (warehousesOf(movementInput.lines).length > 1) {
@@ -2044,6 +2457,36 @@ export async function createAndPostMovementAction(rawInput: unknown) {
   } catch (error) {
     return mapUnexpected(error);
   }
+}
+
+/**
+ * A movement leaving or entering the organization (PZ, KPZ) is posted only
+ * with a counterparty chosen from the CRM (decision 2026-11-29): an active
+ * party of this organization. Internal movements need none.
+ */
+async function counterpartyRefusal(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  typeCode: string | null | undefined,
+  senderDetails: unknown,
+  recipientDetails: unknown
+): Promise<string | null> {
+  if (!movementRequiresCrmCounterparty(typeCode)) return null;
+  const partyId = movementCrmPartyId(
+    senderDetails as { crmPartyId?: unknown } | null,
+    recipientDetails as { crmPartyId?: unknown } | null
+  );
+  if (!partyId) return "counterparty_required";
+  const { data, error } = await supabase
+    .from("crm_parties")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", partyId)
+    .eq("status", "active")
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) return error.message;
+  return data ? null : "counterparty_not_found";
 }
 
 /**
@@ -2208,6 +2651,14 @@ export async function quickReceiptAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const supabase = await createClient();
+    const counterpartyError = await counterpartyRefusal(
+      supabase,
+      auth.context.app.activeOrgId,
+      "101",
+      parsed.data.sender_details,
+      null
+    );
+    if (counterpartyError) return { success: false, error: counterpartyError };
     const draft = await InventoryMovementsService.createDraft(
       supabase,
       auth.context.app.activeOrgId,
@@ -2223,6 +2674,8 @@ export async function quickReceiptAction(rawInput: unknown) {
           },
         ],
         note: parsed.data.note,
+        sender_name: parsed.data.sender_name ?? null,
+        sender_details: (parsed.data.sender_details as any) ?? null,
         idempotency_key: crypto.randomUUID(),
       },
       userId
@@ -3307,6 +3760,71 @@ export async function createMovementImportProductsAction(rawInput: unknown) {
       };
     }> = [];
 
+    // One call creates the whole batch in one transaction; a SKU that exists
+    // already comes back as that variant. The loop below stays for databases
+    // without inventory_create_import_products.
+    const batch = await InventoryProductsService.createImportProducts(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.products.map(({ key, sku, name, unit_id }) => ({ key, sku, name, unit_id })),
+      userId
+    );
+    if (!batch.success) {
+      return { success: false as const, error: (batch as { error: string }).error };
+    }
+    if (batch.data) {
+      const requested = new Map(parsed.data.products.map((product) => [product.key, product]));
+      // An existing part may keep another base unit than the import asked for.
+      const otherUnitIds = [
+        ...new Set(
+          batch.data
+            .filter((row) => row.unit_id !== requested.get(row.key)?.unit_id)
+            .map((row) => row.unit_id)
+        ),
+      ];
+      const unitCodes = new Map<string, string>();
+      if (otherUnitIds.length > 0) {
+        const { data: units } = await supabase
+          .from("inventory_units")
+          .select("id, code")
+          .eq("organization_id", auth.context.app.activeOrgId)
+          .in("id", otherUnitIds);
+        for (const unit of (units ?? []) as Array<{ id: string; code: string }>) {
+          unitCodes.set(unit.id, unit.code);
+        }
+      }
+      await linkImportSuppliers(
+        supabase,
+        auth.context.app.activeOrgId,
+        userId,
+        batch.data.flatMap((row) => {
+          const partyId = requested.get(row.key)?.supplier_party_id;
+          return !row.existing && partyId
+            ? [{ product_id: row.product_id, party_id: partyId }]
+            : [];
+        })
+      );
+      for (const row of batch.data) {
+        const product = requested.get(row.key);
+        if (!product) continue;
+        created.push({
+          key: row.key,
+          variant: {
+            id: row.variant_id,
+            sku: row.sku,
+            label: `${row.sku} - ${row.product_name}`,
+            product_name: row.product_name,
+            unit_id: row.unit_id,
+            unit_code:
+              row.unit_id === product.unit_id
+                ? product.unit_code
+                : (unitCodes.get(row.unit_id) ?? product.unit_code),
+          },
+        });
+      }
+      return { success: true, data: { created } };
+    }
+
     for (const product of parsed.data.products) {
       const result = await InventoryProductsService.createEnhancedProduct(
         supabase,
@@ -3640,4 +4158,188 @@ async function emitMovementEvent(
       status: movement.status,
     },
   });
+}
+
+function groupSettingsInput(settings: {
+  default_product_type?: "stocked" | "consumable" | "service" | null;
+  default_unit_id?: string | null;
+  require_supplier?: boolean | null;
+}) {
+  return {
+    default_product_type: settings?.default_product_type ?? undefined,
+    default_unit_id: settings?.default_unit_id ?? undefined,
+    require_supplier: settings?.require_supplier ?? undefined,
+  };
+}
+
+function groupFieldsInput(fields: Array<{ field_id?: string; is_required?: boolean }> | undefined) {
+  return (fields ?? []).map((field) => ({
+    field_id: field.field_id,
+    is_required: field.is_required ?? false,
+  }));
+}
+
+/** Creates a product group, or a subgroup when parent_id is set. */
+export async function createProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = createProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const settings = groupSettingsInput(parsed.data.settings);
+    const fields = groupFieldsInput(parsed.data.fields);
+    const result = await InventoryProductGroupsService.create(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        parent_id: parsed.data.parent_id ?? null,
+        name: parsed.data.name,
+        description: parsed.data.description ?? null,
+        color: parsed.data.color ?? null,
+        settings,
+        fields,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product_group.created",
+        entityType: "inventory_product_group",
+        entityId: result.data.id,
+        metadata: {
+          group_id: result.data.id,
+          parent_id: parsed.data.parent_id ?? null,
+          name: parsed.data.name,
+          require_supplier: settings.require_supplier,
+          field_count: fields.length,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+export async function updateProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = updateProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const settings = groupSettingsInput(parsed.data.settings);
+    const fields = groupFieldsInput(parsed.data.fields);
+    const result = await InventoryProductGroupsService.update(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.id,
+      {
+        name: parsed.data.name,
+        description: parsed.data.description ?? null,
+        color: parsed.data.color ?? null,
+        settings,
+        fields,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product_group.updated",
+        entityType: "inventory_product_group",
+        entityId: parsed.data.id,
+        metadata: {
+          group_id: parsed.data.id,
+          name: parsed.data.name,
+          require_supplier: settings.require_supplier,
+          field_count: fields.length,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Removes a group (kept in history); its products stay without a group. */
+export async function archiveProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = archiveProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductGroupsService.archive(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.id,
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product_group.archived",
+        entityType: "inventory_product_group",
+        entityId: parsed.data.id,
+        metadata: { group_id: parsed.data.id },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Moves a product to a group, or takes it out of its group (group_id null). */
+export async function setProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = setProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductGroupsService.setProductGroup(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.product_id,
+      parsed.data.group_id,
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.group_changed",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: {
+          product_id: parsed.data.product_id,
+          group_id: parsed.data.group_id,
+          previous_group_id: result.data.previous_group_id,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
 }

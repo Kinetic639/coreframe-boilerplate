@@ -1,5 +1,42 @@
 # @repo/app-version
 
+## 1.6.0 (2026-11-30)
+
+### Nowe funkcje
+
+- Stałe miejsca w rozlokowaniu: produkty ze stałym miejscem (własnym albo z grupy) są w osobnej tabeli z filtrem „Wszystko / Do stałych miejsc / Na magazyn”. Przy odkładaniu poza stałe miejsce albo do lokalizacji „Tylko przypisane” pojawia się ostrzeżenie. Ustawienia magazynu są podzielone na zakładki (Jednostki, Podatki, Tagi, Grupy produktów, Lokalizacje, Pola własne, Ogólne). Karta produktu pokazuje stałe miejsce wynikające z przypisania w lokalizacji lub z grupy. Naprawiono też błąd, przez który karta produktu się nie otwierała.
+
+- Lokalizacje mają nowy wygląd: zwarte drzewo w stylu list aplikacji z kolumnami rodzaju, zachowania, SKU, ilości i statusu, strefą przyjęć przypiętą na górze i przełącznikiem drzewo/lista. Podgląd lokalizacji pokazuje stan, to co w środku, historię i szczegóły, pozwala zablokować przyjęcia lub wydania, a gdy archiwizacja jest niemożliwa, mówi dlaczego i proponuje blokadę. Nowa i edytowana lokalizacja ma własną stronę z wyborem miejsca z drzewa i podpowiedzią kodu. Rodzaje lokalizacji (tylko wygląd) i zachowania (zwykła, stała, przyjęcia) są w Ustawieniach jako tabela. Stałym lokalizacjom można przypisać produkty i grupy produktów; przy rozlokowaniu system podpowiada stałe miejsce także z grupy i ostrzega, gdy towar trafia gdzie indziej. Na telefonie lista otwiera się poziom po poziomie.
+
+- PZ i jego korekta wymagają teraz kontrahenta wybranego z CRM (numer albo wyszukiwarka); bez niego dokumentu nie da się zaksięgować. Ruchy wewnętrzne nie wymagają kontrahenta. W ustawieniach magazynu można wskazać domyślnego kontrahenta dla PZ z importu SVWMS, który wpisze się sam.
+
+- Publiczny profil osoby ma teraz czytelny adres z imieniem i nazwiskiem, np. `/dashboard/organizacja/profil-publiczny/czlonkowie/jan-kowalski`, zamiast długiego identyfikatora. Gdy w organizacji są dwie osoby o tym samym imieniu i nazwisku, druga dostaje numer (`jan-kowalski-2`). Adres nadawany jest raz i nie zmienia się po zmianie nazwiska, a stare linki z identyfikatorem nadal działają i przekierowują na nowy adres.
+
+- Nowa karta produktu: galeria zdjęć z pełnoekranowym podglądem, stan w oddziale z podziałem na dostępne, zarezerwowane i zablokowane, sekcja kodów (SKU, EAN i inne kody) z możliwością dodania lub usunięcia kodu oraz nowy podgląd produktu w panelu obok listy.
+
+- Nowy formularz produktu. Na start wybierasz grupę, która ustawia typ i jednostkę, dodaje swoje pola i może wymagać dostawcy. Typ to Magazynowy, Zużywalny albo Usługa, a Śledzenie to brak, numery seryjne albo partie. Formularz ma listę sekcji z postępem, ceny netto z wyliczeniem brutto, marży i narzutu, kody (EAN i inne kody) oraz warianty pod przełącznikiem. Dostawców wybierasz tylko z CRM albo dodajesz nowego do CRM wprost z formularza. Dostawca jest wymagany tylko w grupach, które mają to ustawione. Błędy są pokazane przy polach i w podsumowaniu z odnośnikami, a opcja „Potem dodaj kolejny” od razu otwiera nowy formularz w tej samej grupie.
+
+- Grupy produktów w ustawieniach magazynu. Grupa główna działa jak szablon: ma domyślny typ i jednostkę, może wymagać dostawcy i dodaje pola do wypełnienia. Podgrupy dziedziczą jej ustawienia i mogą zmienić pojedyncze z nich. Na karcie produktu można wybrać jego grupę.
+
+- Produkt może mieć kilka kodów, np. stary kod dostawcy albo numer OE. Szybki import z svwms rozpoznaje produkt także po tych kodach i nie tworzy duplikatu. Produkt utworzony przy imporcie dostawy dostaje kontrahenta z tej dostawy jako głównego dostawcę. Opis sprzedażowy i zakupowy zostały połączone z opisem produktu.
+  Dostawcy wpisani w polu tekstowym „dostawca” stali się kontrahentami w CRM i są przypisani do swoich produktów jako główni dostawcy. Samo pole tekstowe zostało zarchiwizowane.
+
+### Poprawki
+
+- Ekran przy logowaniu i zmianie aplikacji pokazuje już tylko napis „Otwieramy …”, bez dopisku „To może potrwać kilka sekund”.
+
+- Komunikator: lista osób w „Nowej wiadomości” nie jest już pusta, gdy baza nie ma jeszcze najnowszej aktualizacji komunikatora.
+
+- Lokalizacje: formularz zapisuje typ, wymiary i nośność, a edycja nie nadpisuje już koloru ani miejsca na mapie. Archiwizacja wymaga potwierdzenia i nie pozwala usunąć lokalizacji z towarem, kontenerami, podlokalizacjami ani strefy przyjęć. Kod lokalizacji jest unikalny w oddziale. Strona lokalizacji ładuje się szybciej, a historia ruchów pokazuje pełną listę z przyciskiem „Pokaż starsze”.
+
+- Wyszukiwarka (Ctrl+K), wzmianki i karty z awatarem otwierają teraz publiczny profil osoby zamiast strony zarządzania użytkownikiem. Osoby z uprawnieniem do zarządzania członkami widzą na profilu przycisk „Zarządzaj użytkownikiem”. Każdy członek organizacji widzi też publiczne profile współpracowników, razem z ich nazwą wyświetlaną i telefonem; wcześniej osoby bez uprawnień administracyjnych widziały tylko swój profil.
+
+- Linki do profili osób we wzmiankach (czaty, komentarze), w wyszukiwarce Ctrl+K, w kartach z awatarem (zadania, zgłoszenia, komentarze) i na liście członków prowadzą od razu pod adres z imieniem i nazwiskiem w polskiej wersji, np. `/dashboard/organizacja/profil-publiczny/czlonkowie/jan-kowalski`, bez przekierowań po drodze.
+
+- Formularz edycji produktu w nowym układzie: sekcje jako karty, Typ (Magazynowy, Zużywalny, Usługa) i Śledzenie (brak, numery seryjne, partie) zamiast listy typów, wybór grupy, stawka VAT jednym kliknięciem, osobne sekcje Księgowość i Dostawcy (tylko z CRM). Zniknęły osobne opisy sprzedaży i zakupu.
+
+- Produkty: karta produktu wczytuje się szybciej, a szybki import z matchera svwms tworzy brakujące części jednym wywołaniem i nie zatrzymuje się na częściach, które ktoś właśnie dodał. Zapis edycji produktu z polami własnymi idzie jednym wywołaniem, zdjęcia wysyłają się równolegle, a usunięte zdjęcia znikają też z magazynu plików. Pole VAT zmienia się o 1%, wymiary i waga przyjmują ułamki, a puste pole liczbowe własne nie zapisuje się jako 0. Status i typ produktu na karcie są przetłumaczone.
+
 ## 1.5.2 (2026-11-28)
 
 ### Poprawki

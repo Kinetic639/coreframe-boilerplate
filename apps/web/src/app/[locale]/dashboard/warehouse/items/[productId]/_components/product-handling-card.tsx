@@ -25,6 +25,14 @@ type Props = {
   handlingMode: ProductHandlingMode;
   defaultLocationId: string | null;
   canManage: boolean;
+  /** The fixed place a location rule gives this product (own or via its group). */
+  rulePlacement?: RulePlacement | null;
+};
+
+export type RulePlacement = {
+  location: string;
+  via: "product" | "group";
+  groupName: string | null;
 };
 
 const NO_LOCATION = "__none__";
@@ -42,6 +50,7 @@ export function ProductHandlingCard({
   handlingMode,
   defaultLocationId,
   canManage,
+  rulePlacement = null,
 }: Props) {
   const t = useTranslations("warehouseInventory.detail.handling");
   const router = useRouter();
@@ -57,6 +66,16 @@ export function ProductHandlingCard({
   const current = locations.find((loc) => loc.id === defaultLocationId) ?? null;
   const dirty =
     mode !== handlingMode || (locationId === NO_LOCATION ? null : locationId) !== defaultLocationId;
+
+  // A location chosen here wins over a location rule; without one the rule decides.
+  const ruleHint = rulePlacement ? (
+    <p className="text-muted-foreground text-xs" data-testid="product-handling-rule">
+      {rulePlacement.via === "group" && rulePlacement.groupName
+        ? t("rule.group", { location: rulePlacement.location, group: rulePlacement.groupName })
+        : t("rule.product", { location: rulePlacement.location })}{" "}
+      {defaultLocationId ? t("rule.overridden") : t("rule.used")}
+    </p>
+  ) : null;
 
   async function handleSave() {
     setSaving(true);
@@ -118,6 +137,7 @@ export function ProductHandlingCard({
                 ))}
               </SelectContent>
             </Select>
+            {ruleHint}
           </div>
           <p className="text-muted-foreground text-xs sm:col-span-2">{t(`help.${mode}`)}</p>
           <div className="sm:col-span-2">
@@ -138,7 +158,12 @@ export function ProductHandlingCard({
           <dd>{t(`mode.${handlingMode}`)}</dd>
           <dt className="text-muted-foreground">{t("locationLabel")}</dt>
           <dd>
-            {current ? (current.code ? `${current.code} · ${current.name}` : current.name) : "—"}
+            {current
+              ? current.code
+                ? `${current.code} · ${current.name}`
+                : current.name
+              : (rulePlacement?.location ?? "—")}
+            {ruleHint}
           </dd>
         </dl>
       )}

@@ -8,6 +8,33 @@
  * by the Link / router that renders them.
  */
 
+/**
+ * Where a person opens: their public profile, which every member of the
+ * organization can see. Managing the member (roles, access) is a button on that
+ * profile, shown only to people allowed to manage members.
+ */
+export const PERSON_PROFILE_PREFIX = "/dashboard/organization/public-profile/members/";
+
+export function personProfilePath(userIdOrSlug: string): string {
+  return `${PERSON_PROFILE_PREFIX}${encodeURIComponent(userIdOrSlug)}`;
+}
+
+/**
+ * A person's profile link as a typed next-intl href, so the Link / router
+ * renders the localized address (/pl: /dashboard/organizacja/profil-publiczny/
+ * czlonkowie/jan-kowalski) instead of the English path the middleware would
+ * have to redirect. Null for any other link.
+ */
+export function personProfileRoute(href: string) {
+  if (!href.startsWith(PERSON_PROFILE_PREFIX)) return null;
+  const memberId = decodeURIComponent(href.slice(PERSON_PROFILE_PREFIX.length));
+  if (!memberId || /[/?#]/.test(memberId)) return null;
+  return {
+    pathname: "/dashboard/organization/public-profile/members/[memberId]" as const,
+    params: { memberId },
+  };
+}
+
 export interface ObjectRoute {
   pathname: string;
   query?: Record<string, string>;
@@ -69,7 +96,7 @@ export function objectRoute(type: string, ref: ObjectRef): ObjectRoute | null {
     case "item":
       return path(`/dashboard/warehouse/items/${seg}`);
     case "person":
-      return path(`/dashboard/organization/users/members/${seg}`);
+      return path(`/dashboard/organization/public-profile/members/${seg}`);
     case "party":
       return path("/dashboard/crm/parties", { selected: id });
     case "contact":

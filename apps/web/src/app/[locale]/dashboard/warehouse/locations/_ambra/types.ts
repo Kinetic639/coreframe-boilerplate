@@ -160,6 +160,7 @@ export interface LocationInventoryLine {
   id: string;
   locationId: string;
   variantId: string;
+  productId?: string | null;
   sku: string;
   productName: string;
   unitCode: string;
@@ -233,6 +234,8 @@ export interface LocationPutawayRule {
   destinationLocationId: string;
   priority: number;
   isActive: boolean;
+  /** What the rule stores: "SKU · product name" of its variant, or the product name. */
+  label?: string | null;
 }
 
 export type AmbraLocationInventorySnapshot = {

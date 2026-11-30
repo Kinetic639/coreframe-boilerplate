@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Link } from "@/i18n/navigation";
 import {
   lookupOrganizationEntityNumberForMovementAction,
   searchOrganizationEntitiesForMovementAction,
@@ -36,6 +37,10 @@ type Props = {
   locked: boolean;
   canUnlock?: boolean;
   allowedEntityTypes?: Array<"branch" | "crm_party">;
+  /** The counterparty is chosen from the CRM only (PZ): no free-text party. */
+  crmOnly?: boolean;
+  /** Show the "choose a counterparty" error under the section. */
+  showRequiredError?: boolean;
   onFieldsChange: (fields: SupplierFields) => void;
   onLockedChange: (locked: boolean) => void;
   onSenderChange: (val: string) => void;
@@ -51,6 +56,8 @@ type PartySectionProps = {
   showEntitySearch?: boolean;
   allowedEntityTypes?: Array<"branch" | "crm_party">;
   lockedBadgeLabel?: string;
+  crmOnly?: boolean;
+  showRequiredError?: boolean;
   onFieldsChange: (fields: SupplierFields) => void;
   onLockedChange: (locked: boolean) => void;
   onNameChange: (val: string) => void;
@@ -62,6 +69,8 @@ export const MovementSupplierSection = React.memo(function MovementSupplierSecti
   locked,
   canUnlock,
   allowedEntityTypes = ["crm_party"],
+  crmOnly = false,
+  showRequiredError = false,
   onFieldsChange,
   onLockedChange,
   onSenderChange,
@@ -79,6 +88,8 @@ export const MovementSupplierSection = React.memo(function MovementSupplierSecti
       showEntitySearch
       allowedEntityTypes={allowedEntityTypes}
       lockedBadgeLabel={t("supplierLocked")}
+      crmOnly={crmOnly}
+      showRequiredError={showRequiredError}
       onFieldsChange={onFieldsChange}
       onLockedChange={onLockedChange}
       onNameChange={onSenderChange}
@@ -96,6 +107,8 @@ export const MovementPartySection = React.memo(function MovementPartySection({
   showEntitySearch = false,
   allowedEntityTypes = ["branch", "crm_party"],
   lockedBadgeLabel,
+  crmOnly = false,
+  showRequiredError = false,
   onFieldsChange,
   onLockedChange,
   onNameChange,
@@ -174,8 +187,9 @@ export const MovementPartySection = React.memo(function MovementPartySection({
       onFieldsChange(next);
       onNameChange(next.name);
       onDetailsChange(next);
+      if (crmOnly) onLockedChange(true);
     },
-    [fields, onFieldsChange, onNameChange, onDetailsChange]
+    [crmOnly, fields, onFieldsChange, onLockedChange, onNameChange, onDetailsChange]
   );
 
   const lookupCounterparty = useCallback(() => {
@@ -236,7 +250,7 @@ export const MovementPartySection = React.memo(function MovementPartySection({
                   {t("searchEntityBtn")}
                 </Button>
               )}
-              {fields.name && (
+              {fields.name && (!crmOnly || fields.crmPartyId) && (
                 <Button
                   type="button"
                   size="sm"
@@ -292,6 +306,51 @@ export const MovementPartySection = React.memo(function MovementPartySection({
             )}
             {fields.phone && <p>Tel: {fields.phone}</p>}
           </div>
+        </div>
+      ) : crmOnly ? (
+        <div className="border rounded-sm bg-card p-3 space-y-2.5">
+          <p className="text-xs text-muted-foreground">{t("counterpartyFromCrmHint")}</p>
+          <div>
+            <label className="block text-xs uppercase font-semibold text-muted-foreground mb-0.5">
+              {t("counterpartyNumber")} <span className="text-destructive">*</span>
+            </label>
+            <div className="flex gap-2">
+              <Input
+                inputMode="numeric"
+                placeholder={t("counterpartyNumberPlaceholder")}
+                value={counterpartyInput}
+                onChange={(e) => setCounterpartyInput(e.target.value.replace(/\D/g, ""))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    lookupCounterparty();
+                  }
+                }}
+                aria-invalid={showRequiredError || undefined}
+                className="h-8 text-sm font-mono placeholder:font-normal placeholder:italic placeholder:text-muted-foreground/60"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 shrink-0"
+                onClick={lookupCounterparty}
+                disabled={lookupPending || !counterpartyInput}
+              >
+                {lookupPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("fill")}
+              </Button>
+            </div>
+          </div>
+          {fields.crmPartyId && fields.name && (
+            <p className="text-xs text-muted-foreground">
+              {t("counterpartyCurrent")}: <strong className="text-foreground">{fields.name}</strong>
+            </p>
+          )}
+          {showRequiredError && !fields.crmPartyId && (
+            <p className="text-xs text-destructive" role="alert">
+              {t("counterpartyRequired")}
+            </p>
+          )}
         </div>
       ) : (
         <div className="border rounded-sm bg-card p-3 space-y-3">
@@ -501,8 +560,18 @@ function OrganizationEntitySearchDialog({
               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
             </div>
           ) : results.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">
-              {debouncedQuery ? t("searchEntityEmpty") : t("searchEntityHint")}
+            <div className="py-8 text-center text-xs text-muted-foreground space-y-2">
+              <p>{debouncedQuery ? t("searchEntityEmpty") : t("searchEntityHint")}</p>
+              {entityTypes.includes("crm_party") && (
+                <Link
+                  href={"/dashboard/crm/parties" as any}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block font-semibold text-primary hover:underline"
+                >
+                  {t("addCounterpartyInCrm")}
+                </Link>
+              )}
             </div>
           ) : (
             <div className="divide-y">

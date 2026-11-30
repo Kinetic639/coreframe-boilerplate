@@ -7,10 +7,8 @@ import { Link } from "@/i18n/navigation";
 import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { cn } from "@/lib/utils";
 import { MENTION_PERSON, UUID_RE, mentionObjectRoute } from "@/lib/mentions";
-import { objectRoute } from "@/lib/object-links";
-import { usePermissions } from "@/hooks/v2/use-permissions";
-import { CRM_CONTACTS_READ, MEMBERS_READ } from "@/lib/constants/permissions";
-import type { MentionAccess } from "@/hooks/queries/mentions";
+import { useMemberProfileSlugs, type MentionAccess } from "@/hooks/queries/mentions";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { HIT_ICONS } from "@/components/v2/global-search/hit-display";
 import type { ExactHitType } from "@/server/services/global-search.service";
 
@@ -18,8 +16,7 @@ const CHIP = "inline-flex max-w-full items-center gap-1 rounded px-1 align-basel
 
 /**
  * A mention in rendered text. A person is "@Paweł Wiśniewski" (stronger when it
- * is the reader), linking to their card in the contacts directory — or to the
- * member page — when the reader may open it. An object is a link with its type
+ * is the reader), linking to their public profile. An object is a link with its type
  * icon and number —
  * only when the reader may open it; otherwise a neutral "no access" tag that
  * does not repeat the object's name.
@@ -34,7 +31,10 @@ export function MentionChip({
   meId?: string | null;
 }) {
   const t = useTranslations("mentions");
-  const { can } = usePermissions();
+  const orgId = useAppStoreV2((s) => s.activeOrgId);
+  const { data: profileSlugs } = useMemberProfileSlugs(
+    mention.type === MENTION_PERSON ? orgId : null
+  );
 
   if (mention.type === MENTION_PERSON) {
     const className = cn(
@@ -43,15 +43,8 @@ export function MentionChip({
         ? "bg-amber-200/80 text-amber-950 dark:bg-amber-400/30 dark:text-amber-100"
         : "bg-primary/10 text-primary"
     );
-    // Where a person opens depends on what the reader may see
-    const personRoute = !UUID_RE.test(mention.id)
-      ? null
-      : can(CRM_CONTACTS_READ)
-        ? { pathname: "/dashboard/crm/contacts", query: { selected: `member:${mention.id}` } }
-        : can(MEMBERS_READ)
-          ? objectRoute(MENTION_PERSON, { id: mention.id })
-          : null;
-    if (!personRoute) {
+    // A person opens their public profile, which every member may see
+    if (!UUID_RE.test(mention.id)) {
       return (
         <span data-mention="person" className={className}>
           @{mention.label}
@@ -61,11 +54,11 @@ export function MentionChip({
     return (
       <Link
         data-mention="person"
-        href={
-          personRoute.query
-            ? { pathname: toUnsafeI18nHref(personRoute.pathname), query: personRoute.query }
-            : toUnsafeI18nHref(personRoute.pathname)
-        }
+        // Localized address with the member's slug (/czlonkowie/jan-kowalski): no redirect
+        href={{
+          pathname: "/dashboard/organization/public-profile/members/[memberId]",
+          params: { memberId: profileSlugs?.get(mention.id) ?? mention.id },
+        }}
         className={cn(
           className,
           "underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

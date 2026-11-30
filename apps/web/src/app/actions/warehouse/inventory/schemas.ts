@@ -100,6 +100,31 @@ export const createEnhancedInventoryProductSchema = createInventoryProductSchema
   opening_location_id: nullableUuidSchema,
   tags: z.array(z.string().trim().min(1).max(80)).optional().default([]),
   custom_fields: z.array(enhancedCustomFieldValueSchema).optional().default([]),
+  // The product's group: its settings decide e.g. whether a supplier is required.
+  group_id: nullableUuidSchema,
+  // CRM counterparties that deliver the product, linked right after it is created.
+  suppliers: z
+    .array(
+      z.object({
+        party_id: uuidSchema,
+        is_primary: z.boolean().optional().default(false),
+        supplier_sku: z.string().trim().max(120).nullable().optional(),
+        lead_time_days: z.number().int().min(0).nullable().optional(),
+        minimum_order_quantity: z.number().min(0).nullable().optional(),
+        purchase_price: z.number().min(0).nullable().optional(),
+        currency_code: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z]{3}$/, "Waluta to trzy litery, np. PLN")
+          .nullable()
+          .optional(),
+      })
+    )
+    .max(20)
+    .optional()
+    .default([]),
+  // Other codes of the product (old supplier codes, OE numbers), saved on the default variant.
+  other_codes: z.array(z.string().trim().min(1).max(100)).max(30).optional().default([]),
   unit_conversions: z
     .array(
       z.object({
@@ -299,6 +324,9 @@ export const receiveStockSchema = z.object({
   unit_id: uuidSchema,
   quantity: quantitySchema,
   note: z.string().max(1000).nullable().optional(),
+  // A PZ names its supplier from the CRM.
+  sender_name: z.string().max(200).nullable().optional(),
+  sender_details: partyDetailsSchema,
 });
 
 export const issueStockSchema = z.object({
@@ -700,6 +728,8 @@ export const createMovementImportProductsSchema = z.object({
         name: z.string().trim().min(1).max(200),
         unit_id: uuidSchema,
         unit_code: z.string().trim().max(20).optional().default(""),
+        // The delivery's sender: becomes the new part's primary supplier.
+        supplier_party_id: uuidSchema.nullable().optional(),
       })
     )
     .min(1)
@@ -806,4 +836,65 @@ export const setReorderSuggestionActionSchema = z.object({
   location_id: uuidSchema.nullable(),
   status: z.enum(["accepted", "ignored"]),
   count_session_id: uuidSchema.nullable().optional(),
+});
+
+/**
+ * The product edit form saves in one call: the product, then the custom field
+ * values of the product and its variants (each one is still checked by
+ * setCustomFieldValueSchema).
+ */
+export const saveInventoryProductSchema = updateInventoryProductSchema.extend({
+  custom_field_values: z.array(setCustomFieldValueSchema).max(500).optional(),
+});
+
+export const addInventoryVariantCodeSchema = z.object({
+  product_id: z.string().uuid(),
+  variant_id: z.string().uuid(),
+  code: z
+    .string()
+    .trim()
+    .min(1, "Wpisz kod")
+    .max(100, "Kod może mieć najwyżej 100 znaków")
+    .refine((value) => /[\p{L}\p{N}]/u.test(value), "Kod musi zawierać literę lub cyfrę"),
+  note: z.string().trim().max(200).nullable().optional(),
+});
+
+export const removeInventoryVariantCodeSchema = z.object({
+  product_id: z.string().uuid(),
+  code_id: z.string().uuid(),
+});
+
+const productGroupSettingsSchema = z.object({
+  default_product_type: z.enum(["stocked", "consumable", "service"]).nullable().optional(),
+  default_unit_id: z.string().uuid().nullable().optional(),
+  require_supplier: z.boolean().nullable().optional(),
+});
+
+const productGroupFieldsSchema = z
+  .array(z.object({ field_id: z.string().uuid(), is_required: z.boolean().default(false) }))
+  .max(50)
+  .default([]);
+
+export const createProductGroupSchema = z.object({
+  parent_id: z.string().uuid().nullable().optional(),
+  name: z.string().trim().min(1, "Wpisz nazwę grupy").max(80, "Nazwa może mieć najwyżej 80 znaków"),
+  description: z.string().trim().max(500).nullable().optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .nullable()
+    .optional(),
+  settings: productGroupSettingsSchema.default({}),
+  fields: productGroupFieldsSchema,
+});
+
+export const updateProductGroupSchema = createProductGroupSchema
+  .omit({ parent_id: true })
+  .extend({ id: z.string().uuid() });
+
+export const archiveProductGroupSchema = z.object({ id: z.string().uuid() });
+
+export const setProductGroupSchema = z.object({
+  product_id: z.string().uuid(),
+  group_id: z.string().uuid().nullable(),
 });

@@ -48,6 +48,8 @@ export function useMovementSubmission(
       if (!error) return t("failed");
       if (error === "draft_several_warehouses") return t("errors.draftSeveralWarehouses");
       if (error === "warehouse_required") return t("errors.warehouseRequired");
+      if (error === "counterparty_required") return t("counterpartyRequired");
+      if (error === "counterparty_not_found") return t("errors.counterpartyNotFound");
       if (/A WU issues parts of one magazyn/i.test(error)) return t("errors.wuOneWarehouse");
       if (error === "document_several_warehouses") return t("errors.documentSeveralWarehouses");
       if (/one jednostka/i.test(error)) return t("errors.mmOtherUnit");

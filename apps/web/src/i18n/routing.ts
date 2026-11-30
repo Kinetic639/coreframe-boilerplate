@@ -151,6 +151,14 @@ export const routing = defineRouting({
       en: "/dashboard/warehouse/locations",
       pl: "/dashboard/magazyn/lokalizacje",
     },
+    "/dashboard/warehouse/locations/new": {
+      en: "/dashboard/warehouse/locations/new",
+      pl: "/dashboard/magazyn/lokalizacje/nowa",
+    },
+    "/dashboard/warehouse/locations/[locationId]/edit": {
+      en: "/dashboard/warehouse/locations/[locationId]/edit",
+      pl: "/dashboard/magazyn/lokalizacje/[locationId]/edytuj",
+    },
     "/dashboard/warehouse/containers/[id]": {
       en: "/dashboard/warehouse/containers/[id]",
       pl: "/dashboard/magazyn/kontenery/[id]",

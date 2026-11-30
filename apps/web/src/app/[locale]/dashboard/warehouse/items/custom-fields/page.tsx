@@ -19,5 +19,8 @@ export default async function WarehouseItemCustomFieldsPage() {
     });
   }
 
-  return redirect({ href: "/dashboard/warehouse/settings", locale });
+  return redirect({
+    href: { pathname: "/dashboard/warehouse/settings", query: { tab: "fields" } },
+    locale,
+  });
 }

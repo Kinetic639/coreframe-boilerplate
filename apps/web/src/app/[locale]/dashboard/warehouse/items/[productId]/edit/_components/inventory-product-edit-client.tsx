@@ -4,16 +4,17 @@ import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
 import { useMemo, useState, useTransition } from "react";
 import { InventoryImage } from "@/components/warehouse/inventory-image";
 import { useTranslations } from "next-intl";
+import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
+import { ChevronLeft, ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
+import { toast } from "react-toastify";
 import { Link, useRouter } from "@/i18n/navigation";
 import {
   createInventoryBrandAction,
   createInventoryManufacturerAction,
-  setInventoryCustomFieldValueAction,
   updateInventoryVariantAction,
   updateInventoryVariantOptionsAction,
-  updateInventoryProductAction,
+  saveInventoryProductAction,
   updateInventoryProductImagesAction,
   uploadInventoryItemImageAction,
 } from "@/app/actions/warehouse/inventory";
@@ -31,6 +32,16 @@ import type {
 } from "@/lib/warehouse/inventory-types";
 import { cn } from "@/utils";
 import { CrmItemSuppliersPanel } from "./crm-item-suppliers-panel";
+import type { InventoryProductGroupRow } from "@/lib/warehouse/inventory-types";
+import { ProductGroupPicker } from "../../_components/product-group-picker";
+import { Segmented } from "../../../new/_components/product-form-parts";
+import {
+  kindFromProductType,
+  productTypeFor,
+  trackingFromProductType,
+  type ProductKind,
+  type ProductTracking,
+} from "../../../new/_components/product-form-utils";
 
 type UnitOption = { id: string; code: string; name: string };
 type CustomFieldTarget = "product" | "variant";
@@ -169,7 +180,9 @@ function customFieldPayload(
   };
   if (field.field_type === "boolean") return { ...base, value_boolean: Boolean(value) };
   if (field.field_type === "number") {
-    const number = Number(value);
+    // An emptied number field clears the value instead of saving 0.
+    if (typeof value === "string" && !value.trim()) return base;
+    const number = Number(String(value).replace(",", "."));
     return Number.isFinite(number) ? { ...base, value_number: number } : base;
   }
   if (field.field_type === "date") return value ? { ...base, value_date: String(value) } : base;
@@ -187,6 +200,8 @@ export function InventoryProductEditClient({
   manufacturers,
   taxRates,
   customFields,
+  groups,
+  canUseCrm,
 }: {
   product: InventoryProductDetail;
   units: UnitOption[];
@@ -194,8 +209,11 @@ export function InventoryProductEditClient({
   manufacturers: InventoryMasterDataRow[];
   taxRates: InventoryTaxRateRow[];
   customFields: InventoryCustomFieldDefinition[];
+  groups: InventoryProductGroupRow[];
+  canUseCrm: boolean;
 }) {
   const t = useTranslations("warehouseInventory.edit");
+  const tf = useTranslations("warehouseInventory.productForm");
   const tc = useTranslations("warehouseInventory.common");
   const tCreate = useTranslations("warehouseInventory.create");
   const router = useRouter();
@@ -255,6 +273,16 @@ export function InventoryProductEditClient({
         tax.code === product.tax_code &&
         Number(tax.rate_percent) === Number(product.tax_rate_percent)
     )?.id ?? "";
+  const [taxRateId, setTaxRateId] = useState(selectedTaxPresetId);
+  const taxRate = taxRates.find((tax) => tax.id === taxRateId) ?? null;
+  // Rates outside the list (typed by hand earlier) are kept until another rate is picked.
+  const [taxTouched, setTaxTouched] = useState(false);
+  const [kind, setKind] = useState<ProductKind>(kindFromProductType(product.product_type));
+  const [tracking, setTracking] = useState<ProductTracking>(
+    trackingFromProductType(product.product_type)
+  );
+  // A type the form cannot show (e.g. a bundle) is kept until Typ or Śledzenie is changed.
+  const [typeTouched, setTypeTouched] = useState(false);
   const [productCustomTokens, setProductCustomTokens] = useState<Record<string, string[]>>(() =>
     Object.fromEntries(
       productCustomFields
@@ -295,12 +323,39 @@ export function InventoryProductEditClient({
   const save = (formData: FormData) => {
     setMessage(null);
     startTransition(async () => {
-      const result = await updateInventoryProductAction({
+      // Custom field values go with the product in one call.
+      const customFieldValues = [
+        ...productCustomFields.map((field) =>
+          customFieldPayload(
+            field,
+            field.field_type === "multi_select"
+              ? (productCustomTokens[field.id] ?? [])
+              : field.field_type === "boolean"
+                ? formData.get(`custom_field_${field.id}`) === "on"
+                : String(formData.get(`custom_field_${field.id}`) ?? ""),
+            { product_id: product.id }
+          )
+        ),
+        ...product.variants.flatMap((variant) =>
+          variantCustomFields.map((field) =>
+            customFieldPayload(
+              field,
+              field.field_type === "multi_select"
+                ? (variantCustomTokens[variant.id]?.[field.id] ?? [])
+                : field.field_type === "boolean"
+                  ? variantCustomValues[variant.id]?.[field.id] === "true"
+                  : (variantCustomValues[variant.id]?.[field.id] ?? ""),
+              { variant_id: variant.id }
+            )
+          )
+        ),
+      ];
+      const result = await saveInventoryProductAction({
         id: product.id,
         name: String(formData.get("name") ?? ""),
         description: textOrNull(formData.get("description")),
         status: String(formData.get("status") ?? "active"),
-        product_type: String(formData.get("product_type") ?? "stocked"),
+        product_type: typeTouched ? productTypeFor(kind, tracking) : product.product_type,
         base_unit_id: String(formData.get("base_unit_id") ?? product.base_unit_id),
         returnable: formData.get("returnable") === "on",
         brand_name: textOrNull(formData.get("brand_name")),
@@ -311,15 +366,15 @@ export function InventoryProductEditClient({
         dimension_unit: textOrNull(formData.get("dimension_unit")),
         weight_value: numberOrNull(formData.get("weight_value")),
         weight_unit: textOrNull(formData.get("weight_unit")),
-        sales_description: textOrNull(formData.get("sales_description")),
-        purchase_description: textOrNull(formData.get("purchase_description")),
-        preferred_supplier_id: formData.has("preferred_supplier_id")
-          ? textOrNull(formData.get("preferred_supplier_id"))
-          : product.preferred_supplier_id,
+        // One description now: the old sales and purchase texts are kept as they are.
+        sales_description: product.sales_description ?? null,
+        purchase_description: product.purchase_description ?? null,
+        // Suppliers come from CRM (the panel below), the old single supplier is left untouched.
+        preferred_supplier_id: product.preferred_supplier_id,
         sales_account_code: textOrNull(formData.get("sales_account_code")),
         purchase_account_code: textOrNull(formData.get("purchase_account_code")),
-        tax_code: textOrNull(formData.get("tax_code")),
-        tax_rate_percent: numberOrNull(formData.get("tax_rate_percent")),
+        tax_code: taxTouched ? (taxRate?.code ?? null) : product.tax_code,
+        tax_rate_percent: taxTouched ? (taxRate?.rate_percent ?? null) : product.tax_rate_percent,
         tags,
         unit_conversions: unitConversions
           .map((conversion) => ({
@@ -332,46 +387,15 @@ export function InventoryProductEditClient({
             (conversion) =>
               conversion.from_unit_id && conversion.to_unit_id && conversion.factor > 0
           ),
+        custom_field_values: customFieldValues,
       });
-      setMessage(
-        result.success ? t("productSaved") : "error" in result ? result.error : t("unexpectedError")
-      );
-      if (!result.success) return;
-
-      for (const field of productCustomFields) {
-        const value =
-          field.field_type === "multi_select"
-            ? (productCustomTokens[field.id] ?? [])
-            : field.field_type === "boolean"
-              ? formData.get(`custom_field_${field.id}`) === "on"
-              : String(formData.get(`custom_field_${field.id}`) ?? "");
-        const customResult = await setInventoryCustomFieldValueAction(
-          customFieldPayload(field, value, { product_id: product.id })
-        );
-        if (!customResult.success) {
-          setMessage("error" in customResult ? customResult.error : t("customFieldSaveFailed"));
-          return;
-        }
+      if (!result.success) {
+        setMessage("error" in result ? result.error : t("unexpectedError"));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
       }
-
-      for (const variant of product.variants) {
-        for (const field of variantCustomFields) {
-          const value =
-            field.field_type === "multi_select"
-              ? (variantCustomTokens[variant.id]?.[field.id] ?? [])
-              : field.field_type === "boolean"
-                ? variantCustomValues[variant.id]?.[field.id] === "true" ||
-                  variantCustomValues[variant.id]?.[field.id] === "true"
-                : (variantCustomValues[variant.id]?.[field.id] ?? "");
-          const customResult = await setInventoryCustomFieldValueAction(
-            customFieldPayload(field, value, { variant_id: variant.id })
-          );
-          if (!customResult.success) {
-            setMessage("error" in customResult ? customResult.error : t("customFieldSaveFailed"));
-            return;
-          }
-        }
-      }
+      setMessage(null);
+      toast.success(t("productSaved"));
 
       await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
       router.refresh();
@@ -441,29 +465,41 @@ export function InventoryProductEditClient({
     ) {
       setMessage(t("imageSkipped"));
     }
+    const startCount = images.length;
     startTransition(async () => {
-      for (const file of imageFiles.slice(0, 15 - images.length)) {
-        const formData = new FormData();
-        formData.set("product_id", product.id);
-        formData.set("is_primary", String(images.length === 0));
-        await setInventoryImageFiles(formData, file);
-        const result = await uploadInventoryItemImageAction(formData);
-        if (!result.success || !("data" in result)) {
-          setMessage("error" in result ? result.error : t("imageUploadFailed"));
-          return;
+      // Up to three uploads at once; the first image of an empty product is primary.
+      const results = await mapWithConcurrency(
+        imageFiles.slice(0, 15 - startCount),
+        3,
+        async (file, index) => {
+          const formData = new FormData();
+          formData.set("product_id", product.id);
+          formData.set("is_primary", String(startCount === 0 && index === 0));
+          await setInventoryImageFiles(formData, file);
+          return uploadInventoryItemImageAction(formData);
         }
+      );
+      const uploaded = results.flatMap((result) =>
+        result.success && "data" in result ? [result.data] : []
+      );
+      if (uploaded.length > 0) {
         setImages((current) => [
           ...current,
-          {
-            product_id: product.id,
-            variant_id: null,
-            sort_order: current.length,
-            is_primary: current.length === 0,
-            ...result.data,
-          } as InventoryProductImageRow,
+          ...uploaded.map(
+            (data, index) =>
+              ({
+                product_id: product.id,
+                variant_id: null,
+                sort_order: current.length + index,
+                is_primary: current.length === 0 && index === 0,
+                ...data,
+              }) as InventoryProductImageRow
+          ),
         ]);
         await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
       }
+      const failed = results.find((result) => !result.success || !("data" in result));
+      if (failed) setMessage("error" in failed ? failed.error : t("imageUploadFailed"));
     });
   };
 
@@ -526,28 +562,41 @@ export function InventoryProductEditClient({
     }
     const currentImages = variantImages.filter((image) => image.variant_id === variantId);
     startTransition(async () => {
-      for (const file of imageFiles.slice(0, 15 - currentImages.length)) {
-        const formData = new FormData();
-        formData.set("product_id", product.id);
-        formData.set("variant_id", variantId);
-        formData.set("is_primary", String(currentImages.length === 0));
-        await setInventoryImageFiles(formData, file);
-        const result = await uploadInventoryItemImageAction(formData);
-        if (!result.success || !("data" in result)) {
-          setMessage("error" in result ? result.error : t("variantImageUploadFailed"));
-          return;
+      const results = await mapWithConcurrency(
+        imageFiles.slice(0, 15 - currentImages.length),
+        3,
+        async (file, index) => {
+          const formData = new FormData();
+          formData.set("product_id", product.id);
+          formData.set("variant_id", variantId);
+          formData.set("is_primary", String(currentImages.length === 0 && index === 0));
+          await setInventoryImageFiles(formData, file);
+          return uploadInventoryItemImageAction(formData);
         }
-        setVariantImages((current) => [
-          ...current,
-          {
-            product_id: product.id,
-            variant_id: variantId,
-            sort_order: current.filter((image) => image.variant_id === variantId).length,
-            is_primary: currentImages.length === 0,
-            ...result.data,
-          } as InventoryProductImageRow,
-        ]);
+      );
+      const uploaded = results.flatMap((result) =>
+        result.success && "data" in result ? [result.data] : []
+      );
+      if (uploaded.length > 0) {
+        setVariantImages((current) => {
+          const already = current.filter((image) => image.variant_id === variantId).length;
+          return [
+            ...current,
+            ...uploaded.map(
+              (data, index) =>
+                ({
+                  product_id: product.id,
+                  variant_id: variantId,
+                  sort_order: already + index,
+                  is_primary: already === 0 && index === 0,
+                  ...data,
+                }) as InventoryProductImageRow
+            ),
+          ];
+        });
       }
+      const failed = results.find((result) => !result.success || !("data" in result));
+      if (failed) setMessage("error" in failed ? failed.error : t("variantImageUploadFailed"));
     });
   };
 
@@ -616,51 +665,108 @@ export function InventoryProductEditClient({
   return (
     <form
       action={save}
-      className="flex min-h-[calc(100vh-4rem)] flex-col bg-background text-foreground"
+      className="flex min-h-[calc(100vh-4rem)] flex-col bg-muted/30 text-foreground"
     >
-      <div className="mx-auto grid w-full max-w-7xl gap-6 px-6 py-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground">{product.sku}</p>
-          </div>
-          <Button asChild type="button" variant="outline">
-            <Link
-              href={{
-                pathname: "/dashboard/warehouse/items/[productId]",
-                params: { productId: product.id },
-              }}
-            >
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              {t("product")}
-            </Link>
-          </Button>
-        </div>
+      <nav
+        aria-label={tf("breadcrumb")}
+        className="flex h-12 items-center gap-1.5 border-b bg-background px-4 text-sm sm:px-6"
+      >
+        <Link
+          href="/dashboard/warehouse/items"
+          className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="size-4" aria-hidden />
+          {tf("products")}
+        </Link>
+        <span className="text-muted-foreground" aria-hidden>
+          /
+        </span>
+        <Link
+          href={{
+            pathname: "/dashboard/warehouse/items/[productId]",
+            params: { productId: product.id },
+          }}
+          className="truncate font-mono text-muted-foreground hover:text-foreground"
+        >
+          {product.sku}
+        </Link>
+        <span className="text-muted-foreground" aria-hidden>
+          /
+        </span>
+        <span className="font-medium">{t("title")}</span>
+      </nav>
+      <div className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-6 sm:px-6">
+        <header className="grid gap-1">
+          <h1 className="text-2xl font-semibold">{t("title")}</h1>
+          <p className="text-sm text-muted-foreground">{product.name}</p>
+        </header>
 
         {message ? (
-          <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{message}</p>
+          <p
+            role="alert"
+            className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
+          >
+            {message}
+          </p>
         ) : null}
 
-        <section className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <section
+          id="section-basics"
+          className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm lg:grid-cols-[1fr_320px]"
+        >
           <div className="grid gap-4">
             <FormField label={tc("name")} name="name" defaultValue={product.name} required />
             <FormField label={tc("sku")} value={product.sku} disabled />
-            <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-              <label className="text-sm">{tc("type")}</label>
-              <select
-                name="product_type"
-                defaultValue={product.product_type}
-                className={selectClass}
-              >
-                {["stocked", "consumable", "service", "serialized", "lot_tracked", "bundle"].map(
-                  (type) => (
-                    <option key={type} value={type}>
-                      {t(type)}
-                    </option>
-                  )
-                )}
-              </select>
+            <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
+              <span className="pt-1.5 text-sm">{tf("kindLabel")}</span>
+              <div className="grid gap-1">
+                <Segmented
+                  label={tf("kindLabel")}
+                  value={kind}
+                  options={(["stocked", "consumable", "service"] as const).map((value) => ({
+                    value,
+                    label: tf(`kind.${value}`),
+                  }))}
+                  onChange={(value) => {
+                    setKind(value);
+                    if (value !== "stocked") setTracking("none");
+                    setTypeTouched(true);
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">{tf(`kindHint.${kind}`)}</p>
+              </div>
             </div>
+            {kind === "stocked" ? (
+              <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
+                <span className="pt-1.5 text-sm">{tf("trackingLabel")}</span>
+                <div className="grid gap-1">
+                  <Segmented
+                    label={tf("trackingLabel")}
+                    value={tracking}
+                    options={(["none", "serial", "batch"] as const).map((value) => ({
+                      value,
+                      label: tf(`tracking.${value}`),
+                    }))}
+                    onChange={(value) => {
+                      setTracking(value);
+                      setTypeTouched(true);
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">{tf(`trackingHint.${tracking}`)}</p>
+                </div>
+              </div>
+            ) : null}
+            {groups.length > 0 ? (
+              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
+                <span className="text-sm">{tf("group.label")}</span>
+                <ProductGroupPicker
+                  productId={product.id}
+                  groupId={product.group_id ?? null}
+                  groups={groups}
+                  canManage
+                />
+              </div>
+            ) : null}
             <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
               <label className="text-sm">{t("baseUnit")}</label>
               <select
@@ -886,7 +992,7 @@ export function InventoryProductEditClient({
         </section>
 
         {!hasVisibleVariants && defaultVariant && defaultVariantDraft ? (
-          <section className="grid gap-4">
+          <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
             <div>
               <h2 className="text-lg font-medium">{t("simpleItemDetails")}</h2>
               <p className="text-sm text-muted-foreground">{t("simpleItemDetailsHelp")}</p>
@@ -991,7 +1097,7 @@ export function InventoryProductEditClient({
         ) : null}
 
         {hasVisibleVariants ? (
-          <section className="grid gap-4">
+          <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
             <div>
               <h2 className="text-lg font-medium">{tc("variants")}</h2>
               <p className="text-sm text-muted-foreground">{t("variantsHelp")}</p>
@@ -1144,7 +1250,7 @@ export function InventoryProductEditClient({
         ) : null}
 
         {productCustomFields.length > 0 || variantCustomFields.length > 0 ? (
-          <section className="grid gap-4">
+          <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
             <div>
               <h2 className="text-lg font-medium">{tc("customFields")}</h2>
               <p className="text-sm text-muted-foreground">{t("customFieldsHelp")}</p>
@@ -1227,77 +1333,67 @@ export function InventoryProductEditClient({
           </section>
         ) : null}
 
-        <section className="grid gap-4 xl:grid-cols-2">
-          <div className="grid gap-4">
-            <h2 className="text-lg font-medium">{tCreate("salesInformation")}</h2>
-            <FormField
-              label={tCreate("salesAccount")}
-              name="sales_account_code"
-              defaultValue={product.sales_account_code ?? ""}
-            />
-            <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-              <label className="text-sm">{t("taxPreset")}</label>
-              <select
-                defaultValue={selectedTaxPresetId}
-                className={selectClass}
-                onChange={(event) => {
-                  const selected = taxRates.find((tax) => tax.id === event.currentTarget.value);
-                  const form = event.currentTarget.form;
-                  const codeInput = form?.elements.namedItem("tax_code") as HTMLInputElement | null;
-                  const rateInput = form?.elements.namedItem(
-                    "tax_rate_percent"
-                  ) as HTMLInputElement | null;
-
-                  if (codeInput) codeInput.value = selected?.code ?? "";
-                  if (rateInput) rateInput.value = selected ? String(selected.rate_percent) : "";
+        <section
+          id="section-prices"
+          className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm"
+        >
+          <h2 className="text-lg font-medium">{tf("vat")}</h2>
+          {taxRates.length > 0 ? (
+            <div className="grid gap-1">
+              <Segmented
+                label={tf("vat")}
+                value={taxRateId}
+                options={[
+                  ...taxRates.map((tax) => ({
+                    value: tax.id,
+                    label: tax.name || `${tax.rate_percent}%`,
+                  })),
+                  { value: "", label: tf("noVat") },
+                ]}
+                onChange={(value) => {
+                  setTaxRateId(value);
+                  setTaxTouched(true);
                 }}
-              >
-                <option value="">{t("noTaxPreset")}</option>
-                {taxRates.map((tax) => (
-                  <option key={tax.id} value={tax.id}>
-                    {tax.name} ({tax.rate_percent}%)
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-              <label className="text-sm">{t("taxCode")}</label>
-              <Input name="tax_code" defaultValue={product.tax_code ?? ""} />
-            </div>
-            <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-              <label className="text-sm">{t("taxRatePercent")}</label>
-              <Input
-                name="tax_rate_percent"
-                type="number"
-                step="0.01"
-                defaultValue={
-                  product.tax_rate_percent == null ? "" : String(product.tax_rate_percent)
-                }
               />
+              {!taxTouched && !selectedTaxPresetId && product.tax_rate_percent != null ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("taxRatePercent")}: {product.tax_rate_percent}%
+                </p>
+              ) : null}
             </div>
-            <InventoryRichTextFormField
-              name="sales_description"
-              label={tc("description")}
-              defaultValue={product.sales_description}
-            />
-          </div>
-          <div className="grid gap-4">
-            <h2 className="text-lg font-medium">{tCreate("purchaseInformation")}</h2>
-            <FormField
-              label={tCreate("purchaseAccount")}
-              name="purchase_account_code"
-              defaultValue={product.purchase_account_code ?? ""}
-            />
-            <InventoryRichTextFormField
-              name="purchase_description"
-              label={tc("description")}
-              defaultValue={product.purchase_description}
-            />
-            <CrmItemSuppliersPanel itemId={product.id} />
-          </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{tf("noTaxRates")}</p>
+          )}
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-2">
+        <section
+          id="section-accounting"
+          className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm lg:grid-cols-2"
+        >
+          <h2 className="text-lg font-medium lg:col-span-2">{tf("sections.accounting")}</h2>
+          <FormField
+            label={tCreate("salesAccount")}
+            name="sales_account_code"
+            defaultValue={product.sales_account_code ?? ""}
+          />
+          <FormField
+            label={tCreate("purchaseAccount")}
+            name="purchase_account_code"
+            defaultValue={product.purchase_account_code ?? ""}
+          />
+        </section>
+
+        {canUseCrm ? (
+          <section
+            id="section-suppliers"
+            className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm"
+          >
+            <CrmItemSuppliersPanel itemId={product.id} />
+          </section>
+        ) : null}
+
+        <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm lg:grid-cols-2">
+          <h2 className="text-lg font-medium lg:col-span-2">{tf("sections.dimensions")}</h2>
           <FormField
             label={tCreate("length")}
             name="length_value"
@@ -1352,7 +1448,7 @@ export function InventoryProductEditClient({
           />
         </section>
 
-        <section className="grid gap-3">
+        <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-medium">{tCreate("unitConversions")}</h2>
             <Button
@@ -1454,16 +1550,20 @@ export function InventoryProductEditClient({
         </section>
       </div>
 
-      <div className="sticky bottom-0 border-t bg-background/95 px-6 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl gap-3">
+      <div className="sticky bottom-0 border-t bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
+        <div className="mx-auto flex max-w-5xl gap-3">
           <Button type="submit" disabled={isPending}>
             <Save className="mr-2 h-4 w-4" />
             {tc("save")}
           </Button>
           <Button asChild type="button" variant="outline">
-            <Link href="/dashboard/warehouse/items">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              {tc("products")}
+            <Link
+              href={{
+                pathname: "/dashboard/warehouse/items/[productId]",
+                params: { productId: product.id },
+              }}
+            >
+              {tc("cancel")}
             </Link>
           </Button>
         </div>
@@ -1499,6 +1599,10 @@ function FormField({
         type={type}
         required={required}
         disabled={disabled}
+        // Number fields here are dimensions and weights: any decimal, never below 0.
+        step={type === "number" ? "any" : undefined}
+        min={type === "number" ? "0" : undefined}
+        inputMode={type === "number" ? "decimal" : undefined}
         className="h-9"
       />
     </div>

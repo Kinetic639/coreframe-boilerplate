@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { movementCrmPartyId } from "@/lib/warehouse/movement-counterparty";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import type {
   CreateDraftMovementInput,
@@ -172,6 +173,11 @@ export class InventoryMovementsService {
     };
 
     if (input.sender_details) updates.counterparty_details = input.sender_details;
+    // The CRM party the document names (PZ: the supplier), by its id.
+    updates.counterparty_id = movementCrmPartyId(
+      input.sender_details as { crmPartyId?: unknown } | null,
+      input.recipient_details as { crmPartyId?: unknown } | null
+    );
     await supabase
       .from("inventory_movement_headers")
       .update(updates as any)

@@ -26,6 +26,10 @@ type Props = {
   senderCanUnlock: boolean;
   recipientCanUnlock: boolean;
   senderEntityTypes: Array<"branch" | "crm_party">;
+  /** The sender is chosen from the CRM only (PZ). */
+  senderCrmOnly?: boolean;
+  /** A PZ/KPZ without a CRM counterparty yet. */
+  counterpartyMissing?: boolean;
   recipientEntityTypes: Array<"branch" | "crm_party">;
   senderName: string;
   recipientName: string;
@@ -84,6 +88,8 @@ export const MovementDocumentDataTab = React.memo(function MovementDocumentDataT
   senderCanUnlock,
   recipientCanUnlock,
   senderEntityTypes,
+  senderCrmOnly = false,
+  counterpartyMissing = false,
   recipientEntityTypes,
   senderName,
   recipientName,
@@ -179,6 +185,8 @@ export const MovementDocumentDataTab = React.memo(function MovementDocumentDataT
           locked={supplierLocked}
           canUnlock={senderCanUnlock}
           allowedEntityTypes={senderEntityTypes}
+          crmOnly={senderCrmOnly}
+          showRequiredError={counterpartyMissing}
           onFieldsChange={onSupplierFieldsChange}
           onLockedChange={onSupplierLockedChange}
           onSenderChange={onSenderChange}

@@ -45,3 +45,32 @@ export type RepairOrderInfo = {
   /** Locations where parts of the order lie reserved outside containers (bulk). */
   looseLocations?: Array<{ id: string; code: string | null; name: string | null }>;
 };
+
+/** Locations that take only their assigned products, each with the waiting products it takes. */
+export type OnlyAssigned = Record<string, string[]>;
+
+/**
+ * Why putting `item` on `locationId` deserves a second look, or null:
+ * free stock with a fixed location elsewhere, or a location that takes only
+ * its assigned products and not this one.
+ */
+export function placementWarning(
+  item: ReceivingPendingItem,
+  locationId: string,
+  onlyAssigned: OnlyAssigned = {}
+):
+  | { kind: "offFixed"; fixed: NonNullable<ReceivingPendingItem["defaultLocation"]> }
+  | { kind: "notAssigned" }
+  | null {
+  const allowed = onlyAssigned[locationId];
+  if (allowed && !allowed.includes(item.productId)) return { kind: "notAssigned" };
+  if (
+    item.defaultLocation &&
+    !item.repairOrderLineId &&
+    item.handlingMode !== "bulk" &&
+    item.defaultLocation.id !== locationId
+  ) {
+    return { kind: "offFixed", fixed: item.defaultLocation };
+  }
+  return null;
+}

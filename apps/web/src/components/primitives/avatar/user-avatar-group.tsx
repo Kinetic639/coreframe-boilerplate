@@ -1,5 +1,6 @@
 "use client";
 
+import { PersonProfileAnchor } from "./person-profile-anchor";
 import * as React from "react";
 import { User } from "lucide-react";
 import type { PopoverContentProps } from "@radix-ui/react-popover";
@@ -141,7 +142,7 @@ function OverflowAvatar({
             );
 
             return user.profileHref ? (
-              <a
+              <PersonProfileAnchor
                 key={user.id}
                 href={user.profileHref}
                 target="_blank"
@@ -150,7 +151,7 @@ function OverflowAvatar({
                 className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {rowContent}
-              </a>
+              </PersonProfileAnchor>
             ) : (
               <div key={user.id} className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2">
                 {rowContent}
