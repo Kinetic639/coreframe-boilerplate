@@ -13,11 +13,14 @@ import { WarehouseLocationsService } from "@/server/services/warehouse-locations
 import { AmbraLocationInventoryService } from "@/server/services/ambra-location-inventory.service";
 import { listLocationQrAssignments } from "@/server/services/location-qr-assignments";
 import { createClient } from "@/utils/supabase/server";
-import { AmbraLocationsClient } from "./_components/ambra-locations-client";
-import { createAmbraBranch, warehouseLocationsToAmbra } from "./_lib/warehouse-location-adapter";
+import { WarehouseLocationKindsService } from "@/server/services/warehouse-location-kinds.service";
+import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
 import { parseLayout, parseWidths } from "@/components/data-table/columns";
-import { locationColumnSet, migrateLocationSearch } from "./_components/list/locations-list-state";
+import { migrateLocationSearch } from "./_components/list/locations-list-state";
+import { LocationsWorkspace } from "./_components/workspace/locations-workspace";
+import { locationsColumnSet } from "./_components/workspace/locations-columns";
 import "@/components/data-table/ambra-list.css";
+import "./_components/workspace/locations-view.css";
 
 type PageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -32,11 +35,10 @@ function cookieValue(value: string | undefined) {
 }
 
 export default async function AmbraWarehouseLocationsPage({ searchParams }: PageProps) {
-  const [locale, context, t, tAmbra] = await Promise.all([
+  const [locale, context, t] = await Promise.all([
     getLocale(),
     loadDashboardContextV2(),
-    getTranslations("warehouseLocations.listView"),
-    getTranslations("ambraLocations.actions"),
+    getTranslations("warehouseLocations.workspace"),
   ]);
 
   if (!context?.app.activeOrgId) {
@@ -62,9 +64,9 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
   );
 
   const path = getPathname({ locale, href: "/dashboard/warehouse/locations" });
-  // Old DataView links of the list view become this list's address.
+  // Old links (the DataView list, global search "?search=") become this list's address.
   const raw = searchParams ? await searchParams : {};
-  if (raw.view === "list") {
+  if (raw.view === "list" || raw.search !== undefined) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(raw)) {
       for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
@@ -78,100 +80,56 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
   const branchId = context.app.activeBranchId;
   const orgId = context.app.activeOrgId;
   const supabase = await createClient();
-  // One round trip: the locations, the stock the tree sums up, and the QR code
-  // of every location are read side by side. The movement history is read per
-  // location when its tab is opened.
-  const [locationsResult, inventorySnapshotResult, qrAssignments] = branchId
-    ? await Promise.all([
-        WarehouseLocationsService.listByBranch(supabase, orgId, branchId),
-        AmbraLocationInventoryService.getSnapshot(supabase, orgId, branchId),
-        listLocationQrAssignments(supabase, orgId, branchId),
-      ])
-    : [
-        { success: true as const, data: [] },
-        {
-          success: true as const,
-          data: { balances: [], movements: [], containers: [], putawayRules: [] },
-        },
-        null,
-      ];
+  // One round trip: the locations, the stock the tree sums up, the QR code of
+  // every location, the kinds (their look) and the product groups (fixed
+  // locations). The movement history is read per location when its tab opens.
+  const [locationsResult, snapshotResult, qrAssignments, kindsResult, groupsResult] =
+    await Promise.all([
+      branchId
+        ? WarehouseLocationsService.listByBranch(supabase, orgId, branchId)
+        : Promise.resolve({ success: true as const, data: [] }),
+      branchId
+        ? AmbraLocationInventoryService.getSnapshot(supabase, orgId, branchId)
+        : Promise.resolve({
+            success: true as const,
+            data: { balances: [], movements: [], containers: [], putawayRules: [] },
+          }),
+      branchId ? listLocationQrAssignments(supabase, orgId, branchId) : Promise.resolve(null),
+      WarehouseLocationKindsService.list(supabase, orgId),
+      LocationFixedAssignmentsService.listGroupOptions(supabase, orgId),
+    ]);
   // A failed read must not render as an empty tree with zero stock.
-  if (!locationsResult.success || !inventorySnapshotResult.success) {
+  if (!locationsResult.success || !snapshotResult.success) {
     throw new Error("Failed to load warehouse locations or their stock");
   }
 
-  const pl = locale === "pl";
-  const labels: Record<string, string> = {
-    locale,
-    title: pl ? "Lokalizacje" : "Locations",
-    code: t("code"),
-    name: t("name"),
-    path: t("path"),
-    level: t("level"),
-    storageMode: t("storageMode"),
-    canStoreInventory: t("canStoreInventory"),
-    created: t("created"),
-    yes: t("yes"),
-    no: pl ? "Nie" : "No",
-    preview: pl ? "Podgląd" : "Preview",
-    showInTree: pl ? "Pokaż w drzewie" : "Show in tree",
-    printLabel: pl ? "Drukuj etykietę" : "Print label",
-    auditLocation: tAmbra("auditLocation"),
-    bentoView: tAmbra("bentoView"),
-    streamlinedView: tAmbra("streamlinedView"),
-    selection: pl ? "Zaznaczone lokalizacje" : "Selected locations",
-    selectedCount: pl ? "Zaznaczono: {count}" : "Selected: {count}",
-    printSelected: pl ? "Drukuj etykiety ({count})" : "Print labels ({count})",
-    auditSelected: tAmbra("auditSelected", { count: "{count}" }),
-    clearSelection: pl ? "Odznacz" : "Clear selection",
-    selectAll: pl ? "Zaznacz wszystkie na stronie" : "Select all on this page",
-    selectRow: pl ? "Zaznacz" : "Select",
-    search: pl ? "Szukaj kodu, nazwy, ścieżki…" : "Search code, name, path…",
-    empty: pl
-      ? "Brak lokalizacji pasujących do wyszukiwania i filtrów."
-      : "No locations match the search and filters.",
-    notFound: pl
-      ? "Lokalizacja nie istnieje w tym oddziale."
-      : "This location is not in this branch.",
-    close: pl ? "Zamknij szczegóły" : "Close details",
-    countSuffix: pl ? "lokalizacji" : "locations",
-  };
-  const set = locationColumnSet(labels);
-  const cookie = `ambra_locations_${context.user.user.id}_${context.app.activeOrgId}`;
+  const set = locationsColumnSet({
+    location: t("cols.location"),
+    kind: t("cols.kind"),
+    behaviour: t("cols.behaviour"),
+    skus: t("cols.skus"),
+    quantity: t("cols.quantity"),
+    status: t("cols.status"),
+  });
+  const cookie = `ambra_locations_v2_${context.user.user.id}_${orgId}`;
   const jar = await cookies();
 
   return (
-    <AmbraLocationsClient
-      // Zone 1 / Phase 6: keying on branchId forces a full remount whenever the
-      // active branch changes. router.refresh() re-executes this Server
-      // Component and passes fresh props down, but by design does NOT reset an
-      // already-mounted client component's own useState (locations,
-      // treeSelectedId, etc.) -- without this key, a same-route branch switch
-      // (the new cross-branch QR confirm flow) would leave this component
-      // showing stale, wrong-branch client state even after a successful,
-      // server-confirmed switch.
+    <LocationsWorkspace
+      // A branch switch (the cross-branch QR flow) remounts the workspace, so
+      // no state of the previous branch survives.
       key={branchId ?? "no-branch"}
-      organizationId={context.app.activeOrgId}
-      activeBranch={createAmbraBranch(branchId, context.app.activeBranch?.name)}
-      initialLocations={
-        locationsResult.success ? warehouseLocationsToAmbra(locationsResult.data) : []
-      }
-      rawLocations={locationsResult.success ? locationsResult.data : []}
-      initialInventorySnapshot={
-        inventorySnapshotResult.success
-          ? inventorySnapshotResult.data
-          : { balances: [], movements: [], containers: [], putawayRules: [] }
-      }
-      initialQrAssignments={qrAssignments}
-      list={{
-        path,
-        set,
-        layout: parseLayout(set, cookieValue(jar.get(cookie)?.value)),
-        widths: parseWidths(cookieValue(jar.get(`${cookie}_widths`)?.value), set),
-        cookie,
-        labels,
-      }}
-      canCreateLocation={canManageLocations}
+      path={path}
+      locations={locationsResult.data}
+      kinds={kindsResult.success ? kindsResult.data : []}
+      groups={groupsResult.success ? groupsResult.data : []}
+      snapshot={snapshotResult.data}
+      qrAssignments={qrAssignments}
+      canManage={canManageLocations}
+      set={set}
+      layout={parseLayout(set, cookieValue(jar.get(cookie)?.value))}
+      widths={parseWidths(cookieValue(jar.get(`${cookie}_widths`)?.value), set)}
+      cookie={cookie}
     />
   );
 }

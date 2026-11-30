@@ -1,0 +1,9 @@
+/* The locations tree is denser than other lists: one line per location. */
+.locations-view[data-view="tree"] .dt-list-desktop-table table > tbody td,
+.locations-view[data-view="tree"] .dt-list-desktop-table table > tbody th {
+  height: 36px !important;
+}
+.locations-view[data-view="tree"] .dt-list-mini-list li > a,
+.locations-view[data-view="tree"] .dt-list-mini-list li > div {
+  height: 36px;
+}

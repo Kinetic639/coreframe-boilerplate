@@ -60,6 +60,7 @@ export function ListPane<Row>({
   exportValue,
   exportName,
   bulkActions,
+  paginate = true,
 }: {
   rows: Row[];
   totalCount: number;
@@ -117,6 +118,8 @@ export function ListPane<Row>({
   exportName?: string;
   /** More actions on the ticked rows in the shared bar (e.g. archive). */
   bulkActions?: (rows: Row[], clear: () => void) => ReactNode;
+  /** false: every row on one page, no pagination bar (e.g. a tree). */
+  paginate?: boolean;
 }) {
   // The pane's own ticks (when the list keeps none): kept across pages, as
   // the rows themselves so the export needs no request.
@@ -182,7 +185,7 @@ export function ListPane<Row>({
       pinnedLabel={set.pinned.label}
     />
   );
-  const pagination = (
+  const pagination = !paginate ? null : (
     <TablePagination
       sizes={sizes.map((option) => ({
         size: option,

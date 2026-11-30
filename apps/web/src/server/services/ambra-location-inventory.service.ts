@@ -64,10 +64,11 @@ function personName(person: PersonRow | null): string | null {
 
 /** variant → product (by its own FK, not the product's default variant) → base unit. */
 const VARIANT_EMBED =
-  "inventory_variants!inventory_balances_variant_fk(sku, inventory_products!inventory_variants_product_fk(name, inventory_units!inventory_products_base_unit_fk(code)))";
+  "inventory_variants!inventory_balances_variant_fk(sku, product_id, inventory_products!inventory_variants_product_fk(name, inventory_units!inventory_products_base_unit_fk(code)))";
 
 type VariantEmbed = {
   sku: string | null;
+  product_id?: string | null;
   inventory_products:
     | { name: string | null; inventory_units: { code: string | null } | null }
     | { name: string | null; inventory_units: { code: string | null } | null }[]
@@ -168,6 +169,7 @@ export class AmbraLocationInventoryService {
           id: row.id,
           locationId: row.location_id,
           variantId: row.variant_id,
+          productId: variant?.product_id ?? null,
           sku: variant?.sku ?? "",
           productName: product?.name ?? "",
           unitCode: unit?.code ?? "",

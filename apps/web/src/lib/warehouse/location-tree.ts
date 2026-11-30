@@ -58,6 +58,8 @@ export interface WarehouseLocation {
   /** false = outbound blocked. */
   can_pick?: boolean | null;
   block_reason?: string | null;
+  kind_id?: string | null;
+  only_assigned_items?: boolean | null;
   blocked_at?: string | null;
   /** Vertical bottom offset within the parent front elevation in meters. */
   physical_elevation_start_m?: number | null;

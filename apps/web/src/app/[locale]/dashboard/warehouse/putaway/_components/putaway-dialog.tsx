@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "react-toastify";
-import { Camera, MapPin } from "lucide-react";
+import { Camera, MapPin, TriangleAlert } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,6 +91,14 @@ export function PutawayDialog({
     [locationsQuery.data, receivingLocationId]
   );
   const destination = destinations.find((loc) => loc.id === destinationId) ?? null;
+  // Free stock with a fixed location put somewhere else: say so, then let
+  // the user confirm it on purpose.
+  const offFixed =
+    !!destination &&
+    !!item.defaultLocation &&
+    !item.repairOrderLineId &&
+    item.handlingMode !== "bulk" &&
+    destination.id !== item.defaultLocation.id;
   const parsedQty = Number(quantity.replace(",", "."));
   const qtyValid = Number.isFinite(parsedQty) && parsedQty > 0 && parsedQty <= item.quantity;
 
@@ -238,6 +246,22 @@ export function PutawayDialog({
               </div>
             </div>
 
+            {offFixed && item.defaultLocation ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
+                data-testid="putaway-off-fixed"
+              >
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  {t("offFixed", {
+                    fixed: locationLabel(item.defaultLocation),
+                    chosen: destination ? locationLabel(destination) : "",
+                  })}
+                </p>
+              </div>
+            ) : null}
+
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               {sequence ? (
                 <Button
@@ -260,9 +284,11 @@ export function PutawayDialog({
               >
                 {submitting
                   ? t("confirming")
-                  : sequence && sequence.index + 1 < sequence.total
-                    ? t("confirmNext")
-                    : t("confirm")}
+                  : offFixed
+                    ? t("confirmAnyway")
+                    : sequence && sequence.index + 1 < sequence.total
+                      ? t("confirmNext")
+                      : t("confirm")}
               </Button>
             </div>
           </div>

@@ -10,6 +10,9 @@ export const LOCATION_ARCHIVE_ERRORS = {
   LOCATION_NOT_FOUND: "Location not found",
 } as const;
 
+/** The receiving location keeps its behaviour; the form cannot change it. */
+export const LOCATION_RECEIVING_LOCKED = "The receiving location keeps its behaviour";
+
 export const LOCATION_CODE_TAKEN = "A location with this code already exists in this branch";
 export const LOCATION_CODE_TAKEN_SAME_PARENT =
   "A location with this code already exists under the same parent location";
