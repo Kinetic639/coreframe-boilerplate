@@ -24,6 +24,26 @@ function mapWriteError(error: { code?: string; message: string }): string {
  * A kind is only how a location looks; it never changes stock behaviour.
  */
 export class WarehouseLocationKindsService {
+  /** How many live locations use each kind (all branches). */
+  static async usageCounts(
+    supabase: SupabaseClient,
+    orgId: string
+  ): Promise<ServiceResult<Record<string, number>>> {
+    const { data, error } = await supabase
+      .from("warehouse_locations")
+      .select("kind_id")
+      .eq("organization_id", orgId)
+      .is("deleted_at", null)
+      .not("kind_id", "is", null)
+      .limit(20000);
+    if (error) return { success: false, error: error.message };
+    const out: Record<string, number> = {};
+    for (const row of (data ?? []) as { kind_id: string }[]) {
+      out[row.kind_id] = (out[row.kind_id] ?? 0) + 1;
+    }
+    return { success: true, data: out };
+  }
+
   static async list(
     supabase: SupabaseClient,
     orgId: string

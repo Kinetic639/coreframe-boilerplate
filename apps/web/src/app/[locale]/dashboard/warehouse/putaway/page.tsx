@@ -7,6 +7,8 @@ import { createClient } from "@/utils/supabase/server";
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { PutawayScanService } from "@/server/services/putaway-scan.service";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
+import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
+import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
 import { PutawayBoard } from "./_components/putaway-board";
 import type { RepairOrderInfo } from "./_components/putaway-utils";
 
@@ -63,8 +65,12 @@ export default async function PutawayPage() {
         pending.data.items
       )
     : null;
-  const items = sourced?.success ? sourced.data : [];
+  let items = sourced?.success ? sourced.data : [];
   let loadError = !pending.success || !sourced?.success;
+  // Free stock with no default location of its own goes to the fixed
+  // location of its product or its product group, when there is one. A
+  // failed read only loses the suggestion.
+  items = await withFixedLocations(supabase, context.app.activeOrgId, branchId, items);
   const orderIds = [
     ...new Set(items.map((i) => i.repairOrderId).filter((id): id is string => !!id)),
   ];
@@ -151,4 +157,43 @@ export default async function PutawayPage() {
       branches={(branches.success ? branches.data : []).filter((b) => b.id !== branchId)}
     />
   );
+}
+
+async function withFixedLocations(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  branchId: string,
+  items: ReceivingPendingItem[]
+): Promise<ReceivingPendingItem[]> {
+  const open = items.filter((i) => !i.defaultLocation && !i.repairOrderId && !i.internalOrder);
+  if (open.length === 0) return items;
+  const placements = await LocationFixedAssignmentsService.placementsForProducts(
+    supabase,
+    orgId,
+    branchId,
+    open.map((i) => i.productId)
+  );
+  if (!placements.success) return items;
+  const locationIds = [...new Set(Object.values(placements.data).map((p) => p.locationId))];
+  if (locationIds.length === 0) return items;
+  const { data, error } = await supabase
+    .from("warehouse_locations")
+    .select("id, code, name")
+    .eq("organization_id", orgId)
+    .eq("branch_id", branchId)
+    .is("deleted_at", null)
+    .in("id", locationIds);
+  if (error) return items;
+  const byId = new Map(
+    ((data ?? []) as { id: string; code: string | null; name: string | null }[]).map((l) => [
+      l.id,
+      l,
+    ])
+  );
+  return items.map((item) => {
+    if (item.defaultLocation || item.repairOrderId || item.internalOrder) return item;
+    const placement = placements.data[item.productId];
+    const location = placement ? byId.get(placement.locationId) : undefined;
+    return location ? { ...item, defaultLocation: location, fixedByRule: true } : item;
+  });
 }

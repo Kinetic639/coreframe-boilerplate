@@ -3360,7 +3360,9 @@
           "doneLocation": "Put away to {location}.",
           "position": "{index} of {total}",
           "skip": "Skip",
-          "confirmNext": "Put away, next"
+          "confirmNext": "Put away, next",
+          "offFixed": "This product's fixed location is {fixed}, but {chosen} is chosen. Put it in its fixed location, or confirm you are putting it elsewhere.",
+          "confirmAnyway": "Put away anyway"
         },
         "errors": {
           "unauthorized": "You are not allowed to put away stock in this branch.",
@@ -9334,8 +9336,8 @@
       }
     },
     "locationKinds": {
-      "title": "Locations: kinds",
-      "description": "A kind is only the name, icon and colour of a location, plus a code prefix for the generator (e.g. Rack = R). It never changes how stock is handled. A kind in use cannot be deleted, only hidden.",
+      "title": "Location kinds",
+      "description": "A kind is appearance only: name, icon, colour and a code prefix for the generator. A kind in use cannot be deleted; hide it instead.",
       "color": "Colour",
       "name": "Name",
       "icon": "Icon",
@@ -9346,7 +9348,7 @@
       "delete": "Delete kind {name}",
       "save": "Save",
       "addTitle": "New kind",
-      "add": "Add kind",
+      "add": "Add",
       "added": "Kind added",
       "saved": "Kind saved",
       "deleted": "Kind deleted",
@@ -9357,6 +9359,25 @@
         "invalid_input": "Check the name (up to 40 characters) and the prefix (up to 4 letters or digits)",
         "unauthorized": "You are not allowed to manage locations",
         "unexpected": "Could not save. Try again."
+      },
+      "lookOf": "Icon and colour: {name}",
+      "used": "Locations",
+      "visible": "Visible",
+      "actions": "Actions",
+      "undo": "Undo",
+      "inUseHint": "This kind is in use. You can hide it.",
+      "newPlaceholder": "New kind, e.g. Tray",
+      "behaviours": {
+        "title": "Location behaviour",
+        "behaviour": "Behaviour",
+        "does": "What it does",
+        "standard": "Standard",
+        "fixed": "Fixed",
+        "receiving": "Receiving",
+        "standardText": "Put any stock here.",
+        "fixedText": "Home for assigned products and groups. Suggested during put-away; can accept assigned stock only.",
+        "receivingText": "Where deliveries wait. One per branch; it cannot be archived.",
+        "footer": "Behaviours are fixed because they drive warehouse logic. You choose one for each location."
       }
     },
     "productGroups": {

@@ -51,6 +51,7 @@ export default async function WarehouseSettingsPage() {
     partiesResult,
     kindsResult,
     groupsResult,
+    kindUsageResult,
   ] = await Promise.all([
     InventoryProductsService.listUnits(supabase, context.app.activeOrgId),
     InventoryProductsService.listUnitConversions(supabase, context.app.activeOrgId),
@@ -73,6 +74,7 @@ export default async function WarehouseSettingsPage() {
       .limit(500),
     WarehouseLocationKindsService.list(supabase, context.app.activeOrgId),
     InventoryProductGroupsService.list(supabase, context.app.activeOrgId),
+    WarehouseLocationKindsService.usageCounts(supabase, context.app.activeOrgId),
   ]);
   const crmParties = (
     (partiesResult.data ?? []) as Array<{
@@ -111,6 +113,7 @@ export default async function WarehouseSettingsPage() {
       />
       <LocationKindsSettings
         kinds={kindsResult.success ? kindsResult.data : []}
+        usage={kindUsageResult.success ? kindUsageResult.data : {}}
         canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)}
       />
       <SvwmsCounterpartySettings

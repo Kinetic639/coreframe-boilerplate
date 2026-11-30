@@ -64,9 +64,9 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
   );
 
   const path = getPathname({ locale, href: "/dashboard/warehouse/locations" });
-  // Old DataView links of the list view become this list's address.
+  // Old links (the DataView list, global search "?search=") become this list's address.
   const raw = searchParams ? await searchParams : {};
-  if (raw.view === "list") {
+  if (raw.view === "list" || raw.search !== undefined) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(raw)) {
       for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {

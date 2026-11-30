@@ -3331,7 +3331,9 @@
           "doneLocation": "Rozłożono na {location}.",
           "position": "{index} z {total}",
           "skip": "Pomiń",
-          "confirmNext": "Rozłóż i dalej"
+          "confirmNext": "Rozłóż i dalej",
+          "offFixed": "Ten produkt ma stałe miejsce {fixed}, a wybrano {chosen}. Odłóż go na stałe miejsce albo potwierdź, że kładziesz gdzie indziej.",
+          "confirmAnyway": "Odłóż mimo to"
         },
         "errors": {
           "unauthorized": "Nie masz uprawnień do rozlokowania w tym oddziale.",
@@ -9417,8 +9419,8 @@
       }
     },
     "locationKinds": {
-      "title": "Lokalizacje: rodzaje",
-      "description": "Rodzaj to tylko nazwa, ikona i kolor lokalizacji oraz prefiks kodu dla generatora (np. Regał = R). Nie zmienia tego, jak system traktuje towar. Używanego rodzaju nie można usunąć, można go ukryć.",
+      "title": "Rodzaje lokalizacji",
+      "description": "Rodzaj to tylko wygląd: nazwa, ikona, kolor i prefiks kodu dla generatora. Rodzaju w użyciu nie usuniesz, możesz go ukryć.",
       "color": "Kolor",
       "name": "Nazwa",
       "icon": "Ikona",
@@ -9429,7 +9431,7 @@
       "delete": "Usuń rodzaj {name}",
       "save": "Zapisz",
       "addTitle": "Nowy rodzaj",
-      "add": "Dodaj rodzaj",
+      "add": "Dodaj",
       "added": "Dodano rodzaj",
       "saved": "Zapisano rodzaj",
       "deleted": "Usunięto rodzaj",
@@ -9440,6 +9442,25 @@
         "invalid_input": "Sprawdź nazwę (do 40 znaków) i prefiks (do 4 liter lub cyfr)",
         "unauthorized": "Nie masz uprawnień do zarządzania lokalizacjami",
         "unexpected": "Nie udało się zapisać. Spróbuj ponownie."
+      },
+      "lookOf": "Ikona i kolor: {name}",
+      "used": "Lokalizacji",
+      "visible": "Widoczny",
+      "actions": "Akcje",
+      "undo": "Cofnij",
+      "inUseHint": "Rodzaj jest w użyciu. Możesz go ukryć.",
+      "newPlaceholder": "Nowy rodzaj, np. Kuweta",
+      "behaviours": {
+        "title": "Zachowanie lokalizacji",
+        "behaviour": "Zachowanie",
+        "does": "Co robi",
+        "standard": "Zwykła",
+        "fixed": "Stała",
+        "receiving": "Przyjęcia",
+        "standardText": "Odkładasz tu dowolny towar.",
+        "fixedText": "Dom dla przypisanych produktów i grup. Podpowiadana przy rozlokowaniu; opcjonalnie przyjmuje tylko przypisane.",
+        "receivingText": "Poczekalnia dostaw. Jedna na oddział, nie da się jej zarchiwizować.",
+        "footer": "Zachowania są stałe, bo sterują logiką magazynu. Wybierasz je przy każdej lokalizacji."
       }
     },
     "productGroups": {

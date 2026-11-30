@@ -383,6 +383,39 @@ describe("PutawayDialog", () => {
     );
   });
 
+  it("warns when free stock with a fixed location is scanned to another one", async () => {
+    h.putaway.mockResolvedValue({ success: true, data: { mode: "free" } });
+    const fixedFree = item({
+      variantId: "v-fixed",
+      sku: "FIXED-1",
+      defaultLocation: { id: "bin", code: "SZ-02", name: "Kuweta" },
+      fixedByRule: true,
+    });
+    openFor(fixedFree);
+    // On its fixed place: no warning.
+    expect(screen.queryByTestId("putaway-off-fixed")).toBeNull();
+    h.scanLookup.current = {
+      id: "q",
+      token: "t",
+      label: null,
+      status: "active",
+      assignment: { target_type: "warehouse.location", target_id: "zlc" },
+    };
+    fireEvent.click(screen.getByTestId("putaway-scan"));
+    fireEvent.click(screen.getByTestId("fake-scan"));
+    await waitFor(() => expect(h.scanResult.current).toBeNull());
+    expect(screen.getByTestId("putaway-off-fixed")).toHaveTextContent(
+      'offFixed:{"fixed":"SZ-02 · Kuweta","chosen":"ZLC-01 · Regał"}'
+    );
+    expect(screen.getByTestId("putaway-confirm").textContent).toBe("confirmAnyway");
+    fireEvent.click(screen.getByTestId("putaway-confirm"));
+    await waitFor(() =>
+      expect(h.putaway).toHaveBeenCalledWith(
+        expect.objectContaining({ variantId: "v-fixed", destinationLocationId: "zlc" })
+      )
+    );
+  });
+
   it("refuses the receiving zone and non-location stickers", async () => {
     openFor(free);
     fireEvent.click(screen.getByTestId("putaway-scan"));

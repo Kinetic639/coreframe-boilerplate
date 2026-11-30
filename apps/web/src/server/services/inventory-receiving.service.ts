@@ -61,6 +61,8 @@ export interface ReceivingPendingItem {
   } | null;
   handlingMode: ProductHandlingMode;
   defaultLocation: { id: string; code: string | null; name: string | null } | null;
+  /** The default location comes from a fixed-location rule of the product or its group. */
+  fixedByRule?: boolean;
   container: {
     id: string;
     code: string;
