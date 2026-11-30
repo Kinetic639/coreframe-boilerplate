@@ -1,9 +1,8 @@
 "use client";
 
-import { InventoryImage } from "@/components/warehouse/inventory-image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, Package, Pencil, X } from "lucide-react";
+import { Maximize2, Pencil, X } from "lucide-react";
 import { ItemStockPanel } from "@/components/warehouse/item-stock-panel";
 import type {
   InventoryCustomFieldDefinition,
@@ -14,6 +13,13 @@ import { InventoryRichTextDisplay } from "./inventory-rich-text";
 import { productDetailQuery, type ProductsScope } from "./inventory-product-query";
 import type { ProductState } from "./inventory-products-state";
 import { ProductStatus, ProductThumbnail } from "./inventory-products-table";
+import { useState } from "react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type { InventoryProductDetail } from "@/lib/warehouse/inventory-types";
+import { GalleryThumbnails, ProductGallery, productGalleryImages } from "./product-gallery";
+import { ProductStockSummary } from "./product-stock-summary";
+import { ProductCodesSection } from "./product-codes-section";
+import { CopyTextButton } from "./copy-text-button";
 
 function DetailProperty({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -151,24 +157,6 @@ export function ProductRecordPanel({
         </button>
         <span className="text-muted-foreground/50">/</span>
         <span className="text-sm text-muted-foreground">{labels.preview}</span>
-        <div className="ml-auto flex items-center gap-1">
-          <Link
-            href={fullPath}
-            className="inline-grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label={labels.fullCard}
-          >
-            <ExternalLink className="size-4" />
-          </Link>
-          {canManageProducts ? (
-            <Link
-              href={editPath}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted"
-            >
-              <Pencil className="size-3.5" />
-              {labels.edit}
-            </Link>
-          ) : null}
-        </div>
       </header>
 
       {query.isPending ? <PanelLoading labels={labels} row={row} /> : null}
@@ -184,56 +172,13 @@ export function ProductRecordPanel({
       ) : null}
       {detail ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex items-start gap-4 px-5 py-5">
-            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted/40">
-              {detail.thumbnail_url ? (
-                <InventoryImage
-                  src={detail.thumbnail_url}
-                  variant="thumb"
-                  width={64}
-                  height={64}
-                  eager
-                  className="size-full object-contain"
-                />
-              ) : (
-                <Package className="size-7 text-muted-foreground" />
-              )}
-            </div>
-            <div className="min-w-0 pt-0.5">
-              <h2
-                id="inventory-product-panel-title"
-                className="text-xl font-semibold tracking-tight"
-              >
-                {detail.name}
-              </h2>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="font-mono">{detail.sku || labels.noSku}</span>
-                <ProductStatus
-                  value={detail.status}
-                  label={labels[detail.status] ?? detail.status}
-                />
-                <span>{labels[detail.product_type] ?? detail.product_type}</span>
-              </div>
-            </div>
-          </div>
-
-          <dl className="grid grid-cols-3 border-y bg-border">
-            {[
-              [labels.onHand, detail.on_hand_quantity],
-              [labels.available, detail.available_quantity],
-              [labels.reserved, detail.reserved_total_quantity],
-            ].map(([label, value]) => (
-              <div key={label} className="min-w-0 bg-background px-4 py-3.5">
-                <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums">
-                  {value}{" "}
-                  <small className="text-xs font-normal text-muted-foreground">
-                    {detail.unit_code}
-                  </small>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <PanelTop
+            detail={detail}
+            labels={labels}
+            canManageProducts={canManageProducts}
+            fullPath={fullPath}
+            editPath={editPath}
+          />
 
           <nav className="flex gap-6 border-b px-5" aria-label={labels.sections}>
             {tabs.map((tab) => (
@@ -288,30 +233,18 @@ export function ProductRecordPanel({
                 <div className="rounded-md border p-3 text-sm text-muted-foreground">
                   <InventoryRichTextDisplay value={detail.description} emptyText="—" />
                 </div>
-                {detail.images.some((image) => image.public_url) ? (
-                  <div className="mt-5 grid grid-cols-4 gap-2">
-                    {detail.images
-                      .filter((image) => image.public_url)
-                      .map((image) => (
-                        <a
-                          key={image.id}
-                          href={image.public_url!}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="overflow-hidden rounded-md border"
-                        >
-                          <InventoryImage
-                            src={image.public_url!}
-                            variant="thumb"
-                            alt={image.file_name ?? detail.name}
-                            width={120}
-                            height={120}
-                            className="aspect-square w-full object-contain"
-                          />
-                        </a>
-                      ))}
-                  </div>
-                ) : null}
+              </section>
+              <section>
+                <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {labels.codes}
+                </h3>
+                <ProductCodesSection
+                  productId={detail.id}
+                  sku={detail.sku}
+                  variants={detail.variants}
+                  codes={detail.codes ?? []}
+                  canManage={canManageProducts}
+                />
               </section>
             </div>
           ) : null}
@@ -347,5 +280,154 @@ export function ProductRecordPanel({
         </div>
       ) : null}
     </aside>
+  );
+}
+
+/**
+ * The panel's top: the photo on the left; SKU, name, badges and prices on the
+ * right, exactly as tall as the photo. Below them the thumbnails and the
+ * actions share one row, the full card behind an icon button.
+ */
+function PanelTop({
+  detail,
+  labels,
+  canManageProducts,
+  fullPath,
+  editPath,
+}: {
+  detail: InventoryProductDetail;
+  labels: Record<string, string>;
+  canManageProducts: boolean;
+  fullPath: string;
+  editPath: string;
+}) {
+  const [imageIndex, setImageIndex] = useState(0);
+  const images = productGalleryImages(detail.images, detail.name);
+  if (images.length === 0 && detail.thumbnail_url) {
+    images.push({ id: "thumbnail", url: detail.thumbnail_url, alt: detail.name });
+  }
+  const variant = detail.variants.find((item) => item.is_default) ?? detail.variants[0] ?? null;
+  const single = detail.variant_count <= 1;
+  const currency = variant?.price_currency ?? "PLN";
+  const money = (value: number) =>
+    new Intl.NumberFormat(labels.numberLocale || "pl-PL", { style: "currency", currency }).format(
+      value
+    );
+  const facts = single
+    ? [
+        variant?.sales_price != null ? [labels.salesNet, money(variant.sales_price)] : null,
+        variant?.sales_price != null && detail.tax_rate_percent != null
+          ? [
+              `${labels.gross} (${detail.tax_rate_percent}%)`,
+              money(variant.sales_price * (1 + detail.tax_rate_percent / 100)),
+            ]
+          : null,
+        variant?.purchase_price != null
+          ? [labels.purchaseNet, money(variant.purchase_price)]
+          : null,
+        variant?.barcode ? [labels.ean, variant.barcode] : null,
+      ].filter((fact): fact is string[] => fact !== null)
+    : [];
+
+  return (
+    <TooltipProvider delayDuration={300}>
+      <div className="grid gap-4 px-5 pt-5 sm:grid-cols-[168px_minmax(0,1fr)]">
+        <ProductGallery
+          images={images}
+          name={detail.name}
+          showThumbnails={false}
+          index={imageIndex}
+          onIndexChange={setImageIndex}
+          className="w-[168px]"
+        />
+        <div className="flex min-w-0 flex-col gap-3 sm:h-[168px]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <span className="truncate font-mono text-[13px]">
+                {single ? detail.sku || labels.noSku : labels.variantsCount}
+              </span>
+              {single && detail.sku ? (
+                <CopyTextButton
+                  value={detail.sku}
+                  label={labels.copySku}
+                  copiedText={labels.skuCopied}
+                />
+              ) : null}
+            </div>
+            <h2
+              id="inventory-product-panel-title"
+              className="mt-0.5 line-clamp-2 text-2xl font-semibold tracking-tight"
+            >
+              {detail.name}
+            </h2>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              <ProductStatus value={detail.status} label={labels[detail.status] ?? detail.status} />
+              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                {labels[detail.product_type] ?? detail.product_type}
+              </span>
+              {detail.brand_name ? (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                  {detail.brand_name}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          {facts.length > 0 ? (
+            <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-muted/20 px-3 py-2.5 md:grid-cols-4">
+              {facts.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
+                  <dd className="truncate text-sm font-semibold tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid items-center gap-3 px-5 pt-3 sm:grid-cols-[168px_minmax(0,1fr)]">
+        <GalleryThumbnails images={images} index={imageIndex} onSelect={setImageIndex} size={36} />
+        <div className="flex flex-wrap items-center gap-2 sm:col-start-2">
+          {canManageProducts ? (
+            <Link
+              href={editPath}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted"
+            >
+              <Pencil className="size-3.5" />
+              {labels.edit}
+            </Link>
+          ) : null}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                href={fullPath}
+                aria-label={labels.fullCard}
+                className="ml-auto inline-grid size-8 place-items-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Maximize2 className="size-4" />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>{labels.fullCard}</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
+
+      <div className="px-5 py-4">
+        <ProductStockSummary
+          className="rounded-lg border p-4"
+          onHand={detail.on_hand_quantity}
+          available={detail.available_quantity}
+          reserved={detail.reserved_total_quantity}
+          blocked={detail.blocked_quantity}
+          unit={detail.unit_code}
+          labels={{
+            onHand: labels.onHand,
+            available: labels.available,
+            reserved: labels.reserved,
+            blocked: labels.blocked,
+          }}
+        />
+      </div>
+    </TooltipProvider>
   );
 }
