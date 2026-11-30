@@ -46,3 +46,23 @@ export function resolveProductGroup(
     fields: [...fields.values()],
   };
 }
+
+/**
+ * Why a new product cannot be saved in its group, or null when it can: the
+ * group may require a supplier and may mark its fields as required.
+ */
+export function productGroupRequirementError(
+  group: InventoryProductGroupEffective,
+  groupName: string,
+  product: { supplierCount: number; filledFieldIds: string[] }
+): string | null {
+  if (group.settings.require_supplier && product.supplierCount === 0) {
+    return `Grupa „${groupName}” wymaga dostawcy. Dodaj dostawcę z CRM.`;
+  }
+  const filled = new Set(product.filledFieldIds);
+  const missing = group.fields.filter((field) => field.is_required && !filled.has(field.field_id));
+  if (missing.length > 0) {
+    return `Uzupełnij pola wymagane w grupie „${groupName}”.`;
+  }
+  return null;
+}

@@ -1,18 +1,19 @@
 "use client";
 
 import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
+import { toast } from "react-toastify";
 import {
-  ArrowLeft,
+  AlertCircle,
+  Check,
   ChevronDown,
+  ChevronLeft,
   ImageIcon,
-  PackagePlus,
   Plus,
   Star,
-  Trash2,
-  Wand2,
+  Tag,
   X,
 } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -20,42 +21,50 @@ import {
   archiveInventorySkuTemplateAction,
   assignInventoryVariantGalleryImageAction,
   checkInventorySkuCollisionsAction,
-  createInventoryBrandAction,
   createEnhancedInventoryProductAction,
   createInventorySkuTemplateAction,
-  createInventoryManufacturerAction,
   createInventoryUnitAction,
   updateInventorySkuTemplateAction,
   uploadInventoryItemImageAction,
 } from "@/app/actions/warehouse/inventory";
-import { createWarehouseItemSupplierAction } from "@/app/actions/warehouse/item-suppliers";
+import { createCrmPartyAction } from "@/app/actions/crm";
 import {
   ContractorLookupDialog,
   type ContractorLookupSelection,
 } from "@/components/crm/contractor-lookup-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/utils";
 import {
   AddCustomFieldSelect,
   Cell,
   CustomFieldControl,
-  Field,
   HeaderCopyAction,
-  MasterDataField,
   QuickCreateCustomField,
-  Separator,
   SkuSourceCombobox,
   TokenCell,
   TokenInput,
   VariantImagePicker,
 } from "./product-create-controls";
-import { labelClass, requiredLabelClass, selectClass } from "./product-create-styles";
+import { selectClass } from "./product-create-styles";
+import { ProductGroupDialog } from "./product-group-dialog";
+import {
+  FieldError,
+  FoldCard,
+  FormCard,
+  FormField,
+  SectionNav,
+  Segmented,
+  type SectionStatus,
+} from "./product-form-parts";
 import { InventoryRichTextFormField } from "../../_components/inventory-rich-text";
 import { invalidateInventoryProducts } from "../../_components/inventory-product-query";
 import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import { useQueryClient } from "@tanstack/react-query";
+import { resolveProductGroup } from "@/lib/warehouse/product-groups";
+import type { InventoryProductGroupRow } from "@/lib/warehouse/inventory-types";
 import {
   MAX_ITEM_IMAGE_BYTES,
   customFieldValue,
@@ -79,6 +88,14 @@ import {
   type UploadedImageRecord,
   type VariantDraftRow,
 } from "./product-create-utils";
+import {
+  formatMoney,
+  parseMoney,
+  priceSummary,
+  productTypeFor,
+  type ProductKind,
+  type ProductTracking,
+} from "./product-form-utils";
 
 type UnitOption = {
   id: string;
@@ -125,18 +142,41 @@ type TaxRateOption = {
   is_default: boolean;
 };
 
-type InitialCrmSupplierDraft = {
-  draftId: string;
+type SupplierDraft = {
   partyId: string;
   counterpartyNumber: number;
   displayName: string;
   supplierSku: string;
-  leadTimeDays: string;
-  minimumOrderQuantity: string;
   purchasePrice: string;
   currencyCode: string;
+  leadTimeDays: string;
+  minimumOrderQuantity: string;
   isPrimary: boolean;
 };
+
+type SectionId =
+  | "basics"
+  | "photos"
+  | "prices"
+  | "fields"
+  | "codes"
+  | "stock"
+  | "variants"
+  | "units"
+  | "dimensions"
+  | "suppliers"
+  | "accounting"
+  | "description";
+
+type FormIssue = { section: SectionId; field?: string; message: string };
+
+const FOLD_SECTIONS: SectionId[] = [
+  "units",
+  "dimensions",
+  "suppliers",
+  "accounting",
+  "description",
+];
 
 type InventoryProductCreateClientProps = {
   units: UnitOption[];
@@ -148,6 +188,11 @@ type InventoryProductCreateClientProps = {
   manufacturers: MasterDataOption[];
   skuTemplates: SkuTemplateOption[];
   taxRates: TaxRateOption[];
+  groups: InventoryProductGroupRow[];
+  initialGroupId: string | null;
+  askForGroup: boolean;
+  canUseCrm: boolean;
+  canCreateCrmParty: boolean;
 };
 
 export function InventoryProductCreateClient({
@@ -160,20 +205,35 @@ export function InventoryProductCreateClient({
   manufacturers,
   skuTemplates,
   taxRates,
+  groups,
+  initialGroupId,
+  askForGroup,
+  canUseCrm,
+  canCreateCrmParty,
 }: InventoryProductCreateClientProps) {
   const t = useTranslations("warehouseInventory.create");
   const tc = useTranslations("warehouseInventory.common");
-  const tCrmSuppliers = useTranslations("warehouseInventory.create.crmSuppliers");
+  const tf = useTranslations("warehouseInventory.productForm");
   const router = useRouter();
   const queryClient = useQueryClient();
+  const formRef = useRef<HTMLFormElement>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [validationIssues, setValidationIssues] = useState<string[]>([]);
+  const [issues, setIssues] = useState<FormIssue[]>([]);
   const [isPending, startTransition] = useTransition();
   const [productName, setProductName] = useState("");
   const [productSku, setProductSku] = useState("");
+  const [skuCheck, setSkuCheck] = useState<
+    | { state: "idle" }
+    | { state: "free"; sku: string }
+    | { state: "taken"; sku: string; productId: string; productName: string }
+  >({ state: "idle" });
   const [mode, setMode] = useState<"simple" | "variants">("simple");
-  const [trackInventory, setTrackInventory] = useState(true);
-  const [includeOpeningStock, setIncludeOpeningStock] = useState(false);
+  const [kind, setKind] = useState<ProductKind>("stocked");
+  const [tracking, setTracking] = useState<ProductTracking>("none");
+  const [groupId, setGroupId] = useState<string | null>(initialGroupId);
+  const [groupDialogOpen, setGroupDialogOpen] = useState(
+    askForGroup && !initialGroupId && groups.length > 0
+  );
   const [showSkuModal, setShowSkuModal] = useState(false);
   const [skuTarget, setSkuTarget] = useState<"simple" | "variants">("variants");
   const [skuRules, setSkuRules] = useState<SkuRule[]>([
@@ -184,16 +244,10 @@ export function InventoryProductCreateClient({
   const [attributes, setAttributes] = useState<AttributeDraft[]>([newAttribute()]);
   const [variants, setVariants] = useState<VariantDraftRow[]>([]);
   const [unitOptions, setUnitOptions] = useState<UnitOption[]>(units);
-  const [brandOptions, setBrandOptions] = useState<MasterDataOption[]>(brands);
-  const [manufacturerOptions, setManufacturerOptions] = useState<MasterDataOption[]>(manufacturers);
   const [selectedUnitId, setSelectedUnitId] = useState("");
   const [productImages, setProductImages] = useState<ProductImageDraft[]>([]);
   const [unitDraft, setUnitDraft] = useState({ code: "", name: "", kind: "count" });
-  const [brandDraft, setBrandDraft] = useState("");
-  const [manufacturerDraft, setManufacturerDraft] = useState("");
   const [showQuickAddUnit, setShowQuickAddUnit] = useState(false);
-  const [showQuickAddBrand, setShowQuickAddBrand] = useState(false);
-  const [showQuickAddManufacturer, setShowQuickAddManufacturer] = useState(false);
   const [tagTokens, setTagTokens] = useState<string[]>([]);
   const [skuTemplateOptions, setSkuTemplateOptions] = useState<SkuTemplateOption[]>(skuTemplates);
   const [selectedSkuTemplateId, setSelectedSkuTemplateId] = useState(
@@ -214,16 +268,19 @@ export function InventoryProductCreateClient({
   const [productCustomTokens, setProductCustomTokens] = useState<Record<string, string[]>>({});
   const [selectedProductCustomFieldIds, setSelectedProductCustomFieldIds] = useState<string[]>([]);
   const [selectedVariantCustomFieldIds, setSelectedVariantCustomFieldIds] = useState<string[]>([]);
-  const [crmSupplierSku, setCrmSupplierSku] = useState("");
-  const [crmLeadTimeDays, setCrmLeadTimeDays] = useState("");
-  const [crmMinimumOrderQuantity, setCrmMinimumOrderQuantity] = useState("");
-  const [crmPurchasePrice, setCrmPurchasePrice] = useState("");
-  const [crmCurrencyCode, setCrmCurrencyCode] = useState("");
-  const [crmIsPrimary, setCrmIsPrimary] = useState(false);
-  const [selectedCrmSupplier, setSelectedCrmSupplier] = useState<ContractorLookupSelection | null>(
-    null
-  );
-  const [initialCrmSuppliers, setInitialCrmSuppliers] = useState<InitialCrmSupplierDraft[]>([]);
+  const defaultTaxRate = useMemo(() => taxRates.find((tax) => tax.is_default) ?? null, [taxRates]);
+  const [taxRateId, setTaxRateId] = useState(defaultTaxRate?.id ?? "");
+  const [purchasePrice, setPurchasePrice] = useState("");
+  const [salesPrice, setSalesPrice] = useState("");
+  const [barcode, setBarcode] = useState("");
+  const [otherCodes, setOtherCodes] = useState<string[]>([]);
+  const [openingQuantity, setOpeningQuantity] = useState("");
+  const [openingLocationId, setOpeningLocationId] = useState("");
+  const [suppliers, setSuppliers] = useState<SupplierDraft[]>([]);
+  const [partyDraft, setPartyDraft] = useState<{ name: string; taxId: string } | null>(null);
+  const [addAnother, setAddAnother] = useState(false);
+  const [openFolds, setOpenFolds] = useState<Set<SectionId>>(new Set());
+
   const allProductCustomFields = useMemo(
     () => customFieldOptions.filter((field) => field.entity_type === "product"),
     [customFieldOptions]
@@ -242,34 +299,14 @@ export function InventoryProductCreateClient({
       allVariantCustomFields.filter((field) => selectedVariantCustomFieldIds.includes(field.id)),
     [allVariantCustomFields, selectedVariantCustomFieldIds]
   );
-  const groupedProductCustomFields = useMemo(
-    () =>
-      Object.entries(
-        productCustomFields.reduce<Record<string, CustomFieldOption[]>>((groups, field) => {
-          const key = field.section_name?.trim() || t("customFields");
-          groups[key] = [...(groups[key] ?? []), field];
-          return groups;
-        }, {})
-      ),
-    [productCustomFields, t]
-  );
   const selectedSkuTemplate = useMemo(
     () => skuTemplateOptions.find((template) => template.id === selectedSkuTemplateId) ?? null,
     [selectedSkuTemplateId, skuTemplateOptions]
   );
-  const defaultTaxRate = useMemo(() => taxRates.find((tax) => tax.is_default) ?? null, [taxRates]);
 
   useEffect(() => {
     setUnitOptions(units);
   }, [units]);
-
-  useEffect(() => {
-    setBrandOptions(brands);
-  }, [brands]);
-
-  useEffect(() => {
-    setManufacturerOptions(manufacturers);
-  }, [manufacturers]);
 
   useEffect(() => {
     setCustomFieldOptions(customFields);
@@ -682,181 +719,382 @@ export function InventoryProductCreateClient({
       );
   };
 
-  const numericValue = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    const parsed = Number(trimmed.replace(",", "."));
-    return Number.isFinite(parsed) ? parsed : undefined;
+  // ---- Group: defaults (type, unit), its fields and whether a supplier is required ----
+
+  const group = useMemo(() => resolveProductGroup(groups, groupId), [groupId, groups]);
+  const groupRow = groups.find((item) => item.id === groupId) ?? null;
+  const groupParent = groupRow?.parent_id
+    ? (groups.find((item) => item.id === groupRow.parent_id) ?? null)
+    : null;
+  const groupLabel = groupRow
+    ? groupParent
+      ? `${groupParent.name} / ${groupRow.name}`
+      : groupRow.name
+    : null;
+  const requiredGroupFieldIds = useMemo(
+    () =>
+      new Set((group?.fields ?? []).filter((field) => field.is_required).map((f) => f.field_id)),
+    [group]
+  );
+  const groupFieldIds = useMemo(
+    () => new Set((group?.fields ?? []).map((field) => field.field_id)),
+    [group]
+  );
+  const supplierRequired = Boolean(group?.settings.require_supplier);
+  const isService = kind === "service";
+
+  const openFold = useCallback((section: SectionId) => {
+    setOpenFolds((current) => new Set(current).add(section));
+  }, []);
+
+  const applyGroup = (nextGroupId: string | null) => {
+    setGroupId(nextGroupId);
+    setGroupDialogOpen(false);
+    const effective = resolveProductGroup(groups, nextGroupId);
+    if (!effective) return;
+    const type = effective.settings.default_product_type;
+    if (type) {
+      setKind(type);
+      if (type !== "stocked") setTracking("none");
+    }
+    const unitId = effective.settings.default_unit_id;
+    if (unitId && unitOptions.some((unit) => unit.id === unitId)) setSelectedUnitId(unitId);
+    const productFieldIds = new Set(
+      customFieldOptions.filter((field) => field.entity_type === "product").map((f) => f.id)
+    );
+    const fieldIds = [...effective.fields]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((field) => field.field_id)
+      .filter((id) => productFieldIds.has(id));
+    setSelectedProductCustomFieldIds((current) => [
+      ...fieldIds,
+      ...current.filter((id) => !fieldIds.includes(id)),
+    ]);
+    if (effective.settings.require_supplier) openFold("suppliers");
   };
 
-  const addInitialCrmSupplier = () => {
-    if (!selectedCrmSupplier) return;
-    setInitialCrmSuppliers((current) => {
-      const withoutDuplicate = current.filter((item) => item.partyId !== selectedCrmSupplier.id);
-      const nextIsPrimary = crmIsPrimary || withoutDuplicate.length === 0;
-      const next = {
-        draftId: crypto.randomUUID(),
-        partyId: selectedCrmSupplier.id,
-        counterpartyNumber: selectedCrmSupplier.counterparty_number,
-        displayName: selectedCrmSupplier.display_name,
-        supplierSku: crmSupplierSku,
-        leadTimeDays: crmLeadTimeDays,
-        minimumOrderQuantity: crmMinimumOrderQuantity,
-        purchasePrice: crmPurchasePrice,
-        currencyCode: crmCurrencyCode.toUpperCase(),
-        isPrimary: nextIsPrimary,
-      };
-      if (nextIsPrimary) {
-        return [...withoutDuplicate.map((item) => ({ ...item, isPrimary: false })), next];
-      }
-      return [...withoutDuplicate, next];
+  // A group given in the address (e.g. after "save and add another") is applied once.
+  const appliedInitialGroup = useRef(false);
+  useEffect(() => {
+    if (appliedInitialGroup.current || !initialGroupId) return;
+    appliedInitialGroup.current = true;
+    applyGroup(initialGroupId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialGroupId]);
+
+  // ---- Suppliers: CRM counterparties only, exactly one primary ----
+
+  const addSupplier = (party: {
+    id: string;
+    counterparty_number: number;
+    display_name: string;
+  }) => {
+    setSuppliers((current) => {
+      if (current.some((item) => item.partyId === party.id)) return current;
+      return [
+        ...current,
+        {
+          partyId: party.id,
+          counterpartyNumber: party.counterparty_number,
+          displayName: party.display_name,
+          supplierSku: "",
+          purchasePrice: "",
+          currencyCode: "PLN",
+          leadTimeDays: "",
+          minimumOrderQuantity: "",
+          isPrimary: current.length === 0,
+        },
+      ];
     });
-    setCrmSupplierSku("");
-    setCrmLeadTimeDays("");
-    setCrmMinimumOrderQuantity("");
-    setCrmPurchasePrice("");
-    setCrmCurrencyCode("");
-    setCrmIsPrimary(false);
-    setSelectedCrmSupplier(null);
+    setIssues((current) => current.filter((issue) => issue.field !== "suppliers"));
   };
 
-  const attachInitialCrmSuppliers = async (productId: string) => {
-    for (const supplier of initialCrmSuppliers) {
-      const result = await createWarehouseItemSupplierAction({
-        item_id: productId,
-        party_id: supplier.partyId,
-        is_primary: supplier.isPrimary,
-        supplier_sku: supplier.supplierSku || undefined,
-        lead_time_days: numericValue(supplier.leadTimeDays),
-        minimum_order_quantity: numericValue(supplier.minimumOrderQuantity),
-        purchase_price: numericValue(supplier.purchasePrice),
-        currency_code: supplier.currencyCode.trim().toUpperCase() || undefined,
+  const updateSupplier = (partyId: string, patch: Partial<SupplierDraft>) => {
+    setSuppliers((current) =>
+      current.map((item) =>
+        item.partyId === partyId
+          ? { ...item, ...patch }
+          : patch.isPrimary
+            ? { ...item, isPrimary: false }
+            : item
+      )
+    );
+  };
+
+  const removeSupplier = (partyId: string) => {
+    setSuppliers((current) => {
+      const next = current.filter((item) => item.partyId !== partyId);
+      if (next.length > 0 && !next.some((item) => item.isPrimary)) next[0].isPrimary = true;
+      return next;
+    });
+  };
+
+  const createSupplierParty = () => {
+    const name = partyDraft?.name.trim() ?? "";
+    if (!name) {
+      setMessage(tf("suppliers.nameRequired"));
+      return;
+    }
+    startTransition(async () => {
+      const result = await createCrmPartyAction({
+        party_kind: "organization",
+        display_name: name,
+        tax_id: partyDraft?.taxId.trim() || undefined,
+        status: "active",
+        roles: ["supplier"],
       });
-      if ("error" in result) {
-        throw new Error(result.error);
+      if (!result.success || !("data" in result)) {
+        toast.error("error" in result ? result.error : tf("suppliers.createFailed"));
+        return;
+      }
+      addSupplier(result.data);
+      setPartyDraft(null);
+      toast.success(
+        tf("suppliers.created", {
+          number: result.data.counterparty_number,
+          name: result.data.display_name,
+        })
+      );
+    });
+  };
+
+  // ---- Prices ----
+
+  const taxRate = taxRates.find((tax) => tax.id === taxRateId) ?? null;
+  const prices = priceSummary(
+    parseMoney(purchasePrice),
+    parseMoney(salesPrice),
+    taxRate?.rate_percent ?? null
+  );
+
+  // ---- SKU: checked against other products when the field is left ----
+
+  const checkSku = async (value: string) => {
+    const sku = value.trim();
+    if (!sku) {
+      setSkuCheck({ state: "idle" });
+      return;
+    }
+    const result = await checkInventorySkuCollisionsAction({ skus: [sku] });
+    if (!result.success || !("data" in result)) return;
+    const hit = result.data[0];
+    setSkuCheck(
+      hit
+        ? { state: "taken", sku: hit.sku, productId: hit.product_id, productName: hit.product_name }
+        : { state: "free", sku }
+    );
+  };
+
+  // ---- Validation and saving ----
+
+  const isFieldRequired = (field: CustomFieldOption) =>
+    field.is_required || requiredGroupFieldIds.has(field.id);
+
+  const validate = (formData: FormData, rows: VariantDraftRow[]): FormIssue[] => {
+    const found: FormIssue[] = [];
+    if (!productName.trim()) {
+      found.push({ section: "basics", field: "name", message: tf("errors.name") });
+    }
+    if (mode === "simple" && !productSku.trim()) {
+      found.push({ section: "basics", field: "sku", message: tf("errors.sku") });
+    } else if (
+      mode === "simple" &&
+      skuCheck.state === "taken" &&
+      skuCheck.sku === productSku.trim()
+    ) {
+      found.push({
+        section: "basics",
+        field: "sku",
+        message: tf("errors.skuTaken", { name: skuCheck.productName }),
+      });
+    }
+    if (!selectedUnitId) {
+      found.push({ section: "basics", field: "unit", message: tf("errors.unit") });
+    }
+    if (mode === "variants") {
+      if (duplicateAttributeNames.length > 0) {
+        found.push({
+          section: "variants",
+          message: t("attributeNamesUnique", { names: duplicateAttributeNames.join(", ") }),
+        });
+      }
+      if (rows.length === 0) {
+        found.push({ section: "variants", message: t("variantAttributeRequired") });
+      }
+      const seen = new Map<string, VariantDraftRow>();
+      for (const row of rows) {
+        const key = row.sku.trim().toLowerCase();
+        if (!key) {
+          found.push({
+            section: "variants",
+            field: `variant-${row.id}`,
+            message: tf("errors.variantSku", { name: row.name || "?" }),
+          });
+          continue;
+        }
+        const twin = seen.get(key);
+        if (twin) {
+          found.push({
+            section: "variants",
+            field: `variant-${row.id}`,
+            message: tf("errors.variantSkuTwin", { name: row.name, other: twin.name }),
+          });
+        } else seen.set(key, row);
+        if (!row.name.trim()) {
+          found.push({ section: "variants", message: t("variantNameRequired") });
+        }
       }
     }
+    const opening =
+      mode === "variants"
+        ? rows.some((row) => (parseMoney(row.opening_quantity) ?? 0) > 0)
+        : (parseMoney(openingQuantity) ?? 0) > 0;
+    if (!isService && opening && !openingLocationId) {
+      found.push({ section: "stock", field: "location", message: tf("errors.location") });
+    }
+    for (const conversion of unitConversions) {
+      const factor = Number(conversion.factor);
+      const touched = conversion.from_unit_id || conversion.to_unit_id || conversion.factor.trim();
+      if (
+        touched &&
+        (!conversion.from_unit_id ||
+          !conversion.to_unit_id ||
+          conversion.from_unit_id === conversion.to_unit_id ||
+          !Number.isFinite(factor) ||
+          factor <= 0)
+      ) {
+        found.push({ section: "units", message: t("unitConversionInvalid") });
+        break;
+      }
+    }
+    for (const field of productCustomFields) {
+      if (!isFieldRequired(field)) continue;
+      const value =
+        field.field_type === "multi_select"
+          ? productCustomTokens[field.id]?.length
+          : field.field_type === "boolean"
+            ? formData.get(`custom_field_${field.id}`) === "on"
+            : String(formData.get(`custom_field_${field.id}`) ?? "").trim();
+      if (!value) {
+        found.push({
+          section: "fields",
+          field: `custom-${field.id}`,
+          message: tf("errors.customField", { name: field.name }),
+        });
+      }
+    }
+    if (mode === "variants") {
+      for (const field of variantCustomFields) {
+        if (!field.is_required) continue;
+        const missing = rows.some((row) => {
+          const raw = row.customFields[field.id] ?? "";
+          return field.field_type === "multi_select"
+            ? safeParseTokens(raw).length === 0
+            : !raw.trim();
+        });
+        if (missing) {
+          found.push({
+            section: "variants",
+            message: tf("errors.variantCustomField", { name: field.name }),
+          });
+        }
+      }
+    }
+    if (supplierRequired && suppliers.length === 0) {
+      found.push({
+        section: "suppliers",
+        field: "suppliers",
+        message: tf("errors.supplier", { group: groupLabel ?? "" }),
+      });
+    }
+    return found;
   };
 
-  const setInitialCrmSupplierPrimary = (draftId: string) => {
-    setInitialCrmSuppliers((current) =>
-      current.map((supplier) => ({
-        ...supplier,
-        isPrimary: supplier.draftId === draftId,
-      }))
-    );
+  const focusIssue = (issue: FormIssue) => {
+    if (FOLD_SECTIONS.includes(issue.section)) openFold(issue.section);
+    window.requestAnimationFrame(() => {
+      const target =
+        (issue.field && document.getElementById(`field-${issue.field}`)) ||
+        document.getElementById(`section-${issue.section}`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (target instanceof HTMLElement && "focus" in target) target.focus({ preventScroll: true });
+    });
+  };
+
+  const fieldError = (field: string) => issues.find((issue) => issue.field === field)?.message;
+
+  const clearFieldError = (field: string) => {
+    if (issues.some((issue) => issue.field === field)) {
+      setIssues((current) => current.filter((issue) => issue.field !== field));
+    }
   };
 
   const createProduct = (formData: FormData) => {
     setMessage(null);
-    setValidationIssues([]);
-    startTransition(async () => {
-      const issues: string[] = [];
-      const itemName = String(formData.get("name") ?? "").trim();
-      const baseUnitId = String(formData.get("base_unit_id") ?? "");
-      const baseSku = mode === "variants" ? "" : productSku.trim();
-      const simpleVariant: VariantDraftRow = {
-        id: crypto.randomUUID(),
-        name: itemName || tc("default"),
-        sku: baseSku || makeSku([itemName, "1"]),
-        options: {},
-        barcode: String(formData.get("barcode") ?? ""),
-        upc: String(formData.get("upc") ?? ""),
-        ean: String(formData.get("ean") ?? ""),
-        isbn: String(formData.get("isbn") ?? ""),
-        mpn: String(formData.get("mpn") ?? ""),
-        purchase_price: String(formData.get("purchase_price") ?? ""),
-        sales_price: String(formData.get("sales_price") ?? ""),
-        reorder_point: String(formData.get("reorder_point") ?? ""),
-        default_supplier_id: String(formData.get("default_supplier_id") ?? ""),
-        opening_quantity: String(formData.get("opening_quantity") ?? ""),
-        opening_unit_cost: String(formData.get("opening_unit_cost") ?? ""),
-        customFields: {},
-        imagePreviews: [],
-      };
+    const itemName = productName.trim();
+    const baseSku = productSku.trim();
+    const simpleVariant: VariantDraftRow = {
+      id: crypto.randomUUID(),
+      name: itemName || tc("default"),
+      sku: baseSku,
+      options: {},
+      barcode: barcode.trim(),
+      upc: String(formData.get("upc") ?? ""),
+      ean: barcode.trim(),
+      isbn: String(formData.get("isbn") ?? ""),
+      mpn: String(formData.get("mpn") ?? ""),
+      purchase_price: purchasePrice,
+      sales_price: salesPrice,
+      reorder_point: String(formData.get("reorder_point") ?? ""),
+      default_supplier_id: "",
+      opening_quantity: openingQuantity,
+      opening_unit_cost: String(formData.get("opening_unit_cost") ?? ""),
+      customFields: {},
+      imagePreviews: [],
+    };
+    const rows = mode === "variants" ? variants : [simpleVariant];
+    const found = validate(formData, rows);
+    setIssues(found);
+    if (found.length > 0) {
+      focusIssue(found[0]);
+      return;
+    }
 
-      const rows = mode === "variants" ? variants : [simpleVariant];
-      if (!itemName) issues.push(t("nameRequired"));
-      if (!baseUnitId) issues.push(t("unitRequired"));
-      if (mode === "variants" && duplicateAttributeNames.length > 0) {
-        issues.push(`Variant attributes must be unique: ${duplicateAttributeNames.join(", ")}.`);
-      }
-      if (mode === "variants" && rows.length === 0) {
-        issues.push(t("variantAttributeRequired"));
-      }
-      const duplicateSku = rows
-        .map((row) => row.sku.trim().toLowerCase())
-        .filter(Boolean)
-        .find((sku, index, all) => all.indexOf(sku) !== index);
-      if (duplicateSku) {
-        issues.push(t("variantSkuUnique"));
-      }
-      if (rows.some((row) => !row.name.trim())) {
-        issues.push(t("variantNameRequired"));
-      }
-      if (rows.some((row) => !row.sku.trim())) {
-        issues.push(t("variantSkuRequired"));
-      }
-      const collisionResult = rows.some((row) => row.sku.trim())
-        ? await checkInventorySkuCollisionsAction({
-            skus: rows.map((row) => row.sku.trim()).filter(Boolean),
-          })
-        : null;
-      if (collisionResult && (!collisionResult.success || !("data" in collisionResult))) {
-        issues.push(
-          "error" in collisionResult ? collisionResult.error : t("skuCollisionBeforeSaveFailed")
-        );
-      } else if (collisionResult && "data" in collisionResult && collisionResult.data.length) {
-        issues.push(
-          `SKU already exists: ${collisionResult.data.map((collision) => collision.sku).join(", ")}.`
-        );
-      }
-      if (includeOpeningStock && !String(formData.get("opening_location_id") ?? "")) {
-        issues.push(t("openingStockLocation"));
-      }
-      for (const conversion of unitConversions) {
-        const hasAnyValue =
-          conversion.from_unit_id || conversion.to_unit_id || conversion.factor.trim();
-        const factor = Number(conversion.factor);
-        if (
-          hasAnyValue &&
-          (!conversion.from_unit_id ||
-            !conversion.to_unit_id ||
-            conversion.from_unit_id === conversion.to_unit_id ||
-            !Number.isFinite(factor) ||
-            factor <= 0)
-        ) {
-          issues.push(t("unitConversionInvalid"));
-          break;
-        }
-      }
-      for (const field of productCustomFields) {
-        if (!field.is_required) continue;
-        const value =
-          field.field_type === "multi_select"
-            ? productCustomTokens[field.id]?.length
-            : field.field_type === "boolean"
-              ? formData.get(`custom_field_${field.id}`) === "on"
-              : String(formData.get(`custom_field_${field.id}`) ?? "").trim();
-        if (!value) issues.push(`${field.name} is required.`);
-      }
-      if (mode === "variants") {
-        for (const field of variantCustomFields) {
-          if (!field.is_required) continue;
-          const missingVariant = rows.find((row) => {
-            const rawValue = row.customFields[field.id] ?? "";
-            if (field.field_type === "multi_select") return safeParseTokens(rawValue).length === 0;
-            return !rawValue.trim();
+    startTransition(async () => {
+      const skus = rows.map((row) => row.sku.trim()).filter(Boolean);
+      const collisions = await checkInventorySkuCollisionsAction({ skus });
+      if (collisions.success && "data" in collisions && collisions.data.length > 0) {
+        const taken = collisions.data;
+        const next: FormIssue[] = taken.map((hit) => {
+          const row = rows.find((item) => item.sku.trim().toLowerCase() === hit.sku.toLowerCase());
+          return mode === "variants" && row
+            ? {
+                section: "variants" as const,
+                field: `variant-${row.id}`,
+                message: tf("errors.variantSkuTaken", {
+                  name: row.name,
+                  product: hit.product_name,
+                }),
+              }
+            : {
+                section: "basics" as const,
+                field: "sku",
+                message: tf("errors.skuTaken", { name: hit.product_name }),
+              };
+        });
+        if (mode === "simple") {
+          setSkuCheck({
+            state: "taken",
+            sku: taken[0].sku,
+            productId: taken[0].product_id,
+            productName: taken[0].product_name,
           });
-          if (missingVariant) {
-            issues.push(`${field.name} is required for every variant.`);
-          }
         }
-      }
-      if (issues.length > 0) {
-        setValidationIssues([...new Set(issues)]);
+        setIssues(next);
+        focusIssue(next[0]);
         return;
       }
+
       const productCustomFieldValues: CustomFieldPayload[] = [];
       for (const field of productCustomFields) {
         const rawValue =
@@ -868,7 +1106,6 @@ export function InventoryProductCreateClient({
         const value = customFieldValue(field, rawValue);
         if (value) productCustomFieldValues.push({ ...value, entity_type: "product" });
       }
-
       const variantCustomFieldValues: CustomFieldPayload[] = [];
       if (mode === "variants") {
         for (const row of rows) {
@@ -884,11 +1121,13 @@ export function InventoryProductCreateClient({
           }
         }
       }
+      const withOpening = !isService && Boolean(openingLocationId);
+
       const result = await createEnhancedInventoryProductAction({
         name: itemName,
-        sku: mode === "variants" ? null : baseSku || null,
-        product_type: String(formData.get("product_type") ?? "stocked"),
-        base_unit_id: baseUnitId,
+        sku: mode === "variants" ? null : baseSku,
+        product_type: productTypeFor(kind, tracking),
+        base_unit_id: selectedUnitId,
         description: textOrNull(formData.get("description")),
         returnable: formData.get("returnable") === "on",
         brand_name: textOrNull(formData.get("brand_name")),
@@ -899,18 +1138,24 @@ export function InventoryProductCreateClient({
         dimension_unit: textOrNull(formData.get("dimension_unit")),
         weight_value: moneyOrNull(String(formData.get("weight_value") ?? "")),
         weight_unit: textOrNull(formData.get("weight_unit")),
-        sales_description: textOrNull(formData.get("sales_description")),
-        purchase_description: textOrNull(formData.get("purchase_description")),
-        preferred_supplier_id: textOrNull(formData.get("preferred_supplier_id")),
         sales_account_code: textOrNull(formData.get("sales_account_code")),
         purchase_account_code: textOrNull(formData.get("purchase_account_code")),
-        tax_code: textOrNull(formData.get("tax_code")),
-        tax_rate_percent: moneyOrNull(String(formData.get("tax_rate_percent") ?? "")),
-        track_inventory: trackInventory,
-        opening_location_id: includeOpeningStock
-          ? textOrNull(formData.get("opening_location_id"))
-          : null,
+        tax_code: taxRate?.code ?? null,
+        tax_rate_percent: taxRate?.rate_percent ?? null,
+        track_inventory: !isService,
+        opening_location_id: withOpening ? openingLocationId : null,
         tags: tagTokens,
+        group_id: groupId,
+        suppliers: suppliers.map((supplier) => ({
+          party_id: supplier.partyId,
+          is_primary: supplier.isPrimary,
+          supplier_sku: supplier.supplierSku.trim() || null,
+          purchase_price: parseMoney(supplier.purchasePrice),
+          currency_code: supplier.currencyCode.trim().toUpperCase() || null,
+          lead_time_days: parseMoney(supplier.leadTimeDays),
+          minimum_order_quantity: parseMoney(supplier.minimumOrderQuantity),
+        })),
+        other_codes: mode === "simple" ? otherCodes : [],
         unit_conversions: unitConversions
           .map((conversion) => ({
             from_unit_id: conversion.from_unit_id,
@@ -942,226 +1187,447 @@ export function InventoryProductCreateClient({
           sales_price: moneyOrNull(row.sales_price),
           price_currency: "PLN",
           reorder_point: moneyOrNull(row.reorder_point),
-          default_supplier_id: row.default_supplier_id || null,
-          opening_quantity: includeOpeningStock ? moneyOrNull(row.opening_quantity) : null,
-          opening_unit_cost: includeOpeningStock ? moneyOrNull(row.opening_unit_cost) : null,
+          default_supplier_id: null,
+          opening_quantity: withOpening ? moneyOrNull(row.opening_quantity) : null,
+          opening_unit_cost: withOpening ? moneyOrNull(row.opening_unit_cost) : null,
         })),
       });
 
-      if (!result.success) {
-        setMessage("error" in result ? result.error : tc("unexpectedError"));
+      if (!result.success || !("data" in result)) {
+        setMessage("error" in result ? result.error : t("createFailed"));
+        window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-
-      if (!("data" in result)) {
-        setMessage(t("createFailed"));
-        return;
-      }
-
-      try {
-        await uploadImages(result.data.product_id, result.data.variant_ids);
-      } catch (error) {
-        setMessage(error instanceof Error ? error.message : t("imageSaveFailed"));
-        return;
-      }
+      const created = result.data as {
+        product_id: string;
+        variant_ids: string[];
+        warnings?: string[];
+      };
 
       try {
-        await attachInitialCrmSuppliers(result.data.product_id);
+        await uploadImages(created.product_id, created.variant_ids);
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : t("crmSuppliersSaveFailed"));
-        return;
+        toast.warning(error instanceof Error ? error.message : t("imageSaveFailed"));
       }
+      for (const warning of created.warnings ?? []) toast.warning(warning);
+      toast.success(tf("saved", { name: itemName }));
       void invalidateInventoryProducts(queryClient);
-      router.push("/dashboard/warehouse/items");
+
+      if (addAnother) {
+        router.replace({
+          pathname: "/dashboard/warehouse/items/new",
+          query: groupId
+            ? { next: String(Date.now()), group: groupId }
+            : { next: String(Date.now()) },
+        });
+      } else {
+        router.push({
+          pathname: "/dashboard/warehouse/items/[productId]",
+          params: { productId: created.product_id },
+        });
+      }
     });
   };
 
-  const createUnit = (formData: FormData) => {
-    setMessage(null);
+  const createUnit = () => {
     startTransition(async () => {
       const result = await createInventoryUnitAction({
-        code: String(formData.get("unit_code") ?? ""),
-        name: String(formData.get("unit_name") ?? ""),
-        unit_kind: String(formData.get("unit_kind") ?? "count"),
+        code: unitDraft.code,
+        name: unitDraft.name,
+        unit_kind: unitDraft.kind,
       });
-      setMessage(
-        result.success ? t("unitCreated") : "error" in result ? result.error : tc("unexpectedError")
-      );
-      if (result.success && "data" in result) {
-        setUnitOptions((current) =>
-          [...current.filter((unit) => unit.id !== result.data.id), result.data].sort((a, b) =>
-            a.code.localeCompare(b.code)
-          )
-        );
-        setSelectedUnitId(result.data.id);
-        setUnitDraft({ code: "", name: "", kind: "count" });
-        setShowQuickAddUnit(false);
+      if (!result.success || !("data" in result)) {
+        toast.error("error" in result ? result.error : tc("unexpectedError"));
+        return;
       }
+      setUnitOptions((current) =>
+        [...current.filter((unit) => unit.id !== result.data.id), result.data].sort((a, b) =>
+          a.code.localeCompare(b.code)
+        )
+      );
+      setSelectedUnitId(result.data.id);
+      setUnitDraft({ code: "", name: "", kind: "count" });
+      setShowQuickAddUnit(false);
+      toast.success(t("unitCreated"));
     });
   };
 
-  const createBrand = () => {
-    const name = brandDraft.trim();
-    if (!name) return;
-    setMessage(null);
-    startTransition(async () => {
-      const result = await createInventoryBrandAction({ name });
-      setMessage(
-        result.success
-          ? t("brandCreated")
-          : "error" in result
-            ? result.error
-            : tc("unexpectedError")
-      );
-      if (result.success && "data" in result) {
-        setBrandOptions((current) =>
-          [...current.filter((brand) => brand.id !== result.data.id), result.data].sort((a, b) =>
-            a.name.localeCompare(b.name)
-          )
-        );
-        setBrandDraft("");
-        setShowQuickAddBrand(false);
-      }
-    });
-  };
+  // ---- What the side list shows ----
 
-  const createManufacturer = () => {
-    const name = manufacturerDraft.trim();
-    if (!name) return;
-    setMessage(null);
-    startTransition(async () => {
-      const result = await createInventoryManufacturerAction({ name });
-      setMessage(
-        result.success
-          ? t("manufacturerCreated")
-          : "error" in result
-            ? result.error
-            : tc("unexpectedError")
-      );
-      if (result.success && "data" in result) {
-        setManufacturerOptions((current) =>
-          [
-            ...current.filter((manufacturer) => manufacturer.id !== result.data.id),
-            result.data,
-          ].sort((a, b) => a.name.localeCompare(b.name))
-        );
-        setManufacturerDraft("");
-        setShowQuickAddManufacturer(false);
-      }
-    });
-  };
+  const sectionIssues = (section: SectionId) => issues.filter((issue) => issue.section === section);
+  const statusOf = (section: SectionId, filled: boolean): SectionStatus =>
+    sectionIssues(section).length > 0 ? "error" : filled ? "done" : "empty";
+  const requiredDone = [
+    Boolean(productName.trim()),
+    mode === "variants" ? variants.length > 0 : Boolean(productSku.trim()),
+    Boolean(selectedUnitId),
+  ].filter(Boolean).length;
+  const navSections: Array<{
+    id: SectionId;
+    label: string;
+    status: SectionStatus;
+    optional?: boolean;
+  }> = [
+    { id: "basics", label: tf("sections.basics"), status: statusOf("basics", requiredDone === 3) },
+    {
+      id: "photos",
+      label: tf("sections.photos"),
+      status: statusOf("photos", productImages.length > 0),
+    },
+    {
+      id: "prices",
+      label: tf("sections.prices"),
+      status: statusOf("prices", Boolean(salesPrice || purchasePrice || mode === "variants")),
+    },
+    ...(productCustomFields.length > 0
+      ? [
+          {
+            id: "fields" as const,
+            label: groupRow ? tf("sections.groupFields") : tf("sections.fields"),
+            status: statusOf("fields", false),
+          },
+        ]
+      : []),
+    ...(mode === "simple"
+      ? [
+          {
+            id: "codes" as const,
+            label: tf("sections.codes"),
+            status: statusOf("codes", Boolean(barcode || otherCodes.length)),
+          },
+        ]
+      : []),
+    ...(!isService
+      ? [
+          {
+            id: "stock" as const,
+            label: tf("sections.stock"),
+            status: statusOf("stock", Boolean(openingQuantity || openingLocationId)),
+          },
+        ]
+      : []),
+    {
+      id: "variants",
+      label: tf("sections.variants"),
+      status: statusOf("variants", mode === "variants" && variants.length > 0),
+      optional: true,
+    },
+    {
+      id: "units",
+      label: tf("sections.units"),
+      status: statusOf("units", unitConversions.length > 0),
+      optional: true,
+    },
+    {
+      id: "dimensions",
+      label: tf("sections.dimensions"),
+      status: statusOf("dimensions", false),
+      optional: true,
+    },
+    ...(canUseCrm
+      ? [
+          {
+            id: "suppliers" as const,
+            label: supplierRequired ? `${tf("sections.suppliers")} *` : tf("sections.suppliers"),
+            status: statusOf("suppliers", suppliers.length > 0),
+            optional: !supplierRequired,
+          },
+        ]
+      : []),
+    {
+      id: "accounting",
+      label: tf("sections.accounting"),
+      status: statusOf("accounting", false),
+      optional: true,
+    },
+    {
+      id: "description",
+      label: tf("sections.description"),
+      status: statusOf("description", false),
+      optional: true,
+    },
+  ];
+
+  const goToSection = (section: SectionId) => focusIssue({ section, message: "" });
+  const unitCode = unitOptions.find((unit) => unit.id === selectedUnitId)?.code ?? "";
+  const kindLabel = (value: ProductKind) => tf(`kind.${value}`);
+  const fold = (section: SectionId) => ({
+    open: openFolds.has(section),
+    onOpenChange: (open: boolean) =>
+      setOpenFolds((current) => {
+        const next = new Set(current);
+        if (open) next.add(section);
+        else next.delete(section);
+        return next;
+      }),
+  });
+
+  const saveBox = (
+    <div className="grid gap-2">
+      {issues.length > 0 ? (
+        <p className="text-xs font-medium text-destructive">
+          {tf("issuesCount", { count: issues.length })}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {tf("requiredCount", { done: requiredDone, total: 3 })}
+        </p>
+      )}
+      <Button type="submit" disabled={isPending} className="w-full">
+        {isPending ? tf("saving") : tf("save")}
+      </Button>
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={addAnother}
+          onChange={(event) => setAddAnother(event.target.checked)}
+          className="size-3.5 accent-primary"
+        />
+        {tf("addAnother")}
+      </label>
+      <Button asChild type="button" variant="ghost" size="sm" className="w-full">
+        <Link href="/dashboard/warehouse/items">{tc("cancel")}</Link>
+      </Button>
+      <p className="text-[11px] text-muted-foreground">
+        <kbd className="rounded border px-1">Ctrl</kbd> +{" "}
+        <kbd className="rounded border px-1">Enter</kbd> {tf("shortcut")}
+      </p>
+    </div>
+  );
 
   return (
     <form
-      action={createProduct}
-      className="flex min-h-[calc(100vh-4rem)] flex-col bg-background text-foreground"
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        createProduct(new FormData(event.currentTarget));
+      }}
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          event.preventDefault();
+          formRef.current?.requestSubmit();
+        }
+      }}
+      className="flex min-h-[calc(100vh-4rem)] flex-col bg-muted/30 text-foreground"
     >
-      <div className="sticky top-0 z-10 border-b border-border bg-background/95 px-6 py-5 backdrop-blur">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-normal">{t("title")}</h1>
-          <Button asChild variant="ghost" size="icon">
-            <Link href="/dashboard/warehouse/items">
-              <X className="h-5 w-5" />
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <nav
+        aria-label={tf("breadcrumb")}
+        className="flex h-12 items-center gap-1.5 border-b bg-background px-4 text-sm sm:px-6"
+      >
+        <Link
+          href="/dashboard/warehouse/items"
+          className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="size-4" aria-hidden />
+          {tf("products")}
+        </Link>
+        <span className="text-muted-foreground" aria-hidden>
+          /
+        </span>
+        <span className="font-medium">{t("title")}</span>
+      </nav>
 
-      <div className="flex-1 overflow-auto bg-background px-6 py-6">
-        <div className="mx-auto grid max-w-7xl gap-8">
-          {message ? (
-            <p className="border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {message}
-            </p>
-          ) : null}
-          {validationIssues.length > 0 ? (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              <p className="font-medium">{t("fixFields")}</p>
-              <ul className="mt-1 list-disc pl-5">
-                {validationIssues.map((issue) => (
-                  <li key={issue}>{issue}</li>
-                ))}
-              </ul>
+      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_280px]">
+        <aside className="hidden lg:block">
+          <div className="sticky top-6 grid gap-4">
+            <SectionNav
+              title={t("title")}
+              optionalLabel={tf("optional")}
+              sections={navSections}
+              statusLabels={{
+                done: tf("status.done"),
+                error: tf("status.error"),
+                empty: tf("status.empty"),
+              }}
+              onSelect={(id) => goToSection(id as SectionId)}
+            />
+            <div className="rounded-xl border bg-background p-3 shadow-sm">{saveBox}</div>
+          </div>
+        </aside>
+
+        <div className="grid min-w-0 content-start gap-4">
+          <header className="grid gap-1">
+            <h1 className="text-2xl font-semibold">{t("title")}</h1>
+            <p className="text-sm text-muted-foreground">{tf("intro")}</p>
+          </header>
+
+          {message || issues.length > 0 ? (
+            <div
+              role="alert"
+              className="flex gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+              <div className="grid gap-1">
+                <p className="font-medium">
+                  {issues.length > 0
+                    ? tf("notSaved", { count: issues.length })
+                    : tf("notSavedServer")}
+                </p>
+                {message ? <p>{message}</p> : null}
+                {issues.length > 0 ? (
+                  <p className="flex flex-wrap gap-x-2 gap-y-1">
+                    {issues.map((issue, index) => (
+                      <button
+                        key={`${issue.section}-${issue.field ?? ""}-${index}`}
+                        type="button"
+                        className="text-left underline underline-offset-2 hover:no-underline"
+                        onClick={() => focusIssue(issue)}
+                      >
+                        {issue.message}
+                      </button>
+                    ))}
+                  </p>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
-          <section className="grid gap-x-16 gap-y-5 lg:grid-cols-[1fr_360px]">
-            <div className="grid gap-4">
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <label className={labelClass}>{tc("type")}</label>
-                <div className="flex gap-6 text-sm">
-                  <label className="flex items-center gap-2">
-                    <input type="radio" name="product_type" value="stocked" defaultChecked />
-                    {t("goods")}
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" name="product_type" value="service" />
-                    {t("service")}
-                  </label>
-                </div>
+          {groups.length > 0 ? (
+            <div
+              className={cn(
+                "flex items-center gap-3 rounded-xl border p-4",
+                groupRow ? "border-primary/40 bg-primary/5" : "bg-background"
+              )}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-background text-primary shadow-sm">
+                <Tag className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground">{tf("group.label")}</p>
+                <p className="truncate font-medium">{groupLabel ?? tf("group.none")}</p>
+                {group ? (
+                  <p className="text-xs text-muted-foreground">
+                    {[
+                      group.settings.default_product_type
+                        ? kindLabel(group.settings.default_product_type)
+                        : null,
+                      group.settings.default_unit_id
+                        ? unitOptions.find((unit) => unit.id === group.settings.default_unit_id)
+                            ?.code
+                        : null,
+                      group.fields.length
+                        ? tf("group.fields", { count: group.fields.length })
+                        : null,
+                      group.settings.require_supplier ? tf("group.requiresSupplier") : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                ) : null}
               </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setGroupDialogOpen(true)}
+              >
+                {groupRow ? tf("group.change") : tf("group.choose")}
+              </Button>
+            </div>
+          ) : null}
 
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <label className={requiredLabelClass}>{t("nameLabel")}</label>
-                <Input
-                  name="name"
-                  value={productName}
-                  onChange={(event) => setProductName(event.target.value)}
+          <FormCard id="basics" title={tf("sections.basics")}>
+            <FormField id="field-name" label={tf("name")} required error={fieldError("name")}>
+              <Input
+                id="field-name"
+                name="name"
+                value={productName}
+                maxLength={200}
+                aria-required
+                aria-invalid={Boolean(fieldError("name"))}
+                aria-describedby={fieldError("name") ? "field-name-error" : undefined}
+                onChange={(event) => {
+                  setProductName(event.target.value);
+                  clearFieldError("name");
+                }}
+              />
+            </FormField>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              {mode === "simple" ? (
+                <FormField
+                  id="field-sku"
+                  label={tc("sku")}
                   required
-                  className="h-9"
-                />
-              </div>
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <label className={labelClass}>{tc("sku")}</label>
-                <div className="grid gap-1">
-                  <div className="flex gap-2">
+                  error={fieldError("sku")}
+                  hint={
+                    fieldError("sku") ? undefined : (
+                      <span className="flex flex-wrap items-center gap-x-2">
+                        {tf("skuHint")}
+                        <button
+                          type="button"
+                          className="font-medium text-primary underline underline-offset-2 hover:no-underline"
+                          onClick={() => openSkuGenerator("simple")}
+                        >
+                          {tf("skuGenerate")}
+                        </button>
+                      </span>
+                    )
+                  }
+                  errorExtra={
+                    skuCheck.state === "taken" && fieldError("sku") ? (
+                      <Link
+                        href={{
+                          pathname: "/dashboard/warehouse/items/[productId]",
+                          params: { productId: skuCheck.productId },
+                        }}
+                        className="underline underline-offset-2"
+                      >
+                        {tf("openProduct")}
+                      </Link>
+                    ) : null
+                  }
+                >
+                  <div className="relative">
                     <Input
+                      id="field-sku"
                       name="sku"
                       value={productSku}
-                      disabled={mode === "variants"}
-                      placeholder={mode === "variants" ? t("variantSkuHint") : undefined}
-                      onChange={(event) => setProductSku(event.target.value)}
-                      className="h-9"
+                      maxLength={100}
+                      className="pr-20 font-mono"
+                      aria-required
+                      aria-invalid={Boolean(fieldError("sku"))}
+                      aria-describedby={fieldError("sku") ? "field-sku-error" : "field-sku-hint"}
+                      onChange={(event) => {
+                        setProductSku(event.target.value);
+                        setSkuCheck({ state: "idle" });
+                        clearFieldError("sku");
+                      }}
+                      onBlur={(event) => void checkSku(event.target.value)}
                     />
-                    <TooltipProvider delayDuration={150}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="h-9 w-9 shrink-0"
-                            disabled={mode === "variants"}
-                            onClick={() => openSkuGenerator("simple")}
-                            aria-label={t("generateSku")}
-                          >
-                            <Wand2 className="h-4 w-4" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("generateSku")}</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+                    {skuCheck.state === "free" && skuCheck.sku === productSku.trim() ? (
+                      <span className="pointer-events-none absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+                        <Check className="size-3.5" aria-hidden />
+                        {tf("skuFree")}
+                      </span>
+                    ) : null}
                   </div>
-                  {mode === "variants" ? (
-                    <p className="text-xs text-muted-foreground">{t("variantRowsUseSku")}</p>
-                  ) : null}
-                </div>
-              </div>
+                </FormField>
+              ) : (
+                <FormField id="field-sku" label={tc("sku")} hint={t("variantRowsUseSku")}>
+                  <Input id="field-sku" disabled placeholder={t("variantSkuHint")} />
+                </FormField>
+              )}
 
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <label className={requiredLabelClass}>{t("unitLabel")}</label>
+              <FormField id="field-unit" label={tf("unit")} required error={fieldError("unit")}>
                 <div className="flex gap-2">
                   <select
-                    name="base_unit_id"
+                    id="field-unit"
                     value={selectedUnitId}
-                    onChange={(event) => setSelectedUnitId(event.target.value)}
-                    className={cn(selectClass, "min-w-0 flex-1")}
-                    required
+                    aria-required
+                    aria-invalid={Boolean(fieldError("unit"))}
+                    aria-describedby={fieldError("unit") ? "field-unit-error" : undefined}
+                    onChange={(event) => {
+                      setSelectedUnitId(event.target.value);
+                      clearFieldError("unit");
+                    }}
+                    className={cn(selectClass, "h-10 min-w-0 flex-1")}
                   >
                     <option value="">{t("selectUnit")}</option>
                     {unitOptions.map((unit) => (
                       <option key={unit.id} value={unit.id}>
-                        {unit.code} - {unit.name}
+                        {unit.name} ({unit.code})
                       </option>
                     ))}
                   </select>
@@ -1172,773 +1638,461 @@ export function InventoryProductCreateClient({
                           type="button"
                           variant="outline"
                           size="icon"
-                          className="h-9 w-9"
+                          className="size-10 shrink-0"
                           aria-label={t("addUnit")}
                           aria-expanded={showQuickAddUnit}
                           onClick={() => setShowQuickAddUnit((open) => !open)}
                         >
-                          <Plus className="h-4 w-4" />
+                          <Plus className="size-4" />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>{t("addUnit")}</TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 </div>
-              </div>
-
-              {showQuickAddUnit ? (
-                <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                  <span />
-                  <div className="grid gap-2 rounded-md border border-border bg-muted/20 p-3 md:grid-cols-[1fr_1fr_150px_auto]">
-                    <Input
-                      placeholder={t("unitCode")}
-                      value={unitDraft.code}
-                      onChange={(event) =>
-                        setUnitDraft((draft) => ({ ...draft, code: event.target.value }))
-                      }
-                      className="h-9"
-                    />
-                    <Input
-                      placeholder={t("unitName")}
-                      value={unitDraft.name}
-                      onChange={(event) =>
-                        setUnitDraft((draft) => ({ ...draft, name: event.target.value }))
-                      }
-                      className="h-9"
-                    />
-                    <select
-                      className={selectClass}
-                      value={unitDraft.kind}
-                      onChange={(event) =>
-                        setUnitDraft((draft) => ({ ...draft, kind: event.target.value }))
-                      }
-                    >
-                      <option value="count">count</option>
-                      <option value="weight">weight</option>
-                      <option value="length">length</option>
-                      <option value="volume">volume</option>
-                      <option value="time">time</option>
-                      <option value="area">area</option>
-                      <option value="other">other</option>
-                    </select>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isPending}
-                      onClick={() => {
-                        const formData = new FormData();
-                        formData.set("unit_code", unitDraft.code);
-                        formData.set("unit_name", unitDraft.name);
-                        formData.set("unit_kind", unitDraft.kind);
-                        createUnit(formData);
-                      }}
-                    >
-                      {tc("add")}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <span />
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="returnable" defaultChecked />
-                  {t("returnableItem")}
-                </label>
-              </div>
-
-              <InventoryRichTextFormField name="description" label={tc("description")} />
-
-              <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
-                <label className={labelClass}>{tc("tags")}</label>
-                <TokenInput
-                  value={tagTokens}
-                  onChange={setTagTokens}
-                  placeholder={t("typeTagEnter")}
-                  suggestions={tags.map((tag) => tag.name)}
-                />
-              </div>
+              </FormField>
             </div>
 
-            <label
-              className="flex min-h-48 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground transition-colors hover:bg-muted/50"
-              onDragEnter={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                event.dataTransfer.dropEffect = "copy";
-              }}
-              onDragLeave={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onDrop={handleProductImageDrop}
-            >
-              <ImageIcon className="mb-3 h-10 w-10 text-muted-foreground" />
-              <span>{t("imageDrop")}</span>
-              <span className="text-primary">{tc("browseImages")}</span>
-              <span className="mt-3 text-xs">{t("imageLimit")}</span>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(event) => onProductImages(event.target.files)}
-              />
-            </label>
-          </section>
+            {showQuickAddUnit ? (
+              <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 sm:grid-cols-[1fr_1.5fr_auto]">
+                <Input
+                  aria-label={t("unitCode")}
+                  placeholder={t("unitCode")}
+                  value={unitDraft.code}
+                  onChange={(event) =>
+                    setUnitDraft((draft) => ({ ...draft, code: event.target.value }))
+                  }
+                />
+                <Input
+                  aria-label={t("unitName")}
+                  placeholder={t("unitName")}
+                  value={unitDraft.name}
+                  onChange={(event) =>
+                    setUnitDraft((draft) => ({ ...draft, name: event.target.value }))
+                  }
+                />
+                <Button type="button" variant="outline" disabled={isPending} onClick={createUnit}>
+                  {tf("addUnit")}
+                </Button>
+              </div>
+            ) : null}
 
-          {productImages.length > 0 ? (
-            <div className="ml-0 flex flex-wrap gap-2 lg:ml-[170px]">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label={tf("kindLabel")} hint={tf(`kindHint.${kind}`)}>
+                <Segmented
+                  label={tf("kindLabel")}
+                  value={kind}
+                  options={(["stocked", "consumable", "service"] as const).map((value) => ({
+                    value,
+                    label: kindLabel(value),
+                  }))}
+                  onChange={(value) => {
+                    setKind(value);
+                    if (value !== "stocked") setTracking("none");
+                  }}
+                />
+              </FormField>
+              {kind === "stocked" ? (
+                <FormField label={tf("trackingLabel")} hint={tf(`trackingHint.${tracking}`)}>
+                  <Segmented
+                    label={tf("trackingLabel")}
+                    value={tracking}
+                    options={(["none", "serial", "batch"] as const).map((value) => ({
+                      value,
+                      label: tf(`tracking.${value}`),
+                    }))}
+                    onChange={(value) => setTracking(value)}
+                  />
+                </FormField>
+              ) : null}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="field-brand" label={t("brand")}>
+                <Input id="field-brand" name="brand_name" list="brand-options" maxLength={160} />
+              </FormField>
+              <FormField id="field-manufacturer" label={t("manufacturer")}>
+                <Input
+                  id="field-manufacturer"
+                  name="manufacturer_name"
+                  list="manufacturer-options"
+                  maxLength={160}
+                />
+              </FormField>
+            </div>
+            <FormField label={tc("tags")}>
+              <TokenInput
+                value={tagTokens}
+                onChange={setTagTokens}
+                placeholder={t("typeTagEnter")}
+                suggestions={tags.map((tag) => tag.name)}
+              />
+            </FormField>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="returnable" defaultChecked className="accent-primary" />
+              {t("returnableItem")}
+            </label>
+          </FormCard>
+
+          <FormCard id="photos" title={tf("sections.photos")} hint={tf("photosHint")}>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {productImages.map((image, index) => (
-                <div key={image.preview} className="group relative h-14 w-14">
+                <div
+                  key={image.preview}
+                  className={cn(
+                    "group relative aspect-square overflow-hidden rounded-lg border bg-muted/30",
+                    index === 0 && "ring-2 ring-primary"
+                  )}
+                >
                   <Image
                     src={image.preview}
-                    alt=""
-                    width={56}
-                    height={56}
+                    alt={tf("photoAlt", { number: index + 1 })}
+                    fill
                     unoptimized
-                    className="h-14 w-14 rounded-md border border-border object-cover"
+                    className="object-cover"
                   />
-                  <TooltipProvider delayDuration={150}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          className={cn(
-                            "absolute -left-1 -top-1 grid h-5 w-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:text-foreground",
-                            index === 0 && "text-primary"
-                          )}
-                          onClick={() => makePrimaryProductImage(image.preview)}
-                          aria-label={tc("setPrimaryImage")}
-                        >
-                          <Star className="h-3 w-3" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {index === 0 ? tc("primaryImage") : tc("setPrimaryImage")}
-                      </TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:text-destructive"
-                          onClick={() => removeProductImage(image.preview)}
-                          aria-label={tc("removeImage")}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>{tc("removeImage")}</TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                  {index === 0 ? (
+                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">
+                      <Star className="size-3" aria-hidden />
+                      {tc("primaryImage")}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => makePrimaryProductImage(image.preview)}
+                      className="absolute left-2 top-2 rounded-md bg-background/90 px-1.5 py-0.5 text-[11px] opacity-0 shadow-sm focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      {tc("setPrimaryImage")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeProductImage(image.preview)}
+                    aria-label={tf("removePhoto", { number: index + 1 })}
+                    className="absolute right-2 top-2 grid size-7 place-items-center rounded-md bg-background/90 text-muted-foreground opacity-0 shadow-sm hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                  >
+                    <X className="size-3.5" />
+                  </button>
                 </div>
               ))}
-            </div>
-          ) : null}
-
-          <Separator />
-
-          <section className="grid gap-x-16 gap-y-5 xl:grid-cols-2">
-            <div className="grid gap-4">
-              <h2 className="flex items-center gap-2 text-lg font-medium">
-                <input type="checkbox" defaultChecked />
-                {t("salesInformation")}
-              </h2>
-              <Field label={t("sellingPrice")} name="sales_price" prefix="PLN" type="number" />
-              <Field
-                label={t("salesAccount")}
-                name="sales_account_code"
-                placeholder={t("salesAccountPlaceholder")}
-              />
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <label className="text-sm">{t("taxRate")}</label>
-                <select
-                  name="tax_preset"
-                  className={selectClass}
-                  defaultValue={defaultTaxRate?.id ?? ""}
-                  onChange={(event) => {
-                    const selected = taxRates.find((tax) => tax.id === event.currentTarget.value);
-                    const form = event.currentTarget.form;
-                    const codeInput = form?.elements.namedItem(
-                      "tax_code"
-                    ) as HTMLInputElement | null;
-                    const rateInput = form?.elements.namedItem(
-                      "tax_rate_percent"
-                    ) as HTMLInputElement | null;
-                    if (codeInput) codeInput.value = selected?.code ?? "";
-                    if (rateInput) rateInput.value = selected ? String(selected.rate_percent) : "";
-                  }}
-                >
-                  <option value="">{t("noTaxPreset")}</option>
-                  {taxRates.map((tax) => (
-                    <option key={tax.id} value={tax.id}>
-                      {tax.name} ({tax.rate_percent}%)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid gap-3 md:grid-cols-[170px_1fr_160px]">
-                <label className="pt-2 text-sm">{t("taxCodeRate")}</label>
-                <Input
-                  name="tax_code"
-                  placeholder={t("taxCodePlaceholder")}
-                  defaultValue={defaultTaxRate?.code ?? ""}
-                />
-                <Input
-                  name="tax_rate_percent"
-                  type="number"
-                  step="1"
-                  min={0}
-                  max={100}
-                  inputMode="decimal"
-                  placeholder="%"
-                  defaultValue={defaultTaxRate ? String(defaultTaxRate.rate_percent) : ""}
-                />
-              </div>
-              <InventoryRichTextFormField name="sales_description" label={tc("description")} />
-            </div>
-            <div className="grid gap-4">
-              <h2 className="flex items-center gap-2 text-lg font-medium">
-                <input type="checkbox" defaultChecked />
-                {t("purchaseInformation")}
-              </h2>
-              <Field label={t("costPrice")} name="purchase_price" prefix="PLN" type="number" />
-              <Field
-                label={t("purchaseAccount")}
-                name="purchase_account_code"
-                placeholder={t("purchaseAccountPlaceholder")}
-              />
-              <InventoryRichTextFormField name="purchase_description" label={tc("description")} />
-              <section className="rounded-lg border border-border/70 p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {tCrmSuppliers("title")}
-                    </h3>
-                    <p className="text-xs text-muted-foreground">{tCrmSuppliers("description")}</p>
-                  </div>
-                  <ContractorLookupDialog
-                    role="supplier"
-                    triggerLabel={tCrmSuppliers("findSupplier")}
-                    selected={selectedCrmSupplier}
-                    excludeIds={initialCrmSuppliers.map((supplier) => supplier.partyId)}
-                    onSelect={setSelectedCrmSupplier}
-                    disabled={isPending}
-                    className="w-full sm:w-auto"
-                  />
-                </div>
-                {selectedCrmSupplier ? (
-                  <div className="mt-3 rounded-md border border-border bg-muted/30 p-3 text-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs text-muted-foreground">
-                          {tCrmSuppliers("selectedSupplier")}
-                        </div>
-                        <div className="mt-1 truncate font-medium">
-                          {selectedCrmSupplier.counterparty_number} -{" "}
-                          {selectedCrmSupplier.display_name}
-                        </div>
-                        <div className="mt-1 truncate text-xs text-muted-foreground">
-                          {selectedCrmSupplier.tax_id ||
-                            selectedCrmSupplier.email ||
-                            selectedCrmSupplier.phone ||
-                            tCrmSuppliers("noContactData")}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setSelectedCrmSupplier(null)}
-                        aria-label={tCrmSuppliers("clearSelection")}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-                <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_120px_auto]">
-                  <Input
-                    value={crmSupplierSku}
-                    onChange={(event) => setCrmSupplierSku(event.target.value)}
-                    placeholder={tCrmSuppliers("supplierSku")}
-                  />
-                  <label className="flex h-10 items-center gap-2 rounded-md border border-input px-3 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={crmIsPrimary}
-                      onChange={(event) => setCrmIsPrimary(event.target.checked)}
-                    />
-                    {tCrmSuppliers("primary")}
-                  </label>
-                  <Button
-                    type="button"
-                    onClick={addInitialCrmSupplier}
-                    disabled={isPending || !selectedCrmSupplier}
-                  >
-                    <Plus className="mr-2 h-4 w-4" />
-                    {tCrmSuppliers("addSelectedSupplier")}
-                  </Button>
-                </div>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Input
-                    inputMode="numeric"
-                    value={crmLeadTimeDays}
-                    onChange={(event) =>
-                      setCrmLeadTimeDays(event.target.value.replace(/[^\d]/g, ""))
-                    }
-                    placeholder={tCrmSuppliers("leadTimeDays")}
-                  />
-                  <Input
-                    inputMode="decimal"
-                    value={crmMinimumOrderQuantity}
-                    onChange={(event) => setCrmMinimumOrderQuantity(event.target.value)}
-                    placeholder={tCrmSuppliers("minimumOrderQuantity")}
-                  />
-                  <Input
-                    inputMode="decimal"
-                    value={crmPurchasePrice}
-                    onChange={(event) => setCrmPurchasePrice(event.target.value)}
-                    placeholder={tCrmSuppliers("purchasePrice")}
-                  />
-                  <Input
-                    maxLength={3}
-                    value={crmCurrencyCode}
-                    onChange={(event) => setCrmCurrencyCode(event.target.value.toUpperCase())}
-                    placeholder={tCrmSuppliers("currencyCode")}
-                  />
-                </div>
-                <div className="mt-4 space-y-2">
-                  {initialCrmSuppliers.length === 0 ? (
-                    <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-                      {tCrmSuppliers("empty")}
-                    </p>
-                  ) : (
-                    initialCrmSuppliers.map((supplier) => (
-                      <div
-                        key={supplier.draftId}
-                        className="flex flex-col gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-medium text-foreground">
-                              {supplier.counterpartyNumber} - {supplier.displayName}
-                            </p>
-                            {supplier.isPrimary ? (
-                              <span className="rounded-md bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-                                {tCrmSuppliers("primary")}
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {supplier.supplierSku || tCrmSuppliers("noSku")}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap justify-end gap-2">
-                          {!supplier.isPrimary ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setInitialCrmSupplierPrimary(supplier.draftId)}
-                            >
-                              <Star className="mr-2 h-4 w-4" />
-                              {tCrmSuppliers("makePrimary")}
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              setInitialCrmSuppliers((current) =>
-                                current.filter((item) => item.draftId !== supplier.draftId)
-                              )
-                            }
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            {tCrmSuppliers("remove")}
-                          </Button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
-            </div>
-          </section>
-
-          <Separator />
-
-          <section className="grid gap-4">
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Field
-                label={t("dimensions")}
-                name="length_value"
-                placeholder={t("length")}
-                type="number"
-                step="0.1"
-              />
-              <Field
-                label=" "
-                name="width_value"
-                placeholder={t("width")}
-                type="number"
-                step="0.1"
-              />
-              <Field
-                label=" "
-                name="height_value"
-                placeholder={t("height")}
-                type="number"
-                step="0.1"
-              />
-              <Field label={t("dimensionUnit")} name="dimension_unit" placeholder="cm" />
-              <Field label={t("weight")} name="weight_value" type="number" step="any" />
-              <Field label={t("weightUnit")} name="weight_unit" placeholder="kg" />
-              <MasterDataField
-                label={t("manufacturer")}
-                name="manufacturer_name"
-                options={manufacturerOptions}
-                showQuickAdd={showQuickAddManufacturer}
-                draft={manufacturerDraft}
-                onDraftChange={setManufacturerDraft}
-                onToggleQuickAdd={() => setShowQuickAddManufacturer((value) => !value)}
-                onCreate={createManufacturer}
-              />
-              <MasterDataField
-                label={t("brand")}
-                name="brand_name"
-                options={brandOptions}
-                showQuickAdd={showQuickAddBrand}
-                draft={brandDraft}
-                onDraftChange={setBrandDraft}
-                onToggleQuickAdd={() => setShowQuickAddBrand((value) => !value)}
-                onCreate={createBrand}
-              />
-              <Field label="UPC" name="upc" />
-              <Field label="MPN" name="mpn" />
-              <Field label="EAN" name="ean" />
-              <Field label="ISBN" name="isbn" />
-              <Field label={tc("barcode")} name="barcode" />
-            </div>
-          </section>
-
-          <Separator />
-
-          <section className="grid gap-4">
-            <label className="flex items-center gap-2 text-lg font-medium">
-              <input
-                type="checkbox"
-                checked={trackInventory}
-                onChange={(event) => setTrackInventory(event.target.checked)}
-              />
-              {t("trackInventory")}
-            </label>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Field label={t("reorderPoint")} name="reorder_point" type="number" step="any" />
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <label className="text-sm">{t("openingStock")}</label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={includeOpeningStock}
-                    onChange={(event) => setIncludeOpeningStock(event.target.checked)}
-                  />
-                  {t("includeOpeningStock")}
-                </label>
-              </div>
-              {includeOpeningStock ? (
-                <>
-                  <Field
-                    label={t("openingStock")}
-                    name="opening_quantity"
-                    type="number"
-                    step="any"
-                  />
-                  <Field label={t("ratePerUnit")} name="opening_unit_cost" type="number" />
-                  <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                    <label className="text-sm">{tc("location")}</label>
-                    <select name="opening_location_id" className={selectClass}>
-                      <option value="">{t("selectLocation")}</option>
-                      {locations.map((location) => (
-                        <option key={location.id} value={location.id}>
-                          {location.code ? `${location.code} - ${location.name}` : location.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </>
-              ) : null}
-            </div>
-          </section>
-
-          <Separator />
-
-          <section className="grid gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-medium">{tc("unit")}</h2>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setUnitConversions((rows) => [
-                    ...rows,
-                    {
-                      id: crypto.randomUUID(),
-                      from_unit_id: selectedUnitId,
-                      to_unit_id: "",
-                      factor: "",
-                      rounding_mode: "half_up",
-                    },
-                  ])
-                }
+              <label
+                className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-background p-3 text-center text-xs text-muted-foreground transition-colors hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "copy";
+                }}
+                onDrop={handleProductImageDrop}
               >
-                <Plus className="mr-2 h-4 w-4" />
-                {t("addConversion")}
-              </Button>
+                <ImageIcon className="mb-1 size-5" aria-hidden />
+                <span className="font-medium text-foreground">{tf("photosDrop")}</span>
+                <span>{t("imageLimit")}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) => {
+                    onProductImages(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
             </div>
-            {unitConversions.length > 0 ? (
-              <div className="overflow-hidden rounded-md border border-border">
-                <div className="grid grid-cols-[1fr_1fr_160px_160px_44px] bg-muted/40 px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
-                  <span>{t("from")}</span>
-                  <span>{t("to")}</span>
-                  <span>{t("factor")}</span>
-                  <span>{t("rounding")}</span>
-                  <span />
+          </FormCard>
+
+          <FormCard id="prices" title={tf("sections.prices")}>
+            {mode === "simple" ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <MoneyField
+                  id="field-purchase-price"
+                  label={tf("purchaseNet")}
+                  value={purchasePrice}
+                  onChange={setPurchasePrice}
+                />
+                <MoneyField
+                  id="field-sales-price"
+                  label={tf("salesNet")}
+                  value={salesPrice}
+                  onChange={setSalesPrice}
+                />
+                <MoneyField
+                  id="field-gross-price"
+                  label={tf("gross")}
+                  value={prices.gross == null ? "" : formatMoney(prices.gross)}
+                  readOnly
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{tf("pricesInVariants")}</p>
+            )}
+            <FormField label={tf("vat")}>
+              {taxRates.length > 0 ? (
+                <Segmented
+                  label={tf("vat")}
+                  value={taxRateId}
+                  options={[
+                    ...taxRates.map((tax) => ({
+                      value: tax.id,
+                      label: tax.name || `${tax.rate_percent}%`,
+                    })),
+                    { value: "", label: tf("noVat") },
+                  ]}
+                  onChange={setTaxRateId}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {tf("noTaxRates")}{" "}
+                  <Link href="/dashboard/warehouse/settings" className="text-primary underline">
+                    {tf("settings")}
+                  </Link>
+                </p>
+              )}
+            </FormField>
+            {mode === "simple" && prices.profit != null ? (
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("margin")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {prices.margin == null ? "—" : `${formatMoney(prices.margin, 1)}%`}
+                  </dd>
                 </div>
-                {unitConversions.map((conversion) => (
-                  <div
-                    key={conversion.id}
-                    className="grid grid-cols-[1fr_1fr_160px_160px_44px] items-center gap-3 border-t border-border px-3 py-2"
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("markup")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {prices.markup == null ? "—" : `${formatMoney(prices.markup, 1)}%`}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("profit")}</dt>
+                  <dd
+                    className={cn(
+                      "font-medium tabular-nums",
+                      prices.profit < 0 && "text-destructive"
+                    )}
                   >
-                    <select
-                      className={selectClass}
-                      value={conversion.from_unit_id}
-                      onChange={(event) =>
-                        setUnitConversions((rows) =>
-                          rows.map((row) =>
-                            row.id === conversion.id
-                              ? { ...row, from_unit_id: event.target.value }
-                              : row
-                          )
-                        )
-                      }
-                    >
-                      <option value="">{t("fromUnit")}</option>
-                      {unitOptions.map((unit) => (
-                        <option key={unit.id} value={unit.id}>
-                          {unit.code}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className={selectClass}
-                      value={conversion.to_unit_id}
-                      onChange={(event) =>
-                        setUnitConversions((rows) =>
-                          rows.map((row) =>
-                            row.id === conversion.id
-                              ? { ...row, to_unit_id: event.target.value }
-                              : row
-                          )
-                        )
-                      }
-                    >
-                      <option value="">{t("toUnit")}</option>
-                      {unitOptions.map((unit) => (
-                        <option key={unit.id} value={unit.id}>
-                          {unit.code}
-                        </option>
-                      ))}
-                    </select>
-                    <Input
-                      value={conversion.factor}
-                      type="number"
-                      min="0"
-                      step="0.000001"
-                      className="h-9"
-                      onChange={(event) =>
-                        setUnitConversions((rows) =>
-                          rows.map((row) =>
-                            row.id === conversion.id ? { ...row, factor: event.target.value } : row
-                          )
-                        )
+                    {formatMoney(prices.profit)} zł
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
+          </FormCard>
+
+          <FormCard
+            id="fields"
+            title={groupRow ? tf("sections.groupFields") : tf("sections.fields")}
+            hint={groupLabel ?? undefined}
+          >
+            {productCustomFields.length > 0 ? (
+              <div className="grid gap-4">
+                {productCustomFields.map((field) => (
+                  <div
+                    key={field.id}
+                    id={`field-custom-${field.id}`}
+                    tabIndex={-1}
+                    className="grid gap-1"
+                  >
+                    <CustomFieldControl
+                      field={{ ...field, is_required: isFieldRequired(field) }}
+                      tokens={productCustomTokens[field.id] ?? []}
+                      onTokensChange={(tokens) =>
+                        setProductCustomTokens((current) => ({ ...current, [field.id]: tokens }))
                       }
                     />
-                    <select
-                      className={selectClass}
-                      value={conversion.rounding_mode}
-                      onChange={(event) =>
-                        setUnitConversions((rows) =>
-                          rows.map((row) =>
-                            row.id === conversion.id
-                              ? {
-                                  ...row,
-                                  rounding_mode: event.target.value as "half_up" | "up" | "down",
-                                }
-                              : row
+                    {fieldError(`custom-${field.id}`) ? (
+                      <FieldError id={`field-custom-${field.id}-error`}>
+                        {fieldError(`custom-${field.id}`)}
+                      </FieldError>
+                    ) : null}
+                    {groupFieldIds.has(field.id) ? null : (
+                      <button
+                        type="button"
+                        className="justify-self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        onClick={() =>
+                          setSelectedProductCustomFieldIds((current) =>
+                            current.filter((id) => id !== field.id)
                           )
-                        )
-                      }
-                    >
-                      <option value="half_up">{t("halfUp")}</option>
-                      <option value="up">{t("up")}</option>
-                      <option value="down">{t("down")}</option>
-                    </select>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9"
-                      onClick={() =>
-                        setUnitConversions((rows) => rows.filter((row) => row.id !== conversion.id))
-                      }
-                      aria-label={t("removeUnitConversion")}
-                    >
-                      <X className="h-4 w-4 text-destructive" />
-                    </Button>
+                        }
+                      >
+                        {tf("removeField", { name: field.name })}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">{t("unitConversionHelp")}</p>
+              <p className="text-sm text-muted-foreground">{t("noCustomFieldsSelected")}</p>
             )}
-          </section>
-
-          <Separator />
-
-          <section className="grid gap-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-medium">{t("customFields")}</h2>
-                <p className="text-sm text-muted-foreground">{t("customFieldsHelp")}</p>
-              </div>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard/warehouse/settings">{t("manageFields")}</Link>
-              </Button>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AddCustomFieldSelect
+                label={t("addProductField")}
+                fields={allProductCustomFields.filter(
+                  (field) => !selectedProductCustomFieldIds.includes(field.id)
+                )}
+                onAdd={(fieldId) =>
+                  setSelectedProductCustomFieldIds((current) => [...current, fieldId])
+                }
+              />
+              <QuickCreateCustomField
+                entityType="product"
+                existingFields={allProductCustomFields}
+                onCreated={(field) => {
+                  setCustomFieldOptions((current) => [...current, field]);
+                  setSelectedProductCustomFieldIds((current) => [...current, field.id]);
+                }}
+              />
             </div>
+          </FormCard>
 
-            <div
-              className={cn(
-                "grid gap-3",
-                mode === "variants" ? "md:grid-cols-2" : "md:grid-cols-1"
-              )}
-            >
-              <div className="grid gap-3">
-                <AddCustomFieldSelect
-                  label={t("addProductField")}
-                  fields={allProductCustomFields.filter(
-                    (field) => !selectedProductCustomFieldIds.includes(field.id)
-                  )}
-                  onAdd={(fieldId) =>
-                    setSelectedProductCustomFieldIds((current) => [...current, fieldId])
-                  }
-                />
-                <QuickCreateCustomField
-                  entityType="product"
-                  existingFields={allProductCustomFields}
-                  onCreated={(field) => {
-                    setCustomFieldOptions((current) => [...current, field]);
-                    setSelectedProductCustomFieldIds((current) => [...current, field.id]);
-                  }}
-                />
+          {mode === "simple" ? (
+            <FormCard id="codes" title={tf("sections.codes")} hint={tf("codesHint")}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField id="field-barcode" label={tf("barcode")}>
+                  <Input
+                    id="field-barcode"
+                    value={barcode}
+                    maxLength={120}
+                    inputMode="numeric"
+                    className="font-mono"
+                    onChange={(event) => setBarcode(event.target.value)}
+                  />
+                </FormField>
+                <FormField id="field-mpn" label={tf("mpn")}>
+                  <Input id="field-mpn" name="mpn" maxLength={120} className="font-mono" />
+                </FormField>
               </div>
-              {mode === "variants" ? (
-                <div className="grid gap-3">
-                  <AddCustomFieldSelect
-                    label={t("addVariantColumn")}
-                    fields={allVariantCustomFields.filter(
-                      (field) => !selectedVariantCustomFieldIds.includes(field.id)
-                    )}
-                    onAdd={(fieldId) =>
-                      setSelectedVariantCustomFieldIds((current) => [...current, fieldId])
-                    }
-                  />
-                  <QuickCreateCustomField
-                    entityType="variant"
-                    existingFields={allVariantCustomFields}
-                    onCreated={(field) => {
-                      setCustomFieldOptions((current) => [...current, field]);
-                      setSelectedVariantCustomFieldIds((current) => [...current, field.id]);
-                    }}
-                  />
+              <FormField label={tf("otherCodes")} hint={tf("otherCodesHint")}>
+                <TokenInput
+                  value={otherCodes}
+                  onChange={setOtherCodes}
+                  placeholder={tf("otherCodesPlaceholder")}
+                />
+              </FormField>
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                  {tf("moreCodes")}
+                </summary>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <FormField id="field-upc" label="UPC">
+                    <Input id="field-upc" name="upc" maxLength={120} className="font-mono" />
+                  </FormField>
+                  <FormField id="field-isbn" label="ISBN">
+                    <Input id="field-isbn" name="isbn" maxLength={120} className="font-mono" />
+                  </FormField>
                 </div>
-              ) : null}
-            </div>
+              </details>
+            </FormCard>
+          ) : null}
 
-            {productCustomFields.length > 0 ? (
-              groupedProductCustomFields.map(([section, fields]) => (
-                <div key={section} className="grid gap-3">
-                  <h3 className="text-sm font-semibold uppercase text-muted-foreground">
-                    {section}
-                  </h3>
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    {fields.map((field) => (
-                      <CustomFieldControl
-                        key={field.id}
-                        field={field}
-                        tokens={productCustomTokens[field.id] ?? []}
-                        onTokensChange={(tokens) =>
-                          setProductCustomTokens((current) => ({
-                            ...current,
-                            [field.id]: tokens,
-                          }))
-                        }
+          {!isService ? (
+            <FormCard id="stock" title={tf("sections.stock")}>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {mode === "simple" ? (
+                  <>
+                    <FormField id="field-opening" label={tf("openingQuantity")}>
+                      <Input
+                        id="field-opening"
+                        inputMode="decimal"
+                        value={openingQuantity}
+                        className="text-right tabular-nums"
+                        onChange={(event) => setOpeningQuantity(event.target.value)}
                       />
-                    ))}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="rounded-md border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-                {t("noCustomFieldsSelected")}
-              </p>
-            )}
-          </section>
+                    </FormField>
+                    <FormField id="field-opening-cost" label={tf("openingCost")}>
+                      <Input
+                        id="field-opening-cost"
+                        name="opening_unit_cost"
+                        inputMode="decimal"
+                        className="text-right tabular-nums"
+                      />
+                    </FormField>
+                    <FormField
+                      id="field-reorder"
+                      label={t("reorderPoint")}
+                      hint={tf("reorderHint")}
+                    >
+                      <Input
+                        id="field-reorder"
+                        name="reorder_point"
+                        inputMode="decimal"
+                        className="text-right tabular-nums"
+                      />
+                    </FormField>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground sm:col-span-3">
+                    {tf("stockInVariants")}
+                  </p>
+                )}
+              </div>
+              <FormField
+                id="field-location"
+                label={tf("openingLocation")}
+                error={fieldError("location")}
+                hint={tf("openingLocationHint")}
+              >
+                <select
+                  id="field-location"
+                  value={openingLocationId}
+                  aria-invalid={Boolean(fieldError("location"))}
+                  aria-describedby={
+                    fieldError("location") ? "field-location-error" : "field-location-hint"
+                  }
+                  onChange={(event) => {
+                    setOpeningLocationId(event.target.value);
+                    clearFieldError("location");
+                  }}
+                  className={cn(selectClass, "h-10 w-full sm:max-w-sm")}
+                >
+                  <option value="">{t("selectLocation")}</option>
+                  {locations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.code ? `${location.code} · ${location.name}` : location.name}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </FormCard>
+          ) : null}
 
-          <Separator />
-
-          <section className="grid gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-6">
-                <h2 className="text-lg font-medium">{t("itemStructure")}</h2>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    checked={mode === "simple"}
-                    onChange={() => setMode("simple")}
-                  />
-                  {t("simpleItem")}
+          <section
+            id="section-variants"
+            tabIndex={-1}
+            aria-labelledby="section-variants-title"
+            className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm"
+          >
+            <div className="flex items-start gap-3">
+              <Switch
+                id="variants-switch"
+                checked={mode === "variants"}
+                onCheckedChange={(checked) => setMode(checked ? "variants" : "simple")}
+                aria-describedby="variants-switch-hint"
+              />
+              <div className="grid gap-0.5">
+                <label
+                  id="section-variants-title"
+                  htmlFor="variants-switch"
+                  className="font-semibold"
+                >
+                  {tf("sections.variants")}
                 </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    checked={mode === "variants"}
-                    onChange={() => setMode("variants")}
-                  />
-                  {t("itemWithVariants")}
-                </label>
+                <p id="variants-switch-hint" className="text-sm text-muted-foreground">
+                  {tf("variantsHint")}
+                </p>
               </div>
             </div>
 
             {mode === "variants" ? (
               <>
-                <div className="flex max-w-4xl flex-col gap-3">
+                <div className="grid gap-3">
                   {attributes.map((attribute) => (
                     <div
                       key={attribute.id}
-                      className="grid items-center gap-3 md:grid-cols-[260px_1fr_auto]"
+                      className="grid items-center gap-2 sm:grid-cols-[180px_1fr_auto]"
                     >
                       <Input
                         list="attribute-options"
-                        placeholder={tc("attributes")}
+                        aria-label={tf("attributeName")}
+                        placeholder={tf("attributePlaceholder")}
                         value={attribute.name}
                         onChange={(event) =>
                           setAttributes((rows) =>
@@ -1959,8 +2113,8 @@ export function InventoryProductCreateClient({
                         suggestions={
                           optionGroups
                             .find(
-                              (group) =>
-                                group.name.toLowerCase() === attribute.name.trim().toLowerCase()
+                              (option) =>
+                                option.name.toLowerCase() === attribute.name.trim().toLowerCase()
                             )
                             ?.values.map((value) => value.value) ?? []
                         }
@@ -1969,217 +2123,527 @@ export function InventoryProductCreateClient({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        aria-label={tf("removeAttribute", { name: attribute.name || "" })}
                         onClick={() =>
                           setAttributes((rows) => rows.filter((row) => row.id !== attribute.id))
                         }
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <X className="size-4" />
                       </Button>
                     </div>
                   ))}
-                  {duplicateAttributeNames.length > 0 ? (
-                    <p className="text-sm text-destructive md:pl-[260px]">
-                      {t("attributeNamesUnique", { names: duplicateAttributeNames.join(", ") })}
-                    </p>
-                  ) : null}
-                  <div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setAttributes((rows) => [...rows, newAttribute()])}
-                    >
-                      <Plus className="mr-2 h-4 w-4" />
-                      {t("addAttribute")}
-                    </Button>
-                  </div>
+                  <button
+                    type="button"
+                    className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                    onClick={() => setAttributes((rows) => [...rows, newAttribute()])}
+                  >
+                    <Plus className="size-4" aria-hidden />
+                    {tf("addAttribute")}
+                  </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-3 py-3">
-                  <div className="text-sm">
-                    {t("selectItemType")}
-                    <label className="ml-4">
-                      <input
-                        type="radio"
-                        checked={trackInventory}
-                        onChange={() => setTrackInventory(true)}
-                      />{" "}
-                      {t("inventoryType")}
-                    </label>
-                    <label className="ml-4">
-                      <input
-                        type="radio"
-                        checked={!trackInventory}
-                        onChange={() => setTrackInventory(false)}
-                      />{" "}
-                      {t("nonInventoryType")}
-                    </label>
-                  </div>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={includeOpeningStock}
-                      onChange={(event) => setIncludeOpeningStock(event.target.checked)}
-                    />
-                    {t("includeOpeningStock")}
-                  </label>
-                </div>
-
-                <div className="overflow-x-auto rounded-md border border-border">
-                  <table className="w-full min-w-[1280px] border-collapse text-sm">
-                    <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
-                      <tr className="border-b border-border">
-                        <th className="px-2 py-2 text-left">{tc("image")}</th>
-                        <th className="px-2 py-2 text-left">{t("itemName")}</th>
-                        <th className="px-2 py-2 text-left">
-                          SKU
-                          <button
-                            type="button"
-                            className="ml-2 text-primary"
-                            onClick={() => openSkuGenerator("variants")}
-                          >
-                            {t("generateSku")}
-                          </button>
-                        </th>
-                        <th className="px-2 py-2 text-left">
-                          <HeaderCopyAction
-                            label={t("costPrice")}
-                            onCopy={() => fillDown("purchase_price")}
-                          />
-                        </th>
-                        <th className="px-2 py-2 text-left">
-                          <HeaderCopyAction
-                            label={t("sellingPrice")}
-                            onCopy={() => fillDown("sales_price")}
-                          />
-                        </th>
-                        <th className="px-2 py-2 text-left">UPC</th>
-                        <th className="px-2 py-2 text-left">EAN</th>
-                        <th className="px-2 py-2 text-left">ISBN</th>
-                        {variantCustomFields.map((field) => (
-                          <th key={field.id} className="px-2 py-2 text-left">
-                            {field.name}
+                {variants.length > 0 ? (
+                  <div className="-mx-5 overflow-x-auto border-y">
+                    <table className="w-full min-w-[900px] border-collapse text-sm">
+                      <thead className="bg-muted/40 text-xs text-muted-foreground">
+                        <tr>
+                          <th className="w-14 px-2 py-2 text-left font-medium">
+                            <span className="sr-only">{tc("image")}</span>
                           </th>
-                        ))}
-                        <th className="px-2 py-2 text-left">
-                          <HeaderCopyAction
-                            label={t("reorderPoint")}
-                            onCopy={() => fillDown("reorder_point")}
-                          />
+                          <th className="px-2 py-2 text-left font-medium">{tf("variant")}</th>
+                          <th className="px-2 py-2 text-left font-medium">
+                            SKU
+                            <button
+                              type="button"
+                              className="ml-2 font-normal text-primary underline underline-offset-2"
+                              onClick={() => openSkuGenerator("variants")}
+                            >
+                              {tf("skuGenerate")}
+                            </button>
+                          </th>
+                          <th className="px-2 py-2 text-left font-medium">EAN</th>
+                          <th className="px-2 py-2 text-left font-medium">
+                            <HeaderCopyAction
+                              label={tf("purchaseNet")}
+                              onCopy={() => fillDown("purchase_price")}
+                            />
+                          </th>
+                          <th className="px-2 py-2 text-left font-medium">
+                            <HeaderCopyAction
+                              label={tf("salesNet")}
+                              onCopy={() => fillDown("sales_price")}
+                            />
+                          </th>
+                          {variantCustomFields.map((field) => (
+                            <th key={field.id} className="px-2 py-2 text-left font-medium">
+                              {field.name}
+                            </th>
+                          ))}
+                          {!isService ? (
+                            <>
+                              <th className="px-2 py-2 text-left font-medium">
+                                <HeaderCopyAction
+                                  label={t("reorderPoint")}
+                                  onCopy={() => fillDown("reorder_point")}
+                                />
+                              </th>
+                              <th className="px-2 py-2 text-left font-medium">
+                                {tf("openingQuantity")}
+                              </th>
+                            </>
+                          ) : null}
+                          <th className="w-10" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {variants.map((row) => {
+                          const rowError = fieldError(`variant-${row.id}`);
+                          return (
+                            <tr key={row.id} className="border-t align-top">
+                              <td className="px-2 py-2">
+                                <VariantImagePicker
+                                  gallery={productImages}
+                                  selectedPreviews={row.imagePreviews}
+                                  onChange={(imagePreviews) =>
+                                    updateVariant(row.id, { imagePreviews })
+                                  }
+                                  onClear={() => updateVariant(row.id, { imagePreviews: [] })}
+                                  onUpload={(files) => {
+                                    const [image] = addProductImages(files);
+                                    if (image)
+                                      updateVariant(row.id, {
+                                        imagePreviews: [...row.imagePreviews, image.preview],
+                                      });
+                                  }}
+                                />
+                              </td>
+                              <Cell
+                                value={row.name}
+                                onChange={(value) => updateVariant(row.id, { name: value })}
+                              />
+                              <td className="px-2 py-2">
+                                <Input
+                                  id={`field-variant-${row.id}`}
+                                  value={row.sku}
+                                  aria-label={tf("variantSkuLabel", { name: row.name })}
+                                  aria-invalid={Boolean(rowError)}
+                                  className="h-9 font-mono"
+                                  onChange={(event) => {
+                                    updateVariant(row.id, { sku: event.target.value });
+                                    clearFieldError(`variant-${row.id}`);
+                                  }}
+                                />
+                                {rowError ? <FieldError>{rowError}</FieldError> : null}
+                              </td>
+                              <Cell
+                                value={row.barcode}
+                                onChange={(value) =>
+                                  updateVariant(row.id, { barcode: value, ean: value })
+                                }
+                              />
+                              <Cell
+                                value={row.purchase_price}
+                                type="number"
+                                onChange={(value) =>
+                                  updateVariant(row.id, { purchase_price: value })
+                                }
+                              />
+                              <Cell
+                                value={row.sales_price}
+                                type="number"
+                                onChange={(value) => updateVariant(row.id, { sales_price: value })}
+                              />
+                              {variantCustomFields.map((field) =>
+                                field.field_type === "multi_select" ? (
+                                  <TokenCell
+                                    key={field.id}
+                                    value={safeParseTokens(row.customFields[field.id] ?? "")}
+                                    onChange={(tokens) =>
+                                      updateVariant(row.id, {
+                                        customFields: {
+                                          ...row.customFields,
+                                          [field.id]: JSON.stringify(tokens),
+                                        },
+                                      })
+                                    }
+                                  />
+                                ) : (
+                                  <Cell
+                                    key={field.id}
+                                    value={row.customFields[field.id] ?? ""}
+                                    type={
+                                      field.field_type === "number"
+                                        ? "number"
+                                        : field.field_type === "date"
+                                          ? "date"
+                                          : "text"
+                                    }
+                                    onChange={(value) =>
+                                      updateVariant(row.id, {
+                                        customFields: { ...row.customFields, [field.id]: value },
+                                      })
+                                    }
+                                  />
+                                )
+                              )}
+                              {!isService ? (
+                                <>
+                                  <Cell
+                                    value={row.reorder_point}
+                                    type="number"
+                                    onChange={(value) =>
+                                      updateVariant(row.id, { reorder_point: value })
+                                    }
+                                  />
+                                  <Cell
+                                    value={row.opening_quantity}
+                                    type="number"
+                                    onChange={(value) =>
+                                      updateVariant(row.id, { opening_quantity: value })
+                                    }
+                                  />
+                                </>
+                              ) : null}
+                              <td className="px-2 py-2">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={tf("removeVariant", { name: row.name })}
+                                  onClick={() =>
+                                    setVariants((rows) => rows.filter((item) => item.id !== row.id))
+                                  }
+                                >
+                                  <X className="size-4" />
+                                </Button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{tf("variantsEmpty")}</p>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <AddCustomFieldSelect
+                    label={t("addVariantColumn")}
+                    fields={allVariantCustomFields.filter(
+                      (field) => !selectedVariantCustomFieldIds.includes(field.id)
+                    )}
+                    onAdd={(fieldId) =>
+                      setSelectedVariantCustomFieldIds((current) => [...current, fieldId])
+                    }
+                  />
+                  <QuickCreateCustomField
+                    entityType="variant"
+                    existingFields={allVariantCustomFields}
+                    onCreated={(field) => {
+                      setCustomFieldOptions((current) => [...current, field]);
+                      setSelectedVariantCustomFieldIds((current) => [...current, field.id]);
+                    }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{tf("variantsFootnote")}</p>
+              </>
+            ) : null}
+          </section>
+
+          <FoldCard
+            id="units"
+            title={tf("sections.units")}
+            summary={tf("unitsSummary")}
+            {...fold("units")}
+          >
+            {unitConversions.map((conversion) => (
+              <div
+                key={conversion.id}
+                className="grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr_1fr_auto]"
+              >
+                <select
+                  aria-label={t("fromUnit")}
+                  className={cn(selectClass, "h-10")}
+                  value={conversion.from_unit_id}
+                  onChange={(event) =>
+                    setUnitConversions((rows) =>
+                      rows.map((row) =>
+                        row.id === conversion.id
+                          ? { ...row, from_unit_id: event.target.value }
+                          : row
+                      )
+                    )
+                  }
+                >
+                  <option value="">{t("fromUnit")}</option>
+                  {unitOptions.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      1 {unit.code}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-center text-muted-foreground" aria-hidden>
+                  =
+                </span>
+                <Input
+                  aria-label={t("factor")}
+                  value={conversion.factor}
+                  inputMode="decimal"
+                  className="text-right tabular-nums"
+                  onChange={(event) =>
+                    setUnitConversions((rows) =>
+                      rows.map((row) =>
+                        row.id === conversion.id ? { ...row, factor: event.target.value } : row
+                      )
+                    )
+                  }
+                />
+                <select
+                  aria-label={t("toUnit")}
+                  className={cn(selectClass, "h-10")}
+                  value={conversion.to_unit_id}
+                  onChange={(event) =>
+                    setUnitConversions((rows) =>
+                      rows.map((row) =>
+                        row.id === conversion.id ? { ...row, to_unit_id: event.target.value } : row
+                      )
+                    )
+                  }
+                >
+                  <option value="">{t("toUnit")}</option>
+                  {unitOptions.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.code}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("removeUnitConversion")}
+                  onClick={() =>
+                    setUnitConversions((rows) => rows.filter((row) => row.id !== conversion.id))
+                  }
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+              onClick={() =>
+                setUnitConversions((rows) => [
+                  ...rows,
+                  {
+                    id: crypto.randomUUID(),
+                    from_unit_id: "",
+                    to_unit_id: selectedUnitId,
+                    factor: "",
+                    rounding_mode: "half_up",
+                  },
+                ])
+              }
+            >
+              <Plus className="size-4" aria-hidden />
+              {t("addConversion")}
+            </button>
+          </FoldCard>
+
+          <FoldCard
+            id="dimensions"
+            title={tf("sections.dimensions")}
+            summary={tf("dimensionsSummary")}
+            {...fold("dimensions")}
+          >
+            <div className="grid gap-4 sm:grid-cols-4">
+              <FormField id="field-length" label={t("length")}>
+                <Input
+                  id="field-length"
+                  name="length_value"
+                  inputMode="decimal"
+                  className="text-right"
+                />
+              </FormField>
+              <FormField id="field-width" label={t("width")}>
+                <Input
+                  id="field-width"
+                  name="width_value"
+                  inputMode="decimal"
+                  className="text-right"
+                />
+              </FormField>
+              <FormField id="field-height" label={t("height")}>
+                <Input
+                  id="field-height"
+                  name="height_value"
+                  inputMode="decimal"
+                  className="text-right"
+                />
+              </FormField>
+              <FormField id="field-dimension-unit" label={t("dimensionUnit")}>
+                <Input
+                  id="field-dimension-unit"
+                  name="dimension_unit"
+                  defaultValue="cm"
+                  maxLength={20}
+                />
+              </FormField>
+              <FormField id="field-weight" label={t("weight")}>
+                <Input
+                  id="field-weight"
+                  name="weight_value"
+                  inputMode="decimal"
+                  className="text-right"
+                />
+              </FormField>
+              <FormField id="field-weight-unit" label={t("weightUnit")}>
+                <Input id="field-weight-unit" name="weight_unit" defaultValue="kg" maxLength={20} />
+              </FormField>
+            </div>
+          </FoldCard>
+
+          {canUseCrm ? (
+            <FoldCard
+              id="suppliers"
+              title={supplierRequired ? `${tf("sections.suppliers")} *` : tf("sections.suppliers")}
+              summary={
+                suppliers.length > 0
+                  ? tf("suppliers.count", { count: suppliers.length })
+                  : supplierRequired
+                    ? tf("suppliers.requiredSummary")
+                    : tf("suppliers.summary")
+              }
+              tone={fieldError("suppliers") ? "error" : undefined}
+              {...fold("suppliers")}
+            >
+              {supplierRequired ? (
+                <p className="text-sm text-muted-foreground">
+                  {tf("suppliers.requiredHint", { group: groupLabel ?? "" })}
+                </p>
+              ) : null}
+              {suppliers.length > 0 ? (
+                <div className="-mx-5 overflow-x-auto border-y">
+                  <table className="w-full min-w-[720px] text-sm">
+                    <thead className="bg-muted/40 text-xs text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2 text-left font-medium">{tf("suppliers.party")}</th>
+                        <th className="px-2 py-2 text-left font-medium">{tf("suppliers.sku")}</th>
+                        <th className="px-2 py-2 text-right font-medium">
+                          {tf("suppliers.price")}
                         </th>
-                        {includeOpeningStock ? (
-                          <th className="px-2 py-2 text-left">{t("openingStock")}</th>
-                        ) : null}
+                        <th className="px-2 py-2 text-left font-medium">
+                          {tf("suppliers.currency")}
+                        </th>
+                        <th className="px-2 py-2 text-right font-medium">{tf("suppliers.days")}</th>
+                        <th className="px-2 py-2 text-right font-medium">
+                          {tf("suppliers.minimum")}
+                        </th>
+                        <th className="px-2 py-2 text-center font-medium">
+                          {tf("suppliers.primary")}
+                        </th>
                         <th className="w-10" />
                       </tr>
                     </thead>
                     <tbody>
-                      {variants.map((row) => (
-                        <tr key={row.id} className="border-b border-border last:border-b-0">
-                          <td className="px-2 py-2">
-                            <VariantImagePicker
-                              gallery={productImages}
-                              selectedPreviews={row.imagePreviews}
-                              onChange={(imagePreviews) => updateVariant(row.id, { imagePreviews })}
-                              onClear={() => updateVariant(row.id, { imagePreviews: [] })}
-                              onUpload={(files) => {
-                                const [image] = addProductImages(files);
-                                if (image)
-                                  updateVariant(row.id, {
-                                    imagePreviews: [...row.imagePreviews, image.preview],
-                                  });
-                              }}
-                            />
+                      {suppliers.map((supplier) => (
+                        <tr key={supplier.partyId} className="border-t">
+                          <td className="px-3 py-2">
+                            <span className="text-muted-foreground tabular-nums">
+                              {supplier.counterpartyNumber}
+                            </span>{" "}
+                            {supplier.displayName}
                           </td>
-                          <Cell
-                            value={row.name}
-                            onChange={(value) => updateVariant(row.id, { name: value })}
-                          />
-                          <Cell
-                            value={row.sku}
-                            onChange={(value) => updateVariant(row.id, { sku: value })}
-                          />
-                          <Cell
-                            value={row.purchase_price}
-                            type="number"
-                            onChange={(value) => updateVariant(row.id, { purchase_price: value })}
-                          />
-                          <Cell
-                            value={row.sales_price}
-                            type="number"
-                            onChange={(value) => updateVariant(row.id, { sales_price: value })}
-                          />
-                          <Cell
-                            value={row.upc}
-                            onChange={(value) => updateVariant(row.id, { upc: value })}
-                          />
-                          <Cell
-                            value={row.ean}
-                            onChange={(value) => updateVariant(row.id, { ean: value })}
-                          />
-                          <Cell
-                            value={row.isbn}
-                            onChange={(value) => updateVariant(row.id, { isbn: value })}
-                          />
-                          {variantCustomFields.map((field) =>
-                            field.field_type === "multi_select" ? (
-                              <TokenCell
-                                key={field.id}
-                                value={safeParseTokens(row.customFields[field.id] ?? "")}
-                                onChange={(tokens) =>
-                                  updateVariant(row.id, {
-                                    customFields: {
-                                      ...row.customFields,
-                                      [field.id]: JSON.stringify(tokens),
-                                    },
-                                  })
-                                }
-                              />
-                            ) : (
-                              <Cell
-                                key={field.id}
-                                value={row.customFields[field.id] ?? ""}
-                                type={
-                                  field.field_type === "number"
-                                    ? "number"
-                                    : field.field_type === "date"
-                                      ? "date"
-                                      : "text"
-                                }
-                                onChange={(value) =>
-                                  updateVariant(row.id, {
-                                    customFields: { ...row.customFields, [field.id]: value },
-                                  })
-                                }
-                              />
-                            )
-                          )}
-                          <Cell
-                            value={row.reorder_point}
-                            type="number"
-                            onChange={(value) => updateVariant(row.id, { reorder_point: value })}
-                          />
-                          {includeOpeningStock ? (
-                            <Cell
-                              value={row.opening_quantity}
-                              type="number"
-                              onChange={(value) =>
-                                updateVariant(row.id, { opening_quantity: value })
+                          <td className="px-2 py-2">
+                            <Input
+                              aria-label={tf("suppliers.skuFor", { name: supplier.displayName })}
+                              value={supplier.supplierSku}
+                              className="h-9 font-mono"
+                              onChange={(event) =>
+                                updateSupplier(supplier.partyId, {
+                                  supplierSku: event.target.value,
+                                })
                               }
                             />
-                          ) : null}
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              aria-label={tf("suppliers.priceFor", { name: supplier.displayName })}
+                              value={supplier.purchasePrice}
+                              inputMode="decimal"
+                              className="h-9 w-24 text-right tabular-nums"
+                              onChange={(event) =>
+                                updateSupplier(supplier.partyId, {
+                                  purchasePrice: event.target.value,
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              aria-label={tf("suppliers.currencyFor", {
+                                name: supplier.displayName,
+                              })}
+                              value={supplier.currencyCode}
+                              maxLength={3}
+                              className="h-9 w-16 uppercase"
+                              onChange={(event) =>
+                                updateSupplier(supplier.partyId, {
+                                  currencyCode: event.target.value.toUpperCase(),
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              aria-label={tf("suppliers.daysFor", { name: supplier.displayName })}
+                              value={supplier.leadTimeDays}
+                              inputMode="numeric"
+                              className="h-9 w-16 text-right tabular-nums"
+                              onChange={(event) =>
+                                updateSupplier(supplier.partyId, {
+                                  leadTimeDays: event.target.value.replace(/[^\d]/g, ""),
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              aria-label={tf("suppliers.minimumFor", {
+                                name: supplier.displayName,
+                              })}
+                              value={supplier.minimumOrderQuantity}
+                              inputMode="decimal"
+                              className="h-9 w-16 text-right tabular-nums"
+                              onChange={(event) =>
+                                updateSupplier(supplier.partyId, {
+                                  minimumOrderQuantity: event.target.value,
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-center">
+                            <input
+                              type="radio"
+                              name="primary-supplier"
+                              checked={supplier.isPrimary}
+                              aria-label={tf("suppliers.primaryFor", {
+                                name: supplier.displayName,
+                              })}
+                              className="size-4 accent-primary"
+                              onChange={() => updateSupplier(supplier.partyId, { isPrimary: true })}
+                            />
+                          </td>
                           <td className="px-2 py-2">
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              onClick={() =>
-                                setVariants((rows) =>
-                                  rows.filter((variant) => variant.id !== row.id)
-                                )
-                              }
+                              aria-label={tf("suppliers.remove", { name: supplier.displayName })}
+                              onClick={() => removeSupplier(supplier.partyId)}
                             >
-                              <X className="h-4 w-4 text-destructive" />
+                              <X className="size-4" />
                             </Button>
                           </td>
                         </tr>
@@ -2187,39 +2651,210 @@ export function InventoryProductCreateClient({
                     </tbody>
                   </table>
                 </div>
-              </>
-            ) : null}
-          </section>
-        </div>
-      </div>
+              ) : null}
+              <div id="field-suppliers" tabIndex={-1} className="flex flex-wrap items-center gap-2">
+                <ContractorLookupDialog
+                  role="supplier"
+                  triggerLabel={tf("suppliers.find")}
+                  excludeIds={suppliers.map((supplier) => supplier.partyId)}
+                  onSelect={(party: ContractorLookupSelection) => addSupplier(party)}
+                  disabled={isPending}
+                />
+                {canCreateCrmParty && !partyDraft ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setPartyDraft({ name: "", taxId: "" })}
+                  >
+                    <Plus className="mr-1.5 size-4" aria-hidden />
+                    {tf("suppliers.new")}
+                  </Button>
+                ) : null}
+              </div>
+              {fieldError("suppliers") ? (
+                <FieldError id="field-suppliers-error">{fieldError("suppliers")}</FieldError>
+              ) : null}
+              {partyDraft ? (
+                <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+                  <p className="text-sm font-medium">{tf("suppliers.newTitle")}</p>
+                  <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
+                    <FormField id="field-party-name" label={tf("suppliers.newName")} required>
+                      <Input
+                        id="field-party-name"
+                        value={partyDraft.name}
+                        autoFocus
+                        maxLength={300}
+                        onChange={(event) =>
+                          setPartyDraft((draft) => draft && { ...draft, name: event.target.value })
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            createSupplierParty();
+                          }
+                        }}
+                      />
+                    </FormField>
+                    <FormField id="field-party-tax" label={tf("suppliers.newTaxId")}>
+                      <Input
+                        id="field-party-tax"
+                        value={partyDraft.taxId}
+                        inputMode="numeric"
+                        maxLength={20}
+                        onChange={(event) =>
+                          setPartyDraft((draft) => draft && { ...draft, taxId: event.target.value })
+                        }
+                      />
+                    </FormField>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{tf("suppliers.newHint")}</p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isPending}
+                      onClick={createSupplierParty}
+                    >
+                      {tf("suppliers.newSave")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPartyDraft(null)}
+                    >
+                      {tc("cancel")}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </FoldCard>
+          ) : null}
 
-      <div className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-6 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl gap-3">
-          <Button type="submit" disabled={isPending}>
-            <PackagePlus className="mr-2 h-4 w-4" />
-            Save
-          </Button>
-          <Button asChild type="button" variant="outline">
-            <Link href="/dashboard/warehouse/items">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Cancel
-            </Link>
-          </Button>
+          <FoldCard
+            id="accounting"
+            title={tf("sections.accounting")}
+            summary={tf("accountingSummary")}
+            {...fold("accounting")}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="field-sales-account" label={t("salesAccount")}>
+                <Input id="field-sales-account" name="sales_account_code" maxLength={80} />
+              </FormField>
+              <FormField id="field-purchase-account" label={t("purchaseAccount")}>
+                <Input id="field-purchase-account" name="purchase_account_code" maxLength={80} />
+              </FormField>
+            </div>
+          </FoldCard>
+
+          <FoldCard
+            id="description"
+            title={tf("sections.description")}
+            summary={tf("descriptionSummary")}
+            {...fold("description")}
+          >
+            <InventoryRichTextFormField name="description" label={tc("description")} />
+          </FoldCard>
+
+          <div className="sticky bottom-0 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
+            <div className="flex items-center gap-3">
+              <Button type="submit" disabled={isPending} className="flex-1">
+                {isPending ? tf("saving") : tf("save")}
+              </Button>
+              <Button asChild type="button" variant="ghost">
+                <Link href="/dashboard/warehouse/items">{tc("cancel")}</Link>
+              </Button>
+            </div>
+          </div>
         </div>
+
+        <aside className="hidden xl:block">
+          <div className="sticky top-6 grid gap-4">
+            <div className="rounded-xl border bg-background p-3 shadow-sm">
+              <p className="mb-2 text-xs text-muted-foreground">{tf("preview.title")}</p>
+              <div className="flex items-center gap-3">
+                <div className="relative size-10 shrink-0 overflow-hidden rounded-md border bg-muted/40">
+                  {productImages[0] ? (
+                    <Image
+                      src={productImages[0].preview}
+                      alt=""
+                      fill
+                      unoptimized
+                      className="object-cover"
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">
+                    {productName.trim() || tf("preview.noName")}
+                  </p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    {mode === "variants"
+                      ? tf("preview.variants", { count: variants.length })
+                      : productSku || "—"}
+                  </p>
+                </div>
+                {mode === "simple" && parseMoney(salesPrice) != null ? (
+                  <span className="text-sm font-medium tabular-nums">
+                    {formatMoney(parseMoney(salesPrice)!)} zł
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="rounded-xl border bg-background p-3 text-sm shadow-sm">
+              <p className="font-medium">
+                {groupLabel
+                  ? tf("preview.fromGroup", { group: groupLabel })
+                  : tf("preview.summary")}
+              </p>
+              <dl className="mt-2 grid gap-1.5">
+                <SummaryRow label={tf("unit")} value={unitCode || "—"} />
+                <SummaryRow label={tf("kindLabel")} value={kindLabel(kind)} />
+                {kind === "stocked" ? (
+                  <SummaryRow label={tf("trackingLabel")} value={tf(`tracking.${tracking}`)} />
+                ) : null}
+                <SummaryRow
+                  label={tf("vat")}
+                  value={taxRate ? `${taxRate.rate_percent}%` : tf("noVat")}
+                />
+                <SummaryRow
+                  label={tf("sections.suppliers")}
+                  value={
+                    suppliers.find((supplier) => supplier.isPrimary)?.displayName ??
+                    (supplierRequired ? tf("preview.supplierMissing") : "—")
+                  }
+                />
+              </dl>
+            </div>
+          </div>
+        </aside>
       </div>
 
       <datalist id="attribute-options">
-        {optionGroups.map((group) => (
-          <option key={group.id} value={group.name} />
+        {optionGroups.map((option) => (
+          <option key={option.id} value={option.name} />
         ))}
       </datalist>
-      <datalist id="tag-options">
-        {tags.map((tag) => (
-          <option key={tag.id} value={tag.name} />
+      <datalist id="brand-options">
+        {brands.map((brand) => (
+          <option key={brand.id} value={brand.name} />
         ))}
       </datalist>
-      <datalist id="brand-options" />
-      <datalist id="manufacturer-options" />
+      <datalist id="manufacturer-options">
+        {manufacturers.map((manufacturer) => (
+          <option key={manufacturer.id} value={manufacturer.name} />
+        ))}
+      </datalist>
+
+      <ProductGroupDialog
+        open={groupDialogOpen}
+        onOpenChange={setGroupDialogOpen}
+        groups={groups}
+        units={unitOptions}
+        selectedId={groupId}
+        onChoose={applyGroup}
+      />
 
       {showSkuModal ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-6 py-10">
@@ -2590,5 +3225,47 @@ export function InventoryProductCreateClient({
         </div>
       ) : null}
     </form>
+  );
+}
+
+function MoneyField({
+  id,
+  label,
+  value,
+  onChange,
+  readOnly,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange?: (value: string) => void;
+  readOnly?: boolean;
+}) {
+  return (
+    <FormField id={id} label={label}>
+      <div className="relative">
+        <Input
+          id={id}
+          value={value}
+          inputMode="decimal"
+          readOnly={readOnly}
+          tabIndex={readOnly ? -1 : undefined}
+          className={cn("pr-9 text-right tabular-nums", readOnly && "bg-muted/50")}
+          onChange={(event) => onChange?.(event.target.value)}
+        />
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+          zł
+        </span>
+      </div>
+    </FormField>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="truncate text-right">{value}</dd>
+    </div>
   );
 }
