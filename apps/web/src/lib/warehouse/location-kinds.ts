@@ -22,7 +22,7 @@ export const LOCATION_KIND_ERRORS = {
 
 /** Icon names a location or a location kind may use (location-icons.tsx renders them). */
 export const LOCATION_ICON_NAMES: readonly string[] = [
-  "className?",
+  "Database",
   "Layers",
   "MapPin",
   "Box",

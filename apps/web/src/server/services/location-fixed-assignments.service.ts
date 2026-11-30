@@ -68,6 +68,28 @@ const PLACEMENT_COLUMNS =
  * product groups land; a product rule then wins over a group rule.
  */
 export class LocationFixedAssignmentsService {
+  /** Product groups to pick from (id, name, parent). Empty before the groups migration. */
+  static async listGroupOptions(
+    supabase: SupabaseClient,
+    orgId: string
+  ): Promise<ServiceResult<{ id: string; name: string; parent_id: string | null }[]>> {
+    const { data, error } = await supabase
+      .from("inventory_product_groups")
+      .select("id, name, parent_id")
+      .eq("organization_id", orgId)
+      .is("deleted_at", null)
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true });
+    if (error) {
+      if (error.code === "42P01" || error.code === "PGRST205") return { success: true, data: [] };
+      return { success: false, error: error.message };
+    }
+    return {
+      success: true,
+      data: (data ?? []) as { id: string; name: string; parent_id: string | null }[],
+    };
+  }
+
   static async listForLocation(
     supabase: SupabaseClient,
     orgId: string,
@@ -293,5 +315,60 @@ export class LocationFixedAssignmentsService {
       if (locationId) out[productId] = { productId, locationId };
     }
     return { success: true, data: out };
+  }
+
+  /** Products to assign, by name or SKU (at most 20). */
+  static async searchProducts(
+    supabase: SupabaseClient,
+    orgId: string,
+    query: string
+  ): Promise<ServiceResult<{ id: string; name: string; sku: string | null }[]>> {
+    const q = query
+      .trim()
+      .replace(/[%_,()]/g, " ")
+      .trim();
+    if (q.length < 2) return { success: true, data: [] };
+    const [byName, bySku] = await Promise.all([
+      supabase
+        .from("inventory_products")
+        .select("id, name, inventory_variants(sku)")
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .ilike("name", `%${q}%`)
+        .order("name", { ascending: true })
+        .limit(20),
+      supabase
+        .from("inventory_variants")
+        .select("sku, product_id, inventory_products!inner(id, name, deleted_at)")
+        .eq("organization_id", orgId)
+        .is("inventory_products.deleted_at", null)
+        .is("deleted_at", null)
+        .ilike("sku", `%${q}%`)
+        .limit(20),
+    ]);
+    if (byName.error) return { success: false, error: byName.error.message };
+    if (bySku.error) return { success: false, error: bySku.error.message };
+    const out = new Map<string, { id: string; name: string; sku: string | null }>();
+    for (const row of (bySku.data ?? []) as unknown as {
+      sku: string | null;
+      inventory_products: { id: string; name: string } | { id: string; name: string }[];
+    }[]) {
+      const product = one(row.inventory_products);
+      if (product) out.set(product.id, { id: product.id, name: product.name, sku: row.sku });
+    }
+    for (const row of (byName.data ?? []) as unknown as {
+      id: string;
+      name: string;
+      inventory_variants: { sku: string | null }[] | null;
+    }[]) {
+      if (!out.has(row.id)) {
+        out.set(row.id, {
+          id: row.id,
+          name: row.name,
+          sku: row.inventory_variants?.[0]?.sku ?? null,
+        });
+      }
+    }
+    return { success: true, data: [...out.values()].slice(0, 20) };
   }
 }

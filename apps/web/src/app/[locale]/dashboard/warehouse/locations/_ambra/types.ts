@@ -160,6 +160,7 @@ export interface LocationInventoryLine {
   id: string;
   locationId: string;
   variantId: string;
+  productId?: string | null;
   sku: string;
   productName: string;
   unitCode: string;

@@ -132,3 +132,16 @@ export async function unassignFixedProductAction(rawInput: unknown) {
     return { success: false as const, error: "unexpected" };
   }
 }
+
+export async function searchProductsForFixedAction(rawInput: unknown) {
+  try {
+    const auth = await requireBranchContext(WAREHOUSE_LOCATIONS_MANAGE);
+    if (!auth) return { success: false as const, error: "unauthorized" };
+    const parsed = z.object({ query: z.string().max(100) }).safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: "invalid_input" };
+    const supabase = await createClient();
+    return LocationFixedAssignmentsService.searchProducts(supabase, auth.orgId, parsed.data.query);
+  } catch {
+    return { success: false as const, error: "unexpected" };
+  }
+}
