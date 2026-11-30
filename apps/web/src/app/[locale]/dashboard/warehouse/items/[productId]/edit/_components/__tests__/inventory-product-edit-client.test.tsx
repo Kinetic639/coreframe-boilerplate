@@ -1,0 +1,185 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import pl from "../../../../../../../../../../messages/pl.json";
+import type { InventoryProductDetail } from "@/lib/warehouse/inventory-types";
+
+const { saveProduct, refresh, toastFns } = vi.hoisted(() => ({
+  saveProduct: vi.fn(),
+  refresh: vi.fn(),
+  toastFns: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}));
+
+// Real translations: the global setup stubs next-intl to echo keys.
+vi.unmock("next-intl");
+vi.mock("@/app/actions/warehouse/inventory", () => ({
+  createInventoryBrandAction: vi.fn(),
+  createInventoryManufacturerAction: vi.fn(),
+  updateInventoryVariantAction: vi.fn(),
+  updateInventoryVariantOptionsAction: vi.fn(),
+  saveInventoryProductAction: saveProduct,
+  updateInventoryProductImagesAction: vi.fn(),
+  uploadInventoryItemImageAction: vi.fn(),
+  setProductGroupAction: vi.fn(),
+}));
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, href: _href, ...props }: { children: React.ReactNode; href: unknown }) => (
+    <a {...props}>{children}</a>
+  ),
+  useRouter: () => ({ refresh, push: vi.fn() }),
+}));
+vi.mock("react-toastify", () => ({ toast: toastFns }));
+vi.mock("../crm-item-suppliers-panel", () => ({
+  CrmItemSuppliersPanel: () => <div>Dostawcy z CRM</div>,
+}));
+vi.mock("../../../../_components/inventory-rich-text", () => ({
+  InventoryRichTextFormField: ({ name, label }: { name: string; label: string }) => (
+    <textarea name={name} aria-label={label} />
+  ),
+}));
+vi.mock("@/components/warehouse/inventory-image", () => ({
+  InventoryImage: () => null,
+}));
+
+import { InventoryProductEditClient } from "../inventory-product-edit-client";
+
+const UNIT_ID = "11111111-1111-4111-8111-111111111111";
+
+function product(overrides: Partial<InventoryProductDetail> = {}): InventoryProductDetail {
+  return {
+    id: "p-1",
+    row_id: "p-1",
+    name: "Zestaw naprawczy",
+    sku: "ZN-1",
+    product_type: "bundle",
+    status: "active",
+    thumbnail_url: null,
+    variant_count: 1,
+    on_hand_quantity: 0,
+    available_quantity: 0,
+    reserved_total_quantity: 0,
+    blocked_quantity: 0,
+    unit_code: "szt",
+    updated_at: "2026-11-30T00:00:00Z",
+    sales_account_code: null,
+    purchase_account_code: null,
+    tax_code: "VAT7",
+    tax_rate_percent: 7,
+    tags: [],
+    custom_field_values: {},
+    description: null,
+    base_unit_id: UNIT_ID,
+    default_variant_id: "v-1",
+    returnable: true,
+    brand_name: null,
+    manufacturer_name: null,
+    length_value: null,
+    width_value: null,
+    height_value: null,
+    dimension_unit: null,
+    weight_value: null,
+    weight_unit: null,
+    sales_description: "stary opis sprzedaży",
+    purchase_description: null,
+    preferred_supplier_id: "old-supplier",
+    group_id: null,
+    images: [],
+    unit_conversions: [],
+    variants: [
+      {
+        id: "v-1",
+        sku: "ZN-1",
+        name: "Zestaw naprawczy",
+        status: "active",
+        barcode: null,
+        purchase_price: null,
+        sales_price: null,
+        price_currency: "PLN",
+        reorder_point: null,
+        default_supplier_id: null,
+        option_values: [],
+        images: [],
+        is_default: true,
+      },
+    ],
+    ...overrides,
+  } as unknown as InventoryProductDetail;
+}
+
+function renderEdit(item = product()) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="pl" messages={pl}>
+        <InventoryProductEditClient
+          product={item}
+          units={[{ id: UNIT_ID, code: "szt", name: "sztuka" }]}
+          brands={[]}
+          manufacturers={[]}
+          taxRates={[
+            { id: "vat-23", name: "23%", code: "23", rate_percent: 23, is_default: true } as never,
+          ]}
+          customFields={[]}
+          groups={[]}
+          canUseCrm
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  saveProduct.mockResolvedValue({ success: true, data: { id: "p-1" } });
+});
+
+const save = () =>
+  fireEvent.click(document.querySelector<HTMLButtonElement>("button[type=submit]")!);
+
+describe("InventoryProductEditClient", () => {
+  it("keeps a type, VAT, old descriptions and the old supplier it does not show when saving", async () => {
+    renderEdit();
+
+    save();
+
+    await waitFor(() => expect(saveProduct).toHaveBeenCalledTimes(1));
+    expect(saveProduct.mock.calls[0][0]).toMatchObject({
+      product_type: "bundle",
+      tax_code: "VAT7",
+      tax_rate_percent: 7,
+      sales_description: "stary opis sprzedaży",
+      preferred_supplier_id: "old-supplier",
+    });
+    expect(toastFns.success).toHaveBeenCalled();
+  });
+
+  it("saves Typ and Śledzenie as the stored type and the picked VAT rate", async () => {
+    renderEdit(product({ product_type: "stocked" }));
+
+    expect(screen.getByRole("radio", { name: "Magazynowy" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Partie" }));
+    fireEvent.click(screen.getByRole("radio", { name: "23%" }));
+    save();
+
+    await waitFor(() => expect(saveProduct).toHaveBeenCalledTimes(1));
+    expect(saveProduct.mock.calls[0][0]).toMatchObject({
+      product_type: "lot_tracked",
+      tax_code: "23",
+      tax_rate_percent: 23,
+    });
+  });
+
+  it("shows a serialized product as Magazynowy with serial numbers, and hides Śledzenie for a service", () => {
+    renderEdit(product({ product_type: "serialized" }));
+
+    expect(screen.getByRole("radio", { name: "Numery seryjne" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Usługa" }));
+    expect(screen.queryByRole("radio", { name: "Numery seryjne" })).not.toBeInTheDocument();
+  });
+});

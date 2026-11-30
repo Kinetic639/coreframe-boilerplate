@@ -714,6 +714,50 @@ describe("quick import product creation", () => {
     expect(inMock).toHaveBeenCalledWith("id", [OTHER_UNIT_ID]);
   });
 
+  it("ignores product groups: no group rules, no group set, even when a group requires a supplier", async () => {
+    vi.mocked(createClient).mockResolvedValue({
+      from: () => ({
+        select: () => ({ eq: () => ({ in: vi.fn().mockResolvedValue({ data: [] }) }) }),
+      }),
+    } as never);
+    vi.mocked(InventoryProductGroupsService.list).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          id: "g",
+          parent_id: null,
+          name: "Wymaga dostawcy",
+          description: null,
+          color: null,
+          sort_order: 0,
+          settings: { require_supplier: true },
+          fields: [],
+          product_count: 0,
+        },
+      ],
+    });
+    vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          key: "k1",
+          product_id: PRODUCT_ID,
+          variant_id: VARIANT_ID,
+          sku: "NEW-1",
+          product_name: "New part",
+          unit_id: UNIT_ID,
+          existing: false,
+        },
+      ],
+    });
+
+    const result = await createMovementImportProductsAction({ products: [products[0]] });
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductGroupsService.list).not.toHaveBeenCalled();
+    expect(InventoryProductGroupsService.setProductGroup).not.toHaveBeenCalled();
+  });
+
   it("falls back to one-by-one creation when the batch RPC is not deployed", async () => {
     vi.mocked(createClient).mockResolvedValue({} as never);
     vi.mocked(InventoryProductsService.createImportProducts).mockResolvedValue({
