@@ -1,5 +1,6 @@
 "use client";
 
+import { PersonProfileAnchor } from "./person-profile-anchor";
 import * as React from "react";
 import { User } from "lucide-react";
 import type { PopoverContentProps } from "@radix-ui/react-popover";
@@ -161,7 +162,7 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
           {profileHref ? (
-            <a
+            <PersonProfileAnchor
               href={profileHref}
               target="_blank"
               rel="noopener noreferrer"
@@ -169,7 +170,7 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
               className="block rounded-md p-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
             >
               {content}
-            </a>
+            </PersonProfileAnchor>
           ) : (
             <div className="p-3">{content}</div>
           )}

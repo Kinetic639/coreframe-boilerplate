@@ -479,6 +479,40 @@ export class OrgMemberPublicProfileService {
   }
 
   /**
+   * Profile slugs of the organization's active members (all, or the users
+   * given), so links to a person can point at /members/jan-kowalski directly.
+   */
+  static async listProfileSlugs(
+    supabase: SupabaseClient,
+    orgId: string,
+    userIds?: string[]
+  ): Promise<ServiceResult<Map<string, string>>> {
+    const slugs = new Map<string, string>();
+    const ids = userIds ? uniqueUserIds(userIds) : null;
+    if (ids && ids.length === 0) return { success: true, data: slugs };
+
+    const authResult = await authorizeViewer(supabase, orgId);
+    if (!authResult.success) return authResult as { success: false; error: string };
+
+    let query = directoryClient(supabase)
+      .from("organization_members")
+      .select("user_id, profile_slug")
+      .eq("organization_id", orgId)
+      .eq("status", "active")
+      .is("deleted_at", null)
+      .not("profile_slug", "is", null);
+    if (ids) query = query.in("user_id", ids);
+
+    const { data, error } = await query;
+    if (error) return { success: false, error: error.message };
+
+    for (const row of (data ?? []) as { user_id: string; profile_slug: string | null }[]) {
+      if (row.profile_slug) slugs.set(row.user_id, row.profile_slug);
+    }
+    return { success: true, data: slugs };
+  }
+
+  /**
    * The user id behind a profile link segment: a user id as is, or a member's
    * slug looked up in the viewer's organization. Null when no active member has it.
    */

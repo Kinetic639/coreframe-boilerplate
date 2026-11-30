@@ -1,3 +1,4 @@
+import { InventoryProductGroupsService } from "./inventory-product-groups.service";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -28,6 +29,7 @@ import type {
   InventoryUnitConversionRow,
   InventoryUnitRow,
   InventoryVariantOption,
+  InventoryVariantCodeRow,
   InventoryVariantOptionValue,
   UpdateInventoryProductInput,
 } from "@/lib/warehouse/inventory-types";
@@ -56,6 +58,7 @@ export type {
   InventoryTaxRateRow,
   InventoryUnitConversionRow,
   InventoryUnitRow,
+  InventoryVariantCodeRow,
   InventoryVariantOption,
   InventoryVariantOptionValue,
   UpdateInventoryProductInput,
@@ -607,6 +610,8 @@ export class InventoryProductsService {
     const sidePromise = Promise.all([
       InventoryProductsService.listProductImages(supabase, orgId, normalizedProductId),
       InventoryProductsService.listProductUnitConversions(supabase, orgId, normalizedProductId),
+      InventoryProductsService.listProductCodes(supabase, orgId, normalizedProductId),
+      InventoryProductGroupsService.getProductGroupId(supabase, orgId, normalizedProductId),
     ]);
     const { data, error } = await supabase
       .from("inventory_products")
@@ -619,7 +624,7 @@ export class InventoryProductsService {
     if (error) return { success: false, error: error.message };
     if (!data) return { success: true, data: null };
 
-    const [enriched, [images, unitConversions]] = await Promise.all([
+    const [enriched, [images, unitConversions, codes, groupId]] = await Promise.all([
       InventoryProductsService.enrichProducts(supabase, orgId, [data as ProductRow], branchId),
       sidePromise,
     ]);
@@ -651,6 +656,8 @@ export class InventoryProductsService {
         tax_rate_percent: toNullableNumber((data as ProductRow).tax_rate_percent),
         images,
         unit_conversions: unitConversions,
+        codes,
+        group_id: groupId,
         tags: enriched.data[0].tags,
         variants: enriched.data[0].variants,
       },
@@ -2112,6 +2119,105 @@ export class InventoryProductsService {
       sort_order: toNumber(image.sort_order),
       is_primary: Boolean(image.is_primary),
     }));
+  }
+
+  /** Other codes of all the product's variants, oldest first. */
+  static async listProductCodes(
+    supabase: SupabaseClient,
+    orgId: string,
+    productId: string
+  ): Promise<InventoryVariantCodeRow[]> {
+    const { data, error } = await (supabase as any)
+      .from("inventory_variant_codes")
+      .select("id, variant_id, code, note, created_at, inventory_variants!inner(product_id)")
+      .eq("organization_id", orgId)
+      .eq("inventory_variants.product_id", productId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true });
+    // Without the codes migration the card shows no other codes.
+    if (error) return [];
+    return ((data ?? []) as Array<InventoryVariantCodeRow & { inventory_variants?: unknown }>).map(
+      ({ id, variant_id, code, note, created_at }) => ({ id, variant_id, code, note, created_at })
+    );
+  }
+
+  /**
+   * Adds another code to a variant. The database refuses a code that is
+   * already a SKU or another code anywhere in the organization.
+   */
+  static async addVariantCode(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: { product_id: string; variant_id: string; code: string; note?: string | null },
+    userId: string
+  ): Promise<ServiceResult<InventoryVariantCodeRow>> {
+    const client = supabase as any;
+    const { data: variant, error: variantError } = await client
+      .from("inventory_variants")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("product_id", input.product_id)
+      .eq("id", input.variant_id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (variantError) return { success: false, error: variantError.message };
+    if (!variant) return { success: false, error: "Wariant nie należy do tego produktu" };
+
+    const { data, error } = await client
+      .from("inventory_variant_codes")
+      .insert({
+        organization_id: orgId,
+        variant_id: input.variant_id,
+        code: input.code.trim(),
+        note: input.note?.trim() || null,
+        created_by: userId,
+      })
+      .select("id, variant_id, code, note, created_at")
+      .single();
+    if (error) {
+      if (error.code === "23505") {
+        const owner = await InventoryProductsService.checkSkuCollisions(supabase, orgId, [
+          input.code,
+        ]);
+        const hit = owner.success ? owner.data[0] : null;
+        return {
+          success: false,
+          error: hit
+            ? `Kod ${input.code} ma już produkt ${hit.product_name} (${hit.sku})`
+            : `Kod ${input.code} jest już używany`,
+        };
+      }
+      return { success: false, error: error.message };
+    }
+    return { success: true, data: data as InventoryVariantCodeRow };
+  }
+
+  /** Removes another code (soft delete, kept for history). */
+  static async removeVariantCode(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: { product_id: string; code_id: string },
+    userId: string
+  ): Promise<ServiceResult<{ id: string }>> {
+    const client = supabase as any;
+    const { data: row, error: readError } = await client
+      .from("inventory_variant_codes")
+      .select("id, inventory_variants!inner(product_id)")
+      .eq("organization_id", orgId)
+      .eq("id", input.code_id)
+      .eq("inventory_variants.product_id", input.product_id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (readError) return { success: false, error: readError.message };
+    if (!row) return { success: false, error: "Nie znaleziono kodu" };
+
+    const { error } = await client
+      .from("inventory_variant_codes")
+      .update({ deleted_at: new Date().toISOString(), deleted_by: userId })
+      .eq("organization_id", orgId)
+      .eq("id", input.code_id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: { id: input.code_id } };
   }
 
   static async listProductUnitConversions(

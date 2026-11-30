@@ -16,7 +16,25 @@ import { appRead } from "@/lib/read";
 export const mentionsKeys = {
   people: (orgId: string) => ["mentions", "people", orgId] as const,
   access: (orgId: string, keys: string[]) => ["mentions", "access", orgId, keys] as const,
+  profileSlugs: (orgId: string) => ["mentions", "profileSlugs", orgId] as const,
 };
+
+/**
+ * Profile slugs of the organization's members (userId → "jan-kowalski"), one
+ * cached call shared by every mention and avatar card on the page.
+ */
+export function useMemberProfileSlugs(orgId: string | null | undefined) {
+  return useQuery({
+    queryKey: mentionsKeys.profileSlugs(orgId ?? ""),
+    queryFn: async (): Promise<Map<string, string>> => {
+      const result = await appRead("memberProfileSlugs");
+      if (!result.success) throw new Error((result as { error: string }).error);
+      return new Map(Object.entries(result.data));
+    },
+    enabled: !!orgId,
+    staleTime: 10 * 60_000,
+  });
+}
 
 /** Members of the organization that can be mentioned (the caller excluded) */
 export function useMentionPeople(orgId: string | null | undefined) {

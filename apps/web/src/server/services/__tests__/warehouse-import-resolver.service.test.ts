@@ -5,6 +5,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { WarehouseImportResolverService } from "../warehouse-import-resolver.service";
 
+function codesQuery(data: Array<{ variant_id: string; code: string }>, error: unknown = null) {
+  return {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockResolvedValue({ data: error ? null : data, error }),
+  };
+}
+
 describe("WarehouseImportResolverService", () => {
   it("resolves variants by exact SKU before normalized fingerprint fallback", () => {
     const context = {
@@ -183,6 +191,7 @@ describe("WarehouseImportResolverService", () => {
         if (table === "inventory_variants") return variantQuery;
         if (table === "inventory_units") return unitsQuery;
         if (table === "inventory_products") return productsQuery;
+        if (table === "inventory_variant_codes") return codesQuery([]);
         throw new Error(`Unexpected table ${table}`);
       }),
     };
@@ -230,6 +239,7 @@ describe("WarehouseImportResolverService", () => {
         if (table === "inventory_variants") return variantQuery;
         if (table === "inventory_units") return unitsQuery;
         if (table === "inventory_products") return productsQuery;
+        if (table === "inventory_variant_codes") return codesQuery([]);
         throw new Error(`Unexpected table ${table}`);
       }),
     };
@@ -241,6 +251,93 @@ describe("WarehouseImportResolverService", () => {
     expect(WarehouseImportResolverService.resolveVariant(result.data, "SKU-1")).toMatchObject({
       status: "resolved",
       value: { id: "variant-1", product_id: "product-1", unit_id: null },
+    });
+  });
+  it("matches a variant by one of its other codes", async () => {
+    const variantQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockResolvedValue({
+        data: [{ id: "variant-1", product_id: "product-1", sku: "5E3845011ANVB", barcode: null }],
+        error: null,
+      }),
+    };
+    const unitsQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockResolvedValue({
+        data: [{ id: "unit-szt", code: "SZT", name: "sztuka" }],
+        error: null,
+      }),
+    };
+    const productsQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      in: vi
+        .fn()
+        .mockResolvedValue({ data: [{ id: "product-1", base_unit_id: "unit-szt" }], error: null }),
+    };
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === "inventory_variants") return variantQuery;
+        if (table === "inventory_units") return unitsQuery;
+        if (table === "inventory_products") return productsQuery;
+        if (table === "inventory_variant_codes")
+          return codesQuery([{ variant_id: "variant-1", code: "5E3 845 011 A" }]);
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    };
+
+    const result = await WarehouseImportResolverService.buildContext(supabase as never, "org-1");
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(WarehouseImportResolverService.resolveVariant(result.data, "5E3845011-A")).toMatchObject(
+      {
+        status: "resolved",
+        value: { id: "variant-1", sku: "5E3845011ANVB" },
+      }
+    );
+  });
+
+  it("matches by SKU only when the codes table does not exist yet", async () => {
+    const variantQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockResolvedValue({
+        data: [{ id: "variant-1", product_id: "product-1", sku: "SKU-1", barcode: null }],
+        error: null,
+      }),
+    };
+    const unitsQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+    const productsQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      in: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === "inventory_variants") return variantQuery;
+        if (table === "inventory_units") return unitsQuery;
+        if (table === "inventory_products") return productsQuery;
+        if (table === "inventory_variant_codes")
+          return codesQuery([], { code: "42P01", message: "missing" });
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    };
+
+    const result = await WarehouseImportResolverService.buildContext(supabase as never, "org-1");
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(WarehouseImportResolverService.resolveVariant(result.data, "SKU-1")).toMatchObject({
+      status: "resolved",
     });
   });
 });

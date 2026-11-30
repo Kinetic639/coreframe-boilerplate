@@ -17,6 +17,7 @@ import {
   BRANCHES_READ,
 } from "@/lib/constants/permissions";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
+import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import { InventoryProductImportsService } from "@/server/services/inventory-product-imports.service";
 import { InventoryBalancesService } from "@/server/services/inventory-balances.service";
 import { InventoryMovementsService } from "@/server/services/inventory-movements.service";
@@ -45,6 +46,12 @@ import {
   archiveInventoryUnitConversionSchema,
   archiveInventoryUnitSchema,
   addCollectionItemSchema,
+  addInventoryVariantCodeSchema,
+  removeInventoryVariantCodeSchema,
+  createProductGroupSchema,
+  updateProductGroupSchema,
+  archiveProductGroupSchema,
+  setProductGroupSchema,
   acceptBranchTransferSchema,
   assignInventoryVariantGalleryImageSchema,
   adjustStockSchema,
@@ -504,6 +511,41 @@ export async function assignInventoryVariantGalleryImageAction(rawInput: unknown
  * file (a variant gallery shares the product's photo). Best effort: a file that
  * cannot be removed only costs storage, so the save itself never fails on it.
  */
+/**
+ * Parts created while importing a delivery get the delivery's sender (a CRM
+ * counterparty) as their primary supplier. Only counterparties of this
+ * organization are linked; a failure here never fails the import, the part
+ * just stays without a supplier.
+ */
+async function linkImportSuppliers(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  userId: string,
+  links: Array<{ product_id: string; party_id: string }>
+) {
+  if (links.length === 0) return;
+  const partyIds = [...new Set(links.map((link) => link.party_id))];
+  const { data: parties, error } = await supabase
+    .from("crm_parties")
+    .select("id")
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .in("id", partyIds);
+  if (error) return;
+  const known = new Set(((parties ?? []) as Array<{ id: string }>).map((party) => party.id));
+  const rows = links
+    .filter((link) => known.has(link.party_id))
+    .map((link) => ({
+      organization_id: orgId,
+      item_id: link.product_id,
+      party_id: link.party_id,
+      is_primary: true,
+      created_by: userId,
+    }));
+  if (rows.length === 0) return;
+  await supabase.from("warehouse_item_suppliers").insert(rows);
+}
+
 async function removeDeletedImageFiles(
   supabase: Awaited<ReturnType<typeof createClient>>,
   orgId: string,
@@ -546,6 +588,82 @@ async function removeDeletedImageFiles(
     if (files.length > 0) await supabase.storage.from("inventory-item-images").remove(files);
   } catch {
     // Leftover files are swept by scripts/image-backfill; nothing to tell the user.
+  }
+}
+
+/** Adds another code (old supplier code, OE number) to a product's variant. */
+export async function addInventoryVariantCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = addInventoryVariantCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductsService.addVariantCode(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        product_id: parsed.data.product_id,
+        variant_id: parsed.data.variant_id,
+        code: parsed.data.code,
+        note: parsed.data.note,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.code.added",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: {
+          product_id: parsed.data.product_id,
+          variant_id: parsed.data.variant_id,
+          code_id: result.data.id,
+          code: result.data.code,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Removes another code from a product's variant (kept in history). */
+export async function removeInventoryVariantCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = removeInventoryVariantCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductsService.removeVariantCode(
+      supabase,
+      auth.context.app.activeOrgId,
+      { product_id: parsed.data.product_id, code_id: parsed.data.code_id },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.code.removed",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: { product_id: parsed.data.product_id, code_id: parsed.data.code_id },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
   }
 }
 
@@ -3542,6 +3660,17 @@ export async function createMovementImportProductsAction(rawInput: unknown) {
           unitCodes.set(unit.id, unit.code);
         }
       }
+      await linkImportSuppliers(
+        supabase,
+        auth.context.app.activeOrgId,
+        userId,
+        batch.data.flatMap((row) => {
+          const partyId = requested.get(row.key)?.supplier_party_id;
+          return !row.existing && partyId
+            ? [{ product_id: row.product_id, party_id: partyId }]
+            : [];
+        })
+      );
       for (const row of batch.data) {
         const product = requested.get(row.key);
         if (!product) continue;
@@ -3896,4 +4025,188 @@ async function emitMovementEvent(
       status: movement.status,
     },
   });
+}
+
+function groupSettingsInput(settings: {
+  default_product_type?: "stocked" | "consumable" | "service" | null;
+  default_unit_id?: string | null;
+  require_supplier?: boolean | null;
+}) {
+  return {
+    default_product_type: settings?.default_product_type ?? undefined,
+    default_unit_id: settings?.default_unit_id ?? undefined,
+    require_supplier: settings?.require_supplier ?? undefined,
+  };
+}
+
+function groupFieldsInput(fields: Array<{ field_id?: string; is_required?: boolean }> | undefined) {
+  return (fields ?? []).map((field) => ({
+    field_id: field.field_id,
+    is_required: field.is_required ?? false,
+  }));
+}
+
+/** Creates a product group, or a subgroup when parent_id is set. */
+export async function createProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = createProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const settings = groupSettingsInput(parsed.data.settings);
+    const fields = groupFieldsInput(parsed.data.fields);
+    const result = await InventoryProductGroupsService.create(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        parent_id: parsed.data.parent_id ?? null,
+        name: parsed.data.name,
+        description: parsed.data.description ?? null,
+        color: parsed.data.color ?? null,
+        settings,
+        fields,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product_group.created",
+        entityType: "inventory_product_group",
+        entityId: result.data.id,
+        metadata: {
+          group_id: result.data.id,
+          parent_id: parsed.data.parent_id ?? null,
+          name: parsed.data.name,
+          require_supplier: settings.require_supplier,
+          field_count: fields.length,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+export async function updateProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = updateProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const settings = groupSettingsInput(parsed.data.settings);
+    const fields = groupFieldsInput(parsed.data.fields);
+    const result = await InventoryProductGroupsService.update(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.id,
+      {
+        name: parsed.data.name,
+        description: parsed.data.description ?? null,
+        color: parsed.data.color ?? null,
+        settings,
+        fields,
+      },
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product_group.updated",
+        entityType: "inventory_product_group",
+        entityId: parsed.data.id,
+        metadata: {
+          group_id: parsed.data.id,
+          name: parsed.data.name,
+          require_supplier: settings.require_supplier,
+          field_count: fields.length,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Removes a group (kept in history); its products stay without a group. */
+export async function archiveProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = archiveProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductGroupsService.archive(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.id,
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product_group.archived",
+        entityType: "inventory_product_group",
+        entityId: parsed.data.id,
+        metadata: { group_id: parsed.data.id },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/** Moves a product to a group, or takes it out of its group (group_id null). */
+export async function setProductGroupAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = setProductGroupSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient();
+    const result = await InventoryProductGroupsService.setProductGroup(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.product_id,
+      parsed.data.group_id,
+      userId
+    );
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.product.group_changed",
+        entityType: "inventory_product",
+        entityId: parsed.data.product_id,
+        metadata: {
+          product_id: parsed.data.product_id,
+          group_id: parsed.data.group_id,
+          previous_group_id: result.data.previous_group_id,
+        },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
 }

@@ -15,6 +15,8 @@ import { WarehouseLocationLabelSettingsService } from "@/server/services/warehou
 import { WarehouseInventorySettingsClient } from "./warehouse-inventory-settings-client";
 import { LocationLabelDefaultsSettings } from "./_components/location-label-defaults-settings";
 import { BranchCodesSettings } from "./_components/branch-codes-settings";
+import { ProductGroupsSettings } from "./_components/product-groups-settings";
+import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
 import { InventoryCounterpartySettingsService } from "@/server/services/inventory-counterparty-settings.service";
 import { SvwmsCounterpartySettings } from "./_components/svwms-counterparty-settings";
@@ -48,6 +50,7 @@ export default async function WarehouseSettingsPage() {
     svwmsDefaultId,
     partiesResult,
     kindsResult,
+    groupsResult,
   ] = await Promise.all([
     InventoryProductsService.listUnits(supabase, context.app.activeOrgId),
     InventoryProductsService.listUnitConversions(supabase, context.app.activeOrgId),
@@ -69,6 +72,7 @@ export default async function WarehouseSettingsPage() {
       .order("counterparty_number", { ascending: true })
       .limit(500),
     WarehouseLocationKindsService.list(supabase, context.app.activeOrgId),
+    InventoryProductGroupsService.list(supabase, context.app.activeOrgId),
   ]);
   const crmParties = (
     (partiesResult.data ?? []) as Array<{
@@ -91,6 +95,12 @@ export default async function WarehouseSettingsPage() {
         customFields={customFieldsResult.success ? customFieldsResult.data : []}
         taxRates={taxRatesResult.success ? taxRatesResult.data : []}
         tags={tagsResult.success ? tagsResult.data : []}
+        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE)}
+      />
+      <ProductGroupsSettings
+        groups={groupsResult.success ? groupsResult.data : []}
+        customFields={customFieldsResult.success ? customFieldsResult.data : []}
+        units={unitsResult.success ? unitsResult.data : []}
         canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE)}
       />
       <LocationLabelDefaultsSettings
