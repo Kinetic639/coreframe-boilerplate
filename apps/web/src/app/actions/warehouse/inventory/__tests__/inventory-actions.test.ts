@@ -42,11 +42,16 @@ vi.mock("@/server/services/inventory-products.service", () => ({
 
 vi.mock("@/server/services/inventory-product-groups.service", () => ({
   InventoryProductGroupsService: {
+    list: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     archive: vi.fn(),
     setProductGroup: vi.fn(),
   },
+}));
+
+vi.mock("@/server/services/warehouse-item-suppliers.service", () => ({
+  WarehouseItemSuppliersService: { create: vi.fn() },
 }));
 
 vi.mock("@/server/services/inventory-enterprise.service", () => ({
@@ -96,6 +101,12 @@ import { InventoryMovementsService } from "@/server/services/inventory-movements
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
 import { InventoryEnterpriseService } from "@/server/services/inventory-enterprise.service";
 import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
+import { WarehouseItemSuppliersService } from "@/server/services/warehouse-item-suppliers.service";
+import type {
+  InventoryProductGroupField,
+  InventoryProductGroupRow,
+  InventoryProductGroupSettings,
+} from "@/lib/warehouse/inventory-types";
 import {
   MODULE_WAREHOUSE_ACCESS,
   WAREHOUSE_IMPORTS_MANAGE,
@@ -103,6 +114,7 @@ import {
   WAREHOUSE_INVENTORY_OPERATE,
   WAREHOUSE_PRODUCTS_MANAGE,
   WAREHOUSE_READ,
+  CRM_PARTIES_READ,
 } from "@/lib/constants/permissions";
 
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
@@ -1104,5 +1116,193 @@ describe("product groups", () => {
         metadata: expect.objectContaining({ group_id: GROUP_ID, previous_group_id: null }),
       })
     );
+  });
+});
+
+describe("new product form: group, suppliers and other codes", () => {
+  const GROUP_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const PARTY_A = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const PARTY_B = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const FIELD_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  const base = {
+    name: "Szyba czołowa",
+    product_type: "stocked",
+    base_unit_id: UNIT_ID,
+    variants: [{ name: "Szyba czołowa", sku: "5E3845011" }],
+    track_inventory: true,
+  };
+  const groupRow = (
+    settings: InventoryProductGroupSettings,
+    fields: InventoryProductGroupField[] = []
+  ): InventoryProductGroupRow => ({
+    id: GROUP_ID,
+    parent_id: null,
+    name: "Oryginalne z VGP",
+    description: null,
+    color: null,
+    sort_order: 0,
+    settings,
+    fields,
+    product_count: 0,
+  });
+
+  beforeEach(() => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE, CRM_PARTIES_READ]) as never
+    );
+    vi.mocked(InventoryProductsService.createEnhancedProduct).mockResolvedValue({
+      success: true,
+      data: { product_id: PRODUCT_ID, variant_ids: [VARIANT_ID], sku: "5E3845011" },
+    });
+    vi.mocked(InventoryProductGroupsService.setProductGroup).mockResolvedValue({
+      success: true,
+      data: { previous_group_id: null },
+    });
+    vi.mocked(WarehouseItemSuppliersService.create).mockResolvedValue({ success: true, data: [] });
+    vi.mocked(InventoryProductsService.addVariantCode).mockResolvedValue({
+      success: true,
+      data: { id: "code-1", code: "X" },
+    } as never);
+  });
+
+  it("refuses a product without a supplier when its group requires one, before saving", async () => {
+    vi.mocked(InventoryProductGroupsService.list).mockResolvedValue({
+      success: true,
+      data: [groupRow({ require_supplier: true })],
+    });
+
+    const result = await createEnhancedInventoryProductAction({ ...base, group_id: GROUP_ID });
+
+    expect(result).toEqual({
+      success: false,
+      error: "Grupa „Oryginalne z VGP” wymaga dostawcy. Dodaj dostawcę z CRM.",
+    });
+    expect(InventoryProductsService.createEnhancedProduct).not.toHaveBeenCalled();
+  });
+
+  it("refuses a product without a value in a field its group requires", async () => {
+    vi.mocked(InventoryProductGroupsService.list).mockResolvedValue({
+      success: true,
+      data: [groupRow({}, [{ field_id: FIELD_ID, is_required: true, sort_order: 0 }])],
+    });
+
+    const result = await createEnhancedInventoryProductAction({
+      ...base,
+      group_id: GROUP_ID,
+      custom_fields: [{ field_id: FIELD_ID, entity_type: "product", value_text: "  " }],
+    });
+
+    expect(result.success).toBe(false);
+    expect(InventoryProductsService.createEnhancedProduct).not.toHaveBeenCalled();
+  });
+
+  it("does not require a supplier without a group (the quick import path stays as it was)", async () => {
+    const result = await createEnhancedInventoryProductAction(base);
+
+    expect(result.success).toBe(true);
+    expect(InventoryProductGroupsService.list).not.toHaveBeenCalled();
+    expect(InventoryProductGroupsService.setProductGroup).not.toHaveBeenCalled();
+    expect(WarehouseItemSuppliersService.create).not.toHaveBeenCalled();
+  });
+
+  it("sets the group, links CRM suppliers with one primary and adds other codes", async () => {
+    vi.mocked(InventoryProductGroupsService.list).mockResolvedValue({
+      success: true,
+      data: [groupRow({ require_supplier: true })],
+    });
+
+    const result = await createEnhancedInventoryProductAction({
+      ...base,
+      group_id: GROUP_ID,
+      suppliers: [
+        { party_id: PARTY_A, supplier_sku: "CAS-15F6A6", purchase_price: 41, currency_code: "pln" },
+        { party_id: PARTY_B, is_primary: true, lead_time_days: 2 },
+      ],
+      other_codes: ["5E3 845 011 A", "5E3 845 011 A", "OLD-77"],
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: expect.objectContaining({ product_id: PRODUCT_ID, warnings: [] }),
+    });
+    expect(InventoryProductGroupsService.setProductGroup).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      PRODUCT_ID,
+      GROUP_ID,
+      USER_ID
+    );
+    expect(WarehouseItemSuppliersService.create).toHaveBeenCalledTimes(2);
+    expect(WarehouseItemSuppliersService.create).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      expect.objectContaining({
+        item_id: PRODUCT_ID,
+        party_id: PARTY_A,
+        is_primary: false,
+        supplier_sku: "CAS-15F6A6",
+        currency_code: "PLN",
+      })
+    );
+    expect(WarehouseItemSuppliersService.create).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      expect.objectContaining({ party_id: PARTY_B, is_primary: true, lead_time_days: 2 })
+    );
+    expect(InventoryProductsService.addVariantCode).toHaveBeenCalledTimes(2);
+    expect(InventoryProductsService.addVariantCode).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      { product_id: PRODUCT_ID, variant_id: VARIANT_ID, code: "OLD-77", note: null },
+      USER_ID
+    );
+  });
+
+  it("makes the first supplier primary when none is marked", async () => {
+    await createEnhancedInventoryProductAction({
+      ...base,
+      suppliers: [{ party_id: PARTY_A }, { party_id: PARTY_B }],
+    });
+
+    expect(
+      vi.mocked(WarehouseItemSuppliersService.create).mock.calls.map((call) => call[3].is_primary)
+    ).toEqual([true, false]);
+  });
+
+  it("keeps the product and reports a supplier that could not be linked", async () => {
+    vi.mocked(WarehouseItemSuppliersService.create).mockResolvedValue({
+      success: false,
+      error: "Ten kontrahent nie ma roli dostawcy",
+    });
+
+    const result = await createEnhancedInventoryProductAction({
+      ...base,
+      suppliers: [{ party_id: PARTY_A }],
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: expect.objectContaining({
+        warnings: ["Nie dodano dostawcy: Ten kontrahent nie ma roli dostawcy"],
+      }),
+    });
+  });
+
+  it("refuses suppliers without access to CRM counterparties", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext([WAREHOUSE_PRODUCTS_MANAGE]) as never
+    );
+
+    const result = await createEnhancedInventoryProductAction({
+      ...base,
+      suppliers: [{ party_id: PARTY_A }],
+    });
+
+    expect(result.success).toBe(false);
+    expect(InventoryProductsService.createEnhancedProduct).not.toHaveBeenCalled();
   });
 });

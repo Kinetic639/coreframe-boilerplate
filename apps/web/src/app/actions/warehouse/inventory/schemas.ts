@@ -100,6 +100,31 @@ export const createEnhancedInventoryProductSchema = createInventoryProductSchema
   opening_location_id: nullableUuidSchema,
   tags: z.array(z.string().trim().min(1).max(80)).optional().default([]),
   custom_fields: z.array(enhancedCustomFieldValueSchema).optional().default([]),
+  // The product's group: its settings decide e.g. whether a supplier is required.
+  group_id: nullableUuidSchema,
+  // CRM counterparties that deliver the product, linked right after it is created.
+  suppliers: z
+    .array(
+      z.object({
+        party_id: uuidSchema,
+        is_primary: z.boolean().optional().default(false),
+        supplier_sku: z.string().trim().max(120).nullable().optional(),
+        lead_time_days: z.number().int().min(0).nullable().optional(),
+        minimum_order_quantity: z.number().min(0).nullable().optional(),
+        purchase_price: z.number().min(0).nullable().optional(),
+        currency_code: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z]{3}$/, "Waluta to trzy litery, np. PLN")
+          .nullable()
+          .optional(),
+      })
+    )
+    .max(20)
+    .optional()
+    .default([]),
+  // Other codes of the product (old supplier codes, OE numbers), saved on the default variant.
+  other_codes: z.array(z.string().trim().min(1).max(100)).max(30).optional().default([]),
   unit_conversions: z
     .array(
       z.object({

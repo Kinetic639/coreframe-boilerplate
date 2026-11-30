@@ -3,7 +3,11 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { cleanGroupSettings, resolveProductGroup } from "../product-groups";
+import {
+  cleanGroupSettings,
+  productGroupRequirementError,
+  resolveProductGroup,
+} from "../product-groups";
 import type { InventoryProductGroupRow } from "../inventory-types";
 
 function group(overrides: Partial<InventoryProductGroupRow>): InventoryProductGroupRow {
@@ -86,5 +90,48 @@ describe("cleanGroupSettings", () => {
         require_supplier: false,
       })
     ).toEqual({ require_supplier: false });
+  });
+});
+
+describe("productGroupRequirementError", () => {
+  const effective = (
+    settings: Record<string, unknown>,
+    fields: Array<{ field_id: string; is_required: boolean }> = []
+  ) => ({
+    group_id: "g",
+    main_group_id: "g",
+    settings,
+    fields: fields.map((field, index) => ({ ...field, sort_order: index })),
+  });
+
+  it("requires a supplier only when the group says so", () => {
+    expect(
+      productGroupRequirementError(effective({ require_supplier: true }), "Z VGP", {
+        supplierCount: 0,
+        filledFieldIds: [],
+      })
+    ).toBe("Grupa „Z VGP” wymaga dostawcy. Dodaj dostawcę z CRM.");
+    expect(
+      productGroupRequirementError(effective({ require_supplier: true }), "Z VGP", {
+        supplierCount: 1,
+        filledFieldIds: [],
+      })
+    ).toBeNull();
+    expect(
+      productGroupRequirementError(effective({}), "Z VGP", { supplierCount: 0, filledFieldIds: [] })
+    ).toBeNull();
+  });
+
+  it("requires the group's required fields, not its optional ones", () => {
+    const group = effective({}, [
+      { field_id: "oe", is_required: true },
+      { field_id: "fits", is_required: false },
+    ]);
+    expect(
+      productGroupRequirementError(group, "Szyby", { supplierCount: 0, filledFieldIds: [] })
+    ).toBe("Uzupełnij pola wymagane w grupie „Szyby”.");
+    expect(
+      productGroupRequirementError(group, "Szyby", { supplierCount: 0, filledFieldIds: ["oe"] })
+    ).toBeNull();
   });
 });

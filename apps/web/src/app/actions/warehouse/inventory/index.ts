@@ -28,6 +28,9 @@ import {
 import { InventoryMovementImportsService } from "@/server/services/inventory-movement-imports.service";
 import { InventoryEnterpriseService } from "@/server/services/inventory-enterprise.service";
 import { CrmPartiesService } from "@/server/services/crm-parties.service";
+import { WarehouseItemSuppliersService } from "@/server/services/warehouse-item-suppliers.service";
+import { productGroupRequirementError, resolveProductGroup } from "@/lib/warehouse/product-groups";
+import type { InventoryProductGroupEffective } from "@/lib/warehouse/inventory-types";
 import { OrganizationEntityNumbersService } from "@/server/services/organization.service";
 import {
   emitInventoryEvent,
@@ -237,6 +240,98 @@ export async function createInventoryProductAction(rawInput: unknown) {
   }
 }
 
+function hasCustomFieldValue(field: {
+  value_text?: string | null;
+  value_number?: number | null;
+  value_date?: string | null;
+  value_boolean?: boolean | null;
+  value_json?: unknown;
+}) {
+  if (typeof field.value_text === "string" && field.value_text.trim()) return true;
+  if (typeof field.value_number === "number") return true;
+  if (field.value_date) return true;
+  if (field.value_boolean === true) return true;
+  if (Array.isArray(field.value_json)) return field.value_json.length > 0;
+  return field.value_json != null;
+}
+
+/**
+ * What a new product gets after it is created: its group, its CRM suppliers
+ * (exactly one primary) and its other codes. A step that fails does not undo
+ * the product; it comes back as a warning to show.
+ */
+async function completeNewProduct(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  userId: string,
+  input: {
+    productId: string;
+    variantId: string | null;
+    groupId: string | null;
+    suppliers: Array<{
+      party_id?: string;
+      is_primary?: boolean;
+      supplier_sku?: string | null;
+      lead_time_days?: number | null;
+      minimum_order_quantity?: number | null;
+      purchase_price?: number | null;
+      currency_code?: string | null;
+    }>;
+    otherCodes: string[];
+  }
+): Promise<string[]> {
+  const warnings: string[] = [];
+
+  if (input.groupId) {
+    const grouped = await InventoryProductGroupsService.setProductGroup(
+      supabase,
+      orgId,
+      input.productId,
+      input.groupId,
+      userId
+    );
+    if ("error" in grouped) warnings.push(`Nie przypisano grupy: ${grouped.error}`);
+  }
+
+  const seen = new Set<string>();
+  const suppliers = input.suppliers.filter((supplier) => {
+    if (!supplier.party_id || seen.has(supplier.party_id)) return false;
+    seen.add(supplier.party_id);
+    return true;
+  });
+  const primaryIndex = Math.max(
+    suppliers.findIndex((supplier) => supplier.is_primary),
+    0
+  );
+  for (const [index, supplier] of suppliers.entries()) {
+    const linked = await WarehouseItemSuppliersService.create(supabase, orgId, userId, {
+      item_id: input.productId,
+      party_id: supplier.party_id!,
+      is_primary: index === primaryIndex,
+      supplier_sku: supplier.supplier_sku?.trim() || undefined,
+      lead_time_days: supplier.lead_time_days ?? null,
+      minimum_order_quantity: supplier.minimum_order_quantity ?? null,
+      purchase_price: supplier.purchase_price ?? null,
+      currency_code: supplier.currency_code?.trim().toUpperCase() || undefined,
+    });
+    if ("error" in linked) warnings.push(`Nie dodano dostawcy: ${linked.error}`);
+  }
+
+  if (input.variantId) {
+    for (const code of [...new Set(input.otherCodes.map((item) => item.trim()).filter(Boolean))]) {
+      const added = await InventoryProductsService.addVariantCode(
+        supabase,
+        orgId,
+        { product_id: input.productId, variant_id: input.variantId, code, note: null },
+        userId
+      );
+      if ("error" in added) warnings.push(`Nie dodano kodu ${code}: ${added.error}`);
+    }
+  }
+
+  return warnings;
+}
+
 export async function createEnhancedInventoryProductAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
@@ -263,7 +358,35 @@ export async function createEnhancedInventoryProductAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
+    const suppliers = parsed.data.suppliers ?? [];
+    if (suppliers.length > 0 && !hasPermission(auth, CRM_PARTIES_READ)) {
+      return { success: false, error: "Brak uprawnień do kontrahentów z CRM" };
+    }
+
     const supabase = await createClient();
+    const orgId = auth.context.app.activeOrgId;
+
+    // The group's rules are checked before anything is saved.
+    let group: InventoryProductGroupEffective | null = null;
+    if (parsed.data.group_id) {
+      const groups = await InventoryProductGroupsService.list(supabase, orgId);
+      if (!groups.success || !("data" in groups)) {
+        return { success: false, error: "error" in groups ? groups.error : "Nie wczytano grup" };
+      }
+      group = resolveProductGroup(groups.data, parsed.data.group_id);
+      if (!group) {
+        return { success: false, error: "Wybrana grupa nie istnieje albo została usunięta" };
+      }
+      const groupName = groups.data.find((item) => item.id === group!.group_id)?.name ?? "";
+      const groupError = productGroupRequirementError(group, groupName, {
+        supplierCount: suppliers.length,
+        filledFieldIds: (parsed.data.custom_fields ?? [])
+          .filter((field) => field.entity_type === "product" && hasCustomFieldValue(field))
+          .map((field) => field.field_id!),
+      });
+      if (groupError) return { success: false, error: groupError };
+    }
+
     const result = await InventoryProductsService.createEnhancedProduct(
       supabase,
       auth.context.app.activeOrgId,
@@ -351,8 +474,18 @@ export async function createEnhancedInventoryProductAction(rawInput: unknown) {
           product_id: result.data.product_id,
           variant_ids: result.data.variant_ids,
           sku: result.data.sku,
+          group_id: group?.group_id ?? null,
         },
       });
+
+      const warnings = await completeNewProduct(supabase, orgId, userId, {
+        productId: result.data.product_id,
+        variantId: result.data.variant_ids[0] ?? null,
+        groupId: group?.group_id ?? null,
+        suppliers,
+        otherCodes: parsed.data.other_codes ?? [],
+      });
+      return { ...result, data: { ...result.data, warnings } };
     }
 
     return result;
