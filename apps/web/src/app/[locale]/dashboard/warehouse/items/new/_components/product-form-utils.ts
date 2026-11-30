@@ -53,3 +53,16 @@ export function priceSummary(
     markup: purchase > 0 ? round((profit / purchase) * 100, 1) : null,
   };
 }
+
+/** Typ of a stored product type (a bundle is shown as stocked). */
+export function kindFromProductType(type: string | null | undefined): ProductKind {
+  if (type === "consumable" || type === "service") return type;
+  return "stocked";
+}
+
+/** Śledzenie of a stored product type. */
+export function trackingFromProductType(type: string | null | undefined): ProductTracking {
+  if (type === "serialized") return "serial";
+  if (type === "lot_tracked") return "batch";
+  return "none";
+}
