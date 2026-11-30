@@ -31,8 +31,10 @@ import {
 } from "@/server/services/warehouse-item-suppliers.service";
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { InventoryBalancesService } from "@/server/services/inventory-balances.service";
-import { ProductHandlingCard } from "./_components/product-handling-card";
-import { ProductGallery, productGalleryImages } from "../_components/product-gallery";
+import { ProductHandlingCard, type RulePlacement } from "./_components/product-handling-card";
+import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
+import { ProductGallery } from "../_components/product-gallery";
+import { productGalleryImages } from "../_components/product-gallery-images";
 import { ProductStockSummary } from "../_components/product-stock-summary";
 import { ProductCodesSection } from "../_components/product-codes-section";
 import { CopyTextButton } from "../_components/copy-text-button";
@@ -161,6 +163,10 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     stockPromise,
     InventoryProductGroupsService.list(supabase, orgId),
   ]);
+  const rulePlacement =
+    activeBranchId && handlingResult?.success
+      ? await loadRulePlacement(supabase, orgId, activeBranchId, normalizedProductId)
+      : null;
   const productGroups = groupsResult.success ? groupsResult.data : [];
   if (!productResult.success || !productResult.data) notFound();
   const product = productResult.data;
@@ -341,6 +347,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
           handlingMode={handling.handlingMode}
           defaultLocationId={handling.defaultLocationId}
           canManage={canManage}
+          rulePlacement={rulePlacement}
         />
       )}
 
@@ -901,4 +908,53 @@ function formatVariantPrice(
   const value = variant[key];
   if (value == null) return emptyLabel;
   return `${value} ${variant.price_currency ?? ""}`.trim();
+}
+
+/**
+ * The fixed place a location rule gives this product in the branch: a rule
+ * for the product itself, else for its group or main group. Null when there
+ * is none or it cannot be read (the card then simply shows no hint).
+ */
+async function loadRulePlacement(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  branchId: string,
+  productId: string
+): Promise<RulePlacement | null> {
+  const placements = await LocationFixedAssignmentsService.placementsForProducts(
+    supabase,
+    orgId,
+    branchId,
+    [productId]
+  );
+  const placement = placements.success ? placements.data[productId] : undefined;
+  if (!placement) return null;
+  const [locationResult, groupResult] = await Promise.all([
+    supabase
+      .from("warehouse_locations")
+      .select("code, name")
+      .eq("organization_id", orgId)
+      .eq("id", placement.locationId)
+      .is("deleted_at", null)
+      .maybeSingle(),
+    placement.groupId
+      ? supabase
+          .from("inventory_product_groups")
+          .select("name")
+          .eq("organization_id", orgId)
+          .eq("id", placement.groupId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  const location = locationResult.data as { code: string | null; name: string | null } | null;
+  if (locationResult.error || !location) return null;
+  const label =
+    location.code && location.name
+      ? `${location.code} · ${location.name}`
+      : (location.code ?? location.name ?? "—");
+  return {
+    location: label,
+    via: placement.via,
+    groupName: (groupResult.data as { name: string } | null)?.name ?? null,
+  };
 }

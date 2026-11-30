@@ -1842,7 +1842,10 @@ export function InventoryProductCreateClient({
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {tf("noTaxRates")}{" "}
-                  <Link href="/dashboard/warehouse/settings" className="text-primary underline">
+                  <Link
+                    href={{ pathname: "/dashboard/warehouse/settings", query: { tab: "tax" } }}
+                    className="text-primary underline"
+                  >
                     {tf("settings")}
                   </Link>
                 </p>

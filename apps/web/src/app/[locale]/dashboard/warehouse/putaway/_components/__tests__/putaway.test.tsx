@@ -259,6 +259,57 @@ describe("PutawayBoard", () => {
     expect(screen.getByTestId("putaway-section-free")).toBeInTheDocument();
   });
 
+  it("fixed places: a table with where each goes and why, and a filter for them", () => {
+    const glue = item({
+      variantId: "v-glue",
+      sku: "SIKA-225",
+      productName: "Klej",
+      defaultLocation: { id: "bin", code: "SZ-02", name: "Kuweta" },
+      fixedSource: { via: "group", groupName: "Kleje" },
+    });
+    renderBoard([glue, free, bumper]);
+    const fixed = screen.getByTestId("putaway-section-fixed");
+    expect(within(fixed).getByText("SZ-02 · Kuweta")).toBeInTheDocument();
+    expect(within(fixed).getByText('board.viaGroup:{"group":"Kleje"}')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("putaway-place-fixed"));
+    expect(screen.getByTestId("putaway-section-fixed")).toBeInTheDocument();
+    expect(screen.queryByTestId("putaway-section-free")).toBeNull();
+    expect(screen.queryByTestId("putaway-section-new")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("putaway-place-stock"));
+    expect(screen.queryByTestId("putaway-section-fixed")).toBeNull();
+    expect(screen.getByTestId("putaway-section-free")).toBeInTheDocument();
+  });
+
+  it("warns when a location takes only its assigned products", async () => {
+    render(
+      <PutawayBoard
+        branchId="b1"
+        organizationId="o1"
+        receivingLocationId="prz"
+        items={[free]}
+        orders={orders}
+        loadError={false}
+        canOperate
+        onlyAssigned={{ zlc: ["someone-else"] }}
+      />
+    );
+    fireEvent.click(screen.getByTestId("putaway-open"));
+    h.scanLookup.current = {
+      id: "q",
+      token: "t",
+      label: null,
+      status: "active",
+      assignment: { target_type: "warehouse.location", target_id: "zlc" },
+    };
+    fireEvent.click(screen.getByTestId("putaway-scan"));
+    fireEvent.click(screen.getByTestId("fake-scan"));
+    await waitFor(() => expect(h.scanResult.current).toBeNull());
+    expect(screen.getByTestId("putaway-off-fixed")).toHaveTextContent("notAssigned");
+    expect(screen.getByTestId("putaway-confirm").textContent).toBe("confirmAnyway");
+  });
+
   it("links to the putaway history instead of a second tab", () => {
     renderBoard([free]);
     expect(screen.getByTestId("putaway-history-link").getAttribute("href")).toBe(
@@ -389,7 +440,7 @@ describe("PutawayDialog", () => {
       variantId: "v-fixed",
       sku: "FIXED-1",
       defaultLocation: { id: "bin", code: "SZ-02", name: "Kuweta" },
-      fixedByRule: true,
+      fixedSource: { via: "group", groupName: "Kleje" },
     });
     openFor(fixedFree);
     // On its fixed place: no warning.

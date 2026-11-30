@@ -129,7 +129,7 @@ export function ProductGroupDialog({
             {t("noGroup")}
           </Button>
           <Button asChild type="button" variant="ghost">
-            <Link href="/dashboard/warehouse/settings">
+            <Link href={{ pathname: "/dashboard/warehouse/settings", query: { tab: "groups" } }}>
               <Plus className="mr-1.5 size-4" aria-hidden />
               {t("newGroup")}
             </Link>

@@ -52,4 +52,22 @@ describe("ProductHandlingCard", () => {
     );
     expect(screen.getByTestId("product-handling-save")).toBeDisabled();
   });
+
+  it("shows the fixed place a group rule gives the product", () => {
+    render(
+      <ProductHandlingCard
+        productId="p"
+        branchId="b"
+        branchName="CNP Piaseczno"
+        handlingMode="standard"
+        defaultLocationId={null}
+        canManage={false}
+        rulePlacement={{ location: "A-01 · Regał", via: "group", groupName: "Kleje" }}
+      />
+    );
+    expect(screen.getByText("A-01 · Regał")).toBeInTheDocument();
+    const hint = screen.getByTestId("product-handling-rule");
+    expect(hint).toHaveTextContent('rule.group:{"location":"A-01 · Regał","group":"Kleje"}');
+    expect(hint).toHaveTextContent("rule.used");
+  });
 });

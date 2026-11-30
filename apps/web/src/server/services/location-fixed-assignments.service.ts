@@ -20,6 +20,10 @@ export interface FixedAssignment {
 export interface FixedPlacement {
   productId: string;
   locationId: string;
+  /** Whose rule it is: the product's own, or its group's (or the main group's). */
+  via: "product" | "group";
+  /** With via "group": the group whose rule applies. */
+  groupId?: string;
 }
 
 const RULE_COLUMNS =
@@ -250,7 +254,11 @@ export class LocationFixedAssignmentsService {
     const out: Record<string, FixedPlacement> = {};
     for (const row of (data ?? []) as unknown as PlacementRow[]) {
       if (!row.product_id || !usable(row) || out[row.product_id]) continue;
-      out[row.product_id] = { productId: row.product_id, locationId: row.destination_location_id };
+      out[row.product_id] = {
+        productId: row.product_id,
+        locationId: row.destination_location_id,
+        via: "product",
+      };
     }
 
     const missing = unique.filter((id) => !out[id]);
@@ -310,9 +318,106 @@ export class LocationFixedAssignmentsService {
       // A soft-deleted group is not in parentOf, so it gives no suggestion.
       if (!groupId || !parentOf.has(groupId)) continue;
       const parentId = parentOf.get(groupId) ?? null;
-      const locationId =
-        locationOfGroup.get(groupId) ?? (parentId ? locationOfGroup.get(parentId) : undefined);
-      if (locationId) out[productId] = { productId, locationId };
+      const ruleGroup = locationOfGroup.has(groupId)
+        ? groupId
+        : parentId && locationOfGroup.has(parentId)
+          ? parentId
+          : null;
+      if (ruleGroup) {
+        out[productId] = {
+          productId,
+          locationId: locationOfGroup.get(ruleGroup)!,
+          via: "group",
+          groupId: ruleGroup,
+        };
+      }
+    }
+    return { success: true, data: out };
+  }
+
+  /**
+   * Locations that take only their assigned products ("tylko przypisane"),
+   * each with which of `productIds` it takes: assigned directly, through the
+   * product's group, or through that group's main group.
+   */
+  static async onlyAssignedAllowance(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string,
+    productIds: string[]
+  ): Promise<ServiceResult<Record<string, string[]>>> {
+    const { data: locations, error } = await supabase
+      .from("warehouse_locations")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .eq("purpose", "fixed")
+      .eq("only_assigned_items", true)
+      .is("deleted_at", null);
+    if (error) return { success: false, error: error.message };
+    const ids = ((locations ?? []) as { id: string }[]).map((l) => l.id);
+    if (ids.length === 0) return { success: true, data: {} };
+
+    const unique = Array.from(new Set(productIds)).filter(Boolean);
+    const [rulesResult, productsResult] = await Promise.all([
+      supabase
+        .from("inventory_putaway_rules")
+        .select("destination_location_id, product_id, group_id")
+        .eq("organization_id", orgId)
+        .eq("branch_id", branchId)
+        .eq("is_active", true)
+        .is("deleted_at", null)
+        .in("destination_location_id", ids),
+      unique.length
+        ? supabase
+            .from("inventory_products")
+            .select("id, group_id")
+            .eq("organization_id", orgId)
+            .in("id", unique)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (rulesResult.error) return { success: false, error: rulesResult.error.message };
+    if (productsResult.error) return { success: false, error: productsResult.error.message };
+
+    const groupOf = new Map<string, string>();
+    for (const p of (productsResult.data ?? []) as { id: string; group_id: string | null }[]) {
+      if (p.group_id) groupOf.set(p.id, p.group_id);
+    }
+    const parentOf = new Map<string, string | null>();
+    if (groupOf.size) {
+      const { data: groups, error: groupsError } = await supabase
+        .from("inventory_product_groups")
+        .select("id, parent_id")
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .in("id", Array.from(new Set(groupOf.values())));
+      if (groupsError) return { success: false, error: groupsError.message };
+      for (const g of (groups ?? []) as { id: string; parent_id: string | null }[]) {
+        parentOf.set(g.id, g.parent_id);
+      }
+    }
+
+    const out: Record<string, string[]> = Object.fromEntries(ids.map((id) => [id, []]));
+    const rules = (rulesResult.data ?? []) as {
+      destination_location_id: string;
+      product_id: string | null;
+      group_id: string | null;
+    }[];
+    for (const productId of unique) {
+      const groupId = groupOf.get(productId);
+      const groups = new Set<string>();
+      if (groupId && parentOf.has(groupId)) {
+        groups.add(groupId);
+        const parent = parentOf.get(groupId);
+        if (parent) groups.add(parent);
+      }
+      for (const rule of rules) {
+        const takes =
+          rule.product_id === productId || (!!rule.group_id && groups.has(rule.group_id));
+        if (takes && !out[rule.destination_location_id].includes(productId)) {
+          out[rule.destination_location_id].push(productId);
+        }
+      }
     }
     return { success: true, data: out };
   }
@@ -331,7 +436,7 @@ export class LocationFixedAssignmentsService {
     const [byName, bySku] = await Promise.all([
       supabase
         .from("inventory_products")
-        .select("id, name, inventory_variants(sku)")
+        .select("id, name, inventory_variants!inventory_variants_product_fk(sku)")
         .eq("organization_id", orgId)
         .is("deleted_at", null)
         .ilike("name", `%${q}%`)
@@ -339,7 +444,9 @@ export class LocationFixedAssignmentsService {
         .limit(20),
       supabase
         .from("inventory_variants")
-        .select("sku, product_id, inventory_products!inner(id, name, deleted_at)")
+        .select(
+          "sku, product_id, inventory_products!inventory_variants_product_fk!inner(id, name, deleted_at)"
+        )
         .eq("organization_id", orgId)
         .is("inventory_products.deleted_at", null)
         .is("deleted_at", null)
