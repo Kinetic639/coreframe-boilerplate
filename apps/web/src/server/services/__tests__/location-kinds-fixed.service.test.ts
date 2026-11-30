@@ -125,7 +125,7 @@ describe("LocationFixedAssignmentsService", () => {
     );
     expect(res).toEqual({
       success: true,
-      data: { p1: { productId: "p1", locationId: "k12" } },
+      data: { p1: { productId: "p1", locationId: "k12", via: "product" } },
     });
   });
 
@@ -172,8 +172,8 @@ describe("LocationFixedAssignmentsService", () => {
     expect(res).toEqual({
       success: true,
       data: {
-        p1: { productId: "p1", locationId: "own" },
-        p2: { productId: "p2", locationId: "shelf-main" },
+        p1: { productId: "p1", locationId: "own", via: "product" },
+        p2: { productId: "p2", locationId: "shelf-main", via: "group", groupId: "main" },
       },
     });
   });
@@ -196,6 +196,45 @@ describe("LocationFixedAssignmentsService", () => {
     expect(rows).toEqual([
       expect.objectContaining({ group_id: "g2", destination_location_id: "loc" }),
     ]);
+  });
+
+  it("lists which products an only-assigned location takes", async () => {
+    const { supabase } = makeClient([
+      // only-assigned locations
+      { data: [{ id: "k1" }, { id: "k2" }], error: null },
+      // their rules
+      {
+        data: [
+          { destination_location_id: "k1", product_id: "p1", group_id: null },
+          { destination_location_id: "k2", product_id: null, group_id: "main" },
+        ],
+        error: null,
+      },
+      // products
+      {
+        data: [
+          { id: "p1", group_id: null },
+          { id: "p2", group_id: "sub" },
+          { id: "p3", group_id: "other" },
+        ],
+        error: null,
+      },
+      // groups
+      {
+        data: [
+          { id: "sub", parent_id: "main" },
+          { id: "other", parent_id: null },
+        ],
+        error: null,
+      },
+    ]);
+    const res = await LocationFixedAssignmentsService.onlyAssignedAllowance(
+      supabase,
+      "org",
+      "branch",
+      ["p1", "p2", "p3"]
+    );
+    expect(res).toEqual({ success: true, data: { k1: ["p1"], k2: ["p2"] } });
   });
 
   it("asks nothing for an empty product list", async () => {

@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { placementWarning, type OnlyAssigned } from "./putaway-utils";
 import { useWarehouseLocationsQuery } from "@/hooks/queries/warehouse";
 import { putawayFromReceivingAction } from "@/app/actions/warehouse/receiving";
 import {
@@ -44,6 +45,8 @@ type Props = {
    * and after a putaway calls onDone (next item) instead of closing.
    */
   sequence?: { index: number; total: number; onDone: () => void; onSkip: () => void };
+  /** Locations that take only their assigned products (see placementWarning). */
+  onlyAssigned?: OnlyAssigned;
 };
 
 function locationLabel(loc: { code: string | null; name: string | null }) {
@@ -72,6 +75,7 @@ export function PutawayDialog({
   onClose,
   lookupToken,
   sequence,
+  onlyAssigned,
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway.dialog");
   const tErr = useTranslations("modules.warehouse.putaway.errors");
@@ -91,14 +95,9 @@ export function PutawayDialog({
     [locationsQuery.data, receivingLocationId]
   );
   const destination = destinations.find((loc) => loc.id === destinationId) ?? null;
-  // Free stock with a fixed location put somewhere else: say so, then let
-  // the user confirm it on purpose.
-  const offFixed =
-    !!destination &&
-    !!item.defaultLocation &&
-    !item.repairOrderLineId &&
-    item.handlingMode !== "bulk" &&
-    destination.id !== item.defaultLocation.id;
+  // Free stock with a fixed location put somewhere else, or a location that
+  // takes only its assigned products: say so, then let the user confirm.
+  const warning = destination ? placementWarning(item, destination.id, onlyAssigned) : null;
   const parsedQty = Number(quantity.replace(",", "."));
   const qtyValid = Number.isFinite(parsedQty) && parsedQty > 0 && parsedQty <= item.quantity;
 
@@ -246,7 +245,7 @@ export function PutawayDialog({
               </div>
             </div>
 
-            {offFixed && item.defaultLocation ? (
+            {warning ? (
               <div
                 role="alert"
                 className="flex items-start gap-2 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
@@ -254,10 +253,12 @@ export function PutawayDialog({
               >
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
-                  {t("offFixed", {
-                    fixed: locationLabel(item.defaultLocation),
-                    chosen: destination ? locationLabel(destination) : "",
-                  })}
+                  {warning.kind === "offFixed"
+                    ? t("offFixed", {
+                        fixed: locationLabel(warning.fixed),
+                        chosen: destination ? locationLabel(destination) : "",
+                      })
+                    : t("notAssigned", { chosen: destination ? locationLabel(destination) : "" })}
                 </p>
               </div>
             ) : null}
@@ -284,7 +285,7 @@ export function PutawayDialog({
               >
                 {submitting
                   ? t("confirming")
-                  : offFixed
+                  : warning
                     ? t("confirmAnyway")
                     : sequence && sequence.index + 1 < sequence.total
                       ? t("confirmNext")

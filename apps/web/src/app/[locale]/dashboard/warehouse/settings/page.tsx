@@ -13,6 +13,7 @@ import { createClient } from "@/utils/supabase/server";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
 import { WarehouseLocationLabelSettingsService } from "@/server/services/warehouse-location-label-settings.service";
 import { WarehouseInventorySettingsClient } from "./warehouse-inventory-settings-client";
+import { parseSettingsTab } from "./settings-tabs";
 import { LocationLabelDefaultsSettings } from "./_components/location-label-defaults-settings";
 import { BranchCodesSettings } from "./_components/branch-codes-settings";
 import { ProductGroupsSettings } from "./_components/product-groups-settings";
@@ -23,7 +24,13 @@ import { SvwmsCounterpartySettings } from "./_components/svwms-counterparty-sett
 import { LocationKindsSettings } from "./_components/location-kinds-settings";
 import { WarehouseLocationKindsService } from "@/server/services/warehouse-location-kinds.service";
 
-export default async function WarehouseSettingsPage() {
+export default async function WarehouseSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
+  const initialTab = parseSettingsTab(tab);
   const locale = await getLocale();
   const context = await loadDashboardContextV2();
 
@@ -89,44 +96,68 @@ export default async function WarehouseSettingsPage() {
     name: p.legal_name ?? p.display_name,
   }));
 
+  const canManageProducts = checkPermission(
+    context.user.permissionSnapshot,
+    WAREHOUSE_PRODUCTS_MANAGE
+  );
+  const canManageLocations = checkPermission(
+    context.user.permissionSnapshot,
+    WAREHOUSE_LOCATIONS_MANAGE
+  );
+  const canManageSettings = checkPermission(
+    context.user.permissionSnapshot,
+    WAREHOUSE_SETTINGS_MANAGE
+  );
+
   return (
-    <div className="grid gap-6">
-      <WarehouseInventorySettingsClient
-        units={unitsResult.success ? unitsResult.data : []}
-        unitConversions={conversionsResult.success ? conversionsResult.data : []}
-        customFields={customFieldsResult.success ? customFieldsResult.data : []}
-        taxRates={taxRatesResult.success ? taxRatesResult.data : []}
-        tags={tagsResult.success ? tagsResult.data : []}
-        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE)}
-      />
-      <ProductGroupsSettings
-        groups={groupsResult.success ? groupsResult.data : []}
-        customFields={customFieldsResult.success ? customFieldsResult.data : []}
-        units={unitsResult.success ? unitsResult.data : []}
-        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_PRODUCTS_MANAGE)}
-      />
-      <LocationLabelDefaultsSettings
-        initialConfig={
-          labelSettingsResult.success ? (labelSettingsResult.data?.label_config ?? null) : null
-        }
-        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)}
-      />
-      <LocationKindsSettings
-        kinds={kindsResult.success ? kindsResult.data : []}
-        usage={kindUsageResult.success ? kindUsageResult.data : {}}
-        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_MANAGE)}
-      />
-      <SvwmsCounterpartySettings
-        parties={crmParties}
-        currentPartyId={
-          svwmsDefaultId && crmParties.some((p) => p.id === svwmsDefaultId) ? svwmsDefaultId : null
-        }
-        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_SETTINGS_MANAGE)}
-      />
-      <BranchCodesSettings
-        branches={branchesResult.success ? branchesResult.data : []}
-        canManage={checkPermission(context.user.permissionSnapshot, WAREHOUSE_SETTINGS_MANAGE)}
-      />
-    </div>
+    <WarehouseInventorySettingsClient
+      units={unitsResult.success ? unitsResult.data : []}
+      unitConversions={conversionsResult.success ? conversionsResult.data : []}
+      customFields={customFieldsResult.success ? customFieldsResult.data : []}
+      taxRates={taxRatesResult.success ? taxRatesResult.data : []}
+      tags={tagsResult.success ? tagsResult.data : []}
+      canManage={canManageProducts}
+      initialTab={initialTab}
+      groupsPanel={
+        <ProductGroupsSettings
+          groups={groupsResult.success ? groupsResult.data : []}
+          customFields={customFieldsResult.success ? customFieldsResult.data : []}
+          units={unitsResult.success ? unitsResult.data : []}
+          canManage={canManageProducts}
+        />
+      }
+      locationsPanel={
+        <>
+          <LocationKindsSettings
+            kinds={kindsResult.success ? kindsResult.data : []}
+            usage={kindUsageResult.success ? kindUsageResult.data : {}}
+            canManage={canManageLocations}
+          />
+          <LocationLabelDefaultsSettings
+            initialConfig={
+              labelSettingsResult.success ? (labelSettingsResult.data?.label_config ?? null) : null
+            }
+            canManage={canManageLocations}
+          />
+        </>
+      }
+      generalPanel={
+        <>
+          <SvwmsCounterpartySettings
+            parties={crmParties}
+            currentPartyId={
+              svwmsDefaultId && crmParties.some((p) => p.id === svwmsDefaultId)
+                ? svwmsDefaultId
+                : null
+            }
+            canManage={canManageSettings}
+          />
+          <BranchCodesSettings
+            branches={branchesResult.success ? branchesResult.data : []}
+            canManage={canManageSettings}
+          />
+        </>
+      }
+    />
   );
 }

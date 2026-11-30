@@ -71,6 +71,14 @@ export default async function PutawayPage() {
   // location of its product or its product group, when there is one. A
   // failed read only loses the suggestion.
   items = await withFixedLocations(supabase, context.app.activeOrgId, branchId, items);
+  // Locations that take only their assigned products: which waiting products
+  // each takes. Without it the warning is simply not shown.
+  const onlyAssigned = await LocationFixedAssignmentsService.onlyAssignedAllowance(
+    supabase,
+    context.app.activeOrgId,
+    branchId,
+    items.map((i) => i.productId)
+  );
   const orderIds = [
     ...new Set(items.map((i) => i.repairOrderId).filter((id): id is string => !!id)),
   ];
@@ -155,6 +163,7 @@ export default async function PutawayPage() {
       transfers={transfers.success ? transfers.data : { incoming: [], toSend: [], outgoing: [] }}
       transfersLoadError={!transfers.success}
       branches={(branches.success ? branches.data : []).filter((b) => b.id !== branchId)}
+      onlyAssigned={onlyAssigned.success ? onlyAssigned.data : {}}
     />
   );
 }
@@ -176,24 +185,46 @@ async function withFixedLocations(
   if (!placements.success) return items;
   const locationIds = [...new Set(Object.values(placements.data).map((p) => p.locationId))];
   if (locationIds.length === 0) return items;
-  const { data, error } = await supabase
-    .from("warehouse_locations")
-    .select("id, code, name")
-    .eq("organization_id", orgId)
-    .eq("branch_id", branchId)
-    .is("deleted_at", null)
-    .in("id", locationIds);
-  if (error) return items;
+  const groupIds = [
+    ...new Set(Object.values(placements.data).flatMap((p) => (p.groupId ? [p.groupId] : []))),
+  ];
+  const [locationsResult, groupsResult] = await Promise.all([
+    supabase
+      .from("warehouse_locations")
+      .select("id, code, name")
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .is("deleted_at", null)
+      .in("id", locationIds),
+    groupIds.length
+      ? supabase
+          .from("inventory_product_groups")
+          .select("id, name")
+          .eq("organization_id", orgId)
+          .in("id", groupIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (locationsResult.error) return items;
   const byId = new Map(
-    ((data ?? []) as { id: string; code: string | null; name: string | null }[]).map((l) => [
-      l.id,
-      l,
-    ])
+    (
+      (locationsResult.data ?? []) as { id: string; code: string | null; name: string | null }[]
+    ).map((l) => [l.id, l])
+  );
+  const groupName = new Map(
+    ((groupsResult.data ?? []) as { id: string; name: string }[]).map((g) => [g.id, g.name])
   );
   return items.map((item) => {
     if (item.defaultLocation || item.repairOrderId || item.internalOrder) return item;
     const placement = placements.data[item.productId];
     const location = placement ? byId.get(placement.locationId) : undefined;
-    return location ? { ...item, defaultLocation: location, fixedByRule: true } : item;
+    if (!placement || !location) return item;
+    return {
+      ...item,
+      defaultLocation: location,
+      fixedSource: {
+        via: placement.via,
+        groupName: placement.groupId ? (groupName.get(placement.groupId) ?? null) : null,
+      },
+    };
   });
 }

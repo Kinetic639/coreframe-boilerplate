@@ -3333,7 +3333,8 @@
           "skip": "Pomiń",
           "confirmNext": "Rozłóż i dalej",
           "offFixed": "Ten produkt ma stałe miejsce {fixed}, a wybrano {chosen}. Odłóż go na stałe miejsce albo potwierdź, że kładziesz gdzie indziej.",
-          "confirmAnyway": "Odłóż mimo to"
+          "confirmAnyway": "Odłóż mimo to",
+          "notAssigned": "{chosen} przyjmuje tylko przypisane produkty, a ten do nich nie należy. Wybierz inne miejsce albo potwierdź, że kładziesz go tutaj."
         },
         "errors": {
           "unauthorized": "Nie masz uprawnień do rozlokowania w tym oddziale.",
@@ -3434,7 +3435,10 @@
           "offline": "Brak połączenia — zeskanuj jeszcze raz.",
           "looseLoading": "Luzem tutaj",
           "looseLoadingHint": "Sprawdzam, co tu leży…",
-          "locationInBranch": "Ta etykieta jest z oddziału {branch} — aktywny jest inny oddział. Zeskanuj etykietę z tego oddziału albo przełącz oddział."
+          "locationInBranch": "Ta etykieta jest z oddziału {branch} — aktywny jest inny oddział. Zeskanuj etykietę z tego oddziału albo przełącz oddział.",
+          "notAssignedHere": "Ta lokalizacja przyjmuje tylko przypisane produkty",
+          "offFixedPicked": "{count, plural, one {# zaznaczona część ma} few {# zaznaczone części mają} other {# zaznaczonych części ma}} swoje miejsce gdzie indziej. Możesz je odznaczyć albo odłożyć tutaj świadomie.",
+          "putLooseAnyway": "Odłóż mimo to ({count})"
         },
         "changes": {
           "range": {
@@ -3494,7 +3498,17 @@
           "internalExternal": "ZW w AutoStacji: {number}",
           "internalShip": "Wyślij",
           "internalInTransit": "w drodze ({number}) — czeka na zatwierdzenie odbiorcy",
-          "internalHeld": "wstrzymane ({number}) — szkic MMJ-, nie wysłane"
+          "internalHeld": "wstrzymane ({number}) — szkic MMJ-, nie wysłane",
+          "placeFilter": "Pokaż",
+          "placeAll": "Wszystko",
+          "placeFixed": "Do stałych miejsc",
+          "placeStock": "Na magazyn",
+          "colProduct": "Produkt",
+          "colQuantity": "Ilość",
+          "colDelivery": "Dostawa",
+          "colFixed": "Stałe miejsce",
+          "viaGroup": "grupa {group}",
+          "viaProduct": "produkt"
         },
         "transfers": {
           "incomingTitle": "Przychodzące z innych jednostek (MMJ+ w drodze)",
@@ -7940,7 +7954,13 @@
         "save": "Zapisz",
         "saving": "Zapisywanie…",
         "saved": "Zapisano sposób obsługi części.",
-        "saveError": "Nie udało się zapisać."
+        "saveError": "Nie udało się zapisać.",
+        "rule": {
+          "product": "Lokalizacja {location} ma ten produkt przypisany jako stałe miejsce.",
+          "group": "Grupa {group} ma stałe miejsce w {location}.",
+          "used": "Rozlokowanie podpowiada to miejsce, dopóki nie wybierzesz innego powyżej.",
+          "overridden": "Wybrana tu lokalizacja ma pierwszeństwo."
+        }
       },
       "stockByLocation": {
         "title": "Stany w lokalizacjach",
@@ -8602,7 +8622,7 @@
     },
     "settings": {
       "title": "Ustawienia magazynu",
-      "description": "Konfiguruj jednostki produktów, przeliczniki jednostek, stawki podatkowe, tagi i pola własne.",
+      "description": "Jednostki, podatki, tagi, grupy produktów, lokalizacje i pola własne w jednym miejscu.",
       "units": "Jednostki",
       "unitsDescription": "Jednostki bazowe używane przez produkty i pliki importu.",
       "metricPresets": "Presety metryczne",
@@ -8659,7 +8679,16 @@
       "taxAdded": "Dodano {count} presetów podatkowych.",
       "taxAlreadyExist": "Wszystkie presety podatkowe już istnieją.",
       "tagCreateFailed": "Nie udało się utworzyć tagu.",
-      "tagCreated": "Tag utworzony."
+      "tagCreated": "Tag utworzony.",
+      "tabs": {
+        "units": "Jednostki",
+        "tax": "Podatki",
+        "tags": "Tagi",
+        "groups": "Grupy produktów",
+        "locations": "Lokalizacje",
+        "fields": "Pola własne",
+        "general": "Ogólne"
+      }
     },
     "customFields": {
       "title": "Pola własne",

@@ -3362,7 +3362,8 @@
           "skip": "Skip",
           "confirmNext": "Put away, next",
           "offFixed": "This product's fixed location is {fixed}, but {chosen} is chosen. Put it in its fixed location, or confirm you are putting it elsewhere.",
-          "confirmAnyway": "Put away anyway"
+          "confirmAnyway": "Put away anyway",
+          "notAssigned": "{chosen} takes only its assigned products, and this one is not among them. Choose another place, or confirm you are putting it here."
         },
         "errors": {
           "unauthorized": "You are not allowed to put away stock in this branch.",
@@ -3463,7 +3464,10 @@
           "offline": "No connection — scan again.",
           "looseLoading": "Loose here",
           "looseLoadingHint": "Checking what lies here…",
-          "locationInBranch": "This label belongs to branch {branch} — another branch is active. Scan a label of this branch or switch branch."
+          "locationInBranch": "This label belongs to branch {branch} — another branch is active. Scan a label of this branch or switch branch.",
+          "notAssignedHere": "This location takes only its assigned products",
+          "offFixedPicked": "{count, plural, one {# ticked part has} other {# ticked parts have}} a place elsewhere. Untick them, or put them here on purpose.",
+          "putLooseAnyway": "Put here anyway ({count})"
         },
         "changes": {
           "range": {
@@ -3523,7 +3527,17 @@
           "internalExternal": "AutoStacja ZW: {number}",
           "internalShip": "Ship",
           "internalInTransit": "in transit ({number}) — waiting for the receiver",
-          "internalHeld": "held ({number}) — MMJ- draft, not sent"
+          "internalHeld": "held ({number}) — MMJ- draft, not sent",
+          "placeFilter": "Show",
+          "placeAll": "All",
+          "placeFixed": "To fixed places",
+          "placeStock": "To stock",
+          "colProduct": "Product",
+          "colQuantity": "Quantity",
+          "colDelivery": "Delivery",
+          "colFixed": "Fixed place",
+          "viaGroup": "group {group}",
+          "viaProduct": "product"
         },
         "transfers": {
           "incomingTitle": "Arriving from other units (MMJ+ in transit)",
@@ -7857,7 +7871,13 @@
         "save": "Save",
         "saving": "Saving…",
         "saved": "Product handling saved.",
-        "saveError": "Could not save."
+        "saveError": "Could not save.",
+        "rule": {
+          "product": "Location {location} has this product assigned as its fixed place.",
+          "group": "Group {group} has its fixed place in {location}.",
+          "used": "Putaway suggests this place unless you choose another one above.",
+          "overridden": "The location chosen here takes precedence."
+        }
       },
       "stockByLocation": {
         "title": "Stock by location",
@@ -8519,7 +8539,7 @@
     },
     "settings": {
       "title": "Inventory settings",
-      "description": "Configure product units, unit conversions, tax presets, tags, and custom item fields.",
+      "description": "Units, taxes, tags, product groups, locations and custom fields in one place.",
       "units": "Units",
       "unitsDescription": "Base units used by products and import files.",
       "metricPresets": "Metric presets",
@@ -8576,7 +8596,16 @@
       "taxAdded": "Added {count} tax presets.",
       "taxAlreadyExist": "All tax presets already exist.",
       "tagCreateFailed": "Could not create tag.",
-      "tagCreated": "Tag created."
+      "tagCreated": "Tag created.",
+      "tabs": {
+        "units": "Units",
+        "tax": "Taxes",
+        "tags": "Tags",
+        "groups": "Product groups",
+        "locations": "Locations",
+        "fields": "Custom fields",
+        "general": "General"
+      }
     },
     "customFields": {
       "title": "Custom fields",
