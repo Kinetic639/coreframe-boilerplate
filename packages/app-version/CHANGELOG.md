@@ -1,5 +1,11 @@
 # @repo/app-version
 
+## 1.6.1 (2026-11-30)
+
+### Poprawki
+
+- Formularz edycji produktu ma teraz ten sam układ co formularz dodawania: lista sekcji z przyciskiem „Zapisz zmiany” z boku, karty sekcji, duże kafelki zdjęć, ceny z marżą, kody, warianty w tabeli i zwinięte sekcje dodatkowe. SKU, ceny i warianty zapisują się jednym przyciskiem razem z produktem. Naprawiono też rozjeżdżanie się strony po dodaniu zdjęć w formularzu dodawania produktu.
+
 ## 1.6.0 (2026-11-30)
 
 ### Nowe funkcje

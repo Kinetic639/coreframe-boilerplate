@@ -1,54 +1,78 @@
 "use client";
 
-import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
-import { useMemo, useState, useTransition } from "react";
-import { InventoryImage } from "@/components/warehouse/inventory-image";
+import { useMemo, useRef, useState, useTransition } from "react";
+import type { DragEvent, ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { mapWithConcurrency } from "@/lib/utils/concurrency";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  ImageIcon,
+  Plus,
+  Star,
+  Tag,
+  X,
+} from "lucide-react";
 import { toast } from "react-toastify";
 import { Link, useRouter } from "@/i18n/navigation";
 import {
-  createInventoryBrandAction,
-  createInventoryManufacturerAction,
+  addInventoryVariantCodeAction,
+  removeInventoryVariantCodeAction,
+  saveInventoryProductAction,
+  setProductGroupAction,
+  updateInventoryProductImagesAction,
   updateInventoryVariantAction,
   updateInventoryVariantOptionsAction,
-  saveInventoryProductAction,
-  updateInventoryProductImagesAction,
   uploadInventoryItemImageAction,
 } from "@/app/actions/warehouse/inventory";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { InventoryRichTextFormField } from "../../../_components/inventory-rich-text";
-import { inventoryProductKeys } from "../../../_components/inventory-product-query";
+import { InventoryImage } from "@/components/warehouse/inventory-image";
+import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
+import { mapWithConcurrency } from "@/lib/utils/concurrency";
+import { resolveProductGroup } from "@/lib/warehouse/product-groups";
 import type {
   InventoryCustomFieldDefinition,
   InventoryMasterDataRow,
   InventoryProductDetail,
+  InventoryProductGroupRow,
   InventoryProductImageRow,
   InventoryProductUnitConversionRow,
   InventoryTaxRateRow,
+  InventoryVariantCodeRow,
 } from "@/lib/warehouse/inventory-types";
 import { cn } from "@/utils";
-import { CrmItemSuppliersPanel } from "./crm-item-suppliers-panel";
-import type { InventoryProductGroupRow } from "@/lib/warehouse/inventory-types";
-import { ProductGroupPicker } from "../../_components/product-group-picker";
-import { Segmented } from "../../../new/_components/product-form-parts";
+import { InventoryRichTextFormField } from "../../../_components/inventory-rich-text";
+import { inventoryProductKeys } from "../../../_components/inventory-product-query";
 import {
+  FieldError,
+  FoldCard,
+  FormCard,
+  FormField,
+  SectionNav,
+  Segmented,
+  type SectionStatus,
+} from "../../../new/_components/product-form-parts";
+import { ProductGroupDialog } from "../../../new/_components/product-group-dialog";
+import {
+  formatMoney,
   kindFromProductType,
+  parseMoney,
+  priceSummary,
   productTypeFor,
   trackingFromProductType,
   type ProductKind,
   type ProductTracking,
 } from "../../../new/_components/product-form-utils";
+import { CrmItemSuppliersPanel } from "./crm-item-suppliers-panel";
 
 type UnitOption = { id: string; code: string; name: string };
-type CustomFieldTarget = "product" | "variant";
+type ProductStatus = "active" | "discontinued" | "archived";
 type VariantDraft = {
   sku: string;
   name: string;
-  status: "active" | "archived" | "discontinued";
+  status: ProductStatus;
   barcode: string;
   purchase_price: string;
   sales_price: string;
@@ -57,9 +81,34 @@ type VariantDraft = {
   default_supplier_id: string;
   options_text: string;
 };
+type ConversionDraft = InventoryProductUnitConversionRow & { draftId: string; factorText: string };
+
+type SectionId =
+  | "basics"
+  | "photos"
+  | "prices"
+  | "fields"
+  | "codes"
+  | "stock"
+  | "variants"
+  | "units"
+  | "dimensions"
+  | "suppliers"
+  | "accounting"
+  | "description";
+
+type FormIssue = { section: SectionId; field?: string; message: string };
+
+const FOLD_SECTIONS: SectionId[] = [
+  "units",
+  "dimensions",
+  "suppliers",
+  "accounting",
+  "description",
+];
 
 const selectClass =
-  "h-9 rounded-md border border-input bg-background px-3 pr-9 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-10 rounded-md border border-input bg-background px-3 pr-9 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const MAX_ITEM_IMAGE_BYTES = 5 * 1024 * 1024;
 
 type DroppedFileSystemEntry = {
@@ -78,7 +127,7 @@ type DataTransferItemWithEntry = DataTransferItem & {
   webkitGetAsEntry?: () => DroppedFileSystemEntry | null;
 };
 
-function n(value: number | null) {
+function n(value: number | null | undefined) {
   return value == null ? "" : String(value);
 }
 
@@ -87,17 +136,21 @@ function textOrNull(value: FormDataEntryValue | null) {
   return text || null;
 }
 
-function numberOrNull(value: FormDataEntryValue | null) {
-  const text = String(value ?? "").trim();
+function numberOrNull(value: FormDataEntryValue | string | null) {
+  const text = String(value ?? "")
+    .replace(/\s/g, "")
+    .replace(",", ".");
   if (!text) return null;
   const number = Number(text);
   return Number.isFinite(number) ? number : null;
 }
 
 function formatVariantOptions(
-  options: InventoryProductDetail["variants"][number]["option_values"]
+  options: InventoryProductDetail["variants"][number]["option_values"] | undefined
 ) {
-  return options.map((option) => `${option.option_group_name}: ${option.value}`).join(" | ");
+  return (options ?? [])
+    .map((option) => `${option.option_group_name}: ${option.value}`)
+    .join(" | ");
 }
 
 function parseVariantOptions(value: string) {
@@ -133,11 +186,9 @@ async function filesFromEntry(entry: DroppedFileSystemEntry): Promise<File[]> {
       )
     );
   }
-
   if (!entry.isDirectory || !entry.createReader) return [];
   const reader = entry.createReader();
   const files: File[] = [];
-
   while (true) {
     const entries = await new Promise<DroppedFileSystemEntry[]>((resolve) =>
       reader.readEntries(resolve, () => resolve([]))
@@ -146,7 +197,6 @@ async function filesFromEntry(entry: DroppedFileSystemEntry): Promise<File[]> {
     const nested = await Promise.all(entries.map(filesFromEntry));
     files.push(...nested.flat());
   }
-
   return files;
 }
 
@@ -159,9 +209,7 @@ async function imageFilesFromDataTransfer(dataTransfer: DataTransfer): Promise<F
       | undefined;
     if (entry) entries.push(entry);
   }
-
   if (entries.length === 0) return Array.from(dataTransfer.files ?? []);
-
   const files = await Promise.all(entries.map(filesFromEntry));
   return files.flat();
 }
@@ -193,6 +241,32 @@ function customFieldPayload(
   return value ? { ...base, value_text: String(value) } : base;
 }
 
+function variantDraftOf(variant: InventoryProductDetail["variants"][number]): VariantDraft {
+  return {
+    sku: variant.sku,
+    name: variant.name,
+    status: (variant.status as ProductStatus) ?? "active",
+    barcode: variant.barcode ?? "",
+    purchase_price: n(variant.purchase_price),
+    sales_price: n(variant.sales_price),
+    price_currency: variant.price_currency ?? "PLN",
+    reorder_point: n(variant.reorder_point),
+    default_supplier_id: variant.default_supplier_id ?? "",
+    options_text: formatVariantOptions(variant.option_values),
+  };
+}
+
+const sameDraft = (a: VariantDraft, b: VariantDraft) =>
+  (Object.keys(a) as Array<keyof VariantDraft>).every(
+    (key) => String(a[key]).trim() === String(b[key]).trim()
+  );
+
+/**
+ * Editing a product, in the same layout as creating one: sections in cards, a
+ * list of sections with the save button beside them, optional parts folded.
+ * Product data and variants save together with one button; photos, other codes
+ * and CRM suppliers save at once, because they are separate records.
+ */
 export function InventoryProductEditClient({
   product,
   units,
@@ -214,59 +288,65 @@ export function InventoryProductEditClient({
 }) {
   const t = useTranslations("warehouseInventory.edit");
   const tf = useTranslations("warehouseInventory.productForm");
+  const te = useTranslations("warehouseInventory.productForm.editForm");
   const tc = useTranslations("warehouseInventory.common");
   const tCreate = useTranslations("warehouseInventory.create");
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
-  const [tags, setTags] = useState(product.tags);
-  const [tagDraft, setTagDraft] = useState("");
-  const [images, setImages] = useState(product.images.filter((image) => !image.variant_id));
-  const [variantImages, setVariantImages] = useState(
-    product.images.filter((image) => image.variant_id)
+  const [message, setMessage] = useState<string | null>(null);
+  const [issues, setIssues] = useState<FormIssue[]>([]);
+  const [openFolds, setOpenFolds] = useState<Set<SectionId>>(new Set());
+
+  const [name, setName] = useState(product.name);
+  const [status, setStatus] = useState<ProductStatus>(
+    (["active", "discontinued", "archived"] as const).includes(product.status as ProductStatus)
+      ? (product.status as ProductStatus)
+      : "active"
   );
-  const [unitConversions, setUnitConversions] = useState<
-    Array<InventoryProductUnitConversionRow & { draftId: string; factorText: string }>
-  >(
-    product.unit_conversions.map((conversion) => ({
+  const [unitId, setUnitId] = useState(product.base_unit_id);
+  const [kind, setKind] = useState<ProductKind>(kindFromProductType(product.product_type));
+  const [tracking, setTracking] = useState<ProductTracking>(
+    trackingFromProductType(product.product_type)
+  );
+  // A type the form cannot show (e.g. a bundle) is kept until Typ or Śledzenie is changed.
+  const [typeTouched, setTypeTouched] = useState(false);
+  const [groupId, setGroupId] = useState<string | null>(product.group_id ?? null);
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const [tags, setTags] = useState(product.tags ?? []);
+
+  const [images, setImages] = useState((product.images ?? []).filter((image) => !image.variant_id));
+  const [variantImages, setVariantImages] = useState(
+    (product.images ?? []).filter((image) => image.variant_id)
+  );
+  const [codes, setCodes] = useState<InventoryVariantCodeRow[]>(product.codes ?? []);
+  const [codeDraft, setCodeDraft] = useState("");
+  const [unitConversions, setUnitConversions] = useState<ConversionDraft[]>(
+    (product.unit_conversions ?? []).map((conversion) => ({
       ...conversion,
       draftId: conversion.id,
       factorText: String(conversion.factor),
     }))
   );
-  const [brandOptions, setBrandOptions] = useState(brands);
-  const [manufacturerOptions, setManufacturerOptions] = useState(manufacturers);
-  const [brandDraft, setBrandDraft] = useState("");
-  const [manufacturerDraft, setManufacturerDraft] = useState("");
-  const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>(() =>
-    Object.fromEntries(
-      product.variants.map((variant) => [
-        variant.id,
-        {
-          sku: variant.sku,
-          name: variant.name,
-          status: variant.status as VariantDraft["status"],
-          barcode: variant.barcode ?? "",
-          purchase_price: n(variant.purchase_price),
-          sales_price: n(variant.sales_price),
-          price_currency: variant.price_currency ?? "PLN",
-          reorder_point: n(variant.reorder_point),
-          default_supplier_id: variant.default_supplier_id ?? "",
-          options_text: formatVariantOptions(variant.option_values),
-        },
-      ])
-    )
+
+  const originalDrafts = useMemo(
+    () =>
+      Object.fromEntries(product.variants.map((variant) => [variant.id, variantDraftOf(variant)])),
+    [product.variants]
   );
-  const hasVisibleVariants = product.variant_count > 1;
+  const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>(originalDrafts);
+  const hasVariants = product.variant_count > 1 || product.variants.length > 1;
   const defaultVariant =
     product.variants.find((variant) => variant.id === product.default_variant_id) ??
     product.variants.find((variant) => variant.is_default) ??
     product.variants[0] ??
     null;
-  const defaultVariantDraft = defaultVariant ? variantDrafts[defaultVariant.id] : null;
+  const simple = !hasVariants && defaultVariant ? variantDrafts[defaultVariant.id] : null;
+
   const productCustomFields = customFields.filter((field) => field.entity_type === "product");
   const variantCustomFields = customFields.filter((field) => field.entity_type === "variant");
+
   const selectedTaxPresetId =
     taxRates.find(
       (tax) =>
@@ -274,56 +354,143 @@ export function InventoryProductEditClient({
         Number(tax.rate_percent) === Number(product.tax_rate_percent)
     )?.id ?? "";
   const [taxRateId, setTaxRateId] = useState(selectedTaxPresetId);
-  const taxRate = taxRates.find((tax) => tax.id === taxRateId) ?? null;
   // Rates outside the list (typed by hand earlier) are kept until another rate is picked.
   const [taxTouched, setTaxTouched] = useState(false);
-  const [kind, setKind] = useState<ProductKind>(kindFromProductType(product.product_type));
-  const [tracking, setTracking] = useState<ProductTracking>(
-    trackingFromProductType(product.product_type)
-  );
-  // A type the form cannot show (e.g. a bundle) is kept until Typ or Śledzenie is changed.
-  const [typeTouched, setTypeTouched] = useState(false);
+  const taxRate = taxRates.find((tax) => tax.id === taxRateId) ?? null;
+  const vatPercent = taxTouched
+    ? (taxRate?.rate_percent ?? null)
+    : (taxRate?.rate_percent ?? product.tax_rate_percent ?? null);
+
   const [productCustomTokens, setProductCustomTokens] = useState<Record<string, string[]>>(() =>
     Object.fromEntries(
       productCustomFields
         .filter((field) => field.field_type === "multi_select")
-        .map((field) => [field.id, safeParseTokens(product.custom_field_values[field.id] ?? "")])
+        .map((field) => [field.id, safeParseTokens(product.custom_field_values?.[field.id] ?? "")])
     )
   );
   const [variantCustomValues, setVariantCustomValues] = useState<
     Record<string, Record<string, string>>
   >(() =>
     Object.fromEntries(
-      product.variants.map((variant) => [variant.id, { ...variant.custom_field_values }])
-    )
-  );
-  const [variantCustomTokens, setVariantCustomTokens] = useState<
-    Record<string, Record<string, string[]>>
-  >(() =>
-    Object.fromEntries(
-      product.variants.map((variant) => [
-        variant.id,
-        Object.fromEntries(
-          variantCustomFields
-            .filter((field) => field.field_type === "multi_select")
-            .map((field) => [
-              field.id,
-              safeParseTokens(variant.custom_field_values[field.id] ?? ""),
-            ])
-        ),
-      ])
+      product.variants.map((variant) => [variant.id, { ...(variant.custom_field_values ?? {}) }])
     )
   );
 
-  const primaryImageId = useMemo(
-    () => images.find((image) => image.is_primary)?.id ?? images[0]?.id ?? null,
-    [images]
+  // ---- Group: its fields and what it requires ----
+
+  const group = useMemo(() => resolveProductGroup(groups, groupId), [groupId, groups]);
+  const groupRow = groups.find((item) => item.id === groupId) ?? null;
+  const groupParent = groupRow?.parent_id
+    ? (groups.find((item) => item.id === groupRow.parent_id) ?? null)
+    : null;
+  const groupLabel = groupRow
+    ? groupParent
+      ? `${groupParent.name} / ${groupRow.name}`
+      : groupRow.name
+    : null;
+  const requiredGroupFieldIds = new Set(
+    (group?.fields ?? []).filter((field) => field.is_required).map((field) => field.field_id)
   );
+  const isFieldRequired = (field: InventoryCustomFieldDefinition) =>
+    field.is_required || requiredGroupFieldIds.has(field.id);
+  const isService = kind === "service";
+
+  const prices = priceSummary(
+    parseMoney(simple?.purchase_price),
+    parseMoney(simple?.sales_price),
+    vatPercent
+  );
+
+  // ---- Issues ----
+
+  const fieldError = (field: string) => issues.find((issue) => issue.field === field)?.message;
+  const clearFieldError = (field: string) =>
+    setIssues((current) => current.filter((issue) => issue.field !== field));
+  const sectionIssues = (section: SectionId) => issues.filter((issue) => issue.section === section);
+  const statusOf = (section: SectionId, filled: boolean): SectionStatus =>
+    sectionIssues(section).length > 0 ? "error" : filled ? "done" : "empty";
+
+  const focusIssue = (issue: FormIssue) => {
+    if (FOLD_SECTIONS.includes(issue.section)) {
+      setOpenFolds((current) => new Set(current).add(issue.section));
+    }
+    window.requestAnimationFrame(() => {
+      const target =
+        (issue.field && document.getElementById(`field-${issue.field}`)) ||
+        document.getElementById(`section-${issue.section}`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      (target as HTMLElement | null)?.focus({ preventScroll: true });
+    });
+  };
+
+  const fold = (section: SectionId) => ({
+    open: openFolds.has(section),
+    onOpenChange: (open: boolean) =>
+      setOpenFolds((current) => {
+        const next = new Set(current);
+        if (open) next.add(section);
+        else next.delete(section);
+        return next;
+      }),
+  });
+
+  const updateVariantDraft = (variantId: string, patch: Partial<VariantDraft>) =>
+    setVariantDrafts((drafts) => ({ ...drafts, [variantId]: { ...drafts[variantId], ...patch } }));
+
+  const setVariantCustomValue = (variantId: string, fieldId: string, value: string) =>
+    setVariantCustomValues((current) => ({
+      ...current,
+      [variantId]: { ...(current[variantId] ?? {}), [fieldId]: value },
+    }));
+
+  // ---- Validation and saving ----
+
+  const validate = (formData: FormData): FormIssue[] => {
+    const found: FormIssue[] = [];
+    if (!name.trim()) found.push({ section: "basics", field: "name", message: tf("errors.name") });
+    if (simple && !simple.sku.trim()) {
+      found.push({ section: "basics", field: "sku", message: tf("errors.sku") });
+    }
+    if (!unitId) found.push({ section: "basics", field: "unit", message: tf("errors.unit") });
+    if (hasVariants) {
+      for (const variant of product.variants) {
+        const draft = variantDrafts[variant.id];
+        if (draft && !draft.sku.trim()) {
+          found.push({
+            section: "variants",
+            field: `variant-${variant.id}`,
+            message: tf("errors.variantSku", { name: draft.name || variant.name }),
+          });
+        }
+      }
+    }
+    for (const field of productCustomFields) {
+      if (!isFieldRequired(field) || field.field_type === "boolean") continue;
+      const filled =
+        field.field_type === "multi_select"
+          ? (productCustomTokens[field.id] ?? []).length > 0
+          : Boolean(String(formData.get(`custom_field_${field.id}`) ?? "").trim());
+      if (!filled) {
+        found.push({
+          section: "fields",
+          field: `custom-${field.id}`,
+          message: tf("errors.customField", { name: field.name }),
+        });
+      }
+    }
+    return found;
+  };
 
   const save = (formData: FormData) => {
     setMessage(null);
+    const found = validate(formData);
+    setIssues(found);
+    if (found.length > 0) {
+      focusIssue(found[0]);
+      return;
+    }
+
     startTransition(async () => {
-      // Custom field values go with the product in one call.
       const customFieldValues = [
         ...productCustomFields.map((field) =>
           customFieldPayload(
@@ -337,26 +504,24 @@ export function InventoryProductEditClient({
           )
         ),
         ...product.variants.flatMap((variant) =>
-          variantCustomFields.map((field) =>
-            customFieldPayload(
+          variantCustomFields.map((field) => {
+            const raw = variantCustomValues[variant.id]?.[field.id] ?? "";
+            return customFieldPayload(
               field,
-              field.field_type === "multi_select"
-                ? (variantCustomTokens[variant.id]?.[field.id] ?? [])
-                : field.field_type === "boolean"
-                  ? variantCustomValues[variant.id]?.[field.id] === "true"
-                  : (variantCustomValues[variant.id]?.[field.id] ?? ""),
+              field.field_type === "boolean" ? raw === "true" || raw === "Yes" : raw,
               { variant_id: variant.id }
-            )
-          )
+            );
+          })
         ),
       ];
+
       const result = await saveInventoryProductAction({
         id: product.id,
-        name: String(formData.get("name") ?? ""),
+        name: name.trim(),
         description: textOrNull(formData.get("description")),
-        status: String(formData.get("status") ?? "active"),
+        status,
         product_type: typeTouched ? productTypeFor(kind, tracking) : product.product_type,
-        base_unit_id: String(formData.get("base_unit_id") ?? product.base_unit_id),
+        base_unit_id: unitId,
         returnable: formData.get("returnable") === "on",
         brand_name: textOrNull(formData.get("brand_name")),
         manufacturer_name: textOrNull(formData.get("manufacturer_name")),
@@ -369,7 +534,7 @@ export function InventoryProductEditClient({
         // One description now: the old sales and purchase texts are kept as they are.
         sales_description: product.sales_description ?? null,
         purchase_description: product.purchase_description ?? null,
-        // Suppliers come from CRM (the panel below), the old single supplier is left untouched.
+        // Suppliers come from CRM, the old single supplier is left untouched.
         preferred_supplier_id: product.preferred_supplier_id,
         sales_account_code: textOrNull(formData.get("sales_account_code")),
         purchase_account_code: textOrNull(formData.get("purchase_account_code")),
@@ -380,7 +545,7 @@ export function InventoryProductEditClient({
           .map((conversion) => ({
             from_unit_id: conversion.from_unit_id,
             to_unit_id: conversion.to_unit_id,
-            factor: Number(conversion.factorText),
+            factor: Number(conversion.factorText.replace(",", ".")),
             rounding_mode: conversion.rounding_mode,
           }))
           .filter(
@@ -394,87 +559,94 @@ export function InventoryProductEditClient({
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      setMessage(null);
-      toast.success(t("productSaved"));
 
-      await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
-      router.refresh();
-    });
-  };
+      // The rest is saved after the product; what fails is listed, the product stays saved.
+      const problems: string[] = [];
 
-  const updateVariantDraft = (variantId: string, patch: Partial<VariantDraft>) => {
-    setVariantDrafts((drafts) => ({
-      ...drafts,
-      [variantId]: { ...drafts[variantId], ...patch },
-    }));
-  };
-
-  const saveVariant = (variantId: string) => {
-    const draft = variantDrafts[variantId];
-    if (!draft) return;
-    setMessage(null);
-    startTransition(async () => {
-      const result = await updateInventoryVariantAction({
-        variant_id: variantId,
-        sku: draft.sku,
-        name: draft.name,
-        status: draft.status,
-        barcode: draft.barcode.trim() || null,
-        purchase_price: numberOrNull(draft.purchase_price),
-        sales_price: numberOrNull(draft.sales_price),
-        price_currency: draft.price_currency.trim().toUpperCase() || "PLN",
-        reorder_point: numberOrNull(draft.reorder_point),
-        preferred_supplier_id: null,
-        default_supplier_id: draft.default_supplier_id || null,
-      });
-      setMessage(
-        result.success
-          ? t("variantSaved")
-          : "error" in result
-            ? result.error
-            : t("variantSaveFailed")
-      );
-      if (!result.success) return;
-
-      const original = product.variants.find((variant) => variant.id === variantId);
-      if (original && draft.options_text.trim() !== formatVariantOptions(original.option_values)) {
-        const optionsResult = await updateInventoryVariantOptionsAction({
-          variant_id: variantId,
-          options: parseVariantOptions(draft.options_text),
+      if ((product.group_id ?? null) !== groupId) {
+        const groupResult = await setProductGroupAction({
+          product_id: product.id,
+          group_id: groupId,
         });
-        if (!optionsResult.success) {
-          setMessage(
-            "error" in optionsResult ? optionsResult.error : t("variantAttributesSaveFailed")
-          );
-          return;
+        if (!groupResult.success) {
+          problems.push("error" in groupResult ? groupResult.error : te("groupFailed"));
         }
       }
+
+      for (const variant of product.variants) {
+        const draft = variantDrafts[variant.id];
+        const original = originalDrafts[variant.id];
+        if (!draft || !original || sameDraft(draft, original)) continue;
+        const variantResult = await updateInventoryVariantAction({
+          variant_id: variant.id,
+          sku: draft.sku.trim(),
+          name: (hasVariants ? draft.name : name).trim() || draft.sku.trim(),
+          status: hasVariants ? draft.status : status,
+          barcode: draft.barcode.trim() || null,
+          purchase_price: numberOrNull(draft.purchase_price),
+          sales_price: numberOrNull(draft.sales_price),
+          price_currency: draft.price_currency.trim().toUpperCase() || "PLN",
+          reorder_point: numberOrNull(draft.reorder_point),
+          preferred_supplier_id: null,
+          default_supplier_id: draft.default_supplier_id || null,
+        });
+        if (!variantResult.success) {
+          problems.push(
+            `${draft.sku}: ${"error" in variantResult ? variantResult.error : t("variantSaveFailed")}`
+          );
+          continue;
+        }
+        if (hasVariants && draft.options_text.trim() !== original.options_text.trim()) {
+          const optionsResult = await updateInventoryVariantOptionsAction({
+            variant_id: variant.id,
+            options: parseVariantOptions(draft.options_text),
+          });
+          if (!optionsResult.success) {
+            problems.push(
+              `${draft.sku}: ${
+                "error" in optionsResult ? optionsResult.error : t("variantAttributesSaveFailed")
+              }`
+            );
+          }
+        }
+      }
+
       await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
-      router.refresh();
+      if (problems.length > 0) {
+        setMessage(te("partlySaved", { details: problems.join(" ") }));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        router.refresh();
+        return;
+      }
+      toast.success(t("productSaved"));
+      router.push({
+        pathname: "/dashboard/warehouse/items/[productId]",
+        params: { productId: product.id },
+      });
     });
   };
 
-  const uploadImages = (files: FileList | File[] | null) => {
+  // ---- Photos: saved at once ----
+
+  const uploadImages = (files: FileList | File[] | null, variantId: string | null = null) => {
     if (!files) return;
     const fileList = Array.from(files);
-    const imageFiles = fileList.filter(
+    const valid = fileList.filter(
       (file) => file.type.startsWith("image/") && file.size <= MAX_ITEM_IMAGE_BYTES
     );
-    if (
-      fileList.some((file) => !file.type.startsWith("image/") || file.size > MAX_ITEM_IMAGE_BYTES)
-    ) {
-      setMessage(t("imageSkipped"));
-    }
-    const startCount = images.length;
+    if (valid.length < fileList.length) toast.warning(t("imageSkipped"));
+    const current = variantId
+      ? variantImages.filter((image) => image.variant_id === variantId)
+      : images;
     startTransition(async () => {
-      // Up to three uploads at once; the first image of an empty product is primary.
       const results = await mapWithConcurrency(
-        imageFiles.slice(0, 15 - startCount),
+        valid.slice(0, 15 - current.length),
         3,
         async (file, index) => {
           const formData = new FormData();
           formData.set("product_id", product.id);
-          formData.set("is_primary", String(startCount === 0 && index === 0));
+          if (variantId) formData.set("variant_id", variantId);
+          formData.set("is_primary", String(current.length === 0 && index === 0));
           await setInventoryImageFiles(formData, file);
           return uploadInventoryItemImageAction(formData);
         }
@@ -483,188 +655,291 @@ export function InventoryProductEditClient({
         result.success && "data" in result ? [result.data] : []
       );
       if (uploaded.length > 0) {
-        setImages((current) => [
-          ...current,
-          ...uploaded.map(
-            (data, index) =>
-              ({
-                product_id: product.id,
-                variant_id: null,
-                sort_order: current.length + index,
-                is_primary: current.length === 0 && index === 0,
-                ...data,
-              }) as InventoryProductImageRow
-          ),
-        ]);
+        const rows = uploaded.map(
+          (data, index) =>
+            ({
+              product_id: product.id,
+              variant_id: variantId,
+              sort_order: current.length + index,
+              is_primary: current.length === 0 && index === 0,
+              ...data,
+            }) as InventoryProductImageRow
+        );
+        if (variantId) setVariantImages((list) => [...list, ...rows]);
+        else setImages((list) => [...list, ...rows]);
         await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
       }
       const failed = results.find((result) => !result.success || !("data" in result));
-      if (failed) setMessage("error" in failed ? failed.error : t("imageUploadFailed"));
+      if (failed) toast.error("error" in failed ? failed.error : t("imageUploadFailed"));
     });
   };
 
-  const handleImageDrop = async (event: React.DragEvent<HTMLElement>) => {
+  const handleImageDrop = async (event: DragEvent<HTMLElement>, variantId: string | null) => {
     event.preventDefault();
     event.stopPropagation();
-    uploadImages(await imageFilesFromDataTransfer(event.dataTransfer));
+    uploadImages(await imageFilesFromDataTransfer(event.dataTransfer), variantId);
   };
 
-  const syncImages = (nextImages: InventoryProductImageRow[]) => {
-    setImages(nextImages);
+  const updateImages = (
+    payload: Parameters<typeof updateInventoryProductImagesAction>[0],
+    failText: string
+  ) =>
     startTransition(async () => {
-      const result = await updateInventoryProductImagesAction({
-        product_id: product.id,
-        images: nextImages.map((image, index) => ({
-          id: image.id,
-          sort_order: index,
-          is_primary: image.id === primaryImageId,
-        })),
-      });
-      if (!result.success) setMessage("error" in result ? result.error : t("imageUpdateFailed"));
+      const result = await updateInventoryProductImagesAction(payload);
+      if (!result.success) toast.error("error" in result ? result.error : failText);
       else await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
     });
-  };
 
-  const setPrimaryImage = (imageId: string) => {
-    const nextImages = images.map((image) => ({ ...image, is_primary: image.id === imageId }));
-    setImages(nextImages);
-    startTransition(async () => {
-      const result = await updateInventoryProductImagesAction({
+  const moveImage = (index: number, step: -1 | 1) => {
+    const next = [...images];
+    const target = index + step;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setImages(next);
+    updateImages(
+      {
         product_id: product.id,
-        images: [{ id: imageId, is_primary: true }],
-      });
-      if (!result.success) setMessage("error" in result ? result.error : t("imageUpdateFailed"));
-      else await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
-    });
-  };
-
-  const removeImage = (imageId: string) => {
-    setImages((current) => current.filter((image) => image.id !== imageId));
-    startTransition(async () => {
-      const result = await updateInventoryProductImagesAction({
-        product_id: product.id,
-        images: [{ id: imageId, deleted: true }],
-      });
-      if (!result.success) setMessage("error" in result ? result.error : t("imageUpdateFailed"));
-    });
-  };
-
-  const uploadVariantImages = (variantId: string, files: FileList | File[] | null) => {
-    if (!files) return;
-    const fileList = Array.from(files);
-    const imageFiles = fileList.filter(
-      (file) => file.type.startsWith("image/") && file.size <= MAX_ITEM_IMAGE_BYTES
+        images: next.map((image, order) => ({ id: image.id, sort_order: order })),
+      },
+      t("imageUpdateFailed")
     );
-    if (
-      fileList.some((file) => !file.type.startsWith("image/") || file.size > MAX_ITEM_IMAGE_BYTES)
-    ) {
-      setMessage(t("imageSkipped"));
+  };
+
+  const setPrimaryImage = (imageId: string, variantId: string | null = null) => {
+    if (variantId) {
+      setVariantImages((list) =>
+        list.map((image) =>
+          image.variant_id === variantId ? { ...image, is_primary: image.id === imageId } : image
+        )
+      );
+    } else {
+      setImages((list) => list.map((image) => ({ ...image, is_primary: image.id === imageId })));
     }
-    const currentImages = variantImages.filter((image) => image.variant_id === variantId);
-    startTransition(async () => {
-      const results = await mapWithConcurrency(
-        imageFiles.slice(0, 15 - currentImages.length),
-        3,
-        async (file, index) => {
-          const formData = new FormData();
-          formData.set("product_id", product.id);
-          formData.set("variant_id", variantId);
-          formData.set("is_primary", String(currentImages.length === 0 && index === 0));
-          await setInventoryImageFiles(formData, file);
-          return uploadInventoryItemImageAction(formData);
-        }
-      );
-      const uploaded = results.flatMap((result) =>
-        result.success && "data" in result ? [result.data] : []
-      );
-      if (uploaded.length > 0) {
-        setVariantImages((current) => {
-          const already = current.filter((image) => image.variant_id === variantId).length;
-          return [
-            ...current,
-            ...uploaded.map(
-              (data, index) =>
-                ({
-                  product_id: product.id,
-                  variant_id: variantId,
-                  sort_order: already + index,
-                  is_primary: already === 0 && index === 0,
-                  ...data,
-                }) as InventoryProductImageRow
-            ),
-          ];
-        });
-      }
-      const failed = results.find((result) => !result.success || !("data" in result));
-      if (failed) setMessage("error" in failed ? failed.error : t("variantImageUploadFailed"));
-    });
-  };
-
-  const setPrimaryVariantImage = (variantId: string, imageId: string) => {
-    setVariantImages((current) =>
-      current.map((image) =>
-        image.variant_id === variantId ? { ...image, is_primary: image.id === imageId } : image
-      )
-    );
-    startTransition(async () => {
-      const result = await updateInventoryProductImagesAction({
+    updateImages(
+      {
         product_id: product.id,
-        variant_id: variantId,
+        ...(variantId ? { variant_id: variantId } : {}),
         images: [{ id: imageId, is_primary: true }],
-      });
-      if (!result.success)
-        setMessage("error" in result ? result.error : t("variantImageUpdateFailed"));
-    });
+      },
+      t("imageUpdateFailed")
+    );
   };
 
-  const removeVariantImage = (variantId: string, imageId: string) => {
-    setVariantImages((current) => current.filter((image) => image.id !== imageId));
-    startTransition(async () => {
-      const result = await updateInventoryProductImagesAction({
+  const removeImage = (imageId: string, variantId: string | null = null) => {
+    if (variantId) setVariantImages((list) => list.filter((image) => image.id !== imageId));
+    else setImages((list) => list.filter((image) => image.id !== imageId));
+    updateImages(
+      {
         product_id: product.id,
-        variant_id: variantId,
+        ...(variantId ? { variant_id: variantId } : {}),
         images: [{ id: imageId, deleted: true }],
+      },
+      t("imageUpdateFailed")
+    );
+  };
+
+  // ---- Other codes: saved at once ----
+
+  const addCode = () => {
+    const code = codeDraft.trim();
+    if (!code || !defaultVariant) return;
+    startTransition(async () => {
+      const result = await addInventoryVariantCodeAction({
+        product_id: product.id,
+        variant_id: defaultVariant.id,
+        code,
       });
-      if (!result.success)
-        setMessage("error" in result ? result.error : t("variantImageUpdateFailed"));
+      if (!result.success || !("data" in result)) {
+        toast.error("error" in result ? result.error : te("codeFailed"));
+        return;
+      }
+      setCodes((list) => [...list, result.data as InventoryVariantCodeRow]);
+      setCodeDraft("");
+      toast.success(te("codeAdded", { code }));
     });
   };
 
-  const createBrand = () => {
-    const name = brandDraft.trim();
-    if (!name) return;
+  const removeCode = (code: InventoryVariantCodeRow) =>
     startTransition(async () => {
-      const result = await createInventoryBrandAction({ name });
-      if (result.success && "data" in result) {
-        setBrandOptions((current) =>
-          [...current, result.data].sort((a, b) => a.name.localeCompare(b.name))
-        );
-        setBrandDraft("");
-      } else {
-        setMessage("error" in result ? result.error : t("brandCreateFailed"));
+      const result = await removeInventoryVariantCodeAction({
+        product_id: product.id,
+        code_id: code.id,
+      });
+      if (!result.success) {
+        toast.error("error" in result ? result.error : te("codeFailed"));
+        return;
       }
+      setCodes((list) => list.filter((item) => item.id !== code.id));
+      toast.success(te("codeRemoved", { code: code.code }));
     });
+
+  // ---- What the side list shows ----
+
+  const requiredDone = [
+    Boolean(name.trim()),
+    !simple || Boolean(simple.sku.trim()),
+    Boolean(unitId),
+  ].length;
+  const requiredFilled = [
+    Boolean(name.trim()),
+    !simple || Boolean(simple.sku.trim()),
+    Boolean(unitId),
+  ].filter(Boolean).length;
+  const fieldsShown =
+    productCustomFields.length > 0 || (!hasVariants && variantCustomFields.length > 0);
+  const navSections: Array<{
+    id: SectionId;
+    label: string;
+    status: SectionStatus;
+    optional?: boolean;
+  }> = [
+    {
+      id: "basics",
+      label: tf("sections.basics"),
+      status: statusOf("basics", requiredFilled === requiredDone),
+    },
+    { id: "photos", label: tf("sections.photos"), status: statusOf("photos", images.length > 0) },
+    {
+      id: "prices",
+      label: tf("sections.prices"),
+      status: statusOf(
+        "prices",
+        hasVariants || Boolean(simple?.sales_price || simple?.purchase_price)
+      ),
+    },
+    ...(fieldsShown
+      ? [
+          {
+            id: "fields" as const,
+            label: groupRow ? tf("sections.groupFields") : tf("sections.fields"),
+            status: statusOf("fields", false),
+          },
+        ]
+      : []),
+    ...(simple
+      ? [
+          {
+            id: "codes" as const,
+            label: tf("sections.codes"),
+            status: statusOf("codes", Boolean(simple.barcode || codes.length)),
+          },
+        ]
+      : []),
+    ...(simple && !isService
+      ? [
+          {
+            id: "stock" as const,
+            label: tf("sections.stock"),
+            status: statusOf("stock", Boolean(simple.reorder_point)),
+          },
+        ]
+      : []),
+    ...(hasVariants
+      ? [
+          {
+            id: "variants" as const,
+            label: tf("sections.variants"),
+            status: statusOf("variants", true),
+          },
+        ]
+      : []),
+    {
+      id: "units",
+      label: tf("sections.units"),
+      status: statusOf("units", unitConversions.length > 0),
+      optional: true,
+    },
+    {
+      id: "dimensions",
+      label: tf("sections.dimensions"),
+      status: statusOf("dimensions", product.length_value != null || product.weight_value != null),
+      optional: true,
+    },
+    ...(canUseCrm
+      ? [
+          {
+            id: "suppliers" as const,
+            label: tf("sections.suppliers"),
+            status: statusOf("suppliers", false),
+            optional: true,
+          },
+        ]
+      : []),
+    {
+      id: "accounting",
+      label: tf("sections.accounting"),
+      status: statusOf(
+        "accounting",
+        Boolean(product.sales_account_code || product.purchase_account_code)
+      ),
+      optional: true,
+    },
+    {
+      id: "description",
+      label: tf("sections.description"),
+      status: statusOf("description", Boolean(product.description)),
+      optional: true,
+    },
+  ];
+
+  const cardHref = {
+    pathname: "/dashboard/warehouse/items/[productId]" as const,
+    params: { productId: product.id },
   };
 
-  const createManufacturer = () => {
-    const name = manufacturerDraft.trim();
-    if (!name) return;
-    startTransition(async () => {
-      const result = await createInventoryManufacturerAction({ name });
-      if (result.success && "data" in result) {
-        setManufacturerOptions((current) =>
-          [...current, result.data].sort((a, b) => a.name.localeCompare(b.name))
-        );
-        setManufacturerDraft("");
-      } else {
-        setMessage("error" in result ? result.error : t("manufacturerCreateFailed"));
+  const saveBox = (
+    <div className="grid gap-2">
+      {issues.length > 0 ? (
+        <p className="text-xs font-medium text-destructive">
+          {tf("issuesCount", { count: issues.length })}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{te("saveHint")}</p>
+      )}
+      <Button type="submit" disabled={isPending} className="w-full">
+        {isPending ? tf("saving") : te("save")}
+      </Button>
+      <Button asChild type="button" variant="ghost" size="sm" className="w-full">
+        <Link href={cardHref}>{tc("cancel")}</Link>
+      </Button>
+      <p className="text-[11px] text-muted-foreground">
+        <kbd className="rounded border px-1">Ctrl</kbd> +{" "}
+        <kbd className="rounded border px-1">Enter</kbd> {tf("shortcut")}
+      </p>
+    </div>
+  );
+
+  const productFieldControl = (field: InventoryCustomFieldDefinition) => (
+    <CustomFieldInput
+      key={field.id}
+      id={`field-custom-${field.id}`}
+      field={field}
+      required={isFieldRequired(field)}
+      error={fieldError(`custom-${field.id}`)}
+      name={`custom_field_${field.id}`}
+      defaultValue={product.custom_field_values?.[field.id] ?? ""}
+      tokens={productCustomTokens[field.id] ?? []}
+      onTokensChange={(tokens) =>
+        setProductCustomTokens((current) => ({ ...current, [field.id]: tokens }))
       }
-    });
-  };
+      onChange={() => clearFieldError(`custom-${field.id}`)}
+    />
+  );
 
   return (
     <form
-      action={save}
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(new FormData(event.currentTarget));
+      }}
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          event.preventDefault();
+          formRef.current?.requestSubmit();
+        }
+      }}
       className="flex min-h-[calc(100vh-4rem)] flex-col bg-muted/30 text-foreground"
     >
       <nav
@@ -682,10 +957,7 @@ export function InventoryProductEditClient({
           /
         </span>
         <Link
-          href={{
-            pathname: "/dashboard/warehouse/items/[productId]",
-            params: { productId: product.id },
-          }}
+          href={cardHref}
           className="truncate font-mono text-muted-foreground hover:text-foreground"
         >
           {product.sku}
@@ -695,31 +967,159 @@ export function InventoryProductEditClient({
         </span>
         <span className="font-medium">{t("title")}</span>
       </nav>
-      <div className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-6 sm:px-6">
-        <header className="grid gap-1">
-          <h1 className="text-2xl font-semibold">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{product.name}</p>
-        </header>
 
-        {message ? (
-          <p
-            role="alert"
-            className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
-          >
-            {message}
-          </p>
-        ) : null}
+      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+        <aside className="hidden lg:block">
+          <div className="sticky top-6 grid gap-4">
+            <SectionNav
+              title={t("title")}
+              optionalLabel={tf("optional")}
+              sections={navSections}
+              statusLabels={{
+                done: tf("status.done"),
+                error: tf("status.error"),
+                empty: tf("status.empty"),
+              }}
+              onSelect={(id) => focusIssue({ section: id as SectionId, message: "" })}
+            />
+            <div className="rounded-xl border bg-background p-3 shadow-sm">{saveBox}</div>
+          </div>
+        </aside>
 
-        <section
-          id="section-basics"
-          className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm lg:grid-cols-[1fr_320px]"
-        >
-          <div className="grid gap-4">
-            <FormField label={tc("name")} name="name" defaultValue={product.name} required />
-            <FormField label={tc("sku")} value={product.sku} disabled />
-            <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
-              <span className="pt-1.5 text-sm">{tf("kindLabel")}</span>
+        <div className="grid min-w-0 max-w-4xl content-start gap-4">
+          <header className="grid gap-1">
+            <h1 className="text-2xl font-semibold">{name.trim() || product.name}</h1>
+            <p className="text-sm text-muted-foreground">{te("intro")}</p>
+          </header>
+
+          {message || issues.length > 0 ? (
+            <div
+              role="alert"
+              className="flex gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
               <div className="grid gap-1">
+                {issues.length > 0 ? (
+                  <>
+                    <p className="font-medium">{te("notSaved", { count: issues.length })}</p>
+                    <p className="flex flex-wrap gap-x-2 gap-y-1">
+                      {issues.map((issue, index) => (
+                        <button
+                          key={`${issue.section}-${issue.field ?? ""}-${index}`}
+                          type="button"
+                          className="text-left underline underline-offset-2 hover:no-underline"
+                          onClick={() => focusIssue(issue)}
+                        >
+                          {issue.message}
+                        </button>
+                      ))}
+                    </p>
+                  </>
+                ) : (
+                  <p>{message}</p>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {groups.length > 0 ? (
+            <div
+              className={cn(
+                "flex items-center gap-3 rounded-xl border p-4",
+                groupRow ? "border-primary/40 bg-primary/5" : "bg-background"
+              )}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-background text-primary shadow-sm">
+                <Tag className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground">{tf("group.label")}</p>
+                <p className="truncate font-medium">{groupLabel ?? tf("group.none")}</p>
+                {group?.fields.length ? (
+                  <p className="text-xs text-muted-foreground">
+                    {tf("group.fields", { count: group.fields.length })}
+                  </p>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setGroupDialogOpen(true)}
+              >
+                {groupRow ? tf("group.change") : tf("group.choose")}
+              </Button>
+            </div>
+          ) : null}
+
+          <FormCard id="basics" title={tf("sections.basics")}>
+            <FormField id="field-name" label={tf("name")} required error={fieldError("name")}>
+              <Input
+                id="field-name"
+                value={name}
+                maxLength={200}
+                aria-required
+                aria-invalid={Boolean(fieldError("name"))}
+                aria-describedby={fieldError("name") ? "field-name-error" : undefined}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  clearFieldError("name");
+                }}
+              />
+            </FormField>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              {simple && defaultVariant ? (
+                <FormField
+                  id="field-sku"
+                  label={tc("sku")}
+                  required
+                  error={fieldError("sku")}
+                  hint={tf("skuHint")}
+                >
+                  <Input
+                    id="field-sku"
+                    value={simple.sku}
+                    maxLength={100}
+                    className="font-mono"
+                    aria-required
+                    aria-invalid={Boolean(fieldError("sku"))}
+                    aria-describedby={fieldError("sku") ? "field-sku-error" : "field-sku-hint"}
+                    onChange={(event) => {
+                      updateVariantDraft(defaultVariant.id, { sku: event.target.value });
+                      clearFieldError("sku");
+                    }}
+                  />
+                </FormField>
+              ) : (
+                <FormField id="field-sku" label={tc("sku")} hint={te("skuInVariants")}>
+                  <Input id="field-sku" value={product.sku} disabled className="font-mono" />
+                </FormField>
+              )}
+
+              <FormField id="field-unit" label={tf("unit")} required error={fieldError("unit")}>
+                <select
+                  id="field-unit"
+                  value={unitId}
+                  aria-required
+                  onChange={(event) => {
+                    setUnitId(event.target.value);
+                    clearFieldError("unit");
+                  }}
+                  className={cn(selectClass, "w-full")}
+                >
+                  <option value="">{tCreate("selectUnit")}</option>
+                  {units.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name} ({unit.code})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label={tf("kindLabel")} hint={tf(`kindHint.${kind}`)}>
                 <Segmented
                   label={tf("kindLabel")}
                   value={kind}
@@ -733,13 +1133,9 @@ export function InventoryProductEditClient({
                     setTypeTouched(true);
                   }}
                 />
-                <p className="text-xs text-muted-foreground">{tf(`kindHint.${kind}`)}</p>
-              </div>
-            </div>
-            {kind === "stocked" ? (
-              <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
-                <span className="pt-1.5 text-sm">{tf("trackingLabel")}</span>
-                <div className="grid gap-1">
+              </FormField>
+              {kind === "stocked" ? (
+                <FormField label={tf("trackingLabel")} hint={tf(`trackingHint.${tracking}`)}>
                   <Segmented
                     label={tf("trackingLabel")}
                     value={tracking}
@@ -752,718 +1148,707 @@ export function InventoryProductEditClient({
                       setTypeTouched(true);
                     }}
                   />
-                  <p className="text-xs text-muted-foreground">{tf(`trackingHint.${tracking}`)}</p>
-                </div>
-              </div>
-            ) : null}
-            {groups.length > 0 ? (
-              <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-                <span className="text-sm">{tf("group.label")}</span>
-                <ProductGroupPicker
-                  productId={product.id}
-                  groupId={product.group_id ?? null}
-                  groups={groups}
-                  canManage
-                />
-              </div>
-            ) : null}
-            <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-              <label className="text-sm">{t("baseUnit")}</label>
-              <select
-                name="base_unit_id"
-                defaultValue={product.base_unit_id}
-                className={selectClass}
-              >
-                {units.map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.code} - {unit.name}
-                  </option>
-                ))}
-              </select>
+                </FormField>
+              ) : null}
             </div>
-            <InventoryRichTextFormField
-              name="description"
-              label={tc("description")}
-              defaultValue={product.description}
-            />
-            <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
-              <label className="pt-2 text-sm">{tc("tags")}</label>
-              <TagsInput
-                tags={tags}
-                draft={tagDraft}
-                onDraftChange={setTagDraft}
+
+            <FormField label={tc("status")}>
+              <Segmented
+                label={tc("status")}
+                value={status}
+                options={(["active", "discontinued", "archived"] as const).map((value) => ({
+                  value,
+                  label: t(value),
+                }))}
+                onChange={(value) => setStatus(value)}
+              />
+            </FormField>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="field-brand" label={tCreate("brand")}>
+                <Input
+                  id="field-brand"
+                  name="brand_name"
+                  list="edit-brand-options"
+                  maxLength={160}
+                  defaultValue={product.brand_name ?? ""}
+                />
+              </FormField>
+              <FormField id="field-manufacturer" label={tCreate("manufacturer")}>
+                <Input
+                  id="field-manufacturer"
+                  name="manufacturer_name"
+                  list="edit-manufacturer-options"
+                  maxLength={160}
+                  defaultValue={product.manufacturer_name ?? ""}
+                />
+              </FormField>
+              <datalist id="edit-brand-options">
+                {brands.map((brand) => (
+                  <option key={brand.id} value={brand.name} />
+                ))}
+              </datalist>
+              <datalist id="edit-manufacturer-options">
+                {manufacturers.map((manufacturer) => (
+                  <option key={manufacturer.id} value={manufacturer.name} />
+                ))}
+              </datalist>
+            </div>
+
+            <FormField label={tc("tags")}>
+              <TokenInput
+                value={tags}
                 onChange={setTags}
                 placeholder={t("tagPlaceholder")}
-                removeLabel={(name) => t("removeToken", { name })}
+                removeLabel={(token) => t("removeToken", { name: token })}
               />
-            </div>
-            <label className="flex items-center gap-2 text-sm md:ml-[170px]">
-              <input type="checkbox" name="returnable" defaultChecked={product.returnable} />
+            </FormField>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="returnable"
+                defaultChecked={product.returnable}
+                className="accent-primary"
+              />
               {tCreate("returnableItem")}
             </label>
-          </div>
+          </FormCard>
 
-          <div className="grid gap-3">
-            <label
-              className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/30 p-4 text-center text-sm text-muted-foreground transition-colors hover:bg-muted/50"
-              onDragEnter={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                event.dataTransfer.dropEffect = "copy";
-              }}
-              onDragLeave={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onDrop={handleImageDrop}
-            >
-              <ImageIcon className="mb-2 h-8 w-8" />
-              {t("browseImages")}
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(event) => uploadImages(event.target.files)}
-              />
-            </label>
-            {images.length > 0 ? (
-              <div className="grid grid-cols-5 gap-2">
-                {images.map((image, index) => {
-                  const url = image.public_url ?? image.storage_path;
-                  return (
-                    <div key={image.id} className="relative h-14 w-14">
-                      {url ? (
-                        <InventoryImage
-                          src={url}
-                          variant="thumb"
-                          width={56}
-                          height={56}
-                          className="h-14 w-14 rounded-md object-cover"
-                        />
-                      ) : null}
+          <FormCard id="photos" title={tf("sections.photos")} hint={te("photosHint")}>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {images.map((image, index) => {
+                const url = image.public_url ?? image.storage_path;
+                const primary =
+                  image.is_primary || (!images.some((i) => i.is_primary) && index === 0);
+                return (
+                  <div
+                    key={image.id}
+                    className={cn(
+                      "group relative aspect-square overflow-hidden rounded-lg border bg-muted/30",
+                      primary && "ring-2 ring-primary"
+                    )}
+                  >
+                    {url ? (
+                      <InventoryImage
+                        src={url}
+                        variant="thumb"
+                        width={240}
+                        height={240}
+                        className="size-full object-cover"
+                      />
+                    ) : null}
+                    {primary ? (
+                      <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">
+                        <Star className="size-3" aria-hidden />
+                        {tc("primaryImage")}
+                      </span>
+                    ) : (
                       <button
                         type="button"
-                        className="absolute -left-1 -top-1 grid h-5 w-5 place-items-center rounded-full border bg-background"
                         onClick={() => setPrimaryImage(image.id)}
-                        aria-label={t("setPrimaryImage")}
+                        className="absolute left-2 top-2 rounded-md bg-background/90 px-1.5 py-0.5 text-[11px] opacity-0 shadow-sm focus-visible:opacity-100 group-hover:opacity-100"
                       >
-                        <Star className={cn("h-3 w-3", image.is_primary && "text-primary")} />
+                        {tc("setPrimaryImage")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeImage(image.id)}
+                      aria-label={tf("removePhoto", { number: index + 1 })}
+                      className="absolute right-2 top-2 grid size-7 place-items-center rounded-md bg-background/90 text-muted-foreground opacity-0 shadow-sm hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                    <div className="absolute inset-x-2 bottom-2 flex justify-between opacity-0 focus-within:opacity-100 group-hover:opacity-100">
+                      <button
+                        type="button"
+                        disabled={index === 0}
+                        onClick={() => moveImage(index, -1)}
+                        aria-label={te("moveLeft", { number: index + 1 })}
+                        className="grid size-7 place-items-center rounded-md bg-background/90 shadow-sm disabled:invisible"
+                      >
+                        <ChevronLeft className="size-4" />
                       </button>
                       <button
                         type="button"
-                        className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border bg-background text-destructive"
-                        onClick={() => removeImage(image.id)}
-                        aria-label={t("removeImage")}
+                        disabled={index === images.length - 1}
+                        onClick={() => moveImage(index, 1)}
+                        aria-label={te("moveRight", { number: index + 1 })}
+                        className="grid size-7 place-items-center rounded-md bg-background/90 shadow-sm disabled:invisible"
                       >
-                        <X className="h-3 w-3" />
+                        <ChevronRight className="size-4" />
                       </button>
-                      <div className="absolute bottom-0 left-0 right-0 flex justify-center gap-1 bg-background/80">
-                        <button
-                          type="button"
-                          disabled={index === 0}
-                          className="text-[10px] disabled:opacity-30"
-                          onClick={() => {
-                            const next = [...images];
-                            [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                            syncImages(next);
-                          }}
-                        >
-                          {t("imageUp")}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === images.length - 1}
-                          className="text-[10px] disabled:opacity-30"
-                          onClick={() => {
-                            const next = [...images];
-                            [next[index], next[index + 1]] = [next[index + 1], next[index]];
-                            syncImages(next);
-                          }}
-                        >
-                          {t("imageDown")}
-                        </button>
-                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            {hasVisibleVariants ? (
-              <div className="grid gap-3 rounded-md border border-border p-3">
-                <h3 className="text-sm font-medium">{t("variantGalleries")}</h3>
+                  </div>
+                );
+              })}
+              <label
+                className="relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-background p-3 text-center text-xs text-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted/50"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "copy";
+                }}
+                onDrop={(event) => void handleImageDrop(event, null)}
+              >
+                <ImageIcon className="mb-1 size-5" aria-hidden />
+                <span className="font-medium text-foreground">{tf("photosDrop")}</span>
+                <span>{tCreate("imageLimit")}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) => {
+                    uploadImages(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+
+            {hasVariants ? (
+              <div className="grid gap-3 border-t pt-4">
+                <p className="text-sm font-medium">{t("variantGalleries")}</p>
                 {product.variants.map((variant) => {
                   const rows = variantImages.filter((image) => image.variant_id === variant.id);
                   return (
-                    <div
-                      key={variant.id}
-                      className="grid gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{variant.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">{variant.sku}</p>
-                        </div>
-                        <label
-                          className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border px-2 text-xs hover:bg-muted"
-                          onDragEnter={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
+                    <div key={variant.id} className="flex flex-wrap items-center gap-2">
+                      <span className="w-40 min-w-0 truncate text-sm">
+                        {variant.name}
+                        <span className="block truncate font-mono text-xs text-muted-foreground">
+                          {variant.sku}
+                        </span>
+                      </span>
+                      {rows.map((image) => {
+                        const url = image.public_url ?? image.storage_path;
+                        return (
+                          <div
+                            key={image.id}
+                            className={cn(
+                              "group relative size-14 overflow-hidden rounded-md border",
+                              image.is_primary && "ring-2 ring-primary"
+                            )}
+                          >
+                            {url ? (
+                              <InventoryImage
+                                src={url}
+                                variant="thumb"
+                                width={56}
+                                height={56}
+                                className="size-14 object-cover"
+                              />
+                            ) : null}
+                            <button
+                              type="button"
+                              className="absolute left-0.5 top-0.5 grid size-5 place-items-center rounded bg-background/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                              onClick={() => setPrimaryImage(image.id, variant.id)}
+                              aria-label={t("setPrimaryVariantImage")}
+                            >
+                              <Star className="size-3" />
+                            </button>
+                            <button
+                              type="button"
+                              className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded bg-background/90 text-destructive opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                              onClick={() => removeImage(image.id, variant.id)}
+                              aria-label={t("removeVariantImage")}
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      <label
+                        className="relative grid size-14 cursor-pointer place-items-center rounded-md border border-dashed text-muted-foreground hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring"
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = "copy";
+                        }}
+                        onDrop={(event) => void handleImageDrop(event, variant.id)}
+                      >
+                        <Plus className="size-4" aria-hidden />
+                        <span className="sr-only">
+                          {te("addVariantPhoto", { name: variant.name })}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="sr-only"
+                          onChange={(event) => {
+                            uploadImages(event.target.files, variant.id);
+                            event.target.value = "";
                           }}
-                          onDragOver={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            event.dataTransfer.dropEffect = "copy";
-                          }}
-                          onDrop={async (event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            uploadVariantImages(
-                              variant.id,
-                              await imageFilesFromDataTransfer(event.dataTransfer)
-                            );
-                          }}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          {tc("add")}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            className="hidden"
-                            onChange={(event) =>
-                              uploadVariantImages(variant.id, event.target.files)
-                            }
-                          />
-                        </label>
-                      </div>
-                      {rows.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {rows.map((image) => {
-                            const url = image.public_url ?? image.storage_path;
-                            return (
-                              <div key={image.id} className="relative h-12 w-12">
-                                {url ? (
-                                  <InventoryImage
-                                    src={url}
-                                    variant="thumb"
-                                    width={48}
-                                    height={48}
-                                    className="h-12 w-12 rounded-md object-cover"
-                                  />
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="absolute -left-1 -top-1 grid h-5 w-5 place-items-center rounded-full border bg-background"
-                                  onClick={() => setPrimaryVariantImage(variant.id, image.id)}
-                                  aria-label={t("setPrimaryVariantImage")}
-                                >
-                                  <Star
-                                    className={cn("h-3 w-3", image.is_primary && "text-primary")}
-                                  />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border bg-background text-destructive"
-                                  onClick={() => removeVariantImage(variant.id, image.id)}
-                                  aria-label={t("removeVariantImage")}
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-muted-foreground">
+                        />
+                      </label>
+                      {rows.length === 0 ? (
+                        <span className="text-xs text-muted-foreground">
                           {t("variantGalleryFallback")}
-                        </p>
-                      )}
+                        </span>
+                      ) : null}
                     </div>
                   );
                 })}
               </div>
             ) : null}
-          </div>
-        </section>
+          </FormCard>
 
-        {!hasVisibleVariants && defaultVariant && defaultVariantDraft ? (
-          <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
-            <div>
-              <h2 className="text-lg font-medium">{t("simpleItemDetails")}</h2>
-              <p className="text-sm text-muted-foreground">{t("simpleItemDetailsHelp")}</p>
-            </div>
-            <div className="grid gap-4 rounded-md border border-border p-4 lg:grid-cols-3">
-              <div className="grid gap-2">
-                <label className="text-sm">{tc("sku")}</label>
-                <Input
-                  value={defaultVariantDraft.sku}
-                  onChange={(event) =>
-                    updateVariantDraft(defaultVariant.id, { sku: event.target.value })
+          <FormCard id="prices" title={tf("sections.prices")}>
+            {simple && defaultVariant ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <MoneyField
+                  id="field-purchase-price"
+                  label={tf("purchaseNet")}
+                  value={simple.purchase_price}
+                  onChange={(value) =>
+                    updateVariantDraft(defaultVariant.id, { purchase_price: value })
                   }
                 />
+                <MoneyField
+                  id="field-sales-price"
+                  label={tf("salesNet")}
+                  value={simple.sales_price}
+                  onChange={(value) =>
+                    updateVariantDraft(defaultVariant.id, { sales_price: value })
+                  }
+                />
+                <MoneyField
+                  id="field-gross-price"
+                  label={tf("gross")}
+                  value={prices.gross == null ? "" : formatMoney(prices.gross)}
+                  readOnly
+                />
               </div>
-              <div className="grid gap-2">
-                <label className="text-sm">{tc("barcode")}</label>
+            ) : (
+              <p className="text-sm text-muted-foreground">{tf("pricesInVariants")}</p>
+            )}
+            <FormField label={tf("vat")}>
+              {taxRates.length > 0 ? (
+                <div className="grid gap-1">
+                  <Segmented
+                    label={tf("vat")}
+                    value={taxRateId}
+                    options={[
+                      ...taxRates.map((tax) => ({
+                        value: tax.id,
+                        label: tax.name || `${tax.rate_percent}%`,
+                      })),
+                      { value: "", label: tf("noVat") },
+                    ]}
+                    onChange={(value) => {
+                      setTaxRateId(value);
+                      setTaxTouched(true);
+                    }}
+                  />
+                  {!taxTouched && !selectedTaxPresetId && product.tax_rate_percent != null ? (
+                    <p className="text-xs text-muted-foreground">
+                      {te("otherRate", { rate: product.tax_rate_percent })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {tf("noTaxRates")}{" "}
+                  <Link
+                    href={{ pathname: "/dashboard/warehouse/settings", query: { tab: "tax" } }}
+                    className="text-primary underline"
+                  >
+                    {tf("settings")}
+                  </Link>
+                </p>
+              )}
+            </FormField>
+            {simple && prices.profit != null ? (
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("margin")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {prices.margin == null ? "—" : `${formatMoney(prices.margin, 1)}%`}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("markup")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {prices.markup == null ? "—" : `${formatMoney(prices.markup, 1)}%`}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("profit")}</dt>
+                  <dd
+                    className={cn(
+                      "font-medium tabular-nums",
+                      prices.profit < 0 && "text-destructive"
+                    )}
+                  >
+                    {formatMoney(prices.profit)} zł
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
+          </FormCard>
+
+          {fieldsShown ? (
+            <FormCard
+              id="fields"
+              title={groupRow ? tf("sections.groupFields") : tf("sections.fields")}
+              hint={groupLabel ?? undefined}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                {productCustomFields.map(productFieldControl)}
+                {!hasVariants && defaultVariant
+                  ? variantCustomFields.map((field) => (
+                      <CustomFieldInput
+                        key={field.id}
+                        id={`field-variant-custom-${field.id}`}
+                        field={field}
+                        required={field.is_required}
+                        value={variantCustomValues[defaultVariant.id]?.[field.id] ?? ""}
+                        onValueChange={(value) =>
+                          setVariantCustomValue(defaultVariant.id, field.id, value)
+                        }
+                      />
+                    ))
+                  : null}
+              </div>
+            </FormCard>
+          ) : null}
+
+          {simple && defaultVariant ? (
+            <FormCard id="codes" title={tf("sections.codes")} hint={tf("codesHint")}>
+              <FormField id="field-barcode" label={tf("barcode")}>
                 <Input
-                  value={defaultVariantDraft.barcode}
+                  id="field-barcode"
+                  value={simple.barcode}
+                  maxLength={120}
+                  inputMode="numeric"
+                  className="font-mono sm:max-w-sm"
                   onChange={(event) =>
                     updateVariantDraft(defaultVariant.id, { barcode: event.target.value })
                   }
                 />
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm">{tc("status")}</label>
-                <select
-                  value={defaultVariantDraft.status}
-                  className={cn(selectClass, "pr-9")}
-                  onChange={(event) =>
-                    updateVariantDraft(defaultVariant.id, {
-                      status: event.target.value as VariantDraft["status"],
-                    })
-                  }
-                >
-                  <option value="active">{t("active")}</option>
-                  <option value="discontinued">{t("discontinued")}</option>
-                  <option value="archived">{t("archived")}</option>
-                </select>
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm">{tCreate("purchaseInformation")}</label>
+              </FormField>
+              <FormField id="field-other-code" label={tf("otherCodes")} hint={te("codesHint")}>
+                <div className="grid gap-2">
+                  {codes.length > 0 ? (
+                    <ul className="flex flex-wrap gap-1.5" aria-label={tf("otherCodes")}>
+                      {codes.map((code) => (
+                        <li
+                          key={code.id}
+                          className="inline-flex h-7 items-center gap-1 rounded-md bg-muted px-2 font-mono text-xs"
+                        >
+                          {code.code}
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            className="text-muted-foreground hover:text-destructive"
+                            onClick={() => removeCode(code)}
+                            aria-label={te("removeCode", { code: code.code })}
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <div className="flex gap-2 sm:max-w-sm">
+                    <Input
+                      id="field-other-code"
+                      value={codeDraft}
+                      maxLength={100}
+                      placeholder={tf("otherCodesPlaceholder")}
+                      className="font-mono"
+                      onChange={(event) => setCodeDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          addCode();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isPending || !codeDraft.trim()}
+                      onClick={addCode}
+                    >
+                      {tc("add")}
+                    </Button>
+                  </div>
+                </div>
+              </FormField>
+            </FormCard>
+          ) : null}
+
+          {simple && defaultVariant && !isService ? (
+            <FormCard id="stock" title={tf("sections.stock")}>
+              <FormField
+                id="field-reorder"
+                label={tCreate("reorderPoint")}
+                hint={tf("reorderHint")}
+              >
                 <Input
-                  value={defaultVariantDraft.purchase_price}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  onChange={(event) =>
-                    updateVariantDraft(defaultVariant.id, { purchase_price: event.target.value })
-                  }
-                />
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm">{tCreate("salesInformation")}</label>
-                <Input
-                  value={defaultVariantDraft.sales_price}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  onChange={(event) =>
-                    updateVariantDraft(defaultVariant.id, { sales_price: event.target.value })
-                  }
-                />
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm">{t("currency")}</label>
-                <Input
-                  value={defaultVariantDraft.price_currency}
-                  maxLength={3}
-                  className="uppercase"
-                  onChange={(event) =>
-                    updateVariantDraft(defaultVariant.id, {
-                      price_currency: event.target.value.toUpperCase(),
-                    })
-                  }
-                />
-              </div>
-              <div className="grid gap-2">
-                <label className="text-sm">{t("reorder")}</label>
-                <Input
-                  value={defaultVariantDraft.reorder_point}
-                  type="number"
-                  min="0"
-                  step="1"
+                  id="field-reorder"
+                  inputMode="decimal"
+                  value={simple.reorder_point}
+                  className="text-right tabular-nums sm:max-w-[12rem]"
                   onChange={(event) =>
                     updateVariantDraft(defaultVariant.id, { reorder_point: event.target.value })
                   }
                 />
-              </div>
-              <div className="flex items-end lg:col-span-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => saveVariant(defaultVariant.id)}
-                  disabled={isPending}
-                >
-                  <Save className="mr-2 h-4 w-4" />
-                  {tc("save")}
-                </Button>
-              </div>
-            </div>
-          </section>
-        ) : null}
+              </FormField>
+            </FormCard>
+          ) : null}
 
-        {hasVisibleVariants ? (
-          <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
-            <div>
-              <h2 className="text-lg font-medium">{tc("variants")}</h2>
-              <p className="text-sm text-muted-foreground">{t("variantsHelp")}</p>
-            </div>
-            <div className="overflow-x-auto rounded-md border border-border">
-              <table className="min-w-[1380px] text-sm">
-                <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 text-left">{tc("name")}</th>
-                    <th className="px-3 py-2 text-left">{tc("sku")}</th>
-                    <th className="px-3 py-2 text-left">{tc("attributes")}</th>
-                    <th className="px-3 py-2 text-left">{tc("status")}</th>
-                    <th className="px-3 py-2 text-left">{tc("barcode")}</th>
-                    <th className="px-3 py-2 text-left">{tCreate("purchaseInformation")}</th>
-                    <th className="px-3 py-2 text-left">{tCreate("salesInformation")}</th>
-                    <th className="px-3 py-2 text-left">{t("currency")}</th>
-                    <th className="px-3 py-2 text-left">{t("reorder")}</th>
-                    <th className="px-3 py-2 text-right">{t("action")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {product.variants.map((variant) => {
-                    const draft = variantDrafts[variant.id];
-                    if (!draft) return null;
-                    return (
-                      <tr key={variant.id} className="border-t border-border">
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.name}
-                            className="h-9 min-w-48"
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, { name: event.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.sku}
-                            className="h-9 min-w-40"
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, { sku: event.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.options_text}
-                            className="h-9 min-w-60"
-                            placeholder={t("attributesPlaceholder")}
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, {
-                                options_text: event.target.value,
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <select
-                            value={draft.status}
-                            className={cn(selectClass, "min-w-36 pr-9")}
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, {
-                                status: event.target.value as VariantDraft["status"],
-                              })
-                            }
-                          >
-                            <option value="active">{t("active")}</option>
-                            <option value="discontinued">{t("discontinued")}</option>
-                            <option value="archived">{t("archived")}</option>
-                          </select>
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.barcode}
-                            className="h-9 min-w-36"
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, { barcode: event.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.purchase_price}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            className="h-9 min-w-28"
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, {
-                                purchase_price: event.target.value,
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.sales_price}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            className="h-9 min-w-28"
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, { sales_price: event.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.price_currency}
-                            className="h-9 min-w-24 uppercase"
-                            maxLength={3}
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, {
-                                price_currency: event.target.value.toUpperCase(),
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={draft.reorder_point}
-                            type="number"
-                            min="0"
-                            step="1"
-                            className="h-9 min-w-28"
-                            onChange={(event) =>
-                              updateVariantDraft(variant.id, { reorder_point: event.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => saveVariant(variant.id)}
-                            disabled={isPending}
-                          >
-                            <Save className="mr-2 h-4 w-4" />
-                            {tc("save")}
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ) : null}
-
-        {productCustomFields.length > 0 || variantCustomFields.length > 0 ? (
-          <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
-            <div>
-              <h2 className="text-lg font-medium">{tc("customFields")}</h2>
-              <p className="text-sm text-muted-foreground">{t("customFieldsHelp")}</p>
-            </div>
-
-            {productCustomFields.length > 0 ? (
-              <div className="grid gap-4 rounded-md border border-border p-4 lg:grid-cols-2">
-                {productCustomFields.map((field) => (
-                  <CustomFieldControl
-                    key={field.id}
-                    field={field}
-                    target="product"
-                    defaultValue={product.custom_field_values[field.id] ?? ""}
-                    tokens={productCustomTokens[field.id] ?? []}
-                    onTokensChange={(tokens) =>
-                      setProductCustomTokens((current) => ({ ...current, [field.id]: tokens }))
-                    }
-                  />
-                ))}
-              </div>
-            ) : null}
-
-            {hasVisibleVariants && variantCustomFields.length > 0 ? (
-              <div className="overflow-x-auto rounded-md border border-border">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
+          {hasVariants ? (
+            <FormCard id="variants" title={tf("sections.variants")} hint={te("variantsHint")}>
+              <div className="-mx-5 overflow-x-auto border-y">
+                <table className="w-full min-w-[960px] border-collapse text-sm">
+                  <thead className="bg-muted/40 text-xs text-muted-foreground">
                     <tr>
-                      <th className="whitespace-nowrap px-3 py-2 text-left">{t("variant")}</th>
-                      <th className="whitespace-nowrap px-3 py-2 text-left">{tc("sku")}</th>
+                      <th className="px-2 py-2 text-left font-medium">{tf("variant")}</th>
+                      <th className="px-2 py-2 text-left font-medium">SKU</th>
+                      <th className="px-2 py-2 text-left font-medium">{tc("attributes")}</th>
+                      <th className="px-2 py-2 text-left font-medium">EAN</th>
+                      <th className="px-2 py-2 text-left font-medium">{tf("purchaseNet")}</th>
+                      <th className="px-2 py-2 text-left font-medium">{tf("salesNet")}</th>
+                      {!isService ? (
+                        <th className="px-2 py-2 text-left font-medium">
+                          {tCreate("reorderPoint")}
+                        </th>
+                      ) : null}
+                      <th className="px-2 py-2 text-left font-medium">{tc("status")}</th>
                       {variantCustomFields.map((field) => (
-                        <th key={field.id} className="min-w-48 px-3 py-2 text-left">
+                        <th key={field.id} className="px-2 py-2 text-left font-medium">
                           {field.name}
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {product.variants.map((variant) => (
-                      <tr key={variant.id} className="border-t border-border">
-                        <td className="whitespace-nowrap px-3 py-2 font-medium">{variant.name}</td>
-                        <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                          {variant.sku}
-                        </td>
-                        {variantCustomFields.map((field) => (
-                          <td key={field.id} className="px-3 py-2 align-top">
-                            <CustomFieldControl
-                              field={field}
-                              target="variant"
-                              compact
-                              defaultValue={variant.custom_field_values[field.id] ?? ""}
-                              value={variantCustomValues[variant.id]?.[field.id] ?? ""}
-                              tokens={variantCustomTokens[variant.id]?.[field.id] ?? []}
-                              onValueChange={(value) =>
-                                setVariantCustomValues((current) => ({
-                                  ...current,
-                                  [variant.id]: {
-                                    ...(current[variant.id] ?? {}),
-                                    [field.id]: value,
-                                  },
-                                }))
-                              }
-                              onTokensChange={(tokens) =>
-                                setVariantCustomTokens((current) => ({
-                                  ...current,
-                                  [variant.id]: {
-                                    ...(current[variant.id] ?? {}),
-                                    [field.id]: tokens,
-                                  },
-                                }))
+                    {product.variants.map((variant) => {
+                      const draft = variantDrafts[variant.id];
+                      if (!draft) return null;
+                      const rowError = fieldError(`variant-${variant.id}`);
+                      return (
+                        <tr key={variant.id} className="border-t align-top">
+                          <td className="px-2 py-2">
+                            <Input
+                              value={draft.name}
+                              aria-label={te("variantName", { name: variant.name })}
+                              className="h-9 min-w-40"
+                              onChange={(event) =>
+                                updateVariantDraft(variant.id, { name: event.target.value })
                               }
                             />
                           </td>
-                        ))}
-                      </tr>
-                    ))}
+                          <td className="px-2 py-2">
+                            <Input
+                              id={`field-variant-${variant.id}`}
+                              value={draft.sku}
+                              aria-label={tf("variantSkuLabel", { name: variant.name })}
+                              aria-invalid={Boolean(rowError)}
+                              className="h-9 min-w-36 font-mono"
+                              onChange={(event) => {
+                                updateVariantDraft(variant.id, { sku: event.target.value });
+                                clearFieldError(`variant-${variant.id}`);
+                              }}
+                            />
+                            {rowError ? <FieldError>{rowError}</FieldError> : null}
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              value={draft.options_text}
+                              aria-label={te("variantOptions", { name: variant.name })}
+                              placeholder={t("attributesPlaceholder")}
+                              className="h-9 min-w-52"
+                              onChange={(event) =>
+                                updateVariantDraft(variant.id, { options_text: event.target.value })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              value={draft.barcode}
+                              aria-label={te("variantBarcode", { name: variant.name })}
+                              className="h-9 min-w-32 font-mono"
+                              onChange={(event) =>
+                                updateVariantDraft(variant.id, { barcode: event.target.value })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              value={draft.purchase_price}
+                              inputMode="decimal"
+                              aria-label={te("variantPurchase", { name: variant.name })}
+                              className="h-9 min-w-24 text-right tabular-nums"
+                              onChange={(event) =>
+                                updateVariantDraft(variant.id, {
+                                  purchase_price: event.target.value,
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <Input
+                              value={draft.sales_price}
+                              inputMode="decimal"
+                              aria-label={te("variantSales", { name: variant.name })}
+                              className="h-9 min-w-24 text-right tabular-nums"
+                              onChange={(event) =>
+                                updateVariantDraft(variant.id, { sales_price: event.target.value })
+                              }
+                            />
+                          </td>
+                          {!isService ? (
+                            <td className="px-2 py-2">
+                              <Input
+                                value={draft.reorder_point}
+                                inputMode="decimal"
+                                aria-label={te("variantReorder", { name: variant.name })}
+                                className="h-9 min-w-20 text-right tabular-nums"
+                                onChange={(event) =>
+                                  updateVariantDraft(variant.id, {
+                                    reorder_point: event.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                          ) : null}
+                          <td className="px-2 py-2">
+                            <select
+                              value={draft.status}
+                              aria-label={te("variantStatus", { name: variant.name })}
+                              className={cn(selectClass, "h-9 min-w-32")}
+                              onChange={(event) =>
+                                updateVariantDraft(variant.id, {
+                                  status: event.target.value as ProductStatus,
+                                })
+                              }
+                            >
+                              <option value="active">{t("active")}</option>
+                              <option value="discontinued">{t("discontinued")}</option>
+                              <option value="archived">{t("archived")}</option>
+                            </select>
+                          </td>
+                          {variantCustomFields.map((field) => (
+                            <td key={field.id} className="px-2 py-2">
+                              <CustomFieldInput
+                                compact
+                                field={field}
+                                value={variantCustomValues[variant.id]?.[field.id] ?? ""}
+                                onValueChange={(value) =>
+                                  setVariantCustomValue(variant.id, field.id, value)
+                                }
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-            ) : null}
-          </section>
-        ) : null}
+            </FormCard>
+          ) : null}
 
-        <section
-          id="section-prices"
-          className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm"
-        >
-          <h2 className="text-lg font-medium">{tf("vat")}</h2>
-          {taxRates.length > 0 ? (
-            <div className="grid gap-1">
-              <Segmented
-                label={tf("vat")}
-                value={taxRateId}
-                options={[
-                  ...taxRates.map((tax) => ({
-                    value: tax.id,
-                    label: tax.name || `${tax.rate_percent}%`,
-                  })),
-                  { value: "", label: tf("noVat") },
-                ]}
-                onChange={(value) => {
-                  setTaxRateId(value);
-                  setTaxTouched(true);
-                }}
-              />
-              {!taxTouched && !selectedTaxPresetId && product.tax_rate_percent != null ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("taxRatePercent")}: {product.tax_rate_percent}%
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">{tf("noTaxRates")}</p>
-          )}
-        </section>
-
-        <section
-          id="section-accounting"
-          className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm lg:grid-cols-2"
-        >
-          <h2 className="text-lg font-medium lg:col-span-2">{tf("sections.accounting")}</h2>
-          <FormField
-            label={tCreate("salesAccount")}
-            name="sales_account_code"
-            defaultValue={product.sales_account_code ?? ""}
-          />
-          <FormField
-            label={tCreate("purchaseAccount")}
-            name="purchase_account_code"
-            defaultValue={product.purchase_account_code ?? ""}
-          />
-        </section>
-
-        {canUseCrm ? (
-          <section
-            id="section-suppliers"
-            className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm"
+          <FoldCard
+            id="units"
+            title={tf("sections.units")}
+            summary={
+              unitConversions.length > 0
+                ? te("conversionsCount", { count: unitConversions.length })
+                : tf("unitsSummary")
+            }
+            {...fold("units")}
           >
-            <CrmItemSuppliersPanel itemId={product.id} />
-          </section>
-        ) : null}
-
-        <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm lg:grid-cols-2">
-          <h2 className="text-lg font-medium lg:col-span-2">{tf("sections.dimensions")}</h2>
-          <FormField
-            label={tCreate("length")}
-            name="length_value"
-            defaultValue={n(product.length_value)}
-            type="number"
-          />
-          <FormField
-            label={tCreate("width")}
-            name="width_value"
-            defaultValue={n(product.width_value)}
-            type="number"
-          />
-          <FormField
-            label={tCreate("height")}
-            name="height_value"
-            defaultValue={n(product.height_value)}
-            type="number"
-          />
-          <FormField
-            label={tCreate("dimensionUnit")}
-            name="dimension_unit"
-            defaultValue={product.dimension_unit ?? ""}
-          />
-          <FormField
-            label={tCreate("weight")}
-            name="weight_value"
-            defaultValue={n(product.weight_value)}
-            type="number"
-          />
-          <FormField
-            label={tCreate("weightUnit")}
-            name="weight_unit"
-            defaultValue={product.weight_unit ?? ""}
-          />
-          <MasterField
-            label={tCreate("brand")}
-            name="brand_name"
-            options={brandOptions}
-            defaultValue={product.brand_name ?? ""}
-            draft={brandDraft}
-            onDraftChange={setBrandDraft}
-            onCreate={createBrand}
-          />
-          <MasterField
-            label={tCreate("manufacturer")}
-            name="manufacturer_name"
-            options={manufacturerOptions}
-            defaultValue={product.manufacturer_name ?? ""}
-            draft={manufacturerDraft}
-            onDraftChange={setManufacturerDraft}
-            onCreate={createManufacturer}
-          />
-        </section>
-
-        <section className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-medium">{tCreate("unitConversions")}</h2>
-            <Button
+            {unitConversions.map((conversion) => {
+              const patch = (next: Partial<ConversionDraft>) =>
+                setUnitConversions((rows) =>
+                  rows.map((row) =>
+                    row.draftId === conversion.draftId ? { ...row, ...next } : row
+                  )
+                );
+              return (
+                <div
+                  key={conversion.draftId}
+                  className="grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr_1fr_1fr_auto]"
+                >
+                  <select
+                    aria-label={tCreate("fromUnit")}
+                    className={selectClass}
+                    value={conversion.from_unit_id}
+                    onChange={(event) => patch({ from_unit_id: event.target.value })}
+                  >
+                    <option value="">{tCreate("fromUnit")}</option>
+                    {units.map((unit) => (
+                      <option key={unit.id} value={unit.id}>
+                        1 {unit.code}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-center text-muted-foreground" aria-hidden>
+                    =
+                  </span>
+                  <Input
+                    aria-label={tCreate("factor")}
+                    value={conversion.factorText}
+                    inputMode="decimal"
+                    className="text-right tabular-nums"
+                    onChange={(event) => patch({ factorText: event.target.value })}
+                  />
+                  <select
+                    aria-label={tCreate("toUnit")}
+                    className={selectClass}
+                    value={conversion.to_unit_id}
+                    onChange={(event) => patch({ to_unit_id: event.target.value })}
+                  >
+                    <option value="">{tCreate("toUnit")}</option>
+                    {units.map((unit) => (
+                      <option key={unit.id} value={unit.id}>
+                        {unit.code}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={te("rounding")}
+                    className={selectClass}
+                    value={conversion.rounding_mode}
+                    onChange={(event) =>
+                      patch({ rounding_mode: event.target.value as "half_up" | "up" | "down" })
+                    }
+                  >
+                    <option value="half_up">{tCreate("halfUp")}</option>
+                    <option value="up">{tCreate("up")}</option>
+                    <option value="down">{tCreate("down")}</option>
+                  </select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={tCreate("removeUnitConversion")}
+                    onClick={() =>
+                      setUnitConversions((rows) =>
+                        rows.filter((row) => row.draftId !== conversion.draftId)
+                      )
+                    }
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </div>
+              );
+            })}
+            <button
               type="button"
-              variant="outline"
-              size="sm"
+              className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
               onClick={() =>
-                setUnitConversions((current) => [
-                  ...current,
+                setUnitConversions((rows) => [
+                  ...rows,
                   {
                     id: crypto.randomUUID(),
                     draftId: crypto.randomUUID(),
                     product_id: product.id,
-                    from_unit_id: product.base_unit_id,
-                    to_unit_id: "",
+                    from_unit_id: "",
+                    to_unit_id: unitId,
                     factor: 0,
                     factorText: "",
                     rounding_mode: "half_up",
@@ -1471,283 +1856,325 @@ export function InventoryProductEditClient({
                 ])
               }
             >
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="size-4" aria-hidden />
               {tCreate("addConversion")}
-            </Button>
-          </div>
-          {unitConversions.map((conversion) => (
-            <div
-              key={conversion.draftId}
-              className="grid grid-cols-[1fr_1fr_160px_160px_44px] gap-3"
-            >
-              <UnitSelect
-                units={units}
-                value={conversion.from_unit_id}
-                onChange={(value) =>
-                  setUnitConversions((rows) =>
-                    rows.map((row) =>
-                      row.draftId === conversion.draftId ? { ...row, from_unit_id: value } : row
-                    )
-                  )
-                }
-              />
-              <UnitSelect
-                units={units}
-                value={conversion.to_unit_id}
-                onChange={(value) =>
-                  setUnitConversions((rows) =>
-                    rows.map((row) =>
-                      row.draftId === conversion.draftId ? { ...row, to_unit_id: value } : row
-                    )
-                  )
-                }
-              />
-              <Input
-                value={conversion.factorText}
-                type="number"
-                className="h-9"
-                onChange={(event) =>
-                  setUnitConversions((rows) =>
-                    rows.map((row) =>
-                      row.draftId === conversion.draftId
-                        ? { ...row, factorText: event.target.value }
-                        : row
-                    )
-                  )
-                }
-              />
-              <select
-                className={selectClass}
-                value={conversion.rounding_mode}
-                onChange={(event) =>
-                  setUnitConversions((rows) =>
-                    rows.map((row) =>
-                      row.draftId === conversion.draftId
-                        ? { ...row, rounding_mode: event.target.value as "half_up" | "up" | "down" }
-                        : row
-                    )
-                  )
-                }
-              >
-                <option value="half_up">{tCreate("halfUp")}</option>
-                <option value="up">{tCreate("up")}</option>
-                <option value="down">{tCreate("down")}</option>
-              </select>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() =>
-                  setUnitConversions((rows) =>
-                    rows.filter((row) => row.draftId !== conversion.draftId)
-                  )
-                }
-              >
-                <Trash2 className="h-4 w-4 text-destructive" />
-              </Button>
-            </div>
-          ))}
-        </section>
-      </div>
+            </button>
+          </FoldCard>
 
-      <div className="sticky bottom-0 border-t bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
-        <div className="mx-auto flex max-w-5xl gap-3">
-          <Button type="submit" disabled={isPending}>
-            <Save className="mr-2 h-4 w-4" />
-            {tc("save")}
-          </Button>
-          <Button asChild type="button" variant="outline">
-            <Link
-              href={{
-                pathname: "/dashboard/warehouse/items/[productId]",
-                params: { productId: product.id },
-              }}
+          <FoldCard
+            id="dimensions"
+            title={tf("sections.dimensions")}
+            summary={tf("dimensionsSummary")}
+            {...fold("dimensions")}
+          >
+            <div className="grid gap-4 sm:grid-cols-4">
+              <NumberInput
+                id="field-length"
+                name="length_value"
+                label={tCreate("length")}
+                value={product.length_value}
+              />
+              <NumberInput
+                id="field-width"
+                name="width_value"
+                label={tCreate("width")}
+                value={product.width_value}
+              />
+              <NumberInput
+                id="field-height"
+                name="height_value"
+                label={tCreate("height")}
+                value={product.height_value}
+              />
+              <FormField id="field-dimension-unit" label={tCreate("dimensionUnit")}>
+                <Input
+                  id="field-dimension-unit"
+                  name="dimension_unit"
+                  defaultValue={product.dimension_unit ?? ""}
+                  placeholder="cm"
+                />
+              </FormField>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-4">
+              <NumberInput
+                id="field-weight"
+                name="weight_value"
+                label={tCreate("weight")}
+                value={product.weight_value}
+              />
+              <FormField id="field-weight-unit" label={tCreate("weightUnit")}>
+                <Input
+                  id="field-weight-unit"
+                  name="weight_unit"
+                  defaultValue={product.weight_unit ?? ""}
+                  placeholder="kg"
+                />
+              </FormField>
+            </div>
+          </FoldCard>
+
+          {canUseCrm ? (
+            <FoldCard
+              id="suppliers"
+              title={tf("sections.suppliers")}
+              summary={te("suppliersSummary")}
+              {...fold("suppliers")}
             >
-              {tc("cancel")}
-            </Link>
-          </Button>
+              <CrmItemSuppliersPanel itemId={product.id} />
+            </FoldCard>
+          ) : null}
+
+          <FoldCard
+            id="accounting"
+            title={tf("sections.accounting")}
+            summary={tf("accountingSummary")}
+            {...fold("accounting")}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="field-sales-account" label={tCreate("salesAccount")}>
+                <Input
+                  id="field-sales-account"
+                  name="sales_account_code"
+                  defaultValue={product.sales_account_code ?? ""}
+                />
+              </FormField>
+              <FormField id="field-purchase-account" label={tCreate("purchaseAccount")}>
+                <Input
+                  id="field-purchase-account"
+                  name="purchase_account_code"
+                  defaultValue={product.purchase_account_code ?? ""}
+                />
+              </FormField>
+            </div>
+          </FoldCard>
+
+          <FoldCard
+            id="description"
+            title={tf("sections.description")}
+            summary={tf("descriptionSummary")}
+            {...fold("description")}
+          >
+            <InventoryRichTextFormField
+              name="description"
+              label={tc("description")}
+              defaultValue={product.description}
+              className="md:grid-cols-1"
+            />
+          </FoldCard>
+
+          <div className="rounded-xl border bg-background p-4 shadow-sm lg:hidden">{saveBox}</div>
         </div>
       </div>
+
+      {groups.length > 0 ? (
+        <ProductGroupDialog
+          open={groupDialogOpen}
+          onOpenChange={setGroupDialogOpen}
+          groups={groups}
+          units={units}
+          selectedId={groupId}
+          title={te("groupDialogTitle")}
+          onChoose={(next) => {
+            setGroupId(next);
+            setGroupDialogOpen(false);
+          }}
+        />
+      ) : null}
     </form>
   );
 }
 
-function FormField({
+function MoneyField({
+  id,
   label,
-  name,
-  defaultValue,
   value,
-  type = "text",
-  required,
-  disabled,
+  onChange,
+  readOnly,
 }: {
+  id: string;
   label: string;
+  value: string;
+  onChange?: (value: string) => void;
+  readOnly?: boolean;
+}) {
+  return (
+    <FormField id={id} label={label}>
+      <div className="relative">
+        <Input
+          id={id}
+          value={value}
+          inputMode="decimal"
+          readOnly={readOnly}
+          tabIndex={readOnly ? -1 : undefined}
+          className={cn("pr-9 text-right tabular-nums", readOnly && "bg-muted/50")}
+          onChange={(event) => onChange?.(event.target.value)}
+        />
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+          zł
+        </span>
+      </div>
+    </FormField>
+  );
+}
+
+function NumberInput({
+  id,
+  name,
+  label,
+  value,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  value: number | null | undefined;
+}) {
+  return (
+    <FormField id={id} label={label}>
+      <Input
+        id={id}
+        name={name}
+        inputMode="decimal"
+        defaultValue={n(value)}
+        className="text-right tabular-nums"
+      />
+    </FormField>
+  );
+}
+
+/**
+ * A custom field. Product fields are read from the form when saving (name),
+ * variant fields are kept in state (value / onValueChange).
+ */
+function CustomFieldInput({
+  id,
+  field,
+  required,
+  error,
+  name,
+  defaultValue = "",
+  value,
+  onValueChange,
+  tokens = [],
+  onTokensChange,
+  onChange,
+  compact = false,
+}: {
+  id?: string;
+  field: InventoryCustomFieldDefinition;
+  required?: boolean;
+  error?: string;
   name?: string;
   defaultValue?: string;
   value?: string;
-  type?: string;
-  required?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-      <label className="text-sm">{label}</label>
-      <Input
-        name={name}
-        defaultValue={defaultValue}
-        value={value}
-        type={type}
-        required={required}
-        disabled={disabled}
-        // Number fields here are dimensions and weights: any decimal, never below 0.
-        step={type === "number" ? "any" : undefined}
-        min={type === "number" ? "0" : undefined}
-        inputMode={type === "number" ? "decimal" : undefined}
-        className="h-9"
-      />
-    </div>
-  );
-}
-
-function UnitSelect({
-  units,
-  value,
-  onChange,
-}: {
-  units: UnitOption[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const tCreate = useTranslations("warehouseInventory.create");
-
-  return (
-    <select
-      className={selectClass}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">{tCreate("selectUnit")}</option>
-      {units.map((unit) => (
-        <option key={unit.id} value={unit.id}>
-          {unit.code}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function CustomFieldControl({
-  field,
-  target,
-  defaultValue = "",
-  value,
-  tokens = [],
-  onValueChange,
-  onTokensChange,
-  compact = false,
-}: {
-  field: InventoryCustomFieldDefinition;
-  target: CustomFieldTarget;
-  defaultValue?: string;
-  value?: string;
-  tokens?: string[];
   onValueChange?: (value: string) => void;
+  tokens?: string[];
   onTokensChange?: (tokens: string[]) => void;
+  onChange?: () => void;
   compact?: boolean;
 }) {
   const t = useTranslations("warehouseInventory.edit");
   const tc = useTranslations("warehouseInventory.common");
-  const name = target === "product" ? `custom_field_${field.id}` : undefined;
-  const label = field.is_required ? `${field.name}*` : field.name;
-  const inputValue = value ?? defaultValue;
+  const tCreate = useTranslations("warehouseInventory.create");
+  const controlled = value !== undefined;
+  const describedBy = error && id ? `${id}-error` : undefined;
 
+  let control: ReactNode;
   if (field.field_type === "boolean") {
-    const checked =
-      target === "variant" ? inputValue === "true" || inputValue === "Yes" : undefined;
-    return (
-      <label className={cn("flex items-center gap-2 text-sm", !compact && "md:col-span-1")}>
+    control = (
+      <label className="flex h-10 items-center gap-2 text-sm">
         <input
+          id={id}
           name={name}
           type="checkbox"
+          className="accent-primary"
           defaultChecked={
-            target === "product" ? defaultValue === "Yes" || defaultValue === "true" : undefined
+            controlled ? undefined : defaultValue === "Yes" || defaultValue === "true"
           }
-          checked={target === "variant" ? checked : undefined}
-          onChange={(event) => onValueChange?.(String(event.target.checked))}
+          checked={controlled ? value === "true" || value === "Yes" : undefined}
+          onChange={(event) => {
+            onValueChange?.(String(event.target.checked));
+            onChange?.();
+          }}
+          aria-label={compact ? field.name : undefined}
         />
-        {label}
+        {compact ? null : tCreate("yes")}
       </label>
     );
-  }
-
-  if (field.field_type === "multi_select") {
-    return (
-      <FieldShell label={label} compact={compact}>
-        <TokenInput
-          value={tokens}
-          onChange={onTokensChange ?? (() => undefined)}
-          placeholder={field.placeholder ?? t("typeValueEnter")}
-          suggestions={field.options}
-          compact={compact}
-        />
-      </FieldShell>
-    );
-  }
-
-  if (field.field_type === "select") {
-    return (
-      <FieldShell label={label} compact={compact}>
-        <select
-          name={name}
-          defaultValue={target === "product" ? defaultValue : undefined}
-          value={target === "variant" ? inputValue : undefined}
-          required={field.is_required}
-          className={cn(selectClass, "w-full pr-9")}
-          onChange={(event) => onValueChange?.(event.target.value)}
-        >
-          <option value="">{tc("select")}</option>
-          {field.options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </FieldShell>
-    );
-  }
-
-  return (
-    <FieldShell label={label} compact={compact}>
-      <Input
-        name={name}
-        type={
-          field.field_type === "number" ? "number" : field.field_type === "date" ? "date" : "text"
-        }
-        defaultValue={target === "product" ? defaultValue : undefined}
-        value={target === "variant" ? inputValue : undefined}
-        required={field.is_required}
-        placeholder={field.placeholder ?? undefined}
-        className="h-9"
-        onChange={(event) => onValueChange?.(event.target.value)}
+  } else if (field.field_type === "multi_select") {
+    control = (
+      <TokenInput
+        value={controlled ? safeParseTokens(value ?? "") : tokens}
+        onChange={(next) => {
+          if (controlled) onValueChange?.(JSON.stringify(next));
+          else onTokensChange?.(next);
+          onChange?.();
+        }}
+        placeholder={field.placeholder ?? t("typeValueEnter")}
+        suggestions={field.options}
+        removeLabel={(token) => t("removeToken", { name: token })}
       />
-    </FieldShell>
-  );
-}
+    );
+  } else if (field.field_type === "select") {
+    control = (
+      <select
+        id={id}
+        name={name}
+        defaultValue={controlled ? undefined : defaultValue}
+        value={controlled ? value : undefined}
+        aria-invalid={Boolean(error)}
+        aria-describedby={describedBy}
+        aria-label={compact ? field.name : undefined}
+        className={cn(selectClass, "w-full", compact && "h-9 min-w-36")}
+        onChange={(event) => {
+          onValueChange?.(event.target.value);
+          onChange?.();
+        }}
+      >
+        <option value="">{tc("select")}</option>
+        {field.options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    );
+  } else {
+    control = (
+      <Input
+        id={id}
+        name={name}
+        type={field.field_type === "date" ? "date" : "text"}
+        inputMode={field.field_type === "number" ? "decimal" : undefined}
+        defaultValue={controlled ? undefined : defaultValue}
+        value={controlled ? value : undefined}
+        placeholder={field.placeholder ?? undefined}
+        aria-invalid={Boolean(error)}
+        aria-describedby={describedBy}
+        aria-label={compact ? field.name : undefined}
+        className={cn(compact && "h-9 min-w-36")}
+        onChange={(event) => {
+          onValueChange?.(event.target.value);
+          onChange?.();
+        }}
+      />
+    );
+  }
 
-function FieldShell({
-  label,
-  compact,
-  children,
-}: {
-  label: string;
-  compact?: boolean;
-  children: React.ReactNode;
-}) {
-  if (compact) return <div className="grid min-w-48 gap-1">{children}</div>;
+  if (compact) return <>{control}</>;
   return (
-    <div className="grid items-center gap-3 md:grid-cols-[170px_1fr]">
-      <label className="text-sm">{label}</label>
-      {children}
+    <div
+      id={id ? `${id}-wrap` : undefined}
+      className={cn(field.field_type === "multi_select" && "sm:col-span-2")}
+    >
+      <FormField
+        id={id}
+        label={field.name}
+        required={required}
+        error={error}
+        hint={field.help_text ?? undefined}
+      >
+        {control}
+      </FormField>
     </div>
   );
 }
@@ -1757,15 +2184,14 @@ function TokenInput({
   onChange,
   placeholder,
   suggestions = [],
-  compact = false,
+  removeLabel,
 }: {
   value: string[];
   onChange: (value: string[]) => void;
   placeholder?: string;
   suggestions?: string[];
-  compact?: boolean;
+  removeLabel: (token: string) => string;
 }) {
-  const t = useTranslations("warehouseInventory.edit");
   const [draft, setDraft] = useState("");
   const normalized = new Set(value.map((item) => item.toLowerCase()));
   const availableSuggestions = suggestions.filter(
@@ -1790,13 +2216,8 @@ function TokenInput({
   };
 
   return (
-    <div className="space-y-2">
-      <div
-        className={cn(
-          "flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm focus-within:ring-2 focus-within:ring-ring",
-          compact ? "min-w-48" : "w-full"
-        )}
-      >
+    <div className="grid gap-2">
+      <div className="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm focus-within:ring-2 focus-within:ring-ring">
         {value.map((token) => (
           <span
             key={token}
@@ -1807,9 +2228,9 @@ function TokenInput({
               type="button"
               className="rounded-sm text-muted-foreground hover:text-destructive"
               onClick={() => onChange(value.filter((item) => item !== token))}
-              aria-label={t("removeToken", { name: token })}
+              aria-label={removeLabel(token)}
             >
-              <X className="h-3 w-3" />
+              <X className="size-3" />
             </button>
           </span>
         ))}
@@ -1833,13 +2254,13 @@ function TokenInput({
           }}
         />
       </div>
-      {availableSuggestions.length > 0 && !compact ? (
+      {availableSuggestions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {availableSuggestions.slice(0, 8).map((suggestion) => (
             <button
               key={suggestion}
               type="button"
-              className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="rounded-md border px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={() => addTokens(suggestion)}
             >
               {suggestion}
@@ -1847,126 +2268,6 @@ function TokenInput({
           ))}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function TagsInput({
-  tags,
-  draft,
-  onDraftChange,
-  onChange,
-  placeholder,
-  removeLabel,
-}: {
-  tags: string[];
-  draft: string;
-  onDraftChange: (value: string) => void;
-  onChange: (value: string[]) => void;
-  placeholder: string;
-  removeLabel: (name: string) => string;
-}) {
-  const addDraft = () => {
-    const nextTags = draft
-      .split(/[,\n]/)
-      .map((tag) => tag.trim())
-      .filter(Boolean);
-    if (nextTags.length === 0) return;
-
-    const next = [...tags];
-    const seen = new Set(next.map((tag) => tag.toLowerCase()));
-    for (const tag of nextTags) {
-      const key = tag.toLowerCase();
-      if (seen.has(key)) continue;
-      next.push(tag);
-      seen.add(key);
-    }
-    onChange(next);
-    onDraftChange("");
-  };
-
-  return (
-    <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm focus-within:ring-2 focus-within:ring-ring">
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="inline-flex h-7 items-center gap-1 rounded-md bg-muted px-2 text-xs"
-        >
-          {tag}
-          <button
-            type="button"
-            className="rounded-sm text-muted-foreground hover:text-destructive"
-            onClick={() => onChange(tags.filter((item) => item !== tag))}
-            aria-label={removeLabel(tag)}
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </span>
-      ))}
-      <input
-        value={draft}
-        placeholder={tags.length === 0 ? placeholder : ""}
-        className="h-7 min-w-40 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
-        onChange={(event) => onDraftChange(event.target.value)}
-        onBlur={addDraft}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            addDraft();
-          }
-          if (event.key === "Backspace" && !draft && tags.length > 0) {
-            onChange(tags.slice(0, -1));
-          }
-        }}
-      />
-    </div>
-  );
-}
-
-function MasterField({
-  label,
-  name,
-  options,
-  defaultValue,
-  draft,
-  onDraftChange,
-  onCreate,
-}: {
-  label: string;
-  name: string;
-  options: InventoryMasterDataRow[];
-  defaultValue: string;
-  draft: string;
-  onDraftChange: (value: string) => void;
-  onCreate: () => void;
-}) {
-  return (
-    <div className="grid items-start gap-3 md:grid-cols-[170px_1fr]">
-      <label className="pt-2 text-sm">{label}</label>
-      <div className="grid gap-2">
-        <Input
-          name={name}
-          list={`${name}-edit-options`}
-          defaultValue={defaultValue}
-          className="h-9"
-        />
-        <datalist id={`${name}-edit-options`}>
-          {options.map((option) => (
-            <option key={option.id} value={option.name} />
-          ))}
-        </datalist>
-        <div className="flex gap-2">
-          <Input
-            value={draft}
-            placeholder={`New ${label.toLowerCase()}`}
-            className="h-9"
-            onChange={(event) => onDraftChange(event.target.value)}
-          />
-          <Button type="button" variant="outline" onClick={onCreate}>
-            Add
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }
