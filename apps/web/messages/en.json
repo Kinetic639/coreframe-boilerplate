@@ -9475,7 +9475,9 @@
       "hint": "Left and right arrows switch photos, Esc closes the gallery.",
       "close": "Close gallery",
       "previous": "Previous photo",
-      "next": "Next photo"
+      "next": "Next photo",
+      "more": "{count, plural, one {# more photo} other {# more photos}}",
+      "add": "Add photos"
     },
     "productCodes": {
       "title": "Codes",

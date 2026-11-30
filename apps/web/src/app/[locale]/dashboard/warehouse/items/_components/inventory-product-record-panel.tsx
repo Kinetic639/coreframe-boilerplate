@@ -16,7 +16,12 @@ import { ProductStatus, ProductThumbnail } from "./inventory-products-table";
 import { useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { InventoryProductDetail } from "@/lib/warehouse/inventory-types";
-import { GalleryThumbnails, ProductGallery, productGalleryImages } from "./product-gallery";
+import {
+  GalleryAddContent,
+  GalleryThumbnails,
+  ProductGallery,
+  productGalleryImages,
+} from "./product-gallery";
 import { ProductStockSummary } from "./product-stock-summary";
 import { ProductCodesSection } from "./product-codes-section";
 import { CopyTextButton } from "./copy-text-button";
@@ -385,8 +390,19 @@ function PanelTop({
         </div>
       </div>
 
-      <div className="grid items-center gap-3 px-5 pt-3 sm:grid-cols-[168px_minmax(0,1fr)]">
-        <GalleryThumbnails images={images} index={imageIndex} onSelect={setImageIndex} size={36} />
+      <div className="grid items-start gap-3 px-5 pt-3 sm:grid-cols-[168px_minmax(0,1fr)]">
+        <GalleryThumbnails
+          images={images}
+          index={imageIndex}
+          onSelect={setImageIndex}
+          add={
+            canManageProducts ? (
+              <Link href={editPath} className="rounded-md">
+                <GalleryAddContent />
+              </Link>
+            ) : undefined
+          }
+        />
         <div className="flex flex-wrap items-center gap-2 sm:col-start-2">
           {canManageProducts ? (
             <Link

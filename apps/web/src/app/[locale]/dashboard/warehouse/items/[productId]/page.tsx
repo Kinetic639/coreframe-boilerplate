@@ -33,7 +33,7 @@ import { InventoryReceivingService } from "@/server/services/inventory-receiving
 import { InventoryBalancesService } from "@/server/services/inventory-balances.service";
 import { ProductHandlingCard, type RulePlacement } from "./_components/product-handling-card";
 import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
-import { ProductGallery } from "../_components/product-gallery";
+import { GalleryAddContent, ProductGallery } from "../_components/product-gallery";
 import { productGalleryImages } from "../_components/product-gallery-images";
 import { ProductStockSummary } from "../_components/product-stock-summary";
 import { ProductCodesSection } from "../_components/product-codes-section";
@@ -273,7 +273,23 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
       </nav>
 
       <header className="grid items-start gap-5 sm:grid-cols-[176px_minmax(0,1fr)] lg:grid-cols-[176px_minmax(0,1fr)_auto]">
-        <ProductGallery images={galleryImages} name={product.name} />
+        <ProductGallery
+          images={galleryImages}
+          name={product.name}
+          add={
+            canManage ? (
+              <Link
+                href={{
+                  pathname: "/dashboard/warehouse/items/[productId]/edit",
+                  params: { productId: product.id },
+                }}
+                className="rounded-md"
+              >
+                <GalleryAddContent />
+              </Link>
+            ) : undefined
+          }
+        />
         <div className="min-w-0 pt-1">
           <div className="flex items-center gap-1 text-muted-foreground">
             <span className="font-mono text-[13px]">

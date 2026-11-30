@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronLeft, ChevronRight, Maximize2, Package, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Maximize2, Package, Plus, X } from "lucide-react";
 import {
   Dialog,
   DialogClose,
@@ -30,6 +31,7 @@ export function ProductGallery({
   showThumbnails = true,
   index: controlledIndex,
   onIndexChange,
+  add,
 }: {
   images: GalleryImage[];
   name: string;
@@ -37,6 +39,8 @@ export function ProductGallery({
   showThumbnails?: boolean;
   index?: number;
   onIndexChange?: (index: number) => void;
+  /** Shown in the first free thumbnail place, e.g. a link to add photos. */
+  add?: ReactNode;
 }) {
   const t = useTranslations("warehouseInventory.gallery");
   const [ownIndex, setOwnIndex] = useState(0);
@@ -76,7 +80,7 @@ export function ProductGallery({
         )}
       </div>
       {showThumbnails ? (
-        <GalleryThumbnails images={images} index={index} onSelect={setIndex} />
+        <GalleryThumbnails images={images} index={index} onSelect={setIndex} add={add} />
       ) : null}
       <ProductLightbox
         images={images}
@@ -90,22 +94,39 @@ export function ProductGallery({
   );
 }
 
+/**
+ * A row of four thumbnail places under the main picture. Places without a
+ * picture stay as quiet outlines, so the card never has a hole there; with
+ * more than four pictures the last place says how many more there are.
+ */
 export function GalleryThumbnails({
   images,
   index,
   onSelect,
-  size = 44,
+  add,
+  slots = 4,
 }: {
   images: GalleryImage[];
   index: number;
   onSelect: (index: number) => void;
-  size?: number;
+  /** Shown in the first free place, e.g. a link to add photos. */
+  add?: ReactNode;
+  slots?: number;
 }) {
   const t = useTranslations("warehouseInventory.gallery");
-  if (images.length < 2) return null;
+  const overflow = images.length > slots;
+  const shown = images.slice(0, overflow ? slots - 1 : slots);
+  const free = Math.max(slots - shown.length - (overflow ? 1 : 0), 0);
+  const cell = "aspect-square overflow-hidden rounded-md";
+
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={t("thumbnails")}>
-      {images.map((image, position) => (
+    <div
+      className="grid gap-2"
+      style={{ gridTemplateColumns: `repeat(${slots}, minmax(0, 1fr))` }}
+      role="group"
+      aria-label={t("thumbnails")}
+    >
+      {shown.map((image, position) => (
         <button
           key={image.id}
           type="button"
@@ -113,22 +134,72 @@ export function GalleryThumbnails({
           aria-label={t("show", { number: position + 1, total: images.length })}
           aria-pressed={position === index}
           className={cn(
-            "overflow-hidden rounded-md border-2 bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            cell,
+            "border-2 bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             position === index ? "border-primary" : "border-transparent hover:border-border"
           )}
-          style={{ width: size, height: size }}
         >
           <InventoryImage
             src={image.url}
             variant="thumb"
             alt=""
-            width={size}
-            height={size}
+            width={64}
+            height={64}
             className="size-full object-cover"
           />
         </button>
       ))}
+      {overflow ? (
+        <button
+          type="button"
+          onClick={() => onSelect(slots - 1)}
+          aria-label={t("more", { count: images.length - shown.length })}
+          aria-pressed={index >= slots - 1}
+          className={cn(
+            cell,
+            "grid place-items-center border-2 bg-muted text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            index >= slots - 1 ? "border-primary" : "border-transparent hover:border-border"
+          )}
+        >
+          +{images.length - shown.length}
+        </button>
+      ) : null}
+      {Array.from({ length: free }, (_, position) =>
+        position === 0 && add ? (
+          <div
+            key="add"
+            className={cn(
+              cell,
+              "grid border border-dashed text-muted-foreground hover:border-foreground/40 hover:bg-muted/50 hover:text-foreground [&>*]:grid [&>*]:size-full [&>*]:place-items-center"
+            )}
+          >
+            {add}
+          </div>
+        ) : (
+          <div
+            key={`free-${position}`}
+            aria-hidden
+            className={cn(
+              cell,
+              "grid place-items-center border border-dashed text-muted-foreground/40"
+            )}
+          >
+            <ImageIcon className="size-4" />
+          </div>
+        )
+      )}
     </div>
+  );
+}
+
+/** What the "add photos" place shows; the parent wraps it in a link to the edit form. */
+export function GalleryAddContent() {
+  const t = useTranslations("warehouseInventory.gallery");
+  return (
+    <>
+      <Plus className="size-4" aria-hidden />
+      <span className="sr-only">{t("add")}</span>
+    </>
   );
 }
 
