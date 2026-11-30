@@ -9558,7 +9558,9 @@
       "hint": "Strzałki w lewo i w prawo przełączają zdjęcia, Esc zamyka galerię.",
       "close": "Zamknij galerię",
       "previous": "Poprzednie zdjęcie",
-      "next": "Następne zdjęcie"
+      "next": "Następne zdjęcie",
+      "more": "{count, plural, one {Jeszcze # zdjęcie} few {Jeszcze # zdjęcia} many {Jeszcze # zdjęć} other {Jeszcze # zdjęcia}}",
+      "add": "Dodaj zdjęcia"
     },
     "productCodes": {
       "title": "Kody",
