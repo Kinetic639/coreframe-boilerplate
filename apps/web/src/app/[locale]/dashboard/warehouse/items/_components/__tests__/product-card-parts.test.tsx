@@ -79,6 +79,30 @@ describe("ProductGallery", () => {
     );
   });
 
+  it("keeps four thumbnail places: free ones as outlines, the first one adds photos", () => {
+    const { container } = wrap(
+      <ProductGallery images={IMAGES.slice(0, 1)} name="Szyba" add={<a href="/edit">dodaj</a>} />
+    );
+
+    const row = screen.getByRole("group", { name: "Zdjęcia produktu" });
+    expect(row.children).toHaveLength(4);
+    expect(within(row).getByRole("link", { name: "dodaj" })).toBeInTheDocument();
+    expect(container.querySelectorAll('[role="group"] > [aria-hidden="true"]')).toHaveLength(2);
+  });
+
+  it("shows how many more photos there are past four", () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({
+      id: String(i),
+      url: `https://img/${i}.jpg`,
+      alt: `Zdjęcie ${i}`,
+    }));
+    wrap(<ProductGallery images={many} name="Szyba" />);
+
+    const row = screen.getByRole("group", { name: "Zdjęcia produktu" });
+    expect(row.children).toHaveLength(4);
+    expect(within(row).getByRole("button", { name: "Jeszcze 3 zdjęcia" })).toHaveTextContent("+3");
+  });
+
   it("shows a placeholder without photos", () => {
     wrap(<ProductGallery images={[]} name="Szyba" />);
 
