@@ -32,6 +32,8 @@ import {
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { InventoryBalancesService } from "@/server/services/inventory-balances.service";
 import { ProductHandlingCard } from "./_components/product-handling-card";
+import { ProductGroupPicker } from "./_components/product-group-picker";
+import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import { InventoryReservationsService } from "@/server/services/inventory-reservations.service";
 import { InventoryBlocksService } from "@/server/services/inventory-blocks.service";
 import { ItemStockActions } from "@/components/warehouse/stock-commitments";
@@ -58,6 +60,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     tStock,
     tWarehouseStock,
     tCommit,
+    tGroups,
   ] = await Promise.all([
     getLocale(),
     loadDashboardContextV2(),
@@ -69,6 +72,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     getTranslations("warehouseInventory.detail.stockByLocation"),
     getTranslations("warehouseInventory.detail.warehouseStock"),
     getTranslations("modules.warehouse.stockCommitments"),
+    getTranslations("warehouseInventory.productGroups"),
   ]);
 
   if (!context?.app.activeOrgId) return redirect({ href: "/sign-in", locale });
@@ -132,22 +136,26 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
         })
       : Promise.resolve(null);
 
-  const [productResult, customFieldsResult, crmSuppliersResult, handlingResult, stockBundle] =
-    await Promise.all([
-      InventoryProductsService.getProductDetail(supabase, orgId, productId, activeBranchId),
-      InventoryProductsService.listCustomFields(supabase, orgId),
-      canReadCrmParties
-        ? WarehouseItemSuppliersService.listByItem(supabase, orgId, productId)
-        : Promise.resolve({ success: true as const, data: [] }),
-      activeBranchId
-        ? InventoryReceivingService.getProductSettings(
-            supabase,
-            activeBranchId,
-            normalizedProductId
-          )
-        : Promise.resolve(null),
-      stockPromise,
-    ]);
+  const [
+    productResult,
+    customFieldsResult,
+    crmSuppliersResult,
+    handlingResult,
+    stockBundle,
+    groupsResult,
+  ] = await Promise.all([
+    InventoryProductsService.getProductDetail(supabase, orgId, productId, activeBranchId),
+    InventoryProductsService.listCustomFields(supabase, orgId),
+    canReadCrmParties
+      ? WarehouseItemSuppliersService.listByItem(supabase, orgId, productId)
+      : Promise.resolve({ success: true as const, data: [] }),
+    activeBranchId
+      ? InventoryReceivingService.getProductSettings(supabase, activeBranchId, normalizedProductId)
+      : Promise.resolve(null),
+    stockPromise,
+    InventoryProductGroupsService.list(supabase, orgId),
+  ]);
+  const productGroups = groupsResult.success ? groupsResult.data : [];
   if (!productResult.success || !productResult.data) notFound();
   const product = productResult.data;
   const customFields = customFieldsResult.success ? customFieldsResult.data : [];
@@ -289,6 +297,19 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
               value={typeLabels[product.product_type] ?? product.product_type.replace("_", " ")}
             />
             <Info label={tc("unit")} value={product.unit_code} />
+            {productGroups.length > 0 || product.group_id ? (
+              <Info
+                label={tGroups("productGroup")}
+                value={
+                  <ProductGroupPicker
+                    productId={product.id}
+                    groupId={product.group_id}
+                    groups={productGroups}
+                    canManage={canManage}
+                  />
+                }
+              />
+            ) : null}
             <Info
               label={tList("onHand")}
               value={`${product.on_hand_quantity} ${product.unit_code}`}
