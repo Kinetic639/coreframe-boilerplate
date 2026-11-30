@@ -5,9 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import pl from "../../../../../../../../../../messages/pl.json";
 import type { InventoryProductDetail } from "@/lib/warehouse/inventory-types";
 
-const { saveProduct, refresh, toastFns } = vi.hoisted(() => ({
+const { saveProduct, updateVariant, setGroup, refresh, push, toastFns } = vi.hoisted(() => ({
   saveProduct: vi.fn(),
+  updateVariant: vi.fn(),
+  setGroup: vi.fn(),
   refresh: vi.fn(),
+  push: vi.fn(),
   toastFns: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
@@ -16,18 +19,20 @@ vi.unmock("next-intl");
 vi.mock("@/app/actions/warehouse/inventory", () => ({
   createInventoryBrandAction: vi.fn(),
   createInventoryManufacturerAction: vi.fn(),
-  updateInventoryVariantAction: vi.fn(),
+  updateInventoryVariantAction: updateVariant,
+  addInventoryVariantCodeAction: vi.fn(),
+  removeInventoryVariantCodeAction: vi.fn(),
   updateInventoryVariantOptionsAction: vi.fn(),
   saveInventoryProductAction: saveProduct,
   updateInventoryProductImagesAction: vi.fn(),
   uploadInventoryItemImageAction: vi.fn(),
-  setProductGroupAction: vi.fn(),
+  setProductGroupAction: setGroup,
 }));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href: _href, ...props }: { children: React.ReactNode; href: unknown }) => (
     <a {...props}>{children}</a>
   ),
-  useRouter: () => ({ refresh, push: vi.fn() }),
+  useRouter: () => ({ refresh, push }),
 }));
 vi.mock("react-toastify", () => ({ toast: toastFns }));
 vi.mock("../crm-item-suppliers-panel", () => ({
@@ -130,7 +135,11 @@ function renderEdit(item = product()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // jsdom has no scrolling; the form scrolls to the first problem.
+  Element.prototype.scrollIntoView = vi.fn();
   saveProduct.mockResolvedValue({ success: true, data: { id: "p-1" } });
+  updateVariant.mockResolvedValue({ success: true, data: { id: "v-1" } });
+  setGroup.mockResolvedValue({ success: true, data: null });
 });
 
 const save = () =>
@@ -151,6 +160,36 @@ describe("InventoryProductEditClient", () => {
       preferred_supplier_id: "old-supplier",
     });
     expect(toastFns.success).toHaveBeenCalled();
+    expect(updateVariant).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalled();
+  });
+
+  it("saves SKU and prices of a product without variants with the same button", async () => {
+    renderEdit(product({ product_type: "stocked" }));
+
+    fireEvent.change(screen.getByLabelText(/^SKU/), { target: { value: "ZN-2" } });
+    fireEvent.change(screen.getByLabelText("Cena sprzedaży netto"), {
+      target: { value: "120,50" },
+    });
+    save();
+
+    await waitFor(() => expect(updateVariant).toHaveBeenCalledTimes(1));
+    expect(saveProduct).toHaveBeenCalledTimes(1);
+    expect(updateVariant.mock.calls[0][0]).toMatchObject({
+      variant_id: "v-1",
+      sku: "ZN-2",
+      sales_price: 120.5,
+    });
+  });
+
+  it("does not save without a name and points to the field", async () => {
+    renderEdit(product({ product_type: "stocked" }));
+
+    fireEvent.change(screen.getByLabelText(/^Nazwa/), { target: { value: " " } });
+    save();
+
+    expect(await screen.findAllByText("Wpisz nazwę produktu.")).not.toHaveLength(0);
+    expect(saveProduct).not.toHaveBeenCalled();
   });
 
   it("saves Typ and Śledzenie as the stored type and the picked VAT rate", async () => {
