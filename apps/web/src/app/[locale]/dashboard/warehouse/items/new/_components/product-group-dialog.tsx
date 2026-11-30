@@ -29,6 +29,7 @@ export function ProductGroupDialog({
   units,
   selectedId,
   onChoose,
+  title,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,6 +37,8 @@ export function ProductGroupDialog({
   units: Array<{ id: string; code: string }>;
   selectedId: string | null;
   onChoose: (groupId: string | null) => void;
+  /** Heading; "Nowy produkt" when not given. */
+  title?: string;
 }) {
   const t = useTranslations("warehouseInventory.productForm.groupDialog");
   const tf = useTranslations("warehouseInventory.productForm");
@@ -75,7 +78,7 @@ export function ProductGroupDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-h-[85dvh] max-w-xl grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4">
         <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogTitle>{title ?? t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
         <div className="relative">
