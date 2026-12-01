@@ -130,7 +130,7 @@ export function ProductCard({
 
         <div className={cn(layout === "panel" ? "px-5 py-4" : "py-5")}>
           <ProductStockSummary
-            className="rounded-lg border p-4"
+            className="rounded-lg border bg-card p-4 shadow-surface-raised"
             onHand={detail.on_hand_quantity}
             available={detail.available_quantity}
             reserved={detail.reserved_total_quantity}

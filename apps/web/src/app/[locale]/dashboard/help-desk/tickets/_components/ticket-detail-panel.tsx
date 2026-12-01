@@ -300,7 +300,7 @@ export function TicketDetailPanel({
   );
 
   const work = (
-    <div className="space-y-7 px-4 py-5 sm:px-6">
+    <div className="surface-stack space-y-4 px-4 py-5 sm:px-6">
       <DescriptionField
         ticketId={detail.id}
         rich={detail.description_rich}
@@ -421,7 +421,7 @@ export function TicketDetailPanel({
             {heading}
             {work}
           </div>
-          <aside className="flex min-h-0 w-[22rem] shrink-0 flex-col border-l bg-muted/30 xl:w-96">
+          <aside className="flex min-h-0 w-[22rem] shrink-0 flex-col border-l bg-surface-inset xl:w-96">
             <div className="shrink-0 p-3 pb-0">{tabBar}</div>
             <div className="min-h-0 flex-1 overflow-y-auto">
               {panel("details", details)}
@@ -565,7 +565,7 @@ function TicketDetailsTab({
   };
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="surface-stack space-y-3 p-3">
       <section className="space-y-1">
         <SideHeading>{t("card.people")}</SideHeading>
         <p className="pt-1 text-xs text-muted-foreground">{t("columns.createdBy")}</p>

@@ -50,7 +50,7 @@ function calendarEventStyle(color: string): CSSProperties {
 
 function PanelHeader({ icon: Icon, title }: { icon: typeof CalendarDays; title: string }) {
   return (
-    <div className="flex items-center gap-2 border-b px-3 py-2">
+    <div className="flex items-center gap-2 border-b bg-surface-inset px-3 py-2">
       <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
       <h2 className="text-xs font-semibold uppercase tracking-wide">{title}</h2>
     </div>
@@ -70,11 +70,8 @@ export async function PlanningWidget({
   if (result.state !== "ready") return null;
   const data = result.data;
   return (
-    <section
-      aria-label={copy.workPlanning}
-      className="grid grid-cols-1 gap-px overflow-hidden rounded-md border bg-border lg:grid-cols-3"
-    >
-      <Card className="rounded-none border-0 shadow-none">
+    <section aria-label={copy.workPlanning} className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <Card className="overflow-hidden border-border-outer shadow-surface-panel">
         <PanelHeader icon={CalendarDays} title={copy.today} />
         <div className="divide-y px-3">
           {data.todayItems.length ? (
@@ -113,7 +110,7 @@ export async function PlanningWidget({
         </Link>
       </Card>
 
-      <Card className="rounded-none border-0 shadow-none">
+      <Card className="overflow-hidden border-border-outer shadow-surface-panel">
         <PanelHeader icon={ListTodo} title={copy.tasks} />
         <div className="flex gap-4 border-b px-3 py-2 text-xs">
           <span>
@@ -154,7 +151,7 @@ export async function PlanningWidget({
         </Link>
       </Card>
 
-      <Card className="rounded-none border-0 shadow-none">
+      <Card className="overflow-hidden border-border-outer shadow-surface-panel">
         <PanelHeader icon={Columns3} title={copy.kanbanSnapshot} />
         {data.board ? (
           <>

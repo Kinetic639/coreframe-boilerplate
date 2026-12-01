@@ -78,11 +78,11 @@ describe("DashboardHeaderV2", () => {
       expect(header).toHaveClass("flex");
     });
 
-    it("should have shadow at bottom", () => {
+    it("should sit on the app canvas with a bottom border", () => {
       const { container } = render(<DashboardHeaderV2 />);
       const header = container.querySelector("header");
 
-      expect(header).toHaveClass("shadow-sm");
+      expect(header).toHaveClass("bg-surface-canvas", "border-b");
     });
   });
 

@@ -14,7 +14,12 @@ export function CardSection({
   className?: string;
 }) {
   return (
-    <section className={cn("min-w-0 rounded-lg border px-4 py-3.5", className)}>
+    <section
+      className={cn(
+        "min-w-0 rounded-lg border bg-card px-4 py-3.5 shadow-surface-raised",
+        className
+      )}
+    >
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{title}</h3>
         {aside}
