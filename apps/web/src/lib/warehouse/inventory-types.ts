@@ -54,6 +54,8 @@ export type InventoryProductDetail = InventoryProductListRow & {
   codes: InventoryVariantCodeRow[];
   /** The product's group (main group or subgroup), null when it has none. */
   group_id: string | null;
+  /** "Main group / subgroup" of group_id, for the card. */
+  group_path?: string | null;
   tags: string[];
   variants: InventoryProductVariantListRow[];
 };

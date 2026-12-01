@@ -1,6 +1,8 @@
 "use client";
 
-import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
+import { useInventoryImageUploads } from "@/hooks/queries/warehouse/use-inventory-image-uploads";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
+import { ProductPhotoUploadState } from "./product-photo-upload-state";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
@@ -25,7 +27,7 @@ import {
   createInventorySkuTemplateAction,
   createInventoryUnitAction,
   updateInventorySkuTemplateAction,
-  uploadInventoryItemImageAction,
+  registerInventoryItemImageAction,
 } from "@/app/actions/warehouse/inventory";
 import { createCrmPartyAction } from "@/app/actions/crm";
 import {
@@ -66,7 +68,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { resolveProductGroup } from "@/lib/warehouse/product-groups";
 import type { InventoryProductGroupRow } from "@/lib/warehouse/inventory-types";
 import {
-  MAX_ITEM_IMAGE_BYTES,
   customFieldValue,
   imageFilesFromDataTransfer,
   isSkuRule,
@@ -245,7 +246,11 @@ export function InventoryProductCreateClient({
   const [variants, setVariants] = useState<VariantDraftRow[]>([]);
   const [unitOptions, setUnitOptions] = useState<UnitOption[]>(units);
   const [selectedUnitId, setSelectedUnitId] = useState("");
-  const [productImages, setProductImages] = useState<ProductImageDraft[]>([]);
+  const activeOrgId = useAppStoreV2((state) => state.activeOrgId);
+  // Photos upload the moment they are picked, each with its own progress bar;
+  // the product records them once it exists.
+  const photoUploads = useInventoryImageUploads(activeOrgId);
+  const productImages: ProductImageDraft[] = photoUploads.items;
   const [unitDraft, setUnitDraft] = useState({ code: "", name: "", kind: "count" });
   const [showQuickAddUnit, setShowQuickAddUnit] = useState(false);
   const [tagTokens, setTagTokens] = useState<string[]>([]);
@@ -622,23 +627,11 @@ export function InventoryProductCreateClient({
 
   const addProductImages = (files: FileList | File[] | null) => {
     if (!files) return [];
-    const fileList = Array.from(files);
-    const selected = fileList
-      .filter((file) => file.type.startsWith("image/") && file.size <= MAX_ITEM_IMAGE_BYTES)
-      .map((file) => ({
-        file,
-        preview: URL.createObjectURL(file),
-      }));
-    if (
-      fileList.some((file) => !file.type.startsWith("image/") || file.size > MAX_ITEM_IMAGE_BYTES)
-    ) {
-      setMessage(t("imageSkipped"));
-    }
-    const accepted = selected.slice(0, Math.max(15 - productImages.length, 0));
-    if (accepted.length > 0) {
-      setProductImages((current) => [...current, ...accepted].slice(0, 15));
-    }
-    return accepted;
+    const { added, skipped } = photoUploads.add(files, {
+      limit: 15 - photoUploads.items.length,
+    });
+    if (skipped > 0) setMessage(t("imageSkipped"));
+    return added;
   };
 
   const onProductImages = (files: FileList | null) => {
@@ -652,7 +645,8 @@ export function InventoryProductCreateClient({
   };
 
   const removeProductImage = (preview: string) => {
-    setProductImages((images) => images.filter((image) => image.preview !== preview));
+    const image = photoUploads.items.find((item) => item.preview === preview);
+    if (image) photoUploads.remove(image.id);
     setVariants((rows) =>
       rows.map((row) => ({
         ...row,
@@ -662,28 +656,33 @@ export function InventoryProductCreateClient({
   };
 
   const makePrimaryProductImage = (preview: string) => {
-    setProductImages((images) => {
-      const selected = images.find((image) => image.preview === preview);
-      if (!selected) return images;
-      return [selected, ...images.filter((image) => image.preview !== preview)];
-    });
+    const image = photoUploads.items.find((item) => item.preview === preview);
+    if (image) photoUploads.makeFirst(image.id);
   };
 
   const uploadImages = async (productId: string, variantIds: string[]) => {
     const uploadedByPreview = new Map<string, UploadedImageRecord>();
 
-    // Up to three photos upload at once; the first one stays primary.
-    const uploads = await mapWithConcurrency(productImages, 3, async (image, index) => {
-      const formData = new FormData();
-      formData.set("product_id", productId);
-      formData.set("is_primary", String(index === 0));
-      await setInventoryImageFiles(formData, image.file);
-      return { image, result: await uploadInventoryItemImageAction(formData) };
-    });
+    // The photos are already in storage (or still on their way): each one is
+    // recorded on the new product, the first one as primary.
+    const settled = await photoUploads.settled();
+    const sent = settled.filter((image) => image.status === "done" && image.payload);
+    const uploads = await mapWithConcurrency(sent, 3, async (image, index) => ({
+      image,
+      result: await registerInventoryItemImageAction({
+        product_id: productId,
+        storage_path: image.payload!.storagePath,
+        file_name: image.payload!.fileName,
+        is_primary: index === 0,
+      }),
+    }));
     for (const { image, result } of uploads) {
       if (result.success && "data" in result) {
         uploadedByPreview.set(image.preview, result.data as UploadedImageRecord);
       }
+    }
+    if (settled.some((image) => image.status === "failed")) {
+      throw new Error(t("imageUploadFailed"));
     }
     const failedUpload = uploads.find(({ result }) => !result.success);
     if (failedUpload)
@@ -1773,6 +1772,10 @@ export function InventoryProductCreateClient({
                   >
                     <X className="size-3.5" />
                   </button>
+                  <ProductPhotoUploadState
+                    image={photoUploads.items[index]}
+                    onRetry={() => photoUploads.retry(photoUploads.items[index].id)}
+                  />
                 </div>
               ))}
               <label

@@ -81,7 +81,9 @@ export const productParsers = {
     parse: (value) => (/^[\da-f-]{36}(::[\da-f-]{36})?$/i.test(value) ? value : null),
     serialize: (value) => value,
   }),
-  tab: parseAsStringLiteral(["info", "variants", "stock"] as const).withDefault("info"),
+  tab: parseAsStringLiteral(["info", "variants", "stock", "suppliers"] as const).withDefault(
+    "info"
+  ),
   status: parseAsArrayOf(parseAsStringLiteral(PRODUCT_STATUSES)).withDefault([]),
   product_type: parseAsArrayOf(parseAsStringLiteral(PRODUCT_TYPES)).withDefault([]),
   grouped: parseAsBoolean.withDefault(true),

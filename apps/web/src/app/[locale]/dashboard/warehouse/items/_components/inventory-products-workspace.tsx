@@ -47,6 +47,8 @@ export function InventoryProductsWorkspace({
   canManageProducts,
   canArchiveProducts,
   canReadStock,
+  canReadSuppliers = false,
+  branchName = null,
   productPathTemplate,
   productEditPathTemplate,
 }: {
@@ -61,6 +63,8 @@ export function InventoryProductsWorkspace({
   canManageProducts: boolean;
   canArchiveProducts: boolean;
   canReadStock: boolean;
+  canReadSuppliers?: boolean;
+  branchName?: string | null;
   productPathTemplate: string;
   productEditPathTemplate: string;
 }) {
@@ -93,7 +97,7 @@ export function InventoryProductsWorkspace({
   );
 
   const preview = useCallback(
-    (selected: string | null, tab: "info" | "variants" | "stock" = "info") =>
+    (selected: string | null, tab: "info" | "variants" | "stock" | "suppliers" = "info") =>
       navigate(productHref(path, state, { selected, tab })),
     [navigate, path, state]
   );
@@ -219,6 +223,8 @@ export function InventoryProductsWorkspace({
             customFields={customFields}
             canManageProducts={canManageProducts}
             canReadStock={canReadStock}
+            canReadSuppliers={canReadSuppliers}
+            branchName={branchName}
             fullPath={productPath(state.selected.split("::")[0])}
             editPath={productPath(state.selected.split("::")[0], true)}
             onClose={() => preview(null)}
