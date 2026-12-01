@@ -611,7 +611,12 @@ export class InventoryProductsService {
       InventoryProductsService.listProductImages(supabase, orgId, normalizedProductId),
       InventoryProductsService.listProductUnitConversions(supabase, orgId, normalizedProductId),
       InventoryProductsService.listProductCodes(supabase, orgId, normalizedProductId),
-      InventoryProductGroupsService.getProductGroupId(supabase, orgId, normalizedProductId),
+      InventoryProductGroupsService.getProductGroupId(supabase, orgId, normalizedProductId).then(
+        async (groupId) => ({
+          groupId,
+          groupPath: await InventoryProductGroupsService.getGroupPath(supabase, orgId, groupId),
+        })
+      ),
     ]);
     const { data, error } = await supabase
       .from("inventory_products")
@@ -624,7 +629,7 @@ export class InventoryProductsService {
     if (error) return { success: false, error: error.message };
     if (!data) return { success: true, data: null };
 
-    const [enriched, [images, unitConversions, codes, groupId]] = await Promise.all([
+    const [enriched, [images, unitConversions, codes, group]] = await Promise.all([
       InventoryProductsService.enrichProducts(supabase, orgId, [data as ProductRow], branchId),
       sidePromise,
     ]);
@@ -657,7 +662,8 @@ export class InventoryProductsService {
         images,
         unit_conversions: unitConversions,
         codes,
-        group_id: groupId,
+        group_id: group.groupId,
+        group_path: group.groupPath,
         tags: enriched.data[0].tags,
         variants: enriched.data[0].variants,
       },

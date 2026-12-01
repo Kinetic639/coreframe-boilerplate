@@ -11,6 +11,7 @@ import {
   WAREHOUSE_PRODUCTS_READ,
   WAREHOUSE_IMPORTS_MANAGE,
   WAREHOUSE_INVENTORY_READ,
+  CRM_PARTIES_READ,
   WAREHOUSE_READ,
 } from "@/lib/constants/permissions";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
@@ -269,6 +270,8 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
           productPathTemplate={productPath("__PRODUCT_ID__")}
           productEditPathTemplate={productPath("__PRODUCT_ID__", true)}
           canReadStock={checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ)}
+          canReadSuppliers={checkPermission(context.user.permissionSnapshot, CRM_PARTIES_READ)}
+          branchName={context.app.activeBranch?.name ?? null}
         />
       </section>
     </HydrationBoundary>

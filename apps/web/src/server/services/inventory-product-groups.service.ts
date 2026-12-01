@@ -249,6 +249,32 @@ export const InventoryProductGroupsService = {
     return (data as { group_id: string | null }).group_id ?? null;
   },
 
+  /** "Main group / subgroup" (or just the group's name) for the card, null without a group. */
+  async getGroupPath(
+    supabase: SupabaseClient,
+    orgId: string,
+    groupId: string | null
+  ): Promise<string | null> {
+    if (!groupId) return null;
+    const { data, error } = await supabase
+      .from("inventory_product_groups")
+      .select("name, parent_id")
+      .eq("organization_id", orgId)
+      .eq("id", groupId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const group = data as { name: string; parent_id: string | null };
+    if (!group.parent_id) return group.name;
+    const parent = await supabase
+      .from("inventory_product_groups")
+      .select("name")
+      .eq("organization_id", orgId)
+      .eq("id", group.parent_id)
+      .maybeSingle();
+    const parentName = (parent.data as { name: string } | null)?.name;
+    return parentName ? `${parentName} / ${group.name}` : group.name;
+  },
+
   async setProductGroup(
     supabase: SupabaseClient,
     orgId: string,
