@@ -204,7 +204,7 @@ export function ProductRecordPanel({
           </nav>
 
           {activeTab === "info" ? (
-            <div className="grid gap-6 p-5 2xl:grid-cols-2">
+            <div className="surface-stack grid items-start gap-4 p-5 2xl:grid-cols-2">
               <section>
                 <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {labels.info}
@@ -235,7 +235,7 @@ export function ProductRecordPanel({
                 <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {labels.description}
                 </h3>
-                <div className="rounded-md border p-3 text-sm text-muted-foreground">
+                <div className="text-sm text-muted-foreground">
                   <InventoryRichTextDisplay value={detail.description} emptyText="—" />
                 </div>
               </section>
@@ -378,7 +378,7 @@ function PanelTop({
             </div>
           </div>
           {facts.length > 0 ? (
-            <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-muted/20 px-3 py-2.5 md:grid-cols-4">
+            <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-surface-inset px-3 py-2.5 md:grid-cols-4">
               {facts.map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>

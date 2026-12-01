@@ -41,6 +41,18 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
+  /* Surface levels (see "SURFACE LEVELS" below) */
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-field: var(--surface-field);
+  --color-border-outer: var(--border-outer);
+  --color-border-soft: var(--border-soft);
+  --shadow-surface-panel: var(--surface-shadow-panel);
+  --shadow-surface-raised: var(--surface-shadow-raised);
+
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --font-serif: var(--font-serif);
@@ -1462,6 +1474,60 @@
     --sidebar-ring: hsl(180 77.1144% 60.5882%);
   }
 
+  /* ===== SURFACE LEVELS =====
+   * Every theme defines one page color (--background) and one card color
+   * (--card); in many themes they are equal, so panels melted into the page.
+   * These levels are derived once from each theme's own colors, so every
+   * theme (light and dark, current and future) gets the same hierarchy:
+   *
+   *   canvas  - the app behind panels, top bar, status bar (lowest)
+   *   inset   - recessed areas inside a panel: table header, detail bar,
+   *             side column, section headers
+   *   panel   - main surfaces: list frame, list, details, widgets
+   *   raised  - cards inside a panel: sections, stat tiles, attachments
+   *   hover   - row / item hover
+   *   field   - form inputs (one step below the card they sit in)
+   *
+   * A theme may override any level in its own block if the result needs it.
+   * In light themes the canvas is a shade darker than white panels; in dark
+   * themes it goes the other way: the higher a surface, the lighter it is.
+   */
+  :root {
+    --surface-canvas: color-mix(in oklab, var(--background) 92.5%, var(--foreground));
+    --surface-panel: color-mix(in oklab, var(--background) 55%, white);
+    --surface-inset: color-mix(in oklab, var(--surface-panel) 96.5%, var(--foreground));
+    --surface-raised: var(--surface-panel);
+    --surface-hover: color-mix(in oklab, var(--surface-panel) 94%, var(--foreground));
+    --surface-tint: color-mix(in oklab, var(--surface-panel) 95%, var(--foreground));
+    --surface-field: var(--surface-panel);
+    --border-outer: color-mix(in oklab, var(--border) 85%, var(--foreground));
+    --border-soft: color-mix(in oklab, var(--border) 60%, var(--surface-panel));
+    --surface-shadow-panel: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px rgb(0 0 0 / 0.03);
+    --surface-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06);
+  }
+  .dark {
+    --surface-canvas: color-mix(in oklab, var(--background) 68%, black);
+    --surface-inset: var(--background);
+    --surface-panel: color-mix(in oklab, var(--background) 95%, var(--foreground));
+    --surface-raised: color-mix(in oklab, var(--background) 90.5%, var(--foreground));
+    --surface-hover: color-mix(in oklab, var(--background) 87%, var(--foreground));
+    --surface-tint: color-mix(in oklab, var(--background) 88.5%, var(--foreground));
+    --surface-field: var(--background);
+    --border-outer: color-mix(in oklab, var(--border) 80%, var(--foreground));
+    --border-soft: color-mix(in oklab, var(--border) 55%, var(--surface-panel));
+    --surface-shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 2px 8px rgb(0 0 0 / 0.35);
+    --surface-shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  }
+  /* Inside the app shell the theme's "background" is the panel color and the
+   * page behind panels is the canvas. The values above are computed on <html>
+   * from the theme's own colors and inherited here, so this does not loop.
+   * Portaled overlays (dialogs, menus) sit outside and keep the theme colors. */
+  .ambra-surfaces {
+    --background: var(--surface-panel);
+    --card: var(--surface-raised);
+    --muted: var(--surface-tint);
+  }
+
   /* ===== LEGACY THEME (Old Dashboard only) ===== */
   .theme-legacy {
     --background: hsl(30 40% 98%);
@@ -1569,6 +1635,17 @@
   }
 }
 
+/* Sections of a detail view (Opis, Załączniki, Miejsce, Kod QR…) each sit on
+   their own card, so the page reads as separate blocks instead of one sheet. */
+@layer components {
+  .surface-stack > :not(:empty):not([hidden]) {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: var(--surface-raised);
+    box-shadow: var(--surface-shadow-raised);
+    padding: 0.75rem 0.875rem;
+  }
+}
 @layer utilities {
   @keyframes ambra-logo-arm {
     0%,

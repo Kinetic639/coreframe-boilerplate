@@ -55,7 +55,7 @@ export default async function DashboardStartPage({
         loadingLabel={copy.changingBranch}
       >
         <>
-          <header className="relative overflow-hidden rounded-md border bg-muted/20">
+          <header className="relative overflow-hidden rounded-lg border border-border-outer bg-card shadow-surface-panel">
             <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-primary" />
             <h1 className="sr-only">{copy.title}</h1>
             <dl className="grid gap-2.5 px-3 py-2.5 pl-4 sm:grid-cols-2 sm:items-center sm:gap-4 sm:px-4 sm:pl-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
