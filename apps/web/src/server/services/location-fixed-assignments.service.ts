@@ -31,7 +31,8 @@ const RULE_COLUMNS =
 
 type Named = { name: string | null } | { name: string | null }[] | null;
 
-type RuleRow = {
+/** A putaway rule row with its product and group names (PostgREST or warehouse_locations_view). */
+export type RuleRow = {
   id: string;
   destination_location_id: string;
   product_id: string | null;
@@ -43,7 +44,7 @@ type RuleRow = {
 
 const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
 
-function toAssignment(row: RuleRow): FixedAssignment {
+export function toAssignment(row: RuleRow): FixedAssignment {
   return {
     id: row.id,
     locationId: row.destination_location_id,
@@ -92,6 +93,28 @@ export class LocationFixedAssignmentsService {
       success: true,
       data: (data ?? []) as { id: string; name: string; parent_id: string | null }[],
     };
+  }
+
+  /** Every fixed assignment of a branch, in one query (the locations page reads them up front). */
+  static async listForBranch(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string
+  ): Promise<ServiceResult<FixedAssignment[]>> {
+    const { data, error } = await supabase
+      .from("inventory_putaway_rules")
+      .select(RULE_COLUMNS)
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .eq("is_active", true)
+      .is("deleted_at", null)
+      .or("product_id.not.is.null,group_id.not.is.null")
+      .order("priority", { ascending: true });
+    if (error) {
+      if (error.code === "42P01" || error.code === "PGRST205") return { success: true, data: [] };
+      return { success: false, error: error.message };
+    }
+    return { success: true, data: ((data ?? []) as unknown as RuleRow[]).map(toAssignment) };
   }
 
   static async listForLocation(

@@ -9,12 +9,8 @@ import {
   WAREHOUSE_READ,
 } from "@/lib/constants/permissions";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
-import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
-import { AmbraLocationInventoryService } from "@/server/services/ambra-location-inventory.service";
-import { listLocationQrAssignments } from "@/server/services/location-qr-assignments";
 import { createClient } from "@/utils/supabase/server";
-import { WarehouseLocationKindsService } from "@/server/services/warehouse-location-kinds.service";
-import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
+import { WarehouseLocationsViewService } from "@/server/services/warehouse-locations-view.service";
 import { parseLayout, parseWidths } from "@/components/data-table/columns";
 import { migrateLocationSearch } from "./_components/list/locations-list-state";
 import { LocationsWorkspace } from "./_components/workspace/locations-workspace";
@@ -79,29 +75,17 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
 
   const branchId = context.app.activeBranchId;
   const orgId = context.app.activeOrgId;
-  const supabase = await createClient();
-  // One round trip: the locations, the stock the tree sums up, the QR code of
-  // every location, the kinds (their look) and the product groups (fixed
-  // locations). The movement history is read per location when its tab opens.
-  const [locationsResult, snapshotResult, qrAssignments, kindsResult, groupsResult] =
-    await Promise.all([
-      branchId
-        ? WarehouseLocationsService.listByBranch(supabase, orgId, branchId)
-        : Promise.resolve({ success: true as const, data: [] }),
-      branchId
-        ? AmbraLocationInventoryService.getSnapshot(supabase, orgId, branchId)
-        : Promise.resolve({
-            success: true as const,
-            data: { balances: [], movements: [], containers: [], putawayRules: [] },
-          }),
-      branchId ? listLocationQrAssignments(supabase, orgId, branchId) : Promise.resolve(null),
-      WarehouseLocationKindsService.list(supabase, orgId),
-      LocationFixedAssignmentsService.listGroupOptions(supabase, orgId),
-    ]);
+  const supabase = await createClient("locations.view");
+  // One query: warehouse_locations_view() returns the locations, the stock the
+  // tree sums up, containers, fixed assignments, the QR code of every location,
+  // the kinds (their look) and the product groups. The movement history is read
+  // per location when its tab opens.
+  const result = await WarehouseLocationsViewService.load(supabase, orgId, branchId);
   // A failed read must not render as an empty tree with zero stock.
-  if (!locationsResult.success || !snapshotResult.success) {
+  if (!result.success) {
     throw new Error("Failed to load warehouse locations or their stock");
   }
+  const data = result.data;
 
   const set = locationsColumnSet({
     location: t("cols.location"),
@@ -120,11 +104,11 @@ export default async function AmbraWarehouseLocationsPage({ searchParams }: Page
       // no state of the previous branch survives.
       key={branchId ?? "no-branch"}
       path={path}
-      locations={locationsResult.data}
-      kinds={kindsResult.success ? kindsResult.data : []}
-      groups={groupsResult.success ? groupsResult.data : []}
-      snapshot={snapshotResult.data}
-      qrAssignments={qrAssignments}
+      locations={data.locations}
+      kinds={data.kinds}
+      groups={data.groups}
+      snapshot={data.snapshot}
+      qrAssignments={data.qrAssignments}
       canManage={canManageLocations}
       set={set}
       layout={parseLayout(set, cookieValue(jar.get(cookie)?.value))}

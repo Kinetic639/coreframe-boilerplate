@@ -5,7 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import { QR_ASSIGN, WAREHOUSE_LOCATIONS_MANAGE } from "@/lib/constants/permissions";
-import { QrAssignmentsService, QrCodesService } from "@/server/services/qr.service";
+import { QrAssignmentsService } from "@/server/services/qr.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 
 const assignSchema = z.object({
@@ -34,7 +34,7 @@ export async function assignQrToLocationAction(rawInput: unknown) {
     const parsed = assignSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "Invalid input" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.qr.assign-qr-to-location");
     return QrAssignmentsService.assignToTarget(supabase, {
       qrCodeId: parsed.data.qrCodeId,
       targetType: "warehouse.location",
@@ -63,7 +63,7 @@ export async function createAndAssignQrToLocationAction(rawInput: unknown) {
     const parsed = createAndAssignSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "Invalid input" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.qr.create-and-assign-qr-to-location");
     const result = await QrAssignmentsService.createAndAssign(supabase, context.app.activeOrgId, {
       targetType: "warehouse.location",
       targetId: parsed.data.locationId,
@@ -90,7 +90,7 @@ export async function createAndAssignQrToLocationAction(rawInput: unknown) {
 
 export async function getQrAssignmentForLocationAction(locationId: string) {
   try {
-    const supabase = await createClient();
+    const supabase = await createClient("locations.qr.get-qr-assignment-for-location");
     const {
       data: { user },
     } = await getAuthUser();
@@ -140,7 +140,7 @@ export async function unassignQrFromLocationAction(assignmentId: string) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.qr.unassign-qr-from-location");
     return QrAssignmentsService.revokeAssignment(supabase, context.app.activeOrgId, assignmentId, {
       revokedBy: context.user.user?.id ?? "",
     });

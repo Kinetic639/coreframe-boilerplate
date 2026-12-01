@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   Archive,
@@ -1023,39 +1023,46 @@ function AssignedTab({
   canManage: boolean;
 }) {
   const t = useTranslations("warehouseLocations.panel");
-  const [items, setItems] = useState<FixedAssignment[] | null>(null);
-  const [error, setError] = useState(false);
+  const queryClient = useQueryClient();
   const [pending, startTransition] = useTransition();
+  const queryKey = ["warehouse", "location-fixed", location.id];
 
-  const load = () =>
-    listFixedAssignmentsAction({ locationId: location.id }).then((result) => {
-      if (result.success) {
-        setItems(result.data);
-        setError(false);
-      } else setError(true);
-    });
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.id]);
+  // The page loads every fixed assignment of the branch up front, so opening
+  // this tab sends no request. A change returns the location's new list, which
+  // replaces the cached one; the cache is kept for the whole visit so a later
+  // visit to this tab never falls back to the page's older list.
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const result = await listFixedAssignmentsAction({ locationId: location.id });
+      if (!result.success) throw new Error("load");
+      return result.data;
+    },
+    initialData: () => snapshot.fixed.filter((item) => item.locationId === location.id),
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const error = query.isError;
+  const items: FixedAssignment[] | undefined = query.data;
 
+  const apply = (result: { success: true; data: FixedAssignment[] } | { success: false }) => {
+    if (result.success) queryClient.setQueryData(queryKey, result.data);
+    else {
+      toast.error(t("errors.save"));
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  };
   const remove = (id: string) =>
     startTransition(async () => {
-      const result = await unassignFixedProductAction({ ruleId: id });
-      if (!result.success) toast.error(t("errors.save"));
-      await load();
+      apply(await unassignFixedProductAction({ ruleId: id, locationId: location.id }));
     });
   const addProducts = (ids: string[]) =>
     startTransition(async () => {
-      const result = await assignFixedProductsAction({ locationId: location.id, productIds: ids });
-      if (!result.success) toast.error(t("errors.save"));
-      await load();
+      apply(await assignFixedProductsAction({ locationId: location.id, productIds: ids }));
     });
   const addGroups = (ids: string[]) =>
     startTransition(async () => {
-      const result = await assignFixedGroupsAction({ locationId: location.id, groupIds: ids });
-      if (!result.success) toast.error(t("errors.save"));
-      await load();
+      apply(await assignFixedGroupsAction({ locationId: location.id, groupIds: ids }));
     });
 
   // Stock of each assigned product on this location.

@@ -25,7 +25,6 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 
 // ─── Types (re-exported from shared lib so client components can import safely) ──
 
@@ -40,20 +39,6 @@ import {
 } from "@/lib/warehouse/location-errors";
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
-
-export type LocationListRow = {
-  id: string;
-  name: string;
-  code: string | null;
-  path: string;
-  level: number;
-  storage_mode: string | null;
-  can_store_inventory: boolean;
-  icon_name: string | null;
-  color: string | null;
-  parent_id: string | null;
-  created_at: string;
-};
 
 export interface CreateLocationInput {
   name: string;
@@ -122,7 +107,7 @@ export interface UpdateLocationInput {
 // ─── Column select ────────────────────────────────────────────────────────────
 
 const LOCATION_COLUMNS =
-  "id, organization_id, branch_id, name, code, description, icon_name, color, parent_id, group_id, inherit_group_color, inherit_parent_color, physical_width_m, physical_depth_m, physical_height_m, physical_elevation_start_m, weight_capacity_kg, can_receive, can_pick, kind_id, only_assigned_items, elevation_level, map_role, storage_mode, allow_top_storage, can_store_inventory, purpose, level, sort_order, qr_code, created_by, updated_by, created_at, updated_at, deleted_at" as const;
+  "id, organization_id, branch_id, name, code, description, icon_name, color, parent_id, group_id, inherit_group_color, inherit_parent_color, physical_width_m, physical_depth_m, physical_height_m, physical_elevation_start_m, weight_capacity_kg, can_receive, can_pick, block_reason, blocked_at, kind_id, only_assigned_items, elevation_level, map_role, storage_mode, allow_top_storage, can_store_inventory, purpose, level, sort_order, qr_code, created_by, updated_by, created_at, updated_at, deleted_at" as const;
 
 const GROUP_SCOPE_COLUMNS =
   "id, organization_id, branch_id, parent_location_id, deleted_at" as const;
@@ -818,103 +803,5 @@ export class WarehouseLocationsService {
     }
 
     return { success: true, data: undefined };
-  }
-
-  static async listPaginated(
-    supabase: SupabaseClient,
-    orgId: string,
-    branchId: string,
-    params: DataViewListParams
-  ): Promise<ServiceResult<PaginatedResult<LocationListRow>>> {
-    const page = params.page ?? 1;
-    const pageSize = params.pageSize ?? 25;
-    const offset = (page - 1) * pageSize;
-
-    // First fetch ALL locations for path computation
-    const allRes = await supabase
-      .from("warehouse_locations")
-      .select("id, name, parent_id")
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .is("deleted_at", null);
-    const allLocs = (allRes.data ?? []) as Array<{
-      id: string;
-      name: string;
-      parent_id: string | null;
-    }>;
-    const nameById = new Map(allLocs.map((l) => [l.id, l.name]));
-    const parentById = new Map(allLocs.map((l) => [l.id, l.parent_id]));
-
-    function buildPath(id: string): string {
-      const parts: string[] = [];
-      let current: string | null = id;
-      while (current) {
-        const name = nameById.get(current);
-        if (name) parts.unshift(name);
-        current = parentById.get(current) ?? null;
-      }
-      return parts.join(" > ");
-    }
-
-    // Now fetch paginated results
-    let query = supabase
-      .from("warehouse_locations")
-      .select(LOCATION_COLUMNS, { count: "exact" })
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .is("deleted_at", null)
-      .range(offset, offset + pageSize - 1);
-
-    if (params.search) {
-      query = query.or(`name.ilike.%${params.search}%,code.ilike.%${params.search}%`);
-    }
-
-    const canStoreFilter = params.filters?.can_store_inventory;
-    if (canStoreFilter === "true" || canStoreFilter === true) {
-      query = query.eq("can_store_inventory", true);
-    }
-    const storageModeFilter = params.filters?.storage_mode;
-    if (storageModeFilter && typeof storageModeFilter === "string") {
-      query = query.eq("storage_mode", storageModeFilter);
-    }
-    const levelFilter = params.filters?.level;
-    if (levelFilter && typeof levelFilter === "string") {
-      query = query.eq("level", Number(levelFilter));
-    }
-
-    const sortField = params.sort?.field;
-    const sortDir = params.sort?.direction === "desc" ? false : true;
-    if (
-      sortField === "name" ||
-      sortField === "code" ||
-      sortField === "level" ||
-      sortField === "created_at"
-    ) {
-      query = query.order(sortField, { ascending: sortDir });
-    } else {
-      query = query
-        .order("level", { ascending: true })
-        .order("sort_order", { ascending: true })
-        .order("name", { ascending: true });
-    }
-
-    const { data, error, count } = await query;
-    if (error) return { success: false, error: error.message };
-
-    const rows: LocationListRow[] = ((data ?? []) as any[]).map((l) => ({
-      id: l.id,
-      name: l.name,
-      code: l.code,
-      path: buildPath(l.id),
-      level: l.level,
-      storage_mode: l.storage_mode ?? null,
-      can_store_inventory: l.can_store_inventory ?? false,
-      icon_name: l.icon_name,
-      color: l.color,
-      parent_id: l.parent_id,
-      created_at: l.created_at,
-    }));
-
-    return { success: true, data: { rows, totalCount: count ?? 0, page, pageSize } };
   }
 }

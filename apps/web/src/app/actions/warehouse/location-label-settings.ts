@@ -21,7 +21,7 @@ export async function saveLocationLabelSettingsAction(rawInput: unknown) {
     const parsed = labelConfigSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "Invalid label configuration" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.labels.save-location-label-settings");
     const result = await WarehouseLocationLabelSettingsService.upsert(
       supabase,
       context.app.activeOrgId,

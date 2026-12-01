@@ -31,7 +31,7 @@ export async function loadLocationFormData() {
   }
   const branchId = context.app.activeBranchId;
   if (!branchId) return redirect({ href: "/dashboard/warehouse/locations", locale });
-  const supabase = await createClient();
+  const supabase = await createClient("locations.form");
   const orgId = context.app.activeOrgId;
   const [locationsResult, kindsResult] = await Promise.all([
     WarehouseLocationsService.listByBranch(supabase, orgId, branchId),

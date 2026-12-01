@@ -38,7 +38,7 @@ function client(rowsFor: (table: string, calls: Call[]) => unknown[]) {
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 describe("AmbraLocationInventoryService.getSnapshot", () => {
-  it("reads stock, containers and putaway rules with their names embedded, no history", async () => {
+  it("reads stock, containers and fixed assignments with their names embedded, no history", async () => {
     const { supabase, calls } = client((table) => {
       if (table === "inventory_balances")
         return [
@@ -62,15 +62,12 @@ describe("AmbraLocationInventoryService.getSnapshot", () => {
         return [
           {
             id: "r1",
-            branch_id: "br",
-            product_id: null,
-            variant_id: "v1",
-            product_category: null,
             destination_location_id: "l1",
+            product_id: "p1",
+            group_id: null,
             priority: 1,
-            is_active: true,
-            variant: { sku: "SKU-1", product: { name: "Filtr" } },
-            product: null,
+            inventory_products: { name: "Filtr" },
+            inventory_product_groups: null,
           },
         ];
       return [];
@@ -87,7 +84,11 @@ describe("AmbraLocationInventoryService.getSnapshot", () => {
       onHandQuantity: 3,
       lastMovementNumber: "PZ/1",
     });
-    expect(result.data.putawayRules[0].label).toBe("SKU-1 · Filtr");
+    expect(result.data.fixed[0]).toMatchObject({
+      locationId: "l1",
+      target: "product",
+      productName: "Filtr",
+    });
     const tables = [...new Set(calls.map((c) => c.table))].sort();
     expect(tables).toEqual([
       "inventory_balances",
