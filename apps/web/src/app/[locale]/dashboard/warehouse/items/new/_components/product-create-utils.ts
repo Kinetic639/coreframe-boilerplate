@@ -35,8 +35,9 @@ export type SkuSourceOption = {
   label: string;
 };
 
+/** A photo picked in the form: its preview, while it uploads or once it is in storage. */
 export type ProductImageDraft = {
-  file: File;
+  id?: string;
   preview: string;
 };
 

@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ImageIcon,
   Plus,
+  RotateCw,
   Star,
   Tag,
   X,
@@ -24,13 +25,13 @@ import {
   updateInventoryProductImagesAction,
   updateInventoryVariantAction,
   updateInventoryVariantOptionsAction,
-  uploadInventoryItemImageAction,
+  registerInventoryItemImageAction,
 } from "@/app/actions/warehouse/inventory";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InventoryImage } from "@/components/warehouse/inventory-image";
-import { setInventoryImageFiles } from "@/lib/media/inventory-image-upload";
-import { mapWithConcurrency } from "@/lib/utils/concurrency";
+import { useInventoryImageUploads } from "@/hooks/queries/warehouse/use-inventory-image-uploads";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { resolveProductGroup } from "@/lib/warehouse/product-groups";
 import type {
   InventoryCustomFieldDefinition,
@@ -55,6 +56,7 @@ import {
   type SectionStatus,
 } from "../../../new/_components/product-form-parts";
 import { ProductGroupDialog } from "../../../new/_components/product-group-dialog";
+import { ProductPhotoUploadState } from "../../../new/_components/product-photo-upload-state";
 import {
   formatMoney,
   kindFromProductType,
@@ -109,7 +111,6 @@ const FOLD_SECTIONS: SectionId[] = [
 
 const selectClass =
   "h-10 rounded-md border border-input bg-background px-3 pr-9 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const MAX_ITEM_IMAGE_BYTES = 5 * 1024 * 1024;
 
 type DroppedFileSystemEntry = {
   isFile: boolean;
@@ -628,51 +629,105 @@ export function InventoryProductEditClient({
 
   // ---- Photos: saved at once ----
 
+  // Each photo appears at once with its own progress bar and is sent straight
+  // to storage, the way task attachments are; once it is there it is recorded
+  // on the product (or its variant) and takes its place among the photos.
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
+  const variantImagesRef = useRef(variantImages);
+  variantImagesRef.current = variantImages;
+  const activeOrgId = useAppStoreV2((state) => state.activeOrgId);
+  const photoUploads = useInventoryImageUploads(activeOrgId, (upload) => {
+    void (async () => {
+      const variantId = upload.variantId;
+      const current = variantId
+        ? variantImagesRef.current.filter((image) => image.variant_id === variantId)
+        : imagesRef.current;
+      const result = await registerInventoryItemImageAction({
+        product_id: product.id,
+        variant_id: variantId,
+        storage_path: upload.payload!.storagePath,
+        file_name: upload.payload!.fileName,
+        is_primary: current.length === 0,
+      });
+      photoUploads.remove(upload.id);
+      if (!result.success || !("data" in result)) {
+        toast.error("error" in result ? result.error : t("imageUploadFailed"));
+        return;
+      }
+      const row = {
+        product_id: product.id,
+        variant_id: variantId,
+        sort_order: current.length,
+        is_primary: current.length === 0,
+        ...result.data,
+      } as InventoryProductImageRow;
+      if (variantId) setVariantImages((list) => [...list, row]);
+      else setImages((list) => [...list, row]);
+      await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
+    })();
+  });
+
   const uploadImages = (files: FileList | File[] | null, variantId: string | null = null) => {
     if (!files) return;
-    const fileList = Array.from(files);
-    const valid = fileList.filter(
-      (file) => file.type.startsWith("image/") && file.size <= MAX_ITEM_IMAGE_BYTES
-    );
-    if (valid.length < fileList.length) toast.warning(t("imageSkipped"));
-    const current = variantId
-      ? variantImages.filter((image) => image.variant_id === variantId)
-      : images;
-    startTransition(async () => {
-      const results = await mapWithConcurrency(
-        valid.slice(0, 15 - current.length),
-        3,
-        async (file, index) => {
-          const formData = new FormData();
-          formData.set("product_id", product.id);
-          if (variantId) formData.set("variant_id", variantId);
-          formData.set("is_primary", String(current.length === 0 && index === 0));
-          await setInventoryImageFiles(formData, file);
-          return uploadInventoryItemImageAction(formData);
-        }
-      );
-      const uploaded = results.flatMap((result) =>
-        result.success && "data" in result ? [result.data] : []
-      );
-      if (uploaded.length > 0) {
-        const rows = uploaded.map(
-          (data, index) =>
-            ({
-              product_id: product.id,
-              variant_id: variantId,
-              sort_order: current.length + index,
-              is_primary: current.length === 0 && index === 0,
-              ...data,
-            }) as InventoryProductImageRow
-        );
-        if (variantId) setVariantImages((list) => [...list, ...rows]);
-        else setImages((list) => [...list, ...rows]);
-        await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
-      }
-      const failed = results.find((result) => !result.success || !("data" in result));
-      if (failed) toast.error("error" in failed ? failed.error : t("imageUploadFailed"));
+    const stored = variantId
+      ? variantImages.filter((image) => image.variant_id === variantId).length
+      : images.length;
+    const pending = photoUploads.items.filter((item) => item.variantId === variantId).length;
+    const { skipped } = photoUploads.add(files, {
+      limit: 15 - stored - pending,
+      variantId,
     });
+    if (skipped > 0) toast.warning(t("imageSkipped"));
   };
+
+  const pendingTiles = (variantId: string | null, small = false) =>
+    photoUploads.items
+      .filter((item) => item.variantId === variantId)
+      .map((item) => (
+        <div
+          key={item.id}
+          className={cn(
+            "relative overflow-hidden border bg-muted/30",
+            small ? "size-14 rounded-md" : "aspect-square rounded-lg"
+          )}
+          data-testid="photo-upload"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
+          <img src={item.preview} alt="" className="size-full object-cover" />
+          {small ? (
+            item.status === "failed" ? (
+              <button
+                type="button"
+                onClick={() => photoUploads.retry(item.id)}
+                className="absolute inset-0 grid place-items-center bg-destructive/80 text-white"
+                aria-label={tf("photoUpload.retry", { name: item.name })}
+              >
+                <RotateCw className="size-4" />
+              </button>
+            ) : item.status === "uploading" ? (
+              <span className="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-background/80">
+                <span
+                  className="block h-full bg-primary transition-[width]"
+                  style={{ width: `${Math.round(item.progress * 100)}%` }}
+                />
+              </span>
+            ) : null
+          ) : (
+            <ProductPhotoUploadState image={item} onRetry={() => photoUploads.retry(item.id)} />
+          )}
+          {item.status === "failed" && !small ? (
+            <button
+              type="button"
+              onClick={() => photoUploads.remove(item.id)}
+              aria-label={tf("removePhoto", { number: images.length + 1 })}
+              className="absolute right-2 top-2 grid size-7 place-items-center rounded-md bg-background/90 text-muted-foreground shadow-sm hover:text-destructive"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ));
 
   const handleImageDrop = async (event: DragEvent<HTMLElement>, variantId: string | null) => {
     event.preventDefault();
@@ -1282,6 +1337,7 @@ export function InventoryProductEditClient({
                   </div>
                 );
               })}
+              {pendingTiles(null)}
               <label
                 className="relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-background p-3 text-center text-xs text-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted/50"
                 onDragOver={(event) => {
@@ -1357,6 +1413,7 @@ export function InventoryProductEditClient({
                           </div>
                         );
                       })}
+                      {pendingTiles(variant.id, true)}
                       <label
                         className="relative grid size-14 cursor-pointer place-items-center rounded-md border border-dashed text-muted-foreground hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring"
                         onDragOver={(event) => {
@@ -1380,7 +1437,8 @@ export function InventoryProductEditClient({
                           }}
                         />
                       </label>
-                      {rows.length === 0 ? (
+                      {rows.length === 0 &&
+                      !photoUploads.items.some((item) => item.variantId === variant.id) ? (
                         <span className="text-xs text-muted-foreground">
                           {t("variantGalleryFallback")}
                         </span>

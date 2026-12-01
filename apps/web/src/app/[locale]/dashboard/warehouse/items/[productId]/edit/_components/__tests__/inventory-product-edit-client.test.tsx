@@ -5,7 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import pl from "../../../../../../../../../../messages/pl.json";
 import type { InventoryProductDetail } from "@/lib/warehouse/inventory-types";
 
-const { saveProduct, updateVariant, setGroup, refresh, push, toastFns } = vi.hoisted(() => ({
+const {
+  saveProduct,
+  updateVariant,
+  setGroup,
+  refresh,
+  push,
+  toastFns,
+  uploadImage,
+  registerImage,
+} = vi.hoisted(() => ({
+  uploadImage: vi.fn(),
+  registerImage: vi.fn(),
   saveProduct: vi.fn(),
   updateVariant: vi.fn(),
   setGroup: vi.fn(),
@@ -25,8 +36,15 @@ vi.mock("@/app/actions/warehouse/inventory", () => ({
   updateInventoryVariantOptionsAction: vi.fn(),
   saveInventoryProductAction: saveProduct,
   updateInventoryProductImagesAction: vi.fn(),
-  uploadInventoryItemImageAction: vi.fn(),
+  registerInventoryItemImageAction: registerImage,
   setProductGroupAction: setGroup,
+}));
+vi.mock("@/lib/media/inventory-image-direct-upload", () => ({
+  uploadInventoryImage: uploadImage,
+}));
+vi.mock("@/lib/stores/v2/app-store", () => ({
+  useAppStoreV2: (select: (state: { activeOrgId: string }) => unknown) =>
+    select({ activeOrgId: "org-1" }),
 }));
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href: _href, ...props }: { children: React.ReactNode; href: unknown }) => (
@@ -220,5 +238,56 @@ describe("InventoryProductEditClient", () => {
     );
     fireEvent.click(screen.getByRole("radio", { name: "Usługa" }));
     expect(screen.queryByRole("radio", { name: "Numery seryjne" })).not.toBeInTheDocument();
+  });
+
+  it("shows a photo with its progress at once and records it once it is sent", async () => {
+    let finish: (value: { storagePath: string; fileName: string }) => void = () => {};
+    let report: (fraction: number) => void = () => {};
+    uploadImage.mockImplementation(
+      ({ onProgress }: { onProgress: (fraction: number) => void }) =>
+        new Promise((resolve) => {
+          report = onProgress;
+          finish = resolve;
+        })
+    );
+    registerImage.mockResolvedValue({
+      success: true,
+      data: {
+        id: "img-1",
+        storage_path: "org-1/uploads/u/a.webp",
+        public_url: "https://cdn/a.webp",
+        file_name: "a.jpg",
+        content_type: "image/webp",
+        file_size: 10,
+      },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    renderEdit();
+
+    const input = document.querySelector<HTMLInputElement>("#section-photos input[type=file]")!;
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] },
+    });
+
+    // The photo is there right away, with a progress bar.
+    const tile = await screen.findByTestId("photo-upload");
+    expect(tile.querySelector("img")).toHaveAttribute("src", "blob:preview");
+    await waitFor(() => expect(uploadImage).toHaveBeenCalled());
+    report(0.4);
+    await waitFor(() =>
+      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40")
+    );
+
+    finish({ storagePath: "org-1/uploads/u/a.webp", fileName: "a.jpg" });
+    await waitFor(() =>
+      expect(registerImage).toHaveBeenCalledWith({
+        product_id: "p-1",
+        variant_id: null,
+        storage_path: "org-1/uploads/u/a.webp",
+        file_name: "a.jpg",
+        is_primary: true,
+      })
+    );
+    await waitFor(() => expect(screen.queryByTestId("photo-upload")).not.toBeInTheDocument());
   });
 });

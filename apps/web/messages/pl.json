@@ -9879,6 +9879,14 @@
         "conversionsCount": "{count, plural, one {# przelicznik} few {# przeliczniki} many {# przeliczników} other {# przelicznika}}",
         "rounding": "Zaokrąglanie",
         "suppliersSummary": "dostawcy z CRM, zapisują się od razu"
+      },
+      "photoUpload": {
+        "uploading": "Wysyłanie zdjęcia {name}",
+        "progress": "Wysyłanie… {percent}%",
+        "failed": "Nie wysłano",
+        "retry": "Wyślij ponownie {name}",
+        "waiting": "Czekam, aż zdjęcia się wyślą…",
+        "partlyFailed": "{count, plural, one {Jedno zdjęcie się nie wysłało.} few {# zdjęcia się nie wysłały.} many {# zdjęć się nie wysłało.} other {# zdjęcia się nie wysłały.}} Wyślij ponownie albo usuń."
       }
     }
   },

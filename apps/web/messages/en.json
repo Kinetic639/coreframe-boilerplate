@@ -9796,6 +9796,14 @@
         "conversionsCount": "{count, plural, one {# conversion} other {# conversions}}",
         "rounding": "Rounding",
         "suppliersSummary": "suppliers from CRM, saved right away"
+      },
+      "photoUpload": {
+        "uploading": "Uploading photo {name}",
+        "progress": "Uploading… {percent}%",
+        "failed": "Not sent",
+        "retry": "Send {name} again",
+        "waiting": "Waiting for the photos to finish uploading…",
+        "partlyFailed": "{count, plural, one {One photo was not sent.} other {# photos were not sent.}} Send again or remove."
       }
     }
   },
