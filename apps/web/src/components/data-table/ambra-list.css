@@ -4,23 +4,27 @@
    The body scope also reaches Radix portals without changing other pages. */
 body:has(.dt-list-view),
 body:has(.dt-tokens) {
-  --surface: var(--background);
-  --surface-muted: var(--muted);
-  --surface-subtle: color-mix(in srgb, var(--muted) 65%, var(--background));
+  /* Aliases of the app surface levels (globals.css, "SURFACE LEVELS"). */
+  --surface: var(--surface-panel);
+  --surface-muted: var(--surface-tint);
+  --surface-subtle: var(--surface-hover);
   --text: var(--foreground);
   --text-muted: var(--muted-foreground);
   --text-subtle: var(--muted-foreground);
-  --primary-soft: color-mix(in srgb, var(--primary) 12%, var(--background));
+  --primary-soft: color-mix(in oklab, var(--primary) 14%, var(--surface-panel));
   --primary-hover: color-mix(in srgb, var(--primary) 85%, var(--foreground));
-  --border-strong: color-mix(in srgb, var(--border) 70%, var(--foreground));
-  /* Column lines: quieter than the row lines. */
-  --border-soft: color-mix(in srgb, var(--border) 55%, transparent);
+  --border-strong: var(--border-outer);
   --danger: var(--destructive);
-  --danger-soft: color-mix(in srgb, var(--destructive) 12%, var(--background));
+  --danger-soft: color-mix(in srgb, var(--destructive) 12%, var(--surface-panel));
   --radius-control: var(--radius);
   --radius-surface: var(--radius);
   --shadow-raised: 0 8px 28px color-mix(in srgb, var(--foreground) 12%, transparent);
   --shadow-overlay: 0 18px 48px color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+/* The list frame is a panel on the app canvas. */
+.dt-list-view {
+  border-color: var(--border-outer);
+  box-shadow: var(--surface-shadow-panel);
 }
 .dt-list-view {
   min-height: 400px;
@@ -44,7 +48,7 @@ main > .dt-list-view {
   align-items: center;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
-  background: var(--background);
+  background: var(--surface-panel);
 }
 .dt-list-filter-row > div:first-child {
   flex: 1;
@@ -80,7 +84,7 @@ main > .dt-list-view {
 .dt-list-desktop-table table > thead th {
   height: 34px !important;
   border-right: 1px solid var(--border-soft) !important;
-  background: color-mix(in srgb, var(--muted) 72%, var(--background)) !important;
+  background: var(--surface-inset) !important;
   padding-inline: 12px;
   font-size: 10px;
   font-weight: 500;
@@ -100,6 +104,7 @@ main > .dt-list-view {
 }
 .dt-list-desktop-table table > tbody tr[data-selected] {
   background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 /* Every column has the same quiet line on its right; the pinned first column
    keeps that line (no extra shadow), the last column has none of its own. */
@@ -221,4 +226,9 @@ main > .dt-list-view {
     width: 100%;
     opacity: 0.5;
   }
+}
+/* The bar on top of a preview panel (close, breadcrumbs, menu) is recessed,
+   so the panel's content starts clearly below it. */
+.dt-list-panel > header:first-child {
+  background: var(--surface-inset);
 }

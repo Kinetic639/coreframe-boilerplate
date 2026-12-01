@@ -625,7 +625,7 @@ function TaskEditorBody({
   );
 
   const work = (
-    <div className="space-y-7 px-4 py-5 sm:px-6">
+    <div className="surface-stack space-y-4 px-4 py-5 sm:px-6">
       <DescriptionField
         card={card}
         disabled={!canUpdate}
@@ -684,7 +684,7 @@ function TaskEditorBody({
   );
 
   const details = (
-    <div className="space-y-6 p-4">
+    <div className="surface-stack space-y-3 p-3">
       <section className="space-y-1">
         <SideHeading>{t("taskEditor.place")}</SideHeading>
         {canMove ? (
@@ -895,7 +895,7 @@ function TaskEditorBody({
               {heading}
               {work}
             </div>
-            <aside className="flex min-h-0 w-[22rem] shrink-0 flex-col border-l bg-muted/30 xl:w-96">
+            <aside className="flex min-h-0 w-[22rem] shrink-0 flex-col border-l bg-surface-inset xl:w-96">
               <div className="shrink-0 p-3 pb-0">{tabBar}</div>
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {panel("details", details)}

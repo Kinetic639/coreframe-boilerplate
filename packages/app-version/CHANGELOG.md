@@ -1,5 +1,17 @@
 # @repo/app-version
 
+## 1.7.0 (2026-12-01)
+
+### Nowe funkcje
+
+- Karta produktu wygląda tak samo w podglądzie na liście i na stronie produktu: to samo zdjęcie z miniaturami, ceny, stany i zakładki Przegląd, Warianty, Stany i Dostawcy. Przegląd pokazuje wszystkie pola z formularza (śledzenie, grupę, etykiety, ceny z marżą i narzutem, kody, pola dodatkowe, wymiary, przeliczniki, księgowość i opis), a puste pola mają kreskę zamiast znikać. Sposób obsługi i stała lokalizacja są teraz wierszami w bloku „W oddziale” razem z punktem zamówienia, a nie osobną sekcją nad stanami.
+
+### Poprawki
+
+- Zdjęcia produktu przy tworzeniu i edycji wysyłają się tak jak załączniki w zadaniach: każde zdjęcie pojawia się od razu z paskiem postępu, a gdy wysyłanie się nie uda, można je wysłać ponownie. Zdjęcia idą prosto do magazynu plików, więc zapis produktu nie czeka już na ich przesłanie przez serwer.
+
+- Lepsza czytelność wszystkich ekranów: panele, listy, karty i sekcje mają teraz wyraźnie różne odcienie tła, a nie jeden wspólny kolor. Tło za panelami jest ciemniejsze (w jasnym motywie lekko szare), boczne kolumny i nagłówki tabel są przygaszone, a sekcje w kartach zadania, produktu i zgłoszenia stoją na osobnych kartach. Na Starcie kafelki stoją osobno, bez pustych szarych pól. Zmiana działa w jasnym i ciemnym trybie oraz we wszystkich motywach kolorystycznych.
+
 ## 1.6.2 (2026-11-30)
 
 ### Poprawki

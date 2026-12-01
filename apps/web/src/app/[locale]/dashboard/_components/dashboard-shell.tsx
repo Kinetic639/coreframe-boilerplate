@@ -1036,7 +1036,7 @@ export function DashboardShell({
       <SearchSourcesProvider sources={searchSources}>
         {/* Messages: the right bar and chat windows sit next to the page (users with messages.use) */}
         <MessagesRoot>
-          <SidebarInset className="flex h-svh min-h-0 flex-col overflow-hidden">
+          <SidebarInset className="ambra-surfaces flex h-svh min-h-0 flex-col overflow-hidden bg-surface-canvas">
             <DashboardHeaderV2
               searchEntries={searchEntries}
               searchSources={searchSources}

@@ -80,7 +80,7 @@ function extension(name: string): string {
   return match ? `.${match[1].toLowerCase()}` : "";
 }
 
-function putObject(
+export function putObject(
   url: string,
   headers: Record<string, string>,
   file: File,

@@ -16,6 +16,7 @@ import {
   type PutawayResult,
   type ReceivingPending,
 } from "@/server/services/inventory-receiving.service";
+import { loadRulePlacement, type RulePlacement } from "@/server/loaders/product-rule-placement";
 
 type Fail<E extends string = string> = { success: false; error: E };
 
@@ -118,9 +119,13 @@ export async function putawayFromReceivingAction(
 const productIdSchema = z.string().uuid();
 
 /** Zone 5 -- a product's handling mode / fixed location in the active branch. */
-export async function getProductHandlingAction(
-  productId: string
-): Promise<{ success: true; data: ProductBranchSettings } | Fail> {
+export async function getProductHandlingAction(productId: string): Promise<
+  | {
+      success: true;
+      data: ProductBranchSettings & { branchId: string; rulePlacement: RulePlacement | null };
+    }
+  | Fail
+> {
   try {
     if (!productIdSchema.safeParse(productId).success) {
       return { success: false, error: "Invalid input" };
@@ -131,7 +136,15 @@ export async function getProductHandlingAction(
       return { success: false, error: "Unauthorized" };
     }
     const supabase = await createClient();
-    return InventoryReceivingService.getProductSettings(supabase, scope.branchId, productId);
+    const [settings, rulePlacement] = await Promise.all([
+      InventoryReceivingService.getProductSettings(supabase, scope.branchId, productId),
+      loadRulePlacement(supabase, scope.orgId, scope.branchId, productId).catch(() => null),
+    ]);
+    if (!("data" in settings)) return { success: false, error: settings.error };
+    return {
+      success: true,
+      data: { ...settings.data, branchId: scope.branchId, rulePlacement },
+    };
   } catch {
     return { success: false, error: "Unexpected error" };
   }

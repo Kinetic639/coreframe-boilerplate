@@ -22,7 +22,7 @@ export function DashboardStatusBar({ initialLatestEvent }: DashboardStatusBarPro
   const breadcrumbs = [{ label: "Dashboard", href: "/dashboard/start" }];
 
   return (
-    <div className="sticky bottom-0 z-20 flex h-8 items-center justify-between bg-muted px-6 text-xs shadow-[0_-1px_3px_0_rgb(0,0,0,0.1)]">
+    <div className="sticky bottom-0 z-20 flex h-8 items-center justify-between border-t bg-surface-canvas px-6 text-xs">
       <div className="flex items-center space-x-2">
         <CompactBreadcrumbs breadcrumbs={breadcrumbs} />
       </div>
