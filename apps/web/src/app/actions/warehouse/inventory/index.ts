@@ -591,6 +591,97 @@ export async function uploadInventoryItemImageAction(formData: FormData) {
   }
 }
 
+const registerImageSchema = z.object({
+  product_id: z.string().uuid(),
+  variant_id: z.string().uuid().nullable().optional(),
+  storage_path: z.string().min(1).max(512),
+  file_name: z.string().max(255).optional(),
+  is_primary: z.boolean().optional(),
+});
+
+/**
+ * Records on a product a photo the browser already sent to storage
+ * (uploadInventoryImage), the way task attachments are recorded. Only a file
+ * the same user put under "<org>/uploads/<user>/" is accepted, and its content
+ * is checked like a file sent through uploadInventoryItemImageAction.
+ */
+export async function registerInventoryItemImageAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE)) {
+      return { success: false, error: "Unauthorized" };
+    }
+    const parsed = registerImageSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: "Invalid input" };
+    const input = parsed.data;
+    const userId = userIdFrom(auth);
+    if (!userId) return { success: false, error: "User identity unavailable" };
+    const orgId = auth.context.app.activeOrgId;
+    const folder = `${orgId}/uploads/${userId}/`;
+    const name = input.storage_path.slice(folder.length);
+    if (!input.storage_path.startsWith(folder) || !/^[0-9a-f-]{36}\.[a-z]{3,4}$/.test(name)) {
+      return { success: false, error: "Invalid image path" };
+    }
+
+    const supabase = await createClient();
+    const bucket = supabase.storage.from("inventory-item-images");
+    const target = await InventoryProductsService.verifyImageTarget(
+      supabase,
+      orgId,
+      input.product_id,
+      input.variant_id ?? null
+    );
+    if (!target.success) return target;
+
+    const { data: blob, error: downloadError } = await bucket.download(input.storage_path);
+    if (downloadError || !blob) return { success: false, error: "Image not found in storage" };
+    const validation = await validateInventoryImageFile(
+      new File([blob], input.file_name || name, { type: blob.type })
+    );
+    const storedPaths = [
+      input.storage_path,
+      imageVariantPath(input.storage_path, "thumb"),
+      imageVariantPath(input.storage_path, "card"),
+    ];
+    if (!validation.success) {
+      await bucket.remove(storedPaths);
+      return validation;
+    }
+
+    const { data: urlData } = bucket.getPublicUrl(input.storage_path);
+    const record = await InventoryProductsService.addImageRecord(supabase, orgId, {
+      product_id: input.product_id,
+      variant_id: input.variant_id ?? null,
+      storage_path: input.storage_path,
+      public_url: urlData.publicUrl,
+      file_name: validation.data.file_name,
+      content_type: validation.data.mime_type,
+      file_size: validation.data.file_size,
+      is_primary: input.is_primary ?? false,
+      actor_user_id: userId,
+    });
+    if (!record.success) return record;
+    await emitInventoryEvent(auth, userId, {
+      actionKey: "warehouse.inventory.product.image.uploaded",
+      entityType: "inventory_product_image",
+      entityId: record.data.id,
+      metadata: {
+        product_id: input.product_id,
+        variant_id: input.variant_id ?? null,
+        image_id: record.data.id,
+        is_primary: input.is_primary ?? false,
+        file_name: validation.data.file_name,
+        content_type: validation.data.mime_type,
+        file_size: validation.data.file_size,
+      },
+    });
+    return record;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
 export async function assignInventoryVariantGalleryImageAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
