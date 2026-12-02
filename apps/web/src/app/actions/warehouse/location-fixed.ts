@@ -6,9 +6,20 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { checkPermission } from "@/lib/utils/permissions";
 import { WAREHOUSE_LOCATIONS_MANAGE, WAREHOUSE_LOCATIONS_READ } from "@/lib/constants/permissions";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
-import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
+import {
+  LocationFixedAssignmentsService,
+  type FixedAssignment,
+} from "@/server/services/location-fixed-assignments.service";
+import { entitlements } from "@/server/guards/entitlements-guards";
+import { MODULE_WAREHOUSE } from "@/lib/constants/modules";
 
 async function requireBranchContext(permission: string) {
+  // The plan must include the warehouse module, as for every other location action.
+  try {
+    await entitlements.requireModuleAccess(MODULE_WAREHOUSE);
+  } catch {
+    return null;
+  }
   const context = await loadDashboardContextV2();
   const orgId = context?.app.activeOrgId ?? null;
   const branchId = context?.app.activeBranchId ?? null;
@@ -29,13 +40,32 @@ async function locationInBranch(
   return result.success && result.data?.branch_id === branchId ? result.data : null;
 }
 
+type FixedListResult =
+  | { success: true; data: FixedAssignment[] }
+  | { success: false; error: string };
+
+/**
+ * After a change, the location's assignments as they now are, read with the
+ * same client, so the panel needs no second request to show them.
+ */
+async function afterChange(
+  change: { success: boolean; error?: string },
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  branchId: string,
+  locationId: string
+): Promise<FixedListResult> {
+  if (!change.success) return { success: false, error: change.error ?? "unexpected" };
+  return LocationFixedAssignmentsService.listForLocation(supabase, orgId, branchId, locationId);
+}
+
 export async function listFixedAssignmentsAction(rawInput: unknown) {
   try {
     const auth = await requireBranchContext(WAREHOUSE_LOCATIONS_READ);
     if (!auth) return { success: false as const, error: "unauthorized" };
     const parsed = z.object({ locationId: z.string().uuid() }).safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
-    const supabase = await createClient();
+    const supabase = await createClient("locations.fixed.list");
     return LocationFixedAssignmentsService.listForLocation(
       supabase,
       auth.orgId,
@@ -58,7 +88,7 @@ export async function assignFixedProductsAction(rawInput: unknown) {
       })
       .safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
-    const supabase = await createClient();
+    const supabase = await createClient("locations.fixed.assign-products");
     const location = await locationInBranch(
       supabase,
       auth.orgId,
@@ -67,7 +97,7 @@ export async function assignFixedProductsAction(rawInput: unknown) {
     );
     if (!location) return { success: false as const, error: "location_not_found" };
     if (location.purpose !== "fixed") return { success: false as const, error: "not_fixed" };
-    return LocationFixedAssignmentsService.assignProducts(
+    const change = await LocationFixedAssignmentsService.assignProducts(
       supabase,
       auth.orgId,
       auth.branchId,
@@ -75,6 +105,7 @@ export async function assignFixedProductsAction(rawInput: unknown) {
       parsed.data.productIds,
       auth.userId
     );
+    return afterChange(change, supabase, auth.orgId, auth.branchId, parsed.data.locationId);
   } catch {
     return { success: false as const, error: "unexpected" };
   }
@@ -91,7 +122,7 @@ export async function assignFixedGroupsAction(rawInput: unknown) {
       })
       .safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
-    const supabase = await createClient();
+    const supabase = await createClient("locations.fixed.assign-groups");
     const location = await locationInBranch(
       supabase,
       auth.orgId,
@@ -100,7 +131,7 @@ export async function assignFixedGroupsAction(rawInput: unknown) {
     );
     if (!location) return { success: false as const, error: "location_not_found" };
     if (location.purpose !== "fixed") return { success: false as const, error: "not_fixed" };
-    return LocationFixedAssignmentsService.assignGroups(
+    const change = await LocationFixedAssignmentsService.assignGroups(
       supabase,
       auth.orgId,
       auth.branchId,
@@ -108,6 +139,7 @@ export async function assignFixedGroupsAction(rawInput: unknown) {
       parsed.data.groupIds,
       auth.userId
     );
+    return afterChange(change, supabase, auth.orgId, auth.branchId, parsed.data.locationId);
   } catch {
     return { success: false as const, error: "unexpected" };
   }
@@ -118,16 +150,19 @@ export async function unassignFixedProductAction(rawInput: unknown) {
   try {
     const auth = await requireBranchContext(WAREHOUSE_LOCATIONS_MANAGE);
     if (!auth) return { success: false as const, error: "unauthorized" };
-    const parsed = z.object({ ruleId: z.string().uuid() }).safeParse(rawInput);
+    const parsed = z
+      .object({ ruleId: z.string().uuid(), locationId: z.string().uuid() })
+      .safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
-    const supabase = await createClient();
-    return LocationFixedAssignmentsService.unassign(
+    const supabase = await createClient("locations.fixed.unassign");
+    const change = await LocationFixedAssignmentsService.unassign(
       supabase,
       auth.orgId,
       auth.branchId,
       parsed.data.ruleId,
       auth.userId
     );
+    return afterChange(change, supabase, auth.orgId, auth.branchId, parsed.data.locationId);
   } catch {
     return { success: false as const, error: "unexpected" };
   }
@@ -139,7 +174,7 @@ export async function searchProductsForFixedAction(rawInput: unknown) {
     if (!auth) return { success: false as const, error: "unauthorized" };
     const parsed = z.object({ query: z.string().max(100) }).safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
-    const supabase = await createClient();
+    const supabase = await createClient("locations.fixed.search-products");
     return LocationFixedAssignmentsService.searchProducts(supabase, auth.orgId, parsed.data.query);
   } catch {
     return { success: false as const, error: "unexpected" };

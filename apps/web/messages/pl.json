@@ -1209,7 +1209,7 @@
       "empty": "Pusta",
       "active": "Aktywna",
       "pcs": "szt.",
-      "noMatch": "Nic nie pasuje do wyszukiwania.",
+      "noMatch": "Nic nie pasuje do wyszukiwania ani filtrów.",
       "noLocations": "Brak lokalizacji. Utwórz pierwszą.",
       "cols": {
         "location": "Lokalizacja",
@@ -1236,7 +1236,8 @@
       "results": "{count, plural, one {# wynik} few {# wyniki} other {# wyników}}",
       "insideHeading": "W środku · {count}",
       "nothingInside": "Nic tu jeszcze nie ma.",
-      "topHeading": "Najwyższy poziom · {count}"
+      "topHeading": "Najwyższy poziom · {count}",
+      "noKind": "Bez rodzaju"
     },
     "picker": {
       "top": "Najwyższy poziom",
@@ -9878,7 +9879,20 @@
         "variantStatus": "Status wariantu {name}",
         "conversionsCount": "{count, plural, one {# przelicznik} few {# przeliczniki} many {# przeliczników} other {# przelicznika}}",
         "rounding": "Zaokrąglanie",
-        "suppliersSummary": "dostawcy z CRM, zapisują się od razu"
+        "suppliersSummary": "dostawcy z CRM, zapisują się od razu",
+        "convertToVariants": "Ma rozmiary, kolory albo inne wersje? Zamień na towar z wariantami",
+        "convertHint": "Obecny towar zostaje pierwszym wariantem: zachowuje SKU, EAN, stan i historię. Dopisz mu atrybut (np. Kolor: Czarny) i dodaj kolejne warianty.",
+        "addVariant": "Dodaj wariant",
+        "newVariantsPending": "{count, plural, one {# nowy wariant zapisze się} few {# nowe warianty zapiszą się} other {# nowych wariantów zapisze się}} razem z produktem",
+        "cancelConvert": "Zostaw jako towar bez wariantów",
+        "removeNewVariant": "Usuń",
+        "removeNewVariantNamed": "Usuń {name}",
+        "newVariantLabel": "Nowy wariant {number}",
+        "newVariantNamePlaceholder": "np. Zielony, XL",
+        "fieldAfterSave": "po zapisie",
+        "newVariantSku": "Podaj SKU nowego wariantu {number}.",
+        "variantSkuRepeated": "SKU {sku} występuje w kilku wariantach. Każdy wariant musi mieć własne SKU.",
+        "addOneVariant": "Dodaj co najmniej jeden nowy wariant albo zostaw towar bez wariantów."
       },
       "photoUpload": {
         "uploading": "Wysyłanie zdjęcia {name}",

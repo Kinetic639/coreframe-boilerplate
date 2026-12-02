@@ -41,6 +41,20 @@ describe("buildClientInfo", () => {
     expect(buildClientInfo(h({}))).toBe("ambra-web; kind=page");
   });
 
+  it("adds the operation name after the request kind", () => {
+    expect(buildClientInfo(h({ rsc: "1", "next-url": "/pl/x" }), "locations.view")).toBe(
+      "ambra-web; kind=rsc; from=/pl/x; op=locations.view"
+    );
+    expect(buildClientInfo(h({}), "locations.fixed.assign-products")).toBe(
+      "ambra-web; kind=page; op=locations.fixed.assign-products"
+    );
+  });
+
+  it("keeps the label intact when the operation name has odd characters", () => {
+    expect(buildClientInfo(h({}), "a; kind=x")).toBe("ambra-web; kind=page; op=akindx");
+    expect(buildClientInfo(h({}), ";;")).toBe("ambra-web; kind=page");
+  });
+
   it("never lets header text break the label", () => {
     expect(buildClientInfo(h({ "next-action": "ab;cd ef=gh" }))).toBe(
       "ambra-web; kind=action; action=abcdefgh; page=-"

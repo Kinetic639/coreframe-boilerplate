@@ -1,19 +1,28 @@
 import { getAuthCookieOptions } from "@repo/app-urls";
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
-import { buildClientInfo, CLIENT_INFO_PREFIX, fetchWithClientInfo } from "./request-source";
+import {
+  buildClientInfo,
+  CLIENT_INFO_PREFIX,
+  fetchWithClientInfo,
+  withOperation,
+} from "./request-source";
 
-async function readClientInfo(): Promise<string> {
+async function readClientInfo(op?: string): Promise<string> {
   try {
-    return buildClientInfo(await headers());
+    return buildClientInfo(await headers(), op);
   } catch {
-    return `${CLIENT_INFO_PREFIX}; kind=unknown`;
+    return withOperation(`${CLIENT_INFO_PREFIX}; kind=unknown`, op);
   }
 }
 
-export const createClient = async () => {
+/**
+ * @param op optional name of what the queries are for (`locations.view`); it
+ * shows in the Supabase API logs as `; op=<name>` after the request kind.
+ */
+export const createClient = async (op?: string) => {
   const cookieStore = await cookies();
-  const clientInfo = await readClientInfo();
+  const clientInfo = await readClientInfo(op);
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

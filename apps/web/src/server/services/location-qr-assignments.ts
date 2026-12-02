@@ -33,17 +33,25 @@ export async function listLocationQrAssignments(
     .is("revoked_at", null)
     .limit(10_000);
   if (error || !data) return null;
+  return qrAssignmentsByLocation(data as LocationQrAssignmentRow[]);
+}
 
+/** A qr_assignments row with its code: PostgREST embed, or warehouse_locations_view(). */
+export type LocationQrAssignmentRow = {
+  id: string;
+  qr_code_id: string;
+  target_id: string;
+  qr_codes:
+    | { token: string; label: string | null; status: string }
+    | { token: string; label: string | null; status: string }[]
+    | null;
+};
+
+export function qrAssignmentsByLocation(
+  rows: LocationQrAssignmentRow[]
+): Record<string, LocationQrAssignment> {
   const byLocation: Record<string, LocationQrAssignment> = {};
-  for (const row of data as Array<{
-    id: string;
-    qr_code_id: string;
-    target_id: string;
-    qr_codes:
-      | { token: string; label: string | null; status: string }
-      | { token: string; label: string | null; status: string }[]
-      | null;
-  }>) {
+  for (const row of rows) {
     const code = Array.isArray(row.qr_codes) ? row.qr_codes[0] : row.qr_codes;
     byLocation[row.target_id] = {
       assignmentId: row.id,

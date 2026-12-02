@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { toast } from "react-toastify";
-import { ChevronDown, ChevronRight, List, ListTree, Plus, Printer, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, List, ListTree, Plus, Printer } from "lucide-react";
 import { getPathname, Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ListPane } from "@/components/data-table/list-pane";
+import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
 import { RowActionButton, RowActionLink, RowActions } from "@/components/data-table/row-actions";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
@@ -42,12 +43,26 @@ import { PrintLocationLabelsDialog } from "../print-location-labels-dialog";
 import { LocationPanel, type QrAssignmentInfo } from "./location-panel";
 import { MobileLocationsDrill } from "./mobile-drill";
 
+const BEHAVIOURS = ["standard", "fixed", "receiving"] as const;
+const STATUSES = ["active", "empty", "blocked"] as const;
+type LocationStatus = (typeof STATUSES)[number];
+
+/** Indent per tree level, in px. */
+const TREE_INDENT = 12;
+
 const parsers = {
   selected: parseAsString,
   view: parseAsStringLiteral(["tree", "list"] as const).withDefault("tree"),
   q: parseAsString.withDefault(""),
   w: parseAsString,
+  // Filters, named after their columns so they follow the columns' order.
+  kind: parseAsArrayOf(parseAsString).withDefault([]),
+  behaviour: parseAsArrayOf(parseAsStringLiteral(BEHAVIOURS)).withDefault([]),
+  status: parseAsArrayOf(parseAsStringLiteral(STATUSES)).withDefault([]),
 };
+
+/** A location without a kind, in the kind filter. */
+const NO_KIND = "brak";
 
 type Row = {
   location: WarehouseLocation;
@@ -139,6 +154,28 @@ export function LocationsWorkspace({
     });
   }, []);
 
+  const statusOf = useCallback(
+    (location: WarehouseLocation): LocationStatus =>
+      location.can_receive === false || location.can_pick === false
+        ? "blocked"
+        : summaries.get(location.id)?.totalQuantity
+          ? "active"
+          : "empty",
+    [summaries]
+  );
+  const filtering = state.kind.length + state.behaviour.length + state.status.length > 0;
+  // A location passes when it matches every filter that is set.
+  const passes = useMemo(() => {
+    if (!filtering) return undefined;
+    const kindSet = new Set(state.kind);
+    const behaviourSet = new Set<string>(state.behaviour);
+    const statusSet = new Set<string>(state.status);
+    return (location: WarehouseLocation) =>
+      (!kindSet.size || kindSet.has(location.kind_id ?? NO_KIND)) &&
+      (!behaviourSet.size || behaviourSet.has(location.purpose ?? "standard")) &&
+      (!statusSet.size || statusSet.has(statusOf(location)));
+  }, [filtering, state.behaviour, state.kind, state.status, statusOf]);
+
   const rows: Row[] = useMemo(() => {
     if (state.view === "list") {
       const q = foldText(state.q.trim());
@@ -152,7 +189,8 @@ export function LocationsWorkspace({
         }))
         .filter(
           ({ location, path }) =>
-            !q || foldText(`${location.code ?? ""} ${location.name} ${path}`).includes(q)
+            (!q || foldText(`${location.code ?? ""} ${location.name} ${path}`).includes(q)) &&
+            (!passes || passes(location))
         )
         .sort((a, b) =>
           (a.location.code ?? a.location.name).localeCompare(
@@ -170,11 +208,16 @@ export function LocationsWorkspace({
           match: true,
         }));
     }
-    const tree = visibleTreeRows(treeLocations, expanded, state.q).map((row: TreeRow) => ({
+    const tree = visibleTreeRows(treeLocations, expanded, state.q, passes).map((row: TreeRow) => ({
       ...row,
       path: "",
     }));
-    return receiving && !state.q.trim()
+    const q = foldText(state.q.trim());
+    const showReceiving =
+      receiving &&
+      (!q || foldText(`${receiving.code ?? ""} ${receiving.name}`).includes(q)) &&
+      (!passes || passes(receiving));
+    return receiving && showReceiving
       ? [
           {
             location: receiving,
@@ -187,7 +230,7 @@ export function LocationsWorkspace({
           ...tree,
         ]
       : tree;
-  }, [byId, expanded, locations, receiving, state.q, state.view, treeLocations]);
+  }, [byId, expanded, locations, passes, receiving, state.q, state.view, treeLocations]);
 
   const navigate = useCallback((href: string) => window.history.pushState(null, "", href), []);
   const hrefWith = useCallback(
@@ -268,8 +311,9 @@ export function LocationsWorkspace({
     };
     return (
       <span
-        className="flex min-w-0 items-center gap-2"
-        style={{ paddingLeft: state.view === "tree" ? row.depth * 18 : 0 }}
+        className="flex w-full min-w-0 items-center gap-2"
+        // A small step per level keeps deep trees readable in a narrow column.
+        style={{ paddingLeft: state.view === "tree" ? row.depth * TREE_INDENT : 0 }}
       >
         {state.view === "tree" ? (
           <span
@@ -291,8 +335,9 @@ export function LocationsWorkspace({
           </span>
         ) : null}
         <LocationIcon {...look(location)} size={22} />
-        <span className="min-w-0">
-          {row.path ? (
+        <span className="min-w-0 flex-1">
+          {/* The path above the name only in the narrow list beside an open location. */}
+          {row.path && selected ? (
             <span className="block truncate text-[11px] leading-4 text-muted-foreground">
               {row.path}
             </span>
@@ -306,14 +351,15 @@ export function LocationsWorkspace({
             {location.name}
           </span>
         </span>
-        {location.code ? (
-          <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground">
-            {location.code}
-          </span>
-        ) : null}
         {isReceiving && waiting > 0 ? (
           <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-normal text-primary">
             {t("waiting", { count: waiting })}
+          </span>
+        ) : null}
+        {/* Codes line up on the right edge of the column, one under another. */}
+        {location.code ? (
+          <span className="ml-auto shrink-0 pl-1 text-right font-mono text-[11px] font-normal text-muted-foreground">
+            {location.code}
           </span>
         ) : null}
       </span>
@@ -445,6 +491,38 @@ export function LocationsWorkspace({
     window.history.replaceState(null, "", url.toString());
   };
 
+  const filterFields: FilterField[] = [
+    {
+      kind: "list",
+      id: "kind",
+      label: t("cols.kind"),
+      options: [
+        ...kinds.map((k) => ({ value: k.id, label: k.name })),
+        { value: NO_KIND, label: t("noKind") },
+      ],
+    },
+    {
+      kind: "list",
+      id: "behaviour",
+      label: t("cols.behaviour"),
+      options: [
+        { value: "standard", label: t("behaviourStandard") },
+        { value: "fixed", label: t("behaviourFixed") },
+        { value: "receiving", label: t("behaviourReceiving") },
+      ],
+    },
+    {
+      kind: "list",
+      id: "status",
+      label: t("cols.status"),
+      options: [
+        { value: "active", label: t("active") },
+        { value: "empty", label: t("empty") },
+        { value: "blocked", label: t("blockedAll") },
+      ],
+    },
+  ];
+
   const viewButton = (view: "tree" | "list", Icon: typeof List, label: string) => (
     <button
       type="button"
@@ -495,29 +573,17 @@ export function LocationsWorkspace({
           </div>
         </header>
         <div className="dt-list-filter-row">
-          <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5">
-            <label className="flex h-7 w-full max-w-xs items-center gap-2 rounded-md border px-2 text-xs text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-              <Search className="size-3.5 shrink-0" aria-hidden="true" />
-              <input
-                value={state.q}
-                onChange={(event) =>
-                  void setState({ q: event.target.value || null }, { history: "replace" })
-                }
-                placeholder={t("search")}
-                aria-label={t("search")}
-                className="h-full min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-              />
-              {state.q ? (
-                <button
-                  type="button"
-                  aria-label={t("clearSearch")}
-                  onClick={() => void setState({ q: null }, { history: "replace" })}
-                >
-                  <X className="size-3.5" />
-                </button>
-              ) : null}
-            </label>
-          </div>
+          <FilterBar
+            parsers={parsers}
+            fields={filterFields}
+            // The open location stays open while filtering, as in the tree.
+            resetOnChange={[]}
+            shallow
+            order={layout.map((column) => column.id)}
+            search={{ label: t("search"), placeholder: t("search") }}
+            // The phone's folder is not part of a view.
+            views={{ ignore: ["w"] }}
+          />
           <div className="dt-list-filter-extras">
             <span className="inline-flex gap-0.5 rounded-md border p-0.5">
               {viewButton("tree", ListTree, t("viewTree"))}
@@ -558,7 +624,7 @@ export function LocationsWorkspace({
                 id === "skus" || id === "quantity" ? "text-right" : undefined
               }
               labels={{ title: t("title"), countSuffix: t("countSuffix") }}
-              empty={state.q ? t("noMatch") : t("noLocations")}
+              empty={state.q || filtering ? t("noMatch") : t("noLocations")}
               onPreview={open}
               selectable={false}
             />

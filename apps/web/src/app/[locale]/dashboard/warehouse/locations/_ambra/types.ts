@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { FixedAssignment } from "@/server/services/location-fixed-assignments.service";
+
 export enum LocationType {
   WAREHOUSE = "warehouse",
   ZONE = "zone",
@@ -225,24 +227,12 @@ export interface LocationContainer {
   updatedAt: string;
 }
 
-export interface LocationPutawayRule {
-  id: string;
-  branchId: string;
-  productId?: string | null;
-  variantId?: string | null;
-  productCategory?: string | null;
-  destinationLocationId: string;
-  priority: number;
-  isActive: boolean;
-  /** What the rule stores: "SKU · product name" of its variant, or the product name. */
-  label?: string | null;
-}
-
 export type AmbraLocationInventorySnapshot = {
   balances: LocationInventoryLine[];
   movements: LocationMovementLine[];
   containers: LocationContainer[];
-  putawayRules: LocationPutawayRule[];
+  /** Fixed assignments ("stałe miejsca") of every location in the branch. */
+  fixed: FixedAssignment[];
 };
 
 export interface LayoutSplitDivider {

@@ -51,7 +51,7 @@ export async function listLocationGroupsAction() {
       return { success: false, error: "No active branch" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.groups.list-location-groups");
     return WarehouseLocationGroupsService.listByBranch(
       supabase,
       auth.context.app.activeOrgId,
@@ -83,7 +83,7 @@ export async function createLocationGroupAction(rawInput: unknown) {
     const userId = auth.context.user.user?.id;
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.groups.create-location-group");
     const { name, description, color, sort_order, parent_location_id } = parsed.data;
     return WarehouseLocationGroupsService.create(
       supabase,
@@ -117,7 +117,7 @@ export async function updateLocationGroupAction(rawInput: unknown) {
 
     const { id, ...updateInput } = parsed.data;
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.groups.update-location-group");
 
     // Verify the group belongs to the active branch before mutating
     const fetchResult = await WarehouseLocationGroupsService.getById(
@@ -160,7 +160,7 @@ export async function reorderGroupsAction(rawInput: unknown) {
       return { success: false, error: "No active branch" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.groups.reorder-groups");
     return WarehouseLocationGroupsService.reorderBatch(
       supabase,
       auth.context.app.activeOrgId,
@@ -190,7 +190,7 @@ export async function deleteLocationGroupAction(rawInput: unknown) {
     const parsed = deleteLocationGroupSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.groups.delete-location-group");
 
     // Verify branch ownership before deleting
     const fetchResult = await WarehouseLocationGroupsService.getById(
