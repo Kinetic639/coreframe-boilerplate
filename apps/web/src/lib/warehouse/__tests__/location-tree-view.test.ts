@@ -85,6 +85,26 @@ describe("visibleTreeRows", () => {
       ["p2", true],
     ]);
   });
+
+  it("with a filter shows the passing locations with their ancestors, also combined with a search", () => {
+    const shelf = (l: WarehouseLocation) => l.id.startsWith("p");
+    expect(
+      visibleTreeRows(tree, new Set(), "", shelf).map((r) => [r.location.id, r.match])
+    ).toEqual([
+      ["mag", false],
+      ["hala", false],
+      ["r01", false],
+      ["p1", true],
+      ["p2", true],
+    ]);
+    expect(visibleTreeRows(tree, new Set(), "R01-P1", shelf).map((r) => r.location.id)).toEqual([
+      "mag",
+      "hala",
+      "r01",
+      "p1",
+    ]);
+    expect(visibleTreeRows(tree, new Set(), "", () => false)).toEqual([]);
+  });
 });
 
 describe("initialExpanded", () => {

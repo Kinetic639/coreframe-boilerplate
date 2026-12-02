@@ -1160,7 +1160,7 @@
       "empty": "Empty",
       "active": "Active",
       "pcs": "pcs",
-      "noMatch": "Nothing matches the search.",
+      "noMatch": "Nothing matches the search or filters.",
       "noLocations": "No locations yet. Create the first one.",
       "cols": {
         "location": "Location",
@@ -1187,7 +1187,8 @@
       "results": "{count, plural, one {# result} other {# results}}",
       "insideHeading": "Inside · {count}",
       "nothingInside": "Nothing here yet.",
-      "topHeading": "Top level · {count}"
+      "topHeading": "Top level · {count}",
+      "noKind": "No kind"
     },
     "picker": {
       "top": "Top level",
