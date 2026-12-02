@@ -39,7 +39,7 @@ export function QuickActions({
       {actions.length === 0 ? (
         <p className="text-sm text-card-foreground/80">{copy.noActions}</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border md:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
           {actions.map((action) => {
             const { href, icon: Icon } = actionConfig[action];
             return (
@@ -47,7 +47,7 @@ export function QuickActions({
                 key={action}
                 href={href}
                 prefetch={false}
-                className="group flex min-h-28 min-w-0 flex-col rounded-lg border border-border-outer shadow-surface-panel bg-card p-3 text-card-foreground transition-colors duration-150 hover:bg-accent/50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-24"
+                className="group flex min-h-28 min-w-0 flex-col bg-card p-3 text-card-foreground transition-colors duration-150 hover:bg-accent/50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-24"
               >
                 <div className="mb-2 flex items-center justify-between">
                   <span className="rounded bg-primary/10 p-1.5 text-primary">
@@ -163,23 +163,17 @@ export function OverviewSkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className="space-y-3">
       <span className="sr-only">{label}</span>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border">
         {[0, 1].map((item) => (
-          <div
-            key={item}
-            className="rounded-lg border border-border-outer shadow-surface-panel bg-card p-3"
-          >
+          <div key={item} className="bg-card p-3">
             <Skeleton className="h-4 w-24 max-w-full" />
             <Skeleton className="mt-2 h-6 w-10" />
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border xl:grid-cols-4">
         {[0, 1, 2, 3].map((item) => (
-          <div
-            key={item}
-            className="min-h-28 space-y-3 rounded-lg border border-border-outer shadow-surface-panel bg-card p-3 sm:min-h-24"
-          >
+          <div key={item} className="min-h-28 space-y-3 bg-card p-3 sm:min-h-24">
             <Skeleton className="size-7" />
             <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-full" />
