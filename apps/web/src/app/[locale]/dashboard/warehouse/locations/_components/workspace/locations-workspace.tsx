@@ -336,7 +336,8 @@ export function LocationsWorkspace({
         ) : null}
         <LocationIcon {...look(location)} size={22} />
         <span className="min-w-0 flex-1">
-          {row.path ? (
+          {/* The path above the name only in the narrow list beside an open location. */}
+          {row.path && selected ? (
             <span className="block truncate text-[11px] leading-4 text-muted-foreground">
               {row.path}
             </span>
