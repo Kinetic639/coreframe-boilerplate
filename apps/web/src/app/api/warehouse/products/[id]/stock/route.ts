@@ -44,7 +44,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (!parsed.success) return json({ success: false, error: "invalid_input" }, 400);
   const { organizationId: orgId, branchId, id: productId } = parsed.data;
 
-  const supabase = await createClient();
+  const supabase = await createClient("products.api-stock");
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims?.sub) return json({ success: false, error: "unauthorized" }, 401);
 

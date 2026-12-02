@@ -38,7 +38,7 @@ export default async function WarehouseEditItemPage({ params }: PageProps) {
     });
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient("products.edit-page");
   const [
     productResult,
     unitsResult,

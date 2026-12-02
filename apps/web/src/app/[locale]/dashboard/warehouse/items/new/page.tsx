@@ -39,7 +39,7 @@ export default async function WarehouseNewItemPage({
     });
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient("products.new-page");
   const [
     unitsResult,
     optionGroupsResult,

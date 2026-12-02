@@ -67,7 +67,7 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
   const state = loadProductState(migration.params);
   if (migration.changed || state.strona < 1)
     return redirectUrl(productHref(path, state, { strona: Math.max(1, state.strona) }));
-  const supabase = await createClient();
+  const supabase = await createClient("products.list-page");
   const [productsResult, customFieldsResult] = await Promise.all([
     InventoryProductsService.listProducts(
       supabase,

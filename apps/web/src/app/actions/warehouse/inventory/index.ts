@@ -137,7 +137,7 @@ export async function listInventoryProductsAction(rawInput: unknown) {
     const parsed = dataViewListParamsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-products");
     return InventoryProductsService.listProducts(
       supabase,
       auth.context.app.activeOrgId,
@@ -160,7 +160,7 @@ export async function getInventoryProductAction(rawInput: unknown) {
     const parsed = getByIdSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.get-product");
     return InventoryProductsService.getProductDetail(
       supabase,
       auth.context.app.activeOrgId,
@@ -186,7 +186,7 @@ export async function createInventoryProductAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-product");
     const result = await InventoryProductsService.createProduct(
       supabase,
       auth.context.app.activeOrgId,
@@ -363,7 +363,7 @@ export async function createEnhancedInventoryProductAction(rawInput: unknown) {
       return { success: false, error: "Brak uprawnień do kontrahentów z CRM" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-enhanced-product");
     const orgId = auth.context.app.activeOrgId;
 
     // The group's rules are checked before anything is saved.
@@ -512,7 +512,7 @@ export async function uploadInventoryItemImageAction(formData: FormData) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.upload-item-image");
     const validation = await validateInventoryImageFile(file);
     if (!validation.success) return validation;
 
@@ -624,7 +624,7 @@ export async function registerInventoryItemImageAction(rawInput: unknown) {
       return { success: false, error: "Invalid image path" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.register-item-image");
     const bucket = supabase.storage.from("inventory-item-images");
     const target = await InventoryProductsService.verifyImageTarget(
       supabase,
@@ -696,7 +696,7 @@ export async function assignInventoryVariantGalleryImageAction(rawInput: unknown
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.assign-variant-gallery-image");
     const result = await InventoryProductsService.assignExistingImageToVariant(
       supabase,
       auth.context.app.activeOrgId,
@@ -827,7 +827,7 @@ export async function addInventoryVariantCodeAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.add-variant-code");
     const result = await InventoryProductsService.addVariantCode(
       supabase,
       auth.context.app.activeOrgId,
@@ -870,7 +870,7 @@ export async function removeInventoryVariantCodeAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.remove-variant-code");
     const result = await InventoryProductsService.removeVariantCode(
       supabase,
       auth.context.app.activeOrgId,
@@ -903,7 +903,7 @@ export async function updateInventoryProductImagesAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-product-images");
     const deletedIds = parsed.data.images
       .filter((image) => image.deleted)
       .map((image) => image.id!);
@@ -979,7 +979,7 @@ export async function checkInventorySkuCollisionsAction(rawInput: unknown) {
     const parsed = checkInventorySkuCollisionsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.check-sku-collisions");
     return InventoryProductsService.checkSkuCollisions(
       supabase,
       auth.context.app.activeOrgId,
@@ -1004,7 +1004,7 @@ export async function createInventorySkuTemplateAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-sku-template");
     const result = await InventoryProductsService.createSkuTemplate(
       supabase,
       auth.context.app.activeOrgId,
@@ -1048,7 +1048,7 @@ export async function previewInventoryProductsCsvImportAction(rawInput: unknown)
     const parsed = productCsvTextSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.preview-products-csv-import");
     return InventoryProductImportsService.previewProductCsvImport(
       supabase,
       auth.context.app.activeOrgId,
@@ -1075,7 +1075,7 @@ export async function importInventoryProductsCsvAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.import-products-csv");
     const result = await InventoryProductImportsService.importProductsFromCsv(
       supabase,
       auth.context.app.activeOrgId,
@@ -1113,7 +1113,7 @@ export async function updateInventorySkuTemplateAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-sku-template");
     const result = await InventoryProductsService.updateSkuTemplate(
       supabase,
       auth.context.app.activeOrgId,
@@ -1155,7 +1155,7 @@ export async function archiveInventorySkuTemplateAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-sku-template");
     const result = await InventoryProductsService.archiveSkuTemplate(
       supabase,
       auth.context.app.activeOrgId,
@@ -1187,7 +1187,7 @@ export async function exportInventoryProductsCsvAction() {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.export-products-csv");
     const result = await InventoryProductImportsService.exportProductsCsv(
       supabase,
       auth.context.app.activeOrgId,
@@ -1221,7 +1221,7 @@ export async function createInventoryUnitAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-unit");
     const result = await InventoryProductsService.createUnit(
       supabase,
       auth.context.app.activeOrgId,
@@ -1266,7 +1266,7 @@ export async function archiveInventoryUnitAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-unit");
     const result = await InventoryProductsService.archiveUnit(
       supabase,
       auth.context.app.activeOrgId,
@@ -1301,7 +1301,7 @@ export async function createInventoryTaxRateAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-tax-rate");
     const result = await InventoryProductsService.createTaxRate(
       supabase,
       auth.context.app.activeOrgId,
@@ -1347,7 +1347,7 @@ export async function archiveInventoryTaxRateAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-tax-rate");
     const result = await InventoryProductsService.archiveTaxRate(
       supabase,
       auth.context.app.activeOrgId,
@@ -1382,7 +1382,7 @@ export async function createInventoryTagAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-tag");
     const result = await InventoryProductsService.createTag(
       supabase,
       auth.context.app.activeOrgId,
@@ -1422,7 +1422,7 @@ export async function archiveInventoryTagAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-tag");
     const result = await InventoryProductsService.archiveTag(
       supabase,
       auth.context.app.activeOrgId,
@@ -1456,7 +1456,7 @@ export async function createInventoryBrandAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-brand");
     return InventoryProductsService.createBrand(
       supabase,
       auth.context.app.activeOrgId,
@@ -1482,7 +1482,7 @@ export async function createInventoryManufacturerAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-manufacturer");
     return InventoryProductsService.createManufacturer(
       supabase,
       auth.context.app.activeOrgId,
@@ -1508,7 +1508,7 @@ export async function updateInventoryProductAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-product");
     const result = await InventoryProductsService.updateProduct(
       supabase,
       auth.context.app.activeOrgId,
@@ -1586,7 +1586,7 @@ export async function saveInventoryProductAction(rawInput: unknown) {
     const auth = await requireWarehouseContext();
     if (!auth.success) return auth;
     const orgId = auth.context.app.activeOrgId;
-    const supabase = await createClient();
+    const supabase = await createClient("products.save-product");
 
     // Values may target only this product and its own variants.
     const variantTargets = [
@@ -1657,7 +1657,7 @@ export async function archiveInventoryProductsAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false as const, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-products");
     const failed: Array<{ id: string; error: string }> = [];
     let archived = 0;
     for (const id of [...new Set(parsed.data.ids)]) {
@@ -1704,7 +1704,7 @@ export async function archiveInventoryProductAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-product");
     const result = await InventoryProductsService.archiveProduct(
       supabase,
       auth.context.app.activeOrgId,
@@ -1740,7 +1740,7 @@ export async function listTransferTargetsAction() {
     if (!hasPermission(auth, WAREHOUSE_INVENTORY_OPERATE)) {
       return { success: false, error: "Unauthorized" };
     }
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-transfer-targets");
     return WarehouseStockService.documentUnits(supabase, auth.context.app.activeOrgId, null);
   } catch (error) {
     return mapUnexpected(error);
@@ -1757,7 +1757,7 @@ export async function listDocumentWarehousesAction() {
     }
     const branch = requireActiveBranch(auth);
     if (!branch.success) return branch;
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-document-warehouses");
     return WarehouseStockService.documentUnits(
       supabase,
       auth.context.app.activeOrgId,
@@ -1782,7 +1782,7 @@ export async function listInventoryBalancesAction(rawInput: unknown) {
     const parsed = dataViewListParamsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-balances");
     return InventoryBalancesService.listBalances(
       supabase,
       auth.context.app.activeOrgId,
@@ -1807,7 +1807,7 @@ export async function getInventoryBalanceAction(rawInput: unknown) {
     const parsed = getByIdSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.get-balance");
     return InventoryBalancesService.getBalanceDetail(
       supabase,
       auth.context.app.activeOrgId,
@@ -1832,7 +1832,7 @@ export async function listInventoryMovementsAction(rawInput: unknown) {
     const parsed = dataViewListParamsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-movements");
     return InventoryMovementsService.listMovements(
       supabase,
       auth.context.app.activeOrgId,
@@ -1860,7 +1860,7 @@ export async function getInventoryMovementAction(rawInput: unknown) {
       return { success: false, error: "Movement identifier is required" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.get-movement");
     return InventoryMovementsService.getMovementDetail(
       supabase,
       auth.context.app.activeOrgId,
@@ -1888,7 +1888,7 @@ export async function createDraftMovementAction(rawInput: unknown) {
     const parsed = createDraftMovementSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-draft-movement");
     const receivingLocationId = await receivingDestinationFor(
       supabase,
       auth.context.app.activeOrgId,
@@ -1983,7 +1983,7 @@ export async function finalizePostingAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.finalize-posting");
     const { data: header } = await supabase
       .from("inventory_movement_headers")
       .select("organization_id, movement_type_code, sender_details, recipient_details")
@@ -2033,7 +2033,7 @@ export async function cancelMovementAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.cancel-movement");
     return InventoryMovementsService.cancelMovement(supabase, parsed.data.id, userId);
   } catch (error) {
     return mapUnexpected(error);
@@ -2061,7 +2061,7 @@ export async function reverseMovementAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "unauthorized" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.reverse-movement");
     const { data: header } = await supabase
       .from("inventory_movement_headers")
       .select("id")
@@ -2114,7 +2114,7 @@ export async function postReceiptCorrectionAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "unauthorized" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.post-receipt-correction");
     return InventoryMovementsService.postReceiptCorrection(supabase, {
       actorUserId: userId,
       organizationId: auth.context.app.activeOrgId,
@@ -2162,7 +2162,7 @@ export async function addLinesToDraftAction(rawInput: unknown) {
       .safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.add-lines-to-draft");
     const orgId = auth.context.app.activeOrgId;
 
     const { data: header, error: headerError } = await supabase
@@ -2225,7 +2225,7 @@ export async function removeLineFromDraftAction(rawInput: unknown) {
       .safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.remove-line-from-draft");
     const orgId = auth.context.app.activeOrgId;
 
     const { data: header } = await supabase
@@ -2317,7 +2317,7 @@ export async function saveDraftMovementAction(rawInput: unknown) {
       .safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.save-draft-movement");
     // A saved draft keeps the magazyn it was created with (e.g. from a
     // Matcher session) unless the editor names another one.
     const { data: current } = await supabase
@@ -2386,7 +2386,7 @@ export async function createAndPostMovementAction(rawInput: unknown) {
     const parsed = createDraftMovementSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-and-post-movement");
     const receivingLocationId = await receivingDestinationFor(
       supabase,
       auth.context.app.activeOrgId,
@@ -2670,7 +2670,7 @@ export async function searchPickerItemsAction(rawInput: unknown) {
       .safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.search-picker-items");
     return InventoryMovementsService.searchPickerItems(
       supabase,
       auth.context.app.activeOrgId,
@@ -2701,7 +2701,7 @@ export async function listVariantsInLocationAction(rawInput: unknown) {
       .safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-variants-in-location");
     return InventoryMovementsService.listVariantsInLocation(
       supabase,
       auth.context.app.activeOrgId,
@@ -2719,7 +2719,7 @@ export async function listMovementTypesAction() {
     const auth = await requireWarehouseContext();
     if (!auth.success) return auth;
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-movement-types");
     return InventoryMovementsService.listMovementTypes(supabase, auth.context.app.activeOrgId);
   } catch (error) {
     return mapUnexpected(error);
@@ -2741,7 +2741,7 @@ export async function quickReceiptAction(rawInput: unknown) {
     const parsed = receiveStockSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.quick-receipt");
     const counterpartyError = await counterpartyRefusal(
       supabase,
       auth.context.app.activeOrgId,
@@ -2793,7 +2793,7 @@ export async function quickBinMoveAction(rawInput: unknown) {
     const parsed = transferStockSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.quick-bin-move");
     const draft = await InventoryMovementsService.createDraft(
       supabase,
       auth.context.app.activeOrgId,
@@ -2851,7 +2851,7 @@ export async function createInventoryOptionGroupAction(rawInput: unknown) {
     const parsed = createOptionGroupSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-option-group");
     return InventoryProductsService.createOptionGroup(supabase, auth.context.app.activeOrgId, {
       name: parsed.data.name!,
       display_order: parsed.data.display_order,
@@ -2871,7 +2871,7 @@ export async function createInventoryOptionValueAction(rawInput: unknown) {
     const parsed = createOptionValueSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-option-value");
     return InventoryProductsService.createOptionValue(supabase, auth.context.app.activeOrgId, {
       option_group_id: parsed.data.option_group_id!,
       value: parsed.data.value!,
@@ -2892,7 +2892,7 @@ export async function generateInventoryVariantsAction(rawInput: unknown) {
     const parsed = generateVariantsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.generate-variants");
     return InventoryProductsService.generateVariants(supabase, auth.context.app.activeOrgId, {
       product_id: parsed.data.product_id!,
       variants: (parsed.data.variants ?? []).map((variant) => ({
@@ -2920,7 +2920,7 @@ export async function updateInventoryVariantPricingAction(rawInput: unknown) {
     const parsed = updateVariantPricingSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-variant-pricing");
     return InventoryProductsService.updateVariantPricing(
       supabase,
       auth.context.app.activeOrgId,
@@ -2946,7 +2946,7 @@ export async function updateInventoryVariantAction(rawInput: unknown) {
     const parsed = updateInventoryVariantSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-variant");
 
     const collisions = await InventoryProductsService.checkSkuCollisions(
       supabase,
@@ -2995,7 +2995,7 @@ export async function updateInventoryVariantOptionsAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-variant-options");
     const options = (parsed.data.options ?? [])
       .map((option) => ({
         name: option.name?.trim() ?? "",
@@ -3025,7 +3025,7 @@ export async function createInventoryLotAction(rawInput: unknown) {
     const parsed = createLotSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-lot");
     return InventoryProductsService.createLot(supabase, auth.context.app.activeOrgId, {
       product_id: parsed.data.product_id!,
       variant_id: parsed.data.variant_id!,
@@ -3049,7 +3049,7 @@ export async function createInventorySerialAction(rawInput: unknown) {
     const parsed = createSerialSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-serial");
     return InventoryProductsService.createSerial(supabase, auth.context.app.activeOrgId, {
       product_id: parsed.data.product_id!,
       variant_id: parsed.data.variant_id!,
@@ -3075,7 +3075,7 @@ export async function createInventoryReservationAction(rawInput: unknown) {
     const parsed = createReservationSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-reservation");
     return InventoryEnterpriseService.createReservation(
       supabase,
       auth.context.app.activeOrgId,
@@ -3109,7 +3109,7 @@ export async function releaseInventoryReservationAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = releaseReservationSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.release-reservation");
     return InventoryEnterpriseService.releaseReservation(
       supabase,
       parsed.data.id,
@@ -3131,7 +3131,7 @@ export async function createInventoryAllocationAction(rawInput: unknown) {
     const parsed = createAllocationSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-allocation");
     return InventoryEnterpriseService.createAllocation(
       supabase,
       auth.context.app.activeOrgId,
@@ -3165,7 +3165,7 @@ export async function releaseInventoryAllocationAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = releaseAllocationSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.release-allocation");
     return InventoryEnterpriseService.releaseAllocation(supabase, parsed.data.id, userIdFrom(auth));
   } catch (error) {
     return mapUnexpected(error);
@@ -3182,7 +3182,7 @@ export async function createInventorySupplierAction(rawInput: unknown) {
     const parsed = createSupplierSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-supplier");
     return InventoryEnterpriseService.createSupplier(supabase, auth.context.app.activeOrgId, {
       name: parsed.data.name!,
       email: parsed.data.email,
@@ -3198,7 +3198,7 @@ export async function searchSuppliersAction(input: { query?: string; limit?: num
   try {
     const auth = await requireWarehouseContext();
     if (!auth.success) return auth;
-    const supabase = await createClient();
+    const supabase = await createClient("products.search-suppliers");
     let q = supabase
       .from("inventory_suppliers")
       .select("id, name, phone")
@@ -3232,7 +3232,7 @@ export async function lookupCrmCounterpartyForMovementAction(input: {
     const parsed = z.object({ counterparty_number: z.number().int().positive() }).safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.lookup-crm-counterparty-for-movement");
     return CrmPartiesService.lookupByCounterpartyNumber(
       supabase,
       auth.context.app.activeOrgId,
@@ -3254,7 +3254,7 @@ export async function lookupOrganizationEntityNumberForMovementAction(input: { n
     const parsed = z.object({ number: z.number().int().positive() }).safeParse(input);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.lookup-organization-entity-number-for-m");
     const result = await OrganizationEntityNumbersService.lookup(
       supabase,
       auth.context.app.activeOrgId,
@@ -3308,7 +3308,7 @@ export async function searchOrganizationEntitiesForMovementAction(input: {
       return { success: false, error: "Unauthorized" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.search-organization-entities-for-moveme");
     return OrganizationEntityNumbersService.search(
       supabase,
       auth.context.app.activeOrgId,
@@ -3333,7 +3333,7 @@ export async function createInventoryPurchaseOrderAction(rawInput: unknown) {
     const parsed = createPurchaseOrderSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-purchase-order");
     return InventoryEnterpriseService.createPurchaseOrder(
       supabase,
       auth.context.app.activeOrgId,
@@ -3367,7 +3367,7 @@ export async function receiveInventoryPurchaseOrderAction(rawInput: unknown) {
     }
     const parsed = receivePurchaseOrderSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.receive-purchase-order");
     return InventoryEnterpriseService.receivePurchaseOrder(supabase, {
       purchase_order_id: parsed.data.purchase_order_id!,
       lines: (parsed.data.lines ?? []).map((line) => ({
@@ -3390,7 +3390,7 @@ export async function previewInventorySkuAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = previewInventorySkuSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.preview-sku");
     return InventoryEnterpriseService.previewSku(supabase, auth.context.app.activeOrgId, {
       product_name: parsed.data.product_name!,
       product_type: parsed.data.product_type!,
@@ -3409,7 +3409,7 @@ export async function createInventoryUnitConversionAction(rawInput: unknown) {
     const parsed = createUnitConversionSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-unit-conversion");
     const result = await InventoryEnterpriseService.createUnitConversion(
       supabase,
       auth.context.app.activeOrgId,
@@ -3452,7 +3452,7 @@ export async function archiveInventoryUnitConversionAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-unit-conversion");
     const result = await InventoryProductsService.archiveUnitConversion(
       supabase,
       auth.context.app.activeOrgId,
@@ -3481,7 +3481,7 @@ export async function createInventoryProductUnitConversionAction(rawInput: unkno
       return { success: false, error: "Unauthorized" };
     const parsed = createProductUnitConversionSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-product-unit-conversion");
     return InventoryEnterpriseService.createProductUnitConversion(
       supabase,
       auth.context.app.activeOrgId,
@@ -3508,7 +3508,7 @@ export async function createInventoryCustomFieldAction(rawInput: unknown) {
     const parsed = createCustomFieldSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-custom-field");
     const result = await InventoryEnterpriseService.createCustomField(
       supabase,
       auth.context.app.activeOrgId,
@@ -3553,7 +3553,7 @@ export async function archiveInventoryCustomFieldAction(rawInput: unknown) {
     const parsed = archiveCustomFieldSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-custom-field");
     const result = await InventoryEnterpriseService.archiveCustomField(
       supabase,
       auth.context.app.activeOrgId,
@@ -3583,7 +3583,7 @@ export async function updateInventoryCustomFieldAction(rawInput: unknown) {
     const parsed = updateCustomFieldSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-custom-field");
     const result = await InventoryEnterpriseService.updateCustomField(
       supabase,
       auth.context.app.activeOrgId,
@@ -3621,7 +3621,7 @@ export async function setInventoryCustomFieldValueAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = setCustomFieldValueSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.set-custom-field-value");
     return InventoryEnterpriseService.setCustomFieldValue(supabase, auth.context.app.activeOrgId, {
       field_id: parsed.data.field_id!,
       product_id: parsed.data.product_id,
@@ -3648,7 +3648,7 @@ export async function createInventoryCollectionAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = createCollectionSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-collection");
     return InventoryEnterpriseService.createCollection(supabase, auth.context.app.activeOrgId, {
       name: parsed.data.name!,
       description: parsed.data.description,
@@ -3669,7 +3669,7 @@ export async function addInventoryCollectionItemAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = addCollectionItemSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.add-collection-item");
     return InventoryEnterpriseService.addCollectionItem(supabase, auth.context.app.activeOrgId, {
       collection_id: parsed.data.collection_id!,
       product_id: parsed.data.product_id!,
@@ -3688,7 +3688,7 @@ export async function createInventoryImportJobAction(rawInput: unknown) {
       return { success: false, error: "Unauthorized" };
     const parsed = createInventoryImportJobSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-import-job");
     return InventoryEnterpriseService.createImportJob(
       supabase,
       auth.context.app.activeOrgId,
@@ -3721,7 +3721,7 @@ export async function listMovementImportSourcesAction(rawInput?: unknown) {
     const parsed = listMovementImportSourcesSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-movement-import-sources");
     return InventoryMovementImportsService.listSources(
       supabase,
       auth.context.app.activeOrgId,
@@ -3749,7 +3749,7 @@ export async function previewMovementImportFromSourceAction(rawInput: unknown) {
     const parsed = previewMovementImportFromSourceSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.preview-movement-import-from-source");
     return InventoryMovementImportsService.previewFromSource(
       supabase,
       auth.context.app.activeOrgId,
@@ -3783,7 +3783,7 @@ export async function createMovementImportUnitsAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-movement-import-units");
     const created: Array<{
       key: string;
       unit: {
@@ -3838,7 +3838,7 @@ export async function createMovementImportProductsAction(rawInput: unknown) {
     const userId = userIdFrom(auth);
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-movement-import-products");
     const created: Array<{
       key: string;
       variant: {
@@ -3979,7 +3979,7 @@ export async function createInventoryExportJobAction(rawInput: unknown) {
     }
     const parsed = createInventoryExportJobSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-export-job");
     return InventoryEnterpriseService.createExportJob(
       supabase,
       auth.context.app.activeOrgId,
@@ -4003,7 +4003,7 @@ export async function createInventoryValuationSnapshotAction(rawInput: unknown) 
       return { success: false, error: "Unauthorized" };
     const parsed = createValuationSnapshotSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-valuation-snapshot");
     return InventoryEnterpriseService.createValuationSnapshot(
       supabase,
       auth.context.app.activeOrgId,
@@ -4023,7 +4023,7 @@ export async function listInventoryBranchTransfersAction() {
       return { success: false, error: "Unauthorized" };
     const branch = requireActiveBranch(auth);
     if (!branch.success) return branch;
-    const supabase = await createClient();
+    const supabase = await createClient("products.list-branch-transfers");
     return InventoryEnterpriseService.listBranchTransfers(
       supabase,
       auth.context.app.activeOrgId,
@@ -4045,7 +4045,7 @@ export async function createInventoryBranchTransferAction(rawInput: unknown) {
     const parsed = createBranchTransferSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-branch-transfer");
     const result = await InventoryEnterpriseService.createBranchTransfer(
       supabase,
       auth.context.app.activeOrgId,
@@ -4094,7 +4094,7 @@ export async function acceptInventoryBranchTransferAction(rawInput: unknown) {
     const parsed = acceptBranchTransferSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.accept-branch-transfer");
     const result = await InventoryEnterpriseService.acceptBranchTransfer(
       supabase,
       parsed.data.id!,
@@ -4138,7 +4138,7 @@ export async function sendInventoryBranchTransferAction(rawInput: unknown) {
     const parsed = sendBranchTransferSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.send-branch-transfer");
     const result = await InventoryEnterpriseService.sendBranchTransfer(
       supabase,
       parsed.data.id!,
@@ -4167,7 +4167,7 @@ export async function cancelInventoryBranchTransferAction(rawInput: unknown) {
     const parsed = cancelBranchTransferSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.cancel-branch-transfer");
     const result = await InventoryEnterpriseService.cancelBranchTransfer(
       supabase,
       parsed.data.id!,
@@ -4200,7 +4200,7 @@ export async function declineInventoryBranchTransferAction(rawInput: unknown) {
     const parsed = declineBranchTransferSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.decline-branch-transfer");
     const result = await InventoryEnterpriseService.declineBranchTransfer(
       supabase,
       parsed.data.id!,
@@ -4282,7 +4282,7 @@ export async function createProductGroupAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.create-product-group");
     const settings = groupSettingsInput(parsed.data.settings);
     const fields = groupFieldsInput(parsed.data.fields);
     const result = await InventoryProductGroupsService.create(
@@ -4329,7 +4329,7 @@ export async function updateProductGroupAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.update-product-group");
     const settings = groupSettingsInput(parsed.data.settings);
     const fields = groupFieldsInput(parsed.data.fields);
     const result = await InventoryProductGroupsService.update(
@@ -4376,7 +4376,7 @@ export async function archiveProductGroupAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.archive-product-group");
     const result = await InventoryProductGroupsService.archive(
       supabase,
       auth.context.app.activeOrgId,
@@ -4409,7 +4409,7 @@ export async function setProductGroupAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("products.set-product-group");
     const result = await InventoryProductGroupsService.setProductGroup(
       supabase,
       auth.context.app.activeOrgId,

@@ -17,12 +17,22 @@ const { listSuppliers, getHandling, saveHandling } = vi.hoisted(() => ({
 
 // Real translations: the global setup stubs next-intl to echo keys.
 vi.unmock("next-intl");
-vi.mock("@/app/actions/warehouse/item-suppliers", () => ({
-  listWarehouseItemSuppliersAction: listSuppliers,
+vi.mock("../product-card-reads", () => ({
+  fetchProductSuppliers: async () => {
+    const result = await listSuppliers();
+    return result.data;
+  },
+  fetchProductHandling: async () => {
+    const result = await getHandling();
+    return result.data;
+  },
 }));
 vi.mock("@/app/actions/warehouse/receiving", () => ({
-  getProductHandlingAction: getHandling,
   saveProductHandlingAction: saveHandling,
+}));
+vi.mock("@/lib/stores/v2/app-store", () => ({
+  useAppStoreV2: (select: (state: { activeOrgId: string; activeBranchId: string }) => unknown) =>
+    select({ activeOrgId: "org-1", activeBranchId: "b-1" }),
 }));
 vi.mock("@/app/actions/warehouse/inventory", () => ({
   addInventoryVariantCodeAction: vi.fn(),

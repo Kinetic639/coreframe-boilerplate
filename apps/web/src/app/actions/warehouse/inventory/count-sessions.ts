@@ -51,7 +51,7 @@ export async function listInventoryCountSessionsAction(rawInput: unknown) {
     const parsed = listCountSessionsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("counts.list-count-sessions");
     return await InventoryCountSessionsService.listSessions(
       supabase,
       auth.context.app.activeOrgId,
@@ -74,7 +74,7 @@ export async function getInventoryCountSessionAction(rawInput: unknown) {
     const parsed = approveCountSessionSchema.safeParse(rawInput); // shape is just { id }
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("counts.get-count-session");
     const detail = await InventoryCountSessionsService.getSessionDetail(
       supabase,
       auth.context.app.activeOrgId,
@@ -107,7 +107,7 @@ export async function createInventoryCountSessionAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.create-count-session");
 
     let allLocations: { id: string; parent_id: string | null }[] = [];
     if (parsed.data.scope.count_type === "location") {
@@ -174,7 +174,7 @@ export async function updateInventoryCountLineAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.update-count-line");
     const result = await InventoryCountSessionsService.updateCountLine(
       supabase,
       auth.context.app.activeOrgId,
@@ -222,7 +222,7 @@ export async function updateInventoryCountSessionStatusAction(rawInput: unknown)
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.update-count-session-status");
     const result = await InventoryCountSessionsService.updateSessionStatus(
       supabase,
       auth.context.app.activeOrgId,
@@ -257,7 +257,7 @@ export async function addUnexpectedCountLineAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.add-unexpected-count-line");
     const result = await InventoryCountSessionsService.addUnexpectedLine(
       supabase,
       parsed.data.count_session_id,
@@ -304,7 +304,7 @@ export async function bulkApproveCountLinesAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.bulk-approve-count-lines");
     const result = await InventoryCountSessionsService.bulkApproveLines(
       supabase,
       auth.context.app.activeOrgId,
@@ -344,7 +344,7 @@ export async function approveInventoryCountSessionAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.approve-count-session");
     // The RPC itself independently requires warehouse.inventory.adjust
     // (decision #3) — this is intentionally not re-checked here so that a
     // user with only warehouse.audits.manage gets the RPC's own clear
@@ -383,7 +383,7 @@ export async function setReorderSuggestionActionAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const userId = userIdFrom(auth);
-    const supabase = await createClient();
+    const supabase = await createClient("counts.set-reorder-suggestion-action");
     return await InventoryCountSessionsService.setReorderSuggestionAction(supabase, {
       organization_id: auth.context.app.activeOrgId,
       branch_id: branch.branchId,
@@ -409,7 +409,7 @@ export async function getReorderReportAction(rawInput: unknown) {
     const parsed = getReorderReportSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("counts.get-reorder-report");
     const result = await InventoryCountSessionsService.getReorderReport(
       supabase,
       auth.context.app.activeOrgId,

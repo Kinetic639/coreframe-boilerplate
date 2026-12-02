@@ -39,7 +39,7 @@ export async function listReceivingPendingAction(): Promise<
     if (!checkPermission(scope.context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ)) {
       return { success: false, error: "Unauthorized" };
     }
-    const supabase = await createClient();
+    const supabase = await createClient("receiving.list-receiving-pending");
     return InventoryReceivingService.listPending(supabase, scope.orgId, scope.branchId);
   } catch {
     return { success: false, error: "Unexpected error" };
@@ -70,7 +70,7 @@ export async function putawayFromReceivingAction(
     const parsed = putawaySchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: "invalid_input" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("receiving.putaway-from-receiving");
 
     // A repair-order part is only put away here when it is bulk material
     // (reserved at its bin). Any other RO part goes into a container of its
@@ -135,7 +135,7 @@ export async function getProductHandlingAction(productId: string): Promise<
     if (!checkPermission(scope.context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ)) {
       return { success: false, error: "Unauthorized" };
     }
-    const supabase = await createClient();
+    const supabase = await createClient("receiving.get-product-handling");
     const [settings, rulePlacement] = await Promise.all([
       InventoryReceivingService.getProductSettings(supabase, scope.branchId, productId),
       loadRulePlacement(supabase, scope.orgId, scope.branchId, productId).catch(() => null),
@@ -169,7 +169,7 @@ export async function saveProductHandlingAction(
     const parsed = saveHandlingSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: "Invalid input" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("receiving.save-product-handling");
     return InventoryReceivingService.saveProductSettings(supabase, {
       organizationId: scope.orgId,
       branchId: scope.branchId,

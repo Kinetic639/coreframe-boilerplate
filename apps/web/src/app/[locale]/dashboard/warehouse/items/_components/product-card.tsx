@@ -8,7 +8,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { ChevronDown, Maximize2, PackagePlus, Pencil } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { InventoryImage } from "@/components/warehouse/inventory-image";
-import { listWarehouseItemSuppliersAction } from "@/app/actions/warehouse/item-suppliers";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
+import type { WarehouseItemSupplierRow } from "@/server/services/warehouse-item-suppliers.service";
 import type {
   InventoryCustomFieldDefinition,
   InventoryProductDetail,
@@ -22,6 +23,7 @@ import {
   trackingFromProductType,
 } from "../new/_components/product-form-utils";
 import { CopyTextButton } from "./copy-text-button";
+import { fetchProductSuppliers } from "./product-card-reads";
 import { InventoryRichTextDisplay } from "./inventory-rich-text";
 import { ProductStatus } from "./inventory-products-table";
 import { CardSection, Prop } from "./product-card-layout";
@@ -81,13 +83,10 @@ export function ProductCard({
   const t = useTranslations("warehouseInventory.card");
   const [ownTab, setOwnTab] = useState<ProductCardTab>("info");
   const hasVariants = detail.variant_count > 1;
+  const organizationId = useAppStoreV2((state) => state.activeOrgId);
   const suppliers = useQuery({
     queryKey: ["inventory-product-suppliers", detail.id],
-    queryFn: async () => {
-      const result = await listWarehouseItemSuppliersAction(detail.id);
-      if (!result.success) throw new Error("error" in result ? result.error : "error");
-      return result.data;
-    },
+    queryFn: ({ signal }) => fetchProductSuppliers(detail.id, organizationId, signal),
     enabled: canReadSuppliers,
     staleTime: 60 * 1000,
   });
@@ -771,12 +770,7 @@ function VariantRow({
   );
 }
 
-type SupplierRow =
-  Awaited<ReturnType<typeof listWarehouseItemSuppliersAction>> extends infer R
-    ? R extends { success: true; data: (infer S)[] }
-      ? S
-      : never
-    : never;
+type SupplierRow = WarehouseItemSupplierRow;
 
 function SupplierList({
   loading,
