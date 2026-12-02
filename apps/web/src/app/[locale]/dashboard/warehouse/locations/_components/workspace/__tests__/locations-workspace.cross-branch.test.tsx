@@ -72,7 +72,7 @@ const props = {
   locations: [location("loc-a-1")],
   kinds: [],
   groups: [],
-  snapshot: { balances: [], movements: [], containers: [], putawayRules: [] } as never,
+  snapshot: { balances: [], movements: [], containers: [], fixed: [] } as never,
   qrAssignments: null,
   canManage: false,
   set: {

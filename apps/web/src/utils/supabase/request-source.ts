@@ -35,7 +35,21 @@ interface HeaderReader {
  * - a client navigation carries `RSC` and `Next-Url` (the page it came from),
  * - anything else is a full document request.
  */
-export function buildClientInfo(headers: HeaderReader): string {
+export function buildClientInfo(headers: HeaderReader, op?: string): string {
+  return withOperation(requestKind(headers), op);
+}
+
+/**
+ * Names what the code was doing (`op=locations.view`), so one page's or
+ * action's queries can be told apart in the logs even when several share a
+ * request. Letters, digits, dots, dashes and underscores only.
+ */
+export function withOperation(clientInfo: string, op?: string): string {
+  const name = op?.replace(/[^0-9a-zA-Z._-]/g, "").slice(0, 48);
+  return name ? `${clientInfo}; op=${name}` : clientInfo;
+}
+
+function requestKind(headers: HeaderReader): string {
   const action = headers.get("next-action");
   if (action) {
     const id = action.replace(/[^0-9a-zA-Z]/g, "").slice(0, 16);

@@ -15,7 +15,6 @@ import {
   WAREHOUSE_LOCATIONS_READ,
   WAREHOUSE_LOCATIONS_MANAGE,
 } from "@/lib/constants/permissions";
-import type { DataViewListParams } from "@/lib/data-view/types";
 import {
   createLocationSchema,
   updateLocationSchema,
@@ -63,7 +62,7 @@ export async function listLocationsAction() {
       return { success: false, error: "No active branch — select a branch to view locations" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.list-locations");
     return WarehouseLocationsService.listByBranch(
       supabase,
       auth.context.app.activeOrgId,
@@ -93,7 +92,7 @@ export async function getLocationAction(rawInput: unknown) {
       return { success: false, error: "No active branch — select a branch to view locations" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.get-location");
     const result = await WarehouseLocationsService.getById(
       supabase,
       auth.context.app.activeOrgId,
@@ -133,7 +132,7 @@ export async function createLocationAction(rawInput: unknown) {
     const userId = auth.context.user.user?.id;
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.create-location");
     const result = await WarehouseLocationsService.create(
       supabase,
       auth.context.app.activeOrgId,
@@ -198,7 +197,7 @@ export async function setLocationBlockAction(rawInput: unknown) {
     const userId = auth.context.user.user?.id;
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.set-location-block");
     const orgId = auth.context.app.activeOrgId;
 
     const fetchResult = await WarehouseLocationsService.getById(supabase, orgId, id);
@@ -271,7 +270,7 @@ export async function updateLocationAction(rawInput: unknown) {
     const userId = auth.context.user.user?.id;
     if (!userId) return { success: false, error: "User identity unavailable" };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.update-location");
 
     // Fail closed: verify the location belongs to the active branch before mutating.
     const fetchResult = await WarehouseLocationsService.getById(
@@ -348,7 +347,7 @@ export async function deleteLocationAction(rawInput: unknown) {
     const parsed = deleteLocationSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.delete-location");
 
     // Fetch name + branchId before deletion for event metadata, and to confirm
     // the location belongs to the active branch.
@@ -422,57 +421,13 @@ export async function reorderLocationsAction(rawInput: unknown) {
       return { success: false, error: "No active branch" };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.reorder-locations");
     return WarehouseLocationsService.reorderBatch(
       supabase,
       auth.context.app.activeOrgId,
       auth.context.app.activeBranchId,
       parsed.data.items as { id: string; sort_order: number }[]
     );
-  } catch (error) {
-    const mapped = mapEntitlementError(error);
-    if (mapped) return { success: false, error: mapped.message };
-    return { success: false, error: "Unexpected error" };
-  }
-}
-
-export async function listLocationsPaginatedAction(params: DataViewListParams) {
-  try {
-    const auth = await requireWarehouseContext();
-    if (!auth.success) return auth;
-
-    if (!checkPermission(auth.context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_READ)) {
-      return { success: false, error: "Unauthorized" };
-    }
-
-    const branchId = auth.context.app.activeBranchId;
-    if (!branchId) return { success: false, error: "No active branch" };
-
-    const supabase = await createClient();
-    return WarehouseLocationsService.listPaginated(
-      supabase,
-      auth.context.app.activeOrgId,
-      branchId,
-      params
-    );
-  } catch (error) {
-    const mapped = mapEntitlementError(error);
-    if (mapped) return { success: false, error: mapped.message };
-    return { success: false, error: "Unexpected error" };
-  }
-}
-
-export async function getLocationDetailAction(id: string) {
-  try {
-    const auth = await requireWarehouseContext();
-    if (!auth.success) return auth;
-
-    if (!checkPermission(auth.context.user.permissionSnapshot, WAREHOUSE_LOCATIONS_READ)) {
-      return { success: false, error: "Unauthorized" };
-    }
-
-    const supabase = await createClient();
-    return WarehouseLocationsService.getById(supabase, auth.context.app.activeOrgId, id);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
@@ -489,7 +444,7 @@ export async function listPlacedLocationIdsAction() {
       return { success: true, data: [] as string[] };
     }
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.list-placed-location-ids");
     return WarehouseLocationsService.listPlacedLocationIds(
       supabase,
       auth.context.app.activeOrgId,
@@ -527,7 +482,7 @@ export async function listLocationMovementsAction(rawInput: unknown) {
     const parsed = locationMovementsSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
 
-    const supabase = await createClient();
+    const supabase = await createClient("locations.list-location-movements");
     return AmbraLocationInventoryService.listMovements(
       supabase,
       auth.context.app.activeOrgId,
