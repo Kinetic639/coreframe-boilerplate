@@ -3,7 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
-import { ORG_READ } from "@/lib/constants/permissions";
+import { ANALYTICS_ACTIVITY_READ } from "@/lib/constants/permissions";
 import { projectEvents, type ProjectionResult } from "@/server/audit/projection";
 import {
   collectReferences,
@@ -26,9 +26,10 @@ export type GetOrgActivityResult =
  * Returns organization-visible activity events.
  *
  * Scope: org — events visible to org members and admins.
- * Requires org.read permission (standard org member level).
+ * Requires analytics.activity.read (same as the page that shows it).
  * Sensitive fields and ip/ua are stripped by the projection layer.
- * RLS on platform_events enforces org membership automatically.
+ * RLS on platform_events returns organisation-wide rows only to holders of
+ * events.org_activity.read (or branch-wide for a branch grant).
  *
  * Pagination is validated server-side before use.
  * Query strategy: bounded fetch of (offset + limit) * 2, capped at 500.
@@ -53,7 +54,7 @@ export async function getOrgActivityAction(
     return { success: false, error: "No active organization" };
   }
 
-  if (!checkPermission(context.user.permissionSnapshot, ORG_READ)) {
+  if (!checkPermission(context.user.permissionSnapshot, ANALYTICS_ACTIVITY_READ)) {
     return { success: false, error: "Unauthorized" };
   }
 
