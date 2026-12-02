@@ -29,15 +29,28 @@ vi.mock("next-intl", () => ({
 vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ replace: h.replace, refresh: h.refresh, push: vi.fn() }),
   getPathname: () => "/x",
+  usePathname: () => "/dashboard/warehouse/locations",
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
 
 vi.mock("nuqs", () => ({
+  parseAsArrayOf: () => ({ withDefault: () => ({}) }),
   parseAsString: { withDefault: () => ({}) },
   parseAsStringLiteral: () => ({ withDefault: () => ({}) }),
   useQueryStates: () => {
     const params = new URL(window.location.href).searchParams;
-    return [{ selected: params.get("selected"), view: "tree", q: "", w: null }, vi.fn()];
+    return [
+      {
+        selected: params.get("selected"),
+        view: "tree",
+        q: "",
+        w: null,
+        kind: [],
+        behaviour: [],
+        status: [],
+      },
+      vi.fn(),
+    ];
   },
 }));
 
