@@ -42,6 +42,9 @@ import { PrintLocationLabelsDialog } from "../print-location-labels-dialog";
 import { LocationPanel, type QrAssignmentInfo } from "./location-panel";
 import { MobileLocationsDrill } from "./mobile-drill";
 
+/** Indent per tree level, in px. */
+const TREE_INDENT = 12;
+
 const parsers = {
   selected: parseAsString,
   view: parseAsStringLiteral(["tree", "list"] as const).withDefault("tree"),
@@ -268,8 +271,9 @@ export function LocationsWorkspace({
     };
     return (
       <span
-        className="flex min-w-0 items-center gap-2"
-        style={{ paddingLeft: state.view === "tree" ? row.depth * 18 : 0 }}
+        className="flex w-full min-w-0 items-center gap-2"
+        // A small step per level keeps deep trees readable in a narrow column.
+        style={{ paddingLeft: state.view === "tree" ? row.depth * TREE_INDENT : 0 }}
       >
         {state.view === "tree" ? (
           <span
@@ -291,7 +295,7 @@ export function LocationsWorkspace({
           </span>
         ) : null}
         <LocationIcon {...look(location)} size={22} />
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1">
           {row.path ? (
             <span className="block truncate text-[11px] leading-4 text-muted-foreground">
               {row.path}
@@ -306,14 +310,15 @@ export function LocationsWorkspace({
             {location.name}
           </span>
         </span>
-        {location.code ? (
-          <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground">
-            {location.code}
-          </span>
-        ) : null}
         {isReceiving && waiting > 0 ? (
           <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-normal text-primary">
             {t("waiting", { count: waiting })}
+          </span>
+        ) : null}
+        {/* Codes line up on the right edge of the column, one under another. */}
+        {location.code ? (
+          <span className="ml-auto shrink-0 pl-1 text-right font-mono text-[11px] font-normal text-muted-foreground">
+            {location.code}
           </span>
         ) : null}
       </span>
