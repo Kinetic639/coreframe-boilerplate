@@ -265,3 +265,30 @@ export async function imageFilesFromDataTransfer(dataTransfer: DataTransfer): Pr
   const files = await Promise.all(entries.map(filesFromEntry));
   return files.flat();
 }
+
+/** What "Duplikuj" carries from a product into the add form (never its SKU or EAN). */
+export type ProductCopySource = {
+  sourceName: string;
+  name: string;
+  productType: string;
+  unitId: string;
+  groupId: string | null;
+  tags: string[];
+  taxRatePercent: number | null;
+  brandName: string | null;
+  manufacturerName: string | null;
+  description: string | null;
+  returnable: boolean;
+  lengthValue: number | null;
+  widthValue: number | null;
+  heightValue: number | null;
+  dimensionUnit: string | null;
+  weightValue: number | null;
+  weightUnit: string | null;
+  salesAccount: string | null;
+  purchaseAccount: string | null;
+  purchasePrice: number | null;
+  salesPrice: number | null;
+  /** The product's attributes with their values, when it has variants. */
+  attributes: { name: string; values: string[] }[];
+};

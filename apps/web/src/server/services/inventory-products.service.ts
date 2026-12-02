@@ -1862,6 +1862,99 @@ export class InventoryProductsService {
 
   /** A6 simplification pass: MOVED from InventoryEnterpriseService, see
    *  createOptionGroup's own doc comment above. */
+  /**
+   * One field of a variant, changed on the product card: a price or the EAN on
+   * the variant itself, or the reorder point of the active branch (its own
+   * rule, created on first use and set aside when cleared).
+   */
+  static async quickEditVariant(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: {
+      product_id: string;
+      variant_id: string;
+      branch_id: string | null;
+      field: "sales_price" | "purchase_price" | "barcode" | "reorder_point";
+      value: string | number | null;
+      actor_user_id?: string | null;
+    }
+  ): Promise<ServiceResult<{ id: string }>> {
+    const client = supabase as any;
+    if (input.field !== "reorder_point") {
+      const { data, error } = await client
+        .from("inventory_variants")
+        .update({ [input.field]: input.value, updated_by: input.actor_user_id ?? null })
+        .eq("organization_id", orgId)
+        .eq("product_id", input.product_id)
+        .eq("id", input.variant_id)
+        .is("deleted_at", null)
+        .select("id")
+        .maybeSingle();
+      if (error) return { success: false, error: errorMessage(error) };
+      if (!data) return { success: false, error: "Variant not found" };
+      return { success: true, data: { id: (data as { id: string }).id } };
+    }
+
+    if (!input.branch_id) return { success: false, error: "Choose a branch first" };
+    const { data: variant, error: variantError } = await client
+      .from("inventory_variants")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("product_id", input.product_id)
+      .eq("id", input.variant_id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (variantError) return { success: false, error: errorMessage(variantError) };
+    if (!variant) return { success: false, error: "Variant not found" };
+
+    const { data: rule, error: ruleError } = await client
+      .from("inventory_reorder_rules")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("branch_id", input.branch_id)
+      .eq("variant_id", input.variant_id)
+      .is("location_id", null)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (ruleError) return { success: false, error: errorMessage(ruleError) };
+
+    if (input.value == null) {
+      if (!rule) return { success: true, data: { id: input.variant_id } };
+      const { error } = await client
+        .from("inventory_reorder_rules")
+        .update({ deleted_at: new Date().toISOString(), updated_by: input.actor_user_id ?? null })
+        .eq("id", (rule as { id: string }).id);
+      if (error) return { success: false, error: errorMessage(error) };
+      return { success: true, data: { id: input.variant_id } };
+    }
+
+    if (rule) {
+      const { error } = await client
+        .from("inventory_reorder_rules")
+        .update({
+          reorder_point: input.value,
+          is_active: true,
+          updated_by: input.actor_user_id ?? null,
+        })
+        .eq("id", (rule as { id: string }).id);
+      if (error) return { success: false, error: errorMessage(error) };
+    } else {
+      const { error } = await client.from("inventory_reorder_rules").insert({
+        organization_id: orgId,
+        branch_id: input.branch_id,
+        variant_id: input.variant_id,
+        reorder_point: input.value,
+        is_active: true,
+        created_by: input.actor_user_id ?? null,
+        updated_by: input.actor_user_id ?? null,
+      });
+      if (error) return { success: false, error: errorMessage(error) };
+    }
+    return { success: true, data: { id: input.variant_id } };
+  }
+
   static async updateVariantDetails(
     supabase: SupabaseClient,
     orgId: string,

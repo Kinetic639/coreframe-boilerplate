@@ -21,9 +21,11 @@ import type { WarehouseItemSupplierRow } from "@/server/services/warehouse-item-
 
 type CrmItemSuppliersPanelProps = {
   itemId: string;
+  /** Called after each change that reached the database. */
+  onSaved?: () => void;
 };
 
-export function CrmItemSuppliersPanel({ itemId }: CrmItemSuppliersPanelProps) {
+export function CrmItemSuppliersPanel({ itemId, onSaved }: CrmItemSuppliersPanelProps) {
   const t = useTranslations("warehouseInventory.create.crmSuppliers");
   const [rows, setRows] = useState<WarehouseItemSupplierRow[]>([]);
   const [supplierSku, setSupplierSku] = useState("");
@@ -89,6 +91,7 @@ export function CrmItemSuppliersPanel({ itemId }: CrmItemSuppliersPanelProps) {
       setIsPrimary(false);
       setSelectedSupplier(null);
       setMessage(null);
+      onSaved?.();
     });
   };
 
@@ -102,6 +105,7 @@ export function CrmItemSuppliersPanel({ itemId }: CrmItemSuppliersPanelProps) {
 
       setRows((current) => current.filter((row) => row.id !== supplierRowId));
       setMessage(null);
+      onSaved?.();
     });
   };
 
@@ -119,6 +123,7 @@ export function CrmItemSuppliersPanel({ itemId }: CrmItemSuppliersPanelProps) {
 
       setRows(result.data);
       setMessage(null);
+      onSaved?.();
     });
   };
 

@@ -9590,7 +9590,27 @@
       "fullCard": "Open full card",
       "preview": "Preview",
       "close": "Close preview",
-      "photoCount": "{count, plural, =0 {no photos} one {# photo} other {# photos}}"
+      "photoCount": "{count, plural, =0 {no photos} one {# photo} other {# photos}}",
+      "duplicate": "Duplicate",
+      "otherData": "Other data",
+      "missing": {
+        "title": "Missing:",
+        "fill": "Fill in",
+        "photo": "photo",
+        "salesPrice": "sales price",
+        "purchasePrice": "purchase price",
+        "ean": "EAN",
+        "vat": "VAT rate",
+        "dimensions": "dimensions and weight",
+        "description": "description"
+      },
+      "quickEdit": {
+        "edit": "Change: {label}",
+        "save": "Save: {label}",
+        "cancel": "Cancel",
+        "number": "Enter a number of 0 or more.",
+        "failed": "Could not save. Try again."
+      }
     },
     "productForm": {
       "products": "Products",
@@ -9809,7 +9829,10 @@
         "fieldAfterSave": "after saving",
         "newVariantSku": "Enter the SKU of new variant {number}.",
         "variantSkuRepeated": "SKU {sku} is used by more than one variant. Each variant needs its own SKU.",
-        "addOneVariant": "Add at least one new variant, or keep the product without variants."
+        "addOneVariant": "Add at least one new variant, or keep the product without variants.",
+        "unsaved": "Unsaved changes",
+        "discard": "Discard",
+        "savedNow": "Saved"
       },
       "photoUpload": {
         "uploading": "Uploading photo {name}",
@@ -9818,6 +9841,19 @@
         "retry": "Send {name} again",
         "waiting": "Waiting for the photos to finish uploading…",
         "partlyFailed": "{count, plural, one {One photo was not sent.} other {# photos were not sent.}} Send again or remove."
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "description": "Changes in this form are not saved. If you leave, they will be lost.",
+        "stay": "Stay",
+        "leave": "Leave without saving"
+      },
+      "copyName": "{name} (copy)",
+      "copyNotice": "Copy of {name}. The data is copied; enter a new SKU and EAN.",
+      "moreDetails": {
+        "show": "More details",
+        "hide": "Fewer details",
+        "summary": "photos, fields, opening stock, units, dimensions, suppliers, accounting, description"
       }
     }
   },

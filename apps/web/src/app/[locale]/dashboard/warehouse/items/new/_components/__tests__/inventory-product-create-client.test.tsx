@@ -327,4 +327,67 @@ describe("InventoryProductCreateClient", () => {
     ).toBeChecked();
     expect(toastFns.success).toHaveBeenCalledWith("Dodano do CRM: 995 SV Hurt Części.");
   });
+
+  it("shows the short path first and keeps the rest under Więcej szczegółów", () => {
+    window.localStorage.removeItem("ambra.productForm.moreDetails");
+    renderForm({ askForGroup: false });
+    const more = document.getElementById("product-more-details")!;
+    const toggle = screen.getByRole("button", { name: /Więcej szczegółów/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(more).toHaveClass("hidden");
+    expect(more).toContainElement(document.getElementById("section-photos"));
+    expect(more).toContainElement(document.getElementById("section-dimensions"));
+    expect(more).not.toContainElement(document.getElementById("section-prices"));
+    expect(more).not.toContainElement(document.getElementById("section-codes"));
+
+    fireEvent.click(toggle);
+    expect(more).not.toHaveClass("hidden");
+    expect(screen.getByRole("button", { name: /Mniej szczegółów/ })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    expect(window.localStorage.getItem("ambra.productForm.moreDetails")).toBe("1");
+  });
+
+  it("starts from a copied product with an empty SKU", () => {
+    renderForm({
+      askForGroup: false,
+      copy: {
+        sourceName: "Szyba czołowa",
+        name: "Szyba czołowa (kopia)",
+        productType: "stocked",
+        unitId: UNIT_SZT,
+        groupId: null,
+        tags: ["szyby"],
+        taxRatePercent: 8,
+        brandName: "Pilkington",
+        manufacturerName: null,
+        description: null,
+        returnable: false,
+        lengthValue: 120,
+        widthValue: null,
+        heightValue: null,
+        dimensionUnit: "cm",
+        weightValue: null,
+        weightUnit: "kg",
+        salesAccount: null,
+        purchaseAccount: null,
+        purchasePrice: 410,
+        salesPrice: 589.9,
+        attributes: [],
+      },
+    });
+    expect(
+      screen.getByText("Kopia produktu Szyba czołowa. Dane są przepisane, SKU i EAN wpisz nowe.")
+    ).toBeVisible();
+    expect(screen.getByLabelText(/^Nazwa/)).toHaveValue("Szyba czołowa (kopia)");
+    expect(screen.getByLabelText(/^SKU/)).toHaveValue("");
+    expect(screen.getByLabelText("Cena sprzedaży netto")).toHaveValue("589,9");
+    expect(document.querySelector<HTMLInputElement>("input[name=brand_name]")!.value).toBe(
+      "Pilkington"
+    );
+    expect(document.querySelector<HTMLInputElement>("input[name=length_value]")!.value).toBe("120");
+    // A copy brings the folded data along, so it shows it.
+    expect(document.getElementById("product-more-details")).not.toHaveClass("hidden");
+  });
 });

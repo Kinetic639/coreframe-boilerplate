@@ -16,7 +16,13 @@ const {
   registerImage,
   generateVariants,
   updateOptions,
+  addCode,
+  appPush,
+  search,
 } = vi.hoisted(() => ({
+  addCode: vi.fn(),
+  appPush: vi.fn(),
+  search: { value: "" },
   generateVariants: vi.fn(),
   updateOptions: vi.fn(),
   uploadImage: vi.fn(),
@@ -35,7 +41,7 @@ vi.mock("@/app/actions/warehouse/inventory", () => ({
   createInventoryBrandAction: vi.fn(),
   createInventoryManufacturerAction: vi.fn(),
   updateInventoryVariantAction: updateVariant,
-  addInventoryVariantCodeAction: vi.fn(),
+  addInventoryVariantCodeAction: addCode,
   removeInventoryVariantCodeAction: vi.fn(),
   updateInventoryVariantOptionsAction: updateOptions,
   generateInventoryVariantsAction: generateVariants,
@@ -58,6 +64,10 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ refresh, push }),
 }));
 vi.mock("react-toastify", () => ({ toast: toastFns }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: appPush, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(search.value),
+}));
 vi.mock("../crm-item-suppliers-panel", () => ({
   CrmItemSuppliersPanel: () => <div>Dostawcy z CRM</div>,
 }));
@@ -158,6 +168,7 @@ function renderEdit(item = product()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  search.value = "";
   // jsdom has no scrolling; the form scrolls to the first problem.
   Element.prototype.scrollIntoView = vi.fn();
   saveProduct.mockResolvedValue({ success: true, data: { id: "p-1" } });
@@ -385,5 +396,75 @@ describe("InventoryProductEditClient", () => {
       name: "ZN-L",
     });
     expect(updateOptions).not.toHaveBeenCalled();
+  });
+
+  it("shows the unsaved-changes bar once something changes, and Odrzuć starts over", () => {
+    renderEdit();
+    expect(screen.queryByRole("region", { name: "Niezapisane zmiany" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^Nazwa/), { target: { value: "Inna nazwa" } });
+    const bar = screen.getByRole("region", { name: "Niezapisane zmiany" });
+    expect(bar).toHaveTextContent("Niezapisane zmiany");
+
+    fireEvent.click(screen.getByRole("button", { name: "Odrzuć" }));
+    expect(screen.queryByRole("region", { name: "Niezapisane zmiany" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Nazwa/)).toHaveValue(product().name);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("asks before a link takes the user away from unsaved changes", () => {
+    renderEdit();
+    fireEvent.change(screen.getByLabelText(/^Nazwa/), { target: { value: "Inna nazwa" } });
+    const link = document.createElement("a");
+    link.href = "/pl/dashboard/start";
+    link.textContent = "Start";
+    document.body.appendChild(link);
+    fireEvent.click(link);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Wyjść bez zapisywania?");
+    fireEvent.click(screen.getByRole("button", { name: "Wyjdź bez zapisu" }));
+    expect(appPush).toHaveBeenCalledWith("/pl/dashboard/start");
+    link.remove();
+  });
+
+  it("does not ask when nothing changed", () => {
+    renderEdit();
+    const link = document.createElement("a");
+    link.href = "/pl/dashboard/start";
+    // jsdom cannot navigate; the app's own link handler would.
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.appendChild(link);
+    fireEvent.click(link);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    link.remove();
+  });
+
+  it("goes back to the list it was opened from after saving", async () => {
+    search.value = "wroc=" + encodeURIComponent("/pl/dashboard/warehouse/items?selected=p-1");
+    renderEdit(product({ product_type: "stocked" }));
+    save();
+    await waitFor(() =>
+      expect(appPush).toHaveBeenCalledWith("/pl/dashboard/warehouse/items?selected=p-1")
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("ignores a return address outside the app", async () => {
+    search.value = "wroc=" + encodeURIComponent("//evil.example/x");
+    renderEdit(product({ product_type: "stocked" }));
+    save();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(appPush).not.toHaveBeenCalled();
+  });
+
+  it("says Zapisano at the codes once another code is stored, without marking the form changed", async () => {
+    addCode.mockResolvedValue({
+      success: true,
+      data: { id: "c-9", variant_id: "v-1", code: "OE-123", note: null },
+    });
+    renderEdit(product({ product_type: "stocked" }));
+    fireEvent.change(screen.getByLabelText("Inne kody"), { target: { value: "OE-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Zapisano");
+    expect(screen.queryByRole("region", { name: "Niezapisane zmiany" })).not.toBeInTheDocument();
   });
 });

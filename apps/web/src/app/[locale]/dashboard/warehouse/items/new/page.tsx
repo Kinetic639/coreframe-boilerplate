@@ -1,5 +1,5 @@
 import { redirect } from "@/i18n/navigation";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { checkPermission } from "@/lib/utils/permissions";
 import {
   WAREHOUSE_PRODUCTS_MANAGE,
@@ -14,11 +14,56 @@ import { InventoryProductsService } from "@/server/services/inventory-products.s
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
 import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
 import { InventoryProductCreateClient } from "./_components/inventory-product-create-client";
+import type { ProductCopySource } from "./_components/product-create-utils";
+import type { InventoryProductDetail } from "@/lib/warehouse/inventory-types";
+
+/** What the add form takes over from the product being duplicated. */
+function copySourceOf(product: InventoryProductDetail, copyName: string): ProductCopySource {
+  const single = product.variant_count <= 1;
+  const variant =
+    product.variants.find((item) => item.id === product.default_variant_id) ??
+    product.variants.find((item) => item.is_default) ??
+    product.variants[0];
+  const attributes = new Map<string, string[]>();
+  if (!single) {
+    for (const item of product.variants) {
+      for (const option of item.option_values) {
+        const values = attributes.get(option.option_group_name) ?? [];
+        if (!values.includes(option.value)) values.push(option.value);
+        attributes.set(option.option_group_name, values);
+      }
+    }
+  }
+  return {
+    sourceName: product.name,
+    name: copyName,
+    productType: product.product_type,
+    unitId: product.base_unit_id,
+    groupId: product.group_id,
+    tags: product.tags,
+    taxRatePercent: product.tax_rate_percent,
+    brandName: product.brand_name,
+    manufacturerName: product.manufacturer_name,
+    description: product.description,
+    returnable: product.returnable,
+    lengthValue: product.length_value,
+    widthValue: product.width_value,
+    heightValue: product.height_value,
+    dimensionUnit: product.dimension_unit,
+    weightValue: product.weight_value,
+    weightUnit: product.weight_unit,
+    salesAccount: product.sales_account_code,
+    purchaseAccount: product.purchase_account_code,
+    purchasePrice: single ? (variant?.purchase_price ?? null) : null,
+    salesPrice: single ? (variant?.sales_price ?? null) : null,
+    attributes: [...attributes].map(([name, values]) => ({ name, values })),
+  };
+}
 
 export default async function WarehouseNewItemPage({
   searchParams,
 }: {
-  searchParams: Promise<{ group?: string; next?: string }>;
+  searchParams: Promise<{ group?: string; next?: string; z?: string }>;
 }) {
   const query = await searchParams;
   const locale = await getLocale();
@@ -51,6 +96,7 @@ export default async function WarehouseNewItemPage({
     skuTemplatesResult,
     taxRatesResult,
     groupsResult,
+    copyResult,
   ] = await Promise.all([
     InventoryProductsService.listUnits(supabase, context.app.activeOrgId),
     InventoryProductsService.listOptionGroupsWithValues(supabase, context.app.activeOrgId),
@@ -68,7 +114,21 @@ export default async function WarehouseNewItemPage({
     InventoryProductsService.listSkuTemplates(supabase, context.app.activeOrgId),
     InventoryProductsService.listTaxRates(supabase, context.app.activeOrgId),
     InventoryProductGroupsService.list(supabase, context.app.activeOrgId),
+    // "Duplikuj" on a card: the product the new one starts from.
+    query.z && /^[0-9a-f-]{36}$/i.test(query.z)
+      ? InventoryProductsService.getProductDetail(
+          supabase,
+          context.app.activeOrgId,
+          query.z,
+          context.app.activeBranchId
+        )
+      : Promise.resolve(null),
   ]);
+  const t = await getTranslations("warehouseInventory.productForm");
+  const copy =
+    copyResult?.success && copyResult.data
+      ? copySourceOf(copyResult.data, t("copyName", { name: copyResult.data.name }))
+      : null;
   const groups = groupsResult.success ? groupsResult.data : [];
   const snapshot = context.user.permissionSnapshot;
 
@@ -76,10 +136,19 @@ export default async function WarehouseNewItemPage({
     <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-background">
       <InventoryProductCreateClient
         // "Zapisz i dodaj kolejny" comes back here with a new key: a clean form.
-        key={query.next ?? "first"}
+        key={query.next ?? query.z ?? "first"}
+        copy={query.next ? null : copy}
         groups={groups}
-        initialGroupId={groups.some((group) => group.id === query.group) ? query.group! : null}
-        askForGroup={!query.next}
+        initialGroupId={
+          copy && !query.next
+            ? groups.some((group) => group.id === copy.groupId)
+              ? copy.groupId
+              : null
+            : groups.some((group) => group.id === query.group)
+              ? query.group!
+              : null
+        }
+        askForGroup={!query.next && !copy}
         canUseCrm={checkPermission(snapshot, CRM_PARTIES_READ)}
         canCreateCrmParty={checkPermission(snapshot, CRM_PARTIES_CREATE)}
         units={unitsResult.success ? unitsResult.data : []}

@@ -456,6 +456,15 @@ export const updateInventoryVariantSchema = z.object({
   default_supplier_id: nullableUuidSchema,
 });
 
+/** One field of a product's own (simple) variant, changed in place on the card. */
+export const quickEditVariantSchema = z.object({
+  product_id: uuidSchema,
+  variant_id: uuidSchema,
+  field: z.enum(["sales_price", "purchase_price", "barcode", "reorder_point"]),
+  /** As typed; empty clears the field. Numbers take a comma or a dot. */
+  value: z.string().trim().max(120),
+});
+
 export const updateInventoryVariantOptionsSchema = z.object({
   variant_id: uuidSchema,
   options: z

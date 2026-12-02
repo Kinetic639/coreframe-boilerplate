@@ -34,9 +34,32 @@ vi.mock("@/lib/stores/v2/app-store", () => ({
   useAppStoreV2: (select: (state: { activeOrgId: string; activeBranchId: string }) => unknown) =>
     select({ activeOrgId: "org-1", activeBranchId: "b-1" }),
 }));
+const { quickEdit } = vi.hoisted(() => ({ quickEdit: vi.fn() }));
 vi.mock("@/app/actions/warehouse/inventory", () => ({
   addInventoryVariantCodeAction: vi.fn(),
   removeInventoryVariantCodeAction: vi.fn(),
+  quickEditInventoryVariantAction: (...args: unknown[]) => quickEdit(...args),
+}));
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string | { pathname: string; query?: Record<string, string> };
+    children: React.ReactNode;
+  }) => (
+    <a
+      href={
+        typeof href === "string"
+          ? href
+          : `${href.pathname}?${new URLSearchParams(href.query ?? {}).toString()}`
+      }
+      {...rest}
+    >
+      {children}
+    </a>
+  ),
 }));
 vi.mock("@/hooks/queries/warehouse", () => ({
   useWarehouseLocationsQuery: () => ({
@@ -204,25 +227,108 @@ describe("ProductCard", () => {
     });
   });
 
-  it("shows every field of the form on the overview, empty ones as a dash", async () => {
+  it("shows the filled fields and leaves the empty ones out", async () => {
     renderCard();
     expect(screen.getByRole("heading", { name: "Spinka mocująca zderzaka 7 mm" })).toBeVisible();
     expect(prop("Śledzenie")).toHaveTextContent("Partie");
     expect(prop("Grupa")).toHaveTextContent("Przykłady / Elementy mocujące");
     expect(prop("Etykiety")).toHaveTextContent("drobnica");
-    expect(prop("Producent")).toHaveTextContent("—");
     expect(prop("Marża")).toHaveTextContent("55,3%");
     expect(prop("Kraj pochodzenia")).toHaveTextContent("Japonia");
     expect(prop("Homologacja")).toHaveTextContent("Tak");
-    expect(prop("Gwarancja (miesiące)")).toHaveTextContent("—");
-    expect(prop("Wymiary")).toHaveTextContent("3 × 1,8 × – cm");
-    expect(prop("1 OPAK =")).toHaveTextContent("50 SZT");
-    expect(prop("Konto sprzedaży")).toHaveTextContent("701-01");
     expect(prop("Punkt zamówienia")).toHaveTextContent("200 SZT");
     expect(screen.getByText("Spinka rozprężna.")).toBeVisible();
+    // Empty fields have no row of their own.
+    expect(screen.queryByText("Producent", { selector: "dt" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Gwarancja (miesiące)", { selector: "dt" })).not.toBeInTheDocument();
     // Handling sits in the branch block of the card, not in a section of its own.
     expect(await screen.findByText("Materiał zbiorczy (stała lokalizacja)")).toBeVisible();
     expect(prop("Stała lokalizacja")).toHaveTextContent("R01-A-K01 · Kuweta K01");
+  });
+
+  it("keeps only the status and the kind next to the name", () => {
+    renderCard();
+    const heading = screen.getByRole("heading", { name: "Spinka mocująca zderzaka 7 mm" });
+    const badges = heading.nextElementSibling as HTMLElement;
+    expect(badges).toHaveTextContent("Aktywny");
+    expect(badges).toHaveTextContent("Magazynowy");
+    expect(badges).not.toHaveTextContent("Partie");
+    expect(badges).not.toHaveTextContent("Fastclip");
+  });
+
+  it("folds the rarely needed data under Pozostałe dane", () => {
+    renderCard();
+    const others = screen.getByText("Pozostałe dane").closest("details") as HTMLElement;
+    expect(others).not.toHaveAttribute("open");
+    expect(
+      within(others).getByText("Wymiary", { selector: "dt" }).nextElementSibling
+    ).toHaveTextContent("3 × 1,8 × – cm");
+    expect(within(others).getByText("1 OPAK =").nextElementSibling).toHaveTextContent("50 SZT");
+    expect(within(others).getByText("Konto sprzedaży").nextElementSibling).toHaveTextContent(
+      "701-01"
+    );
+  });
+
+  it("names what is missing in one line that opens the form at it", () => {
+    renderCard(
+      detail({ description: null, length_value: null, width_value: null, weight_value: null })
+    );
+    const line = screen.getByText("Brakuje:").parentElement as HTMLElement;
+    expect(within(line).getByRole("link", { name: "zdjęcie" })).toHaveAttribute(
+      "href",
+      "/pl/produkty/p-1/edycja#section-photos"
+    );
+    expect(within(line).getByRole("link", { name: "wymiary i waga" })).toHaveAttribute(
+      "href",
+      "/pl/produkty/p-1/edycja#section-dimensions"
+    );
+    expect(within(line).getByRole("link", { name: "opis" })).toBeInTheDocument();
+    expect(within(line).getByRole("link", { name: "Uzupełnij" })).toHaveAttribute(
+      "href",
+      "/pl/produkty/p-1/edycja#section-photos"
+    );
+    expect(screen.queryByText("Pozostałe dane")).toBeInTheDocument();
+  });
+
+  it("changes the sales price in place", async () => {
+    quickEdit.mockResolvedValue({ success: true, data: { id: "v-1" } });
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Zmień: Cena sprzedaży netto" }));
+    const input = screen.getByLabelText("Cena sprzedaży netto");
+    expect(input).toHaveValue("1,9");
+    fireEvent.change(input, { target: { value: "2,49" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(quickEdit).toHaveBeenCalledWith({
+        product_id: "p-1",
+        variant_id: "v-1",
+        field: "sales_price",
+        value: "2,49",
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Cena sprzedaży netto")).not.toBeInTheDocument()
+    );
+  });
+
+  it("refuses a price that is not a number before saving", () => {
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Zmień: Cena zakupu netto" }));
+    const input = screen.getByLabelText("Cena zakupu netto");
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Podaj liczbę 0 lub większą.");
+    expect(quickEdit).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByLabelText("Cena zakupu netto")).not.toBeInTheDocument();
+  });
+
+  it("offers Duplikuj, which opens the add form from this product", () => {
+    renderCard();
+    expect(screen.getByRole("link", { name: "Duplikuj" })).toHaveAttribute(
+      "href",
+      "/dashboard/warehouse/items/new?z=p-1"
+    );
   });
 
   it("changes the handling in place", async () => {

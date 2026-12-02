@@ -110,6 +110,7 @@ import {
   previewMovementImportFromSourceSchema,
   updateVariantPricingSchema,
   updateInventoryVariantSchema,
+  quickEditVariantSchema,
   updateInventoryVariantOptionsSchema,
   updateInventoryProductSchema,
   saveInventoryProductSchema,
@@ -2932,6 +2933,44 @@ export async function updateInventoryVariantPricingAction(rawInput: unknown) {
         actor_user_id: userId,
       }
     );
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/**
+ * One field of a product without variants, changed in place on its card:
+ * sales or purchase price, EAN, or the reorder point in the active branch.
+ */
+export async function quickEditInventoryVariantAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_PRODUCTS_MANAGE))
+      return { success: false as const, error: "Unauthorized" };
+    const parsed = quickEditVariantSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: parsed.error.errors[0].message };
+
+    const { field, value } = parsed.data;
+    let stored: string | number | null = value === "" ? null : value;
+    if (field !== "barcode" && stored != null) {
+      const number = Number(String(stored).replace(/\s/g, "").replace(",", "."));
+      if (!Number.isFinite(number) || number < 0) {
+        return { success: false as const, error: "Podaj liczbę 0 lub większą." };
+      }
+      stored = field === "reorder_point" ? number : Math.round(number * 100) / 100;
+    }
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient("products.quick-edit-variant");
+    return InventoryProductsService.quickEditVariant(supabase, auth.context.app.activeOrgId, {
+      product_id: parsed.data.product_id,
+      variant_id: parsed.data.variant_id,
+      branch_id: auth.context.app.activeBranchId ?? null,
+      field,
+      value: stored,
+      actor_user_id: userId,
+    });
   } catch (error) {
     return mapUnexpected(error);
   }
