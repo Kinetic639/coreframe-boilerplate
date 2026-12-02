@@ -7551,7 +7551,19 @@
     "next": "Next",
     "pageOf": "Page {page} of {total}",
     "ip": "IP",
-    "ua": "User Agent"
+    "ua": "User Agent",
+    "intent": {
+      "CREATE": "Created",
+      "UPDATE": "Updated",
+      "DELETE": "Deleted",
+      "REMOVE": "Removed",
+      "ASSIGN": "Assigned",
+      "ACCEPT": "Accepted",
+      "DECLINE": "Declined",
+      "SUCCESS": "Completed",
+      "FAIL": "Failed",
+      "REQUEST": "Requested"
+    }
   },
   "adminInvitations": {
     "inviteMemberButton": "Invite Member",
@@ -7747,6 +7759,355 @@
           "self": "You deleted the branch {branchName}",
           "default": "{actorName} deleted the branch {branchName}",
           "audit": "{actorName} deleted branch {branchName}"
+        }
+      }
+    },
+    "warehouse": {
+      "location": {
+        "created": {
+          "self": "You created location {entityLabel}",
+          "default": "{actorName} created location {entityLabel}",
+          "audit": "{actorName} created location {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated location {entityLabel}",
+          "default": "{actorName} updated location {entityLabel}",
+          "audit": "{actorName} updated location {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted location {entityLabel}",
+          "default": "{actorName} deleted location {entityLabel}",
+          "audit": "{actorName} deleted location {entityLabel}"
+        }
+      },
+      "inventory": {
+        "product": {
+          "created": {
+            "self": "You added product {entityLabel}",
+            "default": "{actorName} added product {entityLabel}",
+            "audit": "{actorName} added product {entityLabel}"
+          },
+          "updated": {
+            "self": "You updated product {entityLabel}",
+            "default": "{actorName} updated product {entityLabel}",
+            "audit": "{actorName} updated product {entityLabel}"
+          },
+          "archived": {
+            "self": "You archived product {entityLabel}",
+            "default": "{actorName} archived product {entityLabel}",
+            "audit": "{actorName} archived product {entityLabel}"
+          },
+          "image": {
+            "uploaded": {
+              "self": "You uploaded an image of {entityLabel}",
+              "default": "{actorName} uploaded an image of {entityLabel}",
+              "audit": "{actorName} uploaded an image of {entityLabel}"
+            },
+            "assigned": {
+              "self": "You assigned an image to a variant of {entityLabel}",
+              "default": "{actorName} assigned an image to a variant of {entityLabel}",
+              "audit": "{actorName} assigned an image to a variant of {entityLabel}"
+            }
+          },
+          "images": {
+            "updated": {
+              "self": "You updated images of {entityLabel}",
+              "default": "{actorName} updated images of {entityLabel}",
+              "audit": "{actorName} updated images of {entityLabel}"
+            }
+          },
+          "code": {
+            "added": {
+              "self": "You added code {code} to {entityLabel}",
+              "default": "{actorName} added code {code} to {entityLabel}",
+              "audit": "{actorName} added code {code} to {entityLabel}"
+            },
+            "removed": {
+              "self": "You removed code {code} from {entityLabel}",
+              "default": "{actorName} removed code {code} from {entityLabel}",
+              "audit": "{actorName} removed code {code} from {entityLabel}"
+            }
+          },
+          "groupChanged": {
+            "self": "You changed the group of {entityLabel}",
+            "default": "{actorName} changed the group of {entityLabel}",
+            "audit": "{actorName} changed the group of {entityLabel}"
+          }
+        },
+        "movement": {
+          "posted": {
+            "self": "You posted document {entityLabel}",
+            "default": "{actorName} posted document {entityLabel}",
+            "audit": "{actorName} posted document {entityLabel}"
+          },
+          "reversed": {
+            "self": "You reversed document {entityLabel}",
+            "default": "{actorName} reversed document {entityLabel}",
+            "audit": "{actorName} reversed document {entityLabel}"
+          }
+        },
+        "productGroup": {
+          "created": {
+            "self": "You created product group {entityLabel}",
+            "default": "{actorName} created product group {entityLabel}",
+            "audit": "{actorName} created product group {entityLabel}"
+          },
+          "updated": {
+            "self": "You updated product group {entityLabel}",
+            "default": "{actorName} updated product group {entityLabel}",
+            "audit": "{actorName} updated product group {entityLabel}"
+          },
+          "archived": {
+            "self": "You removed product group {entityLabel}",
+            "default": "{actorName} removed product group {entityLabel}",
+            "audit": "{actorName} removed product group {entityLabel}"
+          }
+        },
+        "import": {
+          "completed": {
+            "self": "You imported products: {imported_products}",
+            "default": "{actorName} imported products: {imported_products}",
+            "audit": "{actorName} imported products: {imported_products}"
+          }
+        },
+        "export": {
+          "completed": {
+            "self": "You exported products to {file_name}",
+            "default": "{actorName} exported products to {file_name}",
+            "audit": "{actorName} exported products to {file_name}"
+          }
+        },
+        "settings": {
+          "unit": {
+            "created": {
+              "self": "You added unit {entityLabel}",
+              "default": "{actorName} added unit {entityLabel}",
+              "audit": "{actorName} added unit {entityLabel}"
+            },
+            "archived": {
+              "self": "You removed unit {entityLabel}",
+              "default": "{actorName} removed unit {entityLabel}",
+              "audit": "{actorName} removed unit {entityLabel}"
+            }
+          },
+          "unitConversion": {
+            "created": {
+              "self": "You added a unit conversion",
+              "default": "{actorName} added a unit conversion",
+              "audit": "{actorName} added a unit conversion"
+            },
+            "archived": {
+              "self": "You removed a unit conversion",
+              "default": "{actorName} removed a unit conversion",
+              "audit": "{actorName} removed a unit conversion"
+            }
+          },
+          "taxRate": {
+            "created": {
+              "self": "You added tax rate {entityLabel}",
+              "default": "{actorName} added tax rate {entityLabel}",
+              "audit": "{actorName} added tax rate {entityLabel}"
+            },
+            "archived": {
+              "self": "You removed tax rate {entityLabel}",
+              "default": "{actorName} removed tax rate {entityLabel}",
+              "audit": "{actorName} removed tax rate {entityLabel}"
+            }
+          },
+          "tag": {
+            "created": {
+              "self": "You added tag {entityLabel}",
+              "default": "{actorName} added tag {entityLabel}",
+              "audit": "{actorName} added tag {entityLabel}"
+            },
+            "archived": {
+              "self": "You removed tag {entityLabel}",
+              "default": "{actorName} removed tag {entityLabel}",
+              "audit": "{actorName} removed tag {entityLabel}"
+            }
+          },
+          "customField": {
+            "created": {
+              "self": "You added custom field {entityLabel}",
+              "default": "{actorName} added custom field {entityLabel}",
+              "audit": "{actorName} added custom field {entityLabel}"
+            },
+            "updated": {
+              "self": "You updated custom field {entityLabel}",
+              "default": "{actorName} updated custom field {entityLabel}",
+              "audit": "{actorName} updated custom field {entityLabel}"
+            },
+            "archived": {
+              "self": "You removed custom field {entityLabel}",
+              "default": "{actorName} removed custom field {entityLabel}",
+              "audit": "{actorName} removed custom field {entityLabel}"
+            }
+          },
+          "skuTemplate": {
+            "created": {
+              "self": "You added SKU template {entityLabel}",
+              "default": "{actorName} added SKU template {entityLabel}",
+              "audit": "{actorName} added SKU template {entityLabel}"
+            },
+            "updated": {
+              "self": "You updated SKU template {entityLabel}",
+              "default": "{actorName} updated SKU template {entityLabel}",
+              "audit": "{actorName} updated SKU template {entityLabel}"
+            },
+            "archived": {
+              "self": "You removed SKU template {entityLabel}",
+              "default": "{actorName} removed SKU template {entityLabel}",
+              "audit": "{actorName} removed SKU template {entityLabel}"
+            }
+          }
+        },
+        "branchTransfer": {
+          "created": {
+            "self": "You created branch transfer {entityLabel}",
+            "default": "{actorName} created branch transfer {entityLabel}",
+            "audit": "{actorName} created branch transfer {entityLabel}"
+          },
+          "accepted": {
+            "self": "You accepted transfer {entityLabel}",
+            "default": "{actorName} accepted transfer {entityLabel}",
+            "audit": "{actorName} accepted transfer {entityLabel}"
+          },
+          "sent": {
+            "self": "You sent transfer {entityLabel}",
+            "default": "{actorName} sent transfer {entityLabel}",
+            "audit": "{actorName} sent transfer {entityLabel}"
+          },
+          "cancelled": {
+            "self": "You cancelled transfer {entityLabel}",
+            "default": "{actorName} cancelled transfer {entityLabel}",
+            "audit": "{actorName} cancelled transfer {entityLabel}"
+          },
+          "declined": {
+            "self": "You declined transfer {entityLabel}",
+            "default": "{actorName} declined transfer {entityLabel}",
+            "audit": "{actorName} declined transfer {entityLabel}"
+          }
+        },
+        "countSession": {
+          "created": {
+            "self": "You started a stock count",
+            "default": "{actorName} started a stock count",
+            "audit": "{actorName} started a stock count"
+          },
+          "approved": {
+            "self": "You approved a stock count",
+            "default": "{actorName} approved a stock count",
+            "audit": "{actorName} approved a stock count"
+          }
+        },
+        "countLine": {
+          "updated": {
+            "self": "You recorded a stock count line",
+            "default": "{actorName} recorded a stock count line",
+            "audit": "{actorName} recorded a stock count line"
+          }
+        }
+      }
+    },
+    "qr": {
+      "code": {
+        "created": {
+          "self": "You created QR code {entityLabel}",
+          "default": "{actorName} created QR code {entityLabel}",
+          "audit": "{actorName} created QR code {entityLabel}"
+        },
+        "assigned": {
+          "self": "You assigned QR code {entityLabel}",
+          "default": "{actorName} assigned QR code {entityLabel}",
+          "audit": "{actorName} assigned QR code {entityLabel}"
+        },
+        "revoked": {
+          "self": "You revoked QR code {entityLabel}",
+          "default": "{actorName} revoked QR code {entityLabel}",
+          "audit": "{actorName} revoked QR code {entityLabel}"
+        }
+      },
+      "labels": {
+        "exported": {
+          "self": "You printed QR labels: {label_count}",
+          "default": "{actorName} printed QR labels: {label_count}",
+          "audit": "{actorName} printed QR labels: {label_count}"
+        }
+      }
+    },
+    "workshop": {
+      "repair_orders": {
+        "materialized": {
+          "self": "You created repair orders from a matcher session: {createdRepairOrders}",
+          "default": "{actorName} created repair orders from a matcher session: {createdRepairOrders}",
+          "audit": "{actorName} created repair orders from a matcher session: {createdRepairOrders}"
+        },
+        "materialization_failed": {
+          "self": "Creating repair orders from a matcher session failed",
+          "default": "Creating repair orders from a matcher session failed",
+          "audit": "Creating repair orders from a matcher session failed"
+        },
+        "created": {
+          "self": "You created repair order {entityLabel}",
+          "default": "{actorName} created repair order {entityLabel}",
+          "audit": "{actorName} created repair order {entityLabel}"
+        },
+        "header_updated": {
+          "self": "You updated repair order {entityLabel}",
+          "default": "{actorName} updated repair order {entityLabel}",
+          "audit": "{actorName} updated repair order {entityLabel}"
+        },
+        "advisor_assigned": {
+          "self": "You assigned an advisor to {entityLabel}",
+          "default": "{actorName} assigned an advisor to {entityLabel}",
+          "audit": "{actorName} assigned an advisor to {entityLabel}"
+        },
+        "status_changed": {
+          "self": "You changed the status of {entityLabel}: {previousStatus} → {newStatus}",
+          "default": "{actorName} changed the status of {entityLabel}: {previousStatus} → {newStatus}",
+          "audit": "{actorName} changed the status of {entityLabel}: {previousStatus} → {newStatus}"
+        },
+        "movement_attributed": {
+          "self": "You linked a stock movement ({appliedQuantity}) to a repair order line",
+          "default": "{actorName} linked a stock movement ({appliedQuantity}) to a repair order line",
+          "audit": "{actorName} linked a stock movement ({appliedQuantity}) to a repair order line"
+        },
+        "reservation_created": {
+          "self": "You reserved {quantity} for a repair order line",
+          "default": "{actorName} reserved {quantity} for a repair order line",
+          "audit": "{actorName} reserved {quantity} for a repair order line"
+        },
+        "reservation_released": {
+          "self": "You released a repair order line reservation",
+          "default": "{actorName} released a repair order line reservation",
+          "audit": "{actorName} released a repair order line reservation"
+        },
+        "allocation_created": {
+          "self": "You allocated {quantity} to a repair order line",
+          "default": "{actorName} allocated {quantity} to a repair order line",
+          "audit": "{actorName} allocated {quantity} to a repair order line"
+        },
+        "container_created": {
+          "self": "You created container {code} for a repair order",
+          "default": "{actorName} created container {code} for a repair order",
+          "audit": "{actorName} created container {code} for a repair order"
+        },
+        "stock_placed_in_container": {
+          "self": "You placed {quantity} into a repair order container",
+          "default": "{actorName} placed {quantity} into a repair order container",
+          "audit": "{actorName} placed {quantity} into a repair order container"
+        },
+        "stock_removed_from_container": {
+          "self": "You removed {quantity} from a repair order container",
+          "default": "{actorName} removed {quantity} from a repair order container",
+          "audit": "{actorName} removed {quantity} from a repair order container"
+        }
+      },
+      "matcher_session": {
+        "approved": {
+          "self": "You approved a matcher session",
+          "default": "{actorName} approved a matcher session",
+          "audit": "{actorName} approved a matcher session"
         }
       }
     }

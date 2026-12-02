@@ -7,6 +7,8 @@ import { INTENT_LABEL_MAP } from "@/lib/audit/event-visual-model";
 import type { ProjectedEvent } from "@/server/audit/types";
 import type { ProjectionScope } from "@/server/audit/types";
 import { formatDate, formatTime } from "@/lib/date-time/format";
+import { resolveEventSummary, type EventSummaryTranslator } from "@/lib/audit/event-summary";
+import { Link } from "@/i18n/navigation";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -109,6 +111,10 @@ export function EventFeedClient({
 
 function EventRow({ event, scope }: { event: ProjectedEvent; scope: ProjectionScope }) {
   const t = useTranslations("activityFeed");
+  const tRoot = useTranslations();
+  const summary = resolveEventSummary(tRoot as unknown as EventSummaryTranslator, event);
+  const intentKey = `intent.${event.intent}`;
+  const intentLabel = t.has(intentKey) ? t(intentKey) : INTENT_LABEL_MAP[event.intent];
 
   const date = new Date(event.created_at);
   const dateStr = formatDate(date, undefined, {
@@ -131,15 +137,28 @@ function EventRow({ event, scope }: { event: ProjectedEvent; scope: ProjectionSc
       {/* Content */}
       <div className="flex-1 min-w-0 flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={TIER_VARIANT[event.event_tier]}>{event.event_tier}</Badge>
+          {scope === "audit" && (
+            <Badge variant={TIER_VARIANT[event.event_tier]}>{event.event_tier}</Badge>
+          )}
           {/* Intent badge — action type with canonical color */}
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <EventIntentIcon intent={event.intent} />
-            {INTENT_LABEL_MAP[event.intent]}
+            {intentLabel}
           </span>
-          <span className="text-xs font-mono text-muted-foreground">{event.action_key}</span>
+          {scope === "audit" && (
+            <span className="text-xs font-mono text-muted-foreground">{event.action_key}</span>
+          )}
         </div>
-        <p className="text-sm text-foreground">{event.summary}</p>
+        {event.primaryHref ? (
+          <Link
+            href={event.primaryHref as Parameters<typeof Link>[0]["href"]}
+            className="text-sm text-foreground underline-offset-4 hover:underline"
+          >
+            {summary}
+          </Link>
+        ) : (
+          <p className="text-sm text-foreground">{summary}</p>
+        )}
         {scope === "audit" && event.ip_address && (
           <p className="text-xs text-muted-foreground font-mono">
             {t("ip")}: {event.ip_address}

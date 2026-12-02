@@ -44,7 +44,33 @@ export type ReferenceEnrichmentContext = {
   users: Map<string, string>; // userId → display name
   roles: Map<string, string>; // roleId → role name
   branches: Map<string, string>; // branchId → branch name
+  /** `${entity_type}:${id}` → display label for module entities (products, repair orders, …). */
+  entityLabels?: Map<string, string>;
 };
+
+/**
+ * Module entities whose display label is looked up when the event metadata
+ * carries no name. One batch query per table.
+ */
+const ENTITY_LABEL_SOURCES: Record<string, { table: string; column: string }> = {
+  inventory_product: { table: "inventory_products", column: "name" },
+  repair_order: { table: "repair_orders", column: "zl_number" },
+  inventory_branch_transfer: { table: "inventory_branch_transfers", column: "transfer_number" },
+};
+
+/** The entity whose label an event needs, as `[entity_type, id]`, or null. */
+function labelSubject(event: ProjectedEvent): [string, string] | null {
+  if (ENTITY_LABEL_SOURCES[event.entity_type] && event.entity_id) {
+    return [event.entity_type, event.entity_id];
+  }
+  const productId = event.metadata?.product_id;
+  if (typeof productId === "string" && UUID_PATTERN_LOOSE.test(productId)) {
+    return ["inventory_product", productId];
+  }
+  return null;
+}
+
+const UUID_PATTERN_LOOSE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ---------------------------------------------------------------------------
 // Reference collection
@@ -64,7 +90,9 @@ export function collectReferences(events: ProjectedEvent[]): {
   userIds: Set<string>;
   roleIds: Set<string>;
   branchIds: Set<string>;
+  entityIds: Map<string, Set<string>>;
 } {
+  const entityIds = new Map<string, Set<string>>();
   const userIds = new Set<string>();
   const roleIds = new Set<string>();
   const branchIds = new Set<string>();
@@ -108,9 +136,20 @@ export function collectReferences(events: ProjectedEvent[]): {
     if (event.branch_id) {
       branchIds.add(event.branch_id);
     }
+
+    // Module entity with no name in the event (e.g. product.updated)
+    if (!event.summaryParams?.entityLabel) {
+      const subject = labelSubject(event);
+      if (subject) {
+        const [type, id] = subject;
+        const ids = entityIds.get(type) ?? new Set<string>();
+        ids.add(id);
+        entityIds.set(type, ids);
+      }
+    }
   }
 
-  return { userIds, roleIds, branchIds };
+  return { userIds, roleIds, branchIds, entityIds };
 }
 
 // ---------------------------------------------------------------------------
@@ -142,8 +181,9 @@ export async function batchLoadReferences(refs: {
   userIds: Set<string>;
   roleIds: Set<string>;
   branchIds: Set<string>;
+  entityIds?: Map<string, Set<string>>;
 }): Promise<ReferenceEnrichmentContext> {
-  const [users, roles, branches] = await Promise.all([
+  const [users, roles, branches, entityLabels] = await Promise.all([
     refs.userIds.size > 0
       ? fetchUserDisplayNames([...refs.userIds])
       : Promise.resolve(new Map<string, string>()),
@@ -153,9 +193,10 @@ export async function batchLoadReferences(refs: {
     refs.branchIds.size > 0
       ? fetchBranchNames([...refs.branchIds])
       : Promise.resolve(new Map<string, string>()),
+    fetchEntityLabels(refs.entityIds),
   ]);
 
-  return { users, roles, branches };
+  return { users, roles, branches, entityLabels };
 }
 
 // ---------------------------------------------------------------------------
@@ -395,6 +436,22 @@ function enrichEvent(event: ProjectedEvent, ctx: ReferenceEnrichmentContext): Pr
 
   const summary = rebuildSummary(event.summary, substitutions);
 
+  // 5. Module entity label (products, repair orders, transfers) when the
+  //    event itself carries no name.
+  if (!summaryParams.entityLabel && ctx.entityLabels?.size) {
+    const subject = labelSubject(event);
+    const label = subject ? ctx.entityLabels.get(`${subject[0]}:${subject[1]}`) : undefined;
+    if (label) {
+      summaryParams = { ...summaryParams, entityLabel: label };
+      if (summaryEntities.entity) {
+        summaryEntities = {
+          ...summaryEntities,
+          entity: { ...summaryEntities.entity, label },
+        };
+      }
+    }
+  }
+
   return { ...event, summaryParams, summaryEntities, summary };
 }
 
@@ -524,4 +581,47 @@ async function fetchBranchNames(branchIds: string[]): Promise<Map<string, string
     });
     return new Map();
   }
+}
+
+/**
+ * Batch-fetch display labels for module entities, one query per table.
+ * Never throws — a failed table simply yields no labels.
+ */
+async function fetchEntityLabels(
+  entityIds: Map<string, Set<string>> | undefined
+): Promise<Map<string, string>> {
+  const labels = new Map<string, string>();
+  if (!entityIds || entityIds.size === 0) return labels;
+  const client = createServiceClient();
+  await Promise.all(
+    [...entityIds.entries()].map(async ([type, ids]) => {
+      const source = ENTITY_LABEL_SOURCES[type];
+      if (!source || ids.size === 0) return;
+      try {
+        const { data, error } = await (client as any)
+          .from(source.table)
+          .select(`id, ${source.column}`)
+          .in("id", [...ids]);
+        if (error) {
+          console.warn("[reference-enrichment] entity labels query failed (non-fatal)", {
+            table: source.table,
+            error: error.message,
+          });
+          return;
+        }
+        for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+          const value = row[source.column];
+          if (typeof value === "string" && value.trim()) {
+            labels.set(`${type}:${String(row.id)}`, value.trim());
+          }
+        }
+      } catch (err) {
+        console.warn("[reference-enrichment] entity labels fetch threw (non-fatal)", {
+          table: source.table,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    })
+  );
+  return labels;
 }
