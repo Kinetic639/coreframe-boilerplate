@@ -9795,7 +9795,20 @@
         "variantStatus": "Status of variant {name}",
         "conversionsCount": "{count, plural, one {# conversion} other {# conversions}}",
         "rounding": "Rounding",
-        "suppliersSummary": "suppliers from CRM, saved right away"
+        "suppliersSummary": "suppliers from CRM, saved right away",
+        "convertToVariants": "Comes in sizes, colours or other versions? Turn into a product with variants",
+        "convertHint": "The current item becomes the first variant and keeps its SKU, EAN, stock and history. Give it an attribute (e.g. Colour: Black) and add more variants.",
+        "addVariant": "Add variant",
+        "newVariantsPending": "{count, plural, one {# new variant is} other {# new variants are}} saved with the product",
+        "cancelConvert": "Keep as a product without variants",
+        "removeNewVariant": "Remove",
+        "removeNewVariantNamed": "Remove {name}",
+        "newVariantLabel": "New variant {number}",
+        "newVariantNamePlaceholder": "e.g. Green, XL",
+        "fieldAfterSave": "after saving",
+        "newVariantSku": "Enter the SKU of new variant {number}.",
+        "variantSkuRepeated": "SKU {sku} is used by more than one variant. Each variant needs its own SKU.",
+        "addOneVariant": "Add at least one new variant, or keep the product without variants."
       },
       "photoUpload": {
         "uploading": "Uploading photo {name}",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ImageIcon,
+  Layers,
   Plus,
   RotateCw,
   Star,
@@ -19,6 +20,7 @@ import { toast } from "react-toastify";
 import { Link, useRouter } from "@/i18n/navigation";
 import {
   addInventoryVariantCodeAction,
+  generateInventoryVariantsAction,
   removeInventoryVariantCodeAction,
   saveInventoryProductAction,
   setProductGroupAction,
@@ -83,6 +85,9 @@ type VariantDraft = {
   default_supplier_id: string;
   options_text: string;
 };
+/** A variant added on this page, saved together with the product. */
+type NewVariantDraft = VariantDraft & { key: string };
+
 type ConversionDraft = InventoryProductUnitConversionRow & { draftId: string; factorText: string };
 
 type SectionId =
@@ -337,7 +342,15 @@ export function InventoryProductEditClient({
     [product.variants]
   );
   const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>(originalDrafts);
-  const hasVariants = product.variant_count > 1 || product.variants.length > 1;
+  // Variants saved while part of the save failed come back on refresh: give them drafts too.
+  useEffect(() => {
+    setVariantDrafts((current) => ({ ...originalDrafts, ...current }));
+  }, [originalDrafts]);
+  const storedHasVariants = product.variant_count > 1 || product.variants.length > 1;
+  // A simple product being turned into one with variants (its own variant becomes the first).
+  const [convertingToVariants, setConvertingToVariants] = useState(false);
+  const [newVariants, setNewVariants] = useState<NewVariantDraft[]>([]);
+  const hasVariants = storedHasVariants || convertingToVariants;
   const defaultVariant =
     product.variants.find((variant) => variant.id === product.default_variant_id) ??
     product.variants.find((variant) => variant.is_default) ??
@@ -438,6 +451,61 @@ export function InventoryProductEditClient({
   const updateVariantDraft = (variantId: string, patch: Partial<VariantDraft>) =>
     setVariantDrafts((drafts) => ({ ...drafts, [variantId]: { ...drafts[variantId], ...patch } }));
 
+  const updateNewVariant = (key: string, patch: Partial<VariantDraft>) =>
+    setNewVariants((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+
+  /** Adds an empty variant row, with the prices of the last variant to start from. */
+  const addVariantRow = () => {
+    const last =
+      newVariants[newVariants.length - 1] ??
+      (product.variants.length
+        ? variantDrafts[product.variants[product.variants.length - 1].id]
+        : undefined);
+    const key = crypto.randomUUID();
+    setNewVariants((rows) => [
+      ...rows,
+      {
+        key,
+        sku: "",
+        name: "",
+        status: "active",
+        barcode: "",
+        purchase_price: last?.purchase_price ?? "",
+        sales_price: last?.sales_price ?? "",
+        price_currency: last?.price_currency || "PLN",
+        reorder_point: last?.reorder_point ?? "",
+        default_supplier_id: "",
+        options_text: "",
+      },
+    ]);
+    clearFieldError("variants-new");
+    window.requestAnimationFrame(() =>
+      document.getElementById(`field-new-variant-${key}`)?.focus()
+    );
+  };
+
+  const removeVariantRow = (key: string) => {
+    setNewVariants((rows) => rows.filter((row) => row.key !== key));
+    clearFieldError(`new-variant-${key}`);
+  };
+
+  const startConvertingToVariants = () => {
+    if (defaultVariant && !variantDrafts[defaultVariant.id]?.name.trim()) {
+      updateVariantDraft(defaultVariant.id, { name });
+    }
+    setConvertingToVariants(true);
+    if (newVariants.length === 0) addVariantRow();
+    window.requestAnimationFrame(() =>
+      document.getElementById("section-variants")?.scrollIntoView({ behavior: "smooth" })
+    );
+  };
+
+  const cancelConverting = () => {
+    setConvertingToVariants(false);
+    setNewVariants([]);
+    setIssues((current) => current.filter((issue) => issue.section !== "variants"));
+  };
+
   const setVariantCustomValue = (variantId: string, fieldId: string, value: string) =>
     setVariantCustomValues((current) => ({
       ...current,
@@ -463,6 +531,31 @@ export function InventoryProductEditClient({
             message: tf("errors.variantSku", { name: draft.name || variant.name }),
           });
         }
+      }
+      newVariants.forEach((row, index) => {
+        if (!row.sku.trim()) {
+          found.push({
+            section: "variants",
+            field: `new-variant-${row.key}`,
+            message: te("newVariantSku", { number: index + 1 }),
+          });
+        }
+      });
+      const skus = [
+        ...product.variants.map((variant) => variantDrafts[variant.id]?.sku ?? ""),
+        ...newVariants.map((row) => row.sku),
+      ]
+        .map((sku) => sku.trim().toLowerCase())
+        .filter(Boolean);
+      const repeated = skus.find((sku, index) => skus.indexOf(sku) !== index);
+      if (repeated) {
+        found.push({
+          section: "variants",
+          message: te("variantSkuRepeated", { sku: repeated.toUpperCase() }),
+        });
+      }
+      if (convertingToVariants && newVariants.length === 0) {
+        found.push({ section: "variants", field: "variants-new", message: te("addOneVariant") });
       }
     }
     for (const field of productCustomFields) {
@@ -610,6 +703,68 @@ export function InventoryProductEditClient({
             );
           }
         }
+      }
+
+      // New variants one by one, so a taken SKU stops only its own row.
+      const savedRows: string[] = [];
+      for (const row of newVariants) {
+        const sku = row.sku.trim();
+        const created = await generateInventoryVariantsAction({
+          product_id: product.id,
+          variants: [
+            {
+              sku,
+              name: row.name.trim() || sku,
+              option_value_ids: [],
+              barcode: row.barcode.trim() || null,
+              purchase_price: numberOrNull(row.purchase_price),
+              sales_price: numberOrNull(row.sales_price),
+              price_currency: row.price_currency.trim().toUpperCase() || "PLN",
+            },
+          ],
+        });
+        const variantId =
+          created.success && "data" in created ? created.data.variant_ids[0] : undefined;
+        if (!variantId) {
+          problems.push(`${sku}: ${"error" in created ? created.error : t("variantSaveFailed")}`);
+          continue;
+        }
+        savedRows.push(row.key);
+        const options = parseVariantOptions(row.options_text);
+        if (options.length > 0) {
+          const optionsResult = await updateInventoryVariantOptionsAction({
+            variant_id: variantId,
+            options,
+          });
+          if (!optionsResult.success) {
+            problems.push(
+              `${sku}: ${"error" in optionsResult ? optionsResult.error : t("variantAttributesSaveFailed")}`
+            );
+          }
+        }
+        if (row.reorder_point.trim() || row.status !== "active") {
+          const detailsResult = await updateInventoryVariantAction({
+            variant_id: variantId,
+            sku,
+            name: row.name.trim() || sku,
+            status: row.status,
+            barcode: row.barcode.trim() || null,
+            purchase_price: numberOrNull(row.purchase_price),
+            sales_price: numberOrNull(row.sales_price),
+            price_currency: row.price_currency.trim().toUpperCase() || "PLN",
+            reorder_point: numberOrNull(row.reorder_point),
+            preferred_supplier_id: null,
+            default_supplier_id: null,
+          });
+          if (!detailsResult.success) {
+            problems.push(
+              `${sku}: ${"error" in detailsResult ? detailsResult.error : t("variantSaveFailed")}`
+            );
+          }
+        }
+      }
+      if (savedRows.length > 0) {
+        setNewVariants((rows) => rows.filter((row) => !savedRows.includes(row.key)));
       }
 
       await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
@@ -1145,6 +1300,15 @@ export function InventoryProductEditClient({
                       clearFieldError("sku");
                     }}
                   />
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-primary hover:underline"
+                    onClick={startConvertingToVariants}
+                    data-testid="product-convert-to-variants"
+                  >
+                    <Layers className="size-3.5" aria-hidden />
+                    {te("convertToVariants")}
+                  </button>
                 </FormField>
               ) : (
                 <FormField id="field-sku" label={tc("sku")} hint={te("skuInVariants")}>
@@ -1657,7 +1821,11 @@ export function InventoryProductEditClient({
           ) : null}
 
           {hasVariants ? (
-            <FormCard id="variants" title={tf("sections.variants")} hint={te("variantsHint")}>
+            <FormCard
+              id="variants"
+              title={tf("sections.variants")}
+              hint={convertingToVariants ? te("convertHint") : te("variantsHint")}
+            >
               <div className="-mx-5 overflow-x-auto border-y">
                 <table className="w-full min-w-[960px] border-collapse text-sm">
                   <thead className="bg-muted/40 text-xs text-muted-foreground">
@@ -1679,116 +1847,31 @@ export function InventoryProductEditClient({
                           {field.name}
                         </th>
                       ))}
+                      {newVariants.length > 0 ? (
+                        <th className="w-10 px-2 py-2">
+                          <span className="sr-only">{te("removeNewVariant")}</span>
+                        </th>
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody>
                     {product.variants.map((variant) => {
                       const draft = variantDrafts[variant.id];
                       if (!draft) return null;
-                      const rowError = fieldError(`variant-${variant.id}`);
                       return (
-                        <tr key={variant.id} className="border-t align-top">
-                          <td className="px-2 py-2">
-                            <Input
-                              value={draft.name}
-                              aria-label={te("variantName", { name: variant.name })}
-                              className="h-9 min-w-40"
-                              onChange={(event) =>
-                                updateVariantDraft(variant.id, { name: event.target.value })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <Input
-                              id={`field-variant-${variant.id}`}
-                              value={draft.sku}
-                              aria-label={tf("variantSkuLabel", { name: variant.name })}
-                              aria-invalid={Boolean(rowError)}
-                              className="h-9 min-w-36 font-mono"
-                              onChange={(event) => {
-                                updateVariantDraft(variant.id, { sku: event.target.value });
-                                clearFieldError(`variant-${variant.id}`);
-                              }}
-                            />
-                            {rowError ? <FieldError>{rowError}</FieldError> : null}
-                          </td>
-                          <td className="px-2 py-2">
-                            <Input
-                              value={draft.options_text}
-                              aria-label={te("variantOptions", { name: variant.name })}
-                              placeholder={t("attributesPlaceholder")}
-                              className="h-9 min-w-52"
-                              onChange={(event) =>
-                                updateVariantDraft(variant.id, { options_text: event.target.value })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <Input
-                              value={draft.barcode}
-                              aria-label={te("variantBarcode", { name: variant.name })}
-                              className="h-9 min-w-32 font-mono"
-                              onChange={(event) =>
-                                updateVariantDraft(variant.id, { barcode: event.target.value })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <Input
-                              value={draft.purchase_price}
-                              inputMode="decimal"
-                              aria-label={te("variantPurchase", { name: variant.name })}
-                              className="h-9 min-w-24 text-right tabular-nums"
-                              onChange={(event) =>
-                                updateVariantDraft(variant.id, {
-                                  purchase_price: event.target.value,
-                                })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <Input
-                              value={draft.sales_price}
-                              inputMode="decimal"
-                              aria-label={te("variantSales", { name: variant.name })}
-                              className="h-9 min-w-24 text-right tabular-nums"
-                              onChange={(event) =>
-                                updateVariantDraft(variant.id, { sales_price: event.target.value })
-                              }
-                            />
-                          </td>
-                          {!isService ? (
-                            <td className="px-2 py-2">
-                              <Input
-                                value={draft.reorder_point}
-                                inputMode="decimal"
-                                aria-label={te("variantReorder", { name: variant.name })}
-                                className="h-9 min-w-20 text-right tabular-nums"
-                                onChange={(event) =>
-                                  updateVariantDraft(variant.id, {
-                                    reorder_point: event.target.value,
-                                  })
-                                }
-                              />
-                            </td>
-                          ) : null}
-                          <td className="px-2 py-2">
-                            <select
-                              value={draft.status}
-                              aria-label={te("variantStatus", { name: variant.name })}
-                              className={cn(selectClass, "h-9 min-w-32")}
-                              onChange={(event) =>
-                                updateVariantDraft(variant.id, {
-                                  status: event.target.value as ProductStatus,
-                                })
-                              }
-                            >
-                              <option value="active">{t("active")}</option>
-                              <option value="discontinued">{t("discontinued")}</option>
-                              <option value="archived">{t("archived")}</option>
-                            </select>
-                          </td>
-                          {variantCustomFields.map((field) => (
+                        <VariantEditRow
+                          key={variant.id}
+                          fieldId={`variant-${variant.id}`}
+                          label={variant.name}
+                          draft={draft}
+                          error={fieldError(`variant-${variant.id}`)}
+                          isService={isService}
+                          trailingCell={newVariants.length > 0}
+                          onChange={(patch) => {
+                            updateVariantDraft(variant.id, patch);
+                            if (patch.sku !== undefined) clearFieldError(`variant-${variant.id}`);
+                          }}
+                          customCells={variantCustomFields.map((field) => (
                             <td key={field.id} className="px-2 py-2">
                               <CustomFieldInput
                                 compact
@@ -1800,12 +1883,78 @@ export function InventoryProductEditClient({
                               />
                             </td>
                           ))}
-                        </tr>
+                        />
+                      );
+                    })}
+                    {newVariants.map((row, index) => {
+                      const label = te("newVariantLabel", { number: index + 1 });
+                      return (
+                        <VariantEditRow
+                          key={row.key}
+                          fieldId={`new-variant-${row.key}`}
+                          label={label}
+                          draft={row}
+                          isNew
+                          error={fieldError(`new-variant-${row.key}`)}
+                          isService={isService}
+                          trailingCell
+                          onChange={(patch) => {
+                            updateNewVariant(row.key, patch);
+                            if (patch.sku !== undefined) clearFieldError(`new-variant-${row.key}`);
+                          }}
+                          customCells={variantCustomFields.map((field) => (
+                            <td
+                              key={field.id}
+                              className="px-2 py-2 align-middle text-xs text-muted-foreground"
+                            >
+                              {te("fieldAfterSave")}
+                            </td>
+                          ))}
+                          onRemove={() => removeVariantRow(row.key)}
+                          removeLabel={te("removeNewVariantNamed", { name: label })}
+                        />
                       );
                     })}
                   </tbody>
                 </table>
               </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  id="field-variants-new"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addVariantRow}
+                  data-testid="product-add-variant"
+                >
+                  <Plus className="size-4" aria-hidden />
+                  {te("addVariant")}
+                </Button>
+                {newVariants.length > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {te("newVariantsPending", { count: newVariants.length })}
+                  </span>
+                ) : null}
+                {convertingToVariants && !storedHasVariants ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto"
+                    onClick={cancelConverting}
+                  >
+                    {te("cancelConvert")}
+                  </Button>
+                ) : null}
+              </div>
+              {fieldError("variants-new") ? (
+                <FieldError>{fieldError("variants-new")}</FieldError>
+              ) : null}
+              {sectionIssues("variants")
+                .filter((issue) => !issue.field)
+                .map((issue) => (
+                  <FieldError key={issue.message}>{issue.message}</FieldError>
+                ))}
             </FormCard>
           ) : null}
 
@@ -2327,5 +2476,139 @@ function TokenInput({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** One row of the variants table: a saved variant or one added on this page. */
+function VariantEditRow({
+  fieldId,
+  label,
+  draft,
+  isNew = false,
+  error,
+  isService,
+  customCells,
+  trailingCell,
+  onChange,
+  onRemove,
+  removeLabel,
+}: {
+  fieldId: string;
+  label: string;
+  draft: VariantDraft;
+  isNew?: boolean;
+  error?: string;
+  isService: boolean;
+  customCells: ReactNode;
+  trailingCell: boolean;
+  onChange: (patch: Partial<VariantDraft>) => void;
+  onRemove?: () => void;
+  removeLabel?: string;
+}) {
+  const t = useTranslations("warehouseInventory.edit");
+  const tf = useTranslations("warehouseInventory.productForm");
+  const te = useTranslations("warehouseInventory.productForm.editForm");
+  return (
+    <tr
+      className={cn("border-t align-top", isNew && "bg-primary/[0.03]")}
+      data-testid={isNew ? "product-new-variant-row" : undefined}
+    >
+      <td className="px-2 py-2">
+        <Input
+          value={draft.name}
+          aria-label={te("variantName", { name: label })}
+          placeholder={isNew ? te("newVariantNamePlaceholder") : undefined}
+          className="h-9 min-w-40"
+          onChange={(event) => onChange({ name: event.target.value })}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <Input
+          id={`field-${fieldId}`}
+          value={draft.sku}
+          aria-label={tf("variantSkuLabel", { name: label })}
+          aria-invalid={Boolean(error)}
+          className="h-9 min-w-36 font-mono"
+          onChange={(event) => onChange({ sku: event.target.value })}
+        />
+        {error ? <FieldError>{error}</FieldError> : null}
+      </td>
+      <td className="px-2 py-2">
+        <Input
+          value={draft.options_text}
+          aria-label={te("variantOptions", { name: label })}
+          placeholder={t("attributesPlaceholder")}
+          className="h-9 min-w-52"
+          onChange={(event) => onChange({ options_text: event.target.value })}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <Input
+          value={draft.barcode}
+          aria-label={te("variantBarcode", { name: label })}
+          className="h-9 min-w-32 font-mono"
+          onChange={(event) => onChange({ barcode: event.target.value })}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <Input
+          value={draft.purchase_price}
+          inputMode="decimal"
+          aria-label={te("variantPurchase", { name: label })}
+          className="h-9 min-w-24 text-right tabular-nums"
+          onChange={(event) => onChange({ purchase_price: event.target.value })}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <Input
+          value={draft.sales_price}
+          inputMode="decimal"
+          aria-label={te("variantSales", { name: label })}
+          className="h-9 min-w-24 text-right tabular-nums"
+          onChange={(event) => onChange({ sales_price: event.target.value })}
+        />
+      </td>
+      {!isService ? (
+        <td className="px-2 py-2">
+          <Input
+            value={draft.reorder_point}
+            inputMode="decimal"
+            aria-label={te("variantReorder", { name: label })}
+            className="h-9 min-w-20 text-right tabular-nums"
+            onChange={(event) => onChange({ reorder_point: event.target.value })}
+          />
+        </td>
+      ) : null}
+      <td className="px-2 py-2">
+        <select
+          value={draft.status}
+          aria-label={te("variantStatus", { name: label })}
+          className={cn(selectClass, "h-9 min-w-32")}
+          onChange={(event) => onChange({ status: event.target.value as ProductStatus })}
+        >
+          <option value="active">{t("active")}</option>
+          <option value="discontinued">{t("discontinued")}</option>
+          <option value="archived">{t("archived")}</option>
+        </select>
+      </td>
+      {customCells}
+      {trailingCell ? (
+        <td className="px-2 py-2">
+          {onRemove ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              aria-label={removeLabel}
+              title={removeLabel}
+              onClick={onRemove}
+            >
+              <X className="size-4" aria-hidden />
+            </Button>
+          ) : null}
+        </td>
+      ) : null}
+    </tr>
   );
 }

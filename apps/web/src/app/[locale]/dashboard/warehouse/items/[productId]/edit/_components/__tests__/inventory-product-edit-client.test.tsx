@@ -14,7 +14,11 @@ const {
   toastFns,
   uploadImage,
   registerImage,
+  generateVariants,
+  updateOptions,
 } = vi.hoisted(() => ({
+  generateVariants: vi.fn(),
+  updateOptions: vi.fn(),
   uploadImage: vi.fn(),
   registerImage: vi.fn(),
   saveProduct: vi.fn(),
@@ -33,7 +37,8 @@ vi.mock("@/app/actions/warehouse/inventory", () => ({
   updateInventoryVariantAction: updateVariant,
   addInventoryVariantCodeAction: vi.fn(),
   removeInventoryVariantCodeAction: vi.fn(),
-  updateInventoryVariantOptionsAction: vi.fn(),
+  updateInventoryVariantOptionsAction: updateOptions,
+  generateInventoryVariantsAction: generateVariants,
   saveInventoryProductAction: saveProduct,
   updateInventoryProductImagesAction: vi.fn(),
   registerInventoryItemImageAction: registerImage,
@@ -158,6 +163,8 @@ beforeEach(() => {
   saveProduct.mockResolvedValue({ success: true, data: { id: "p-1" } });
   updateVariant.mockResolvedValue({ success: true, data: { id: "v-1" } });
   setGroup.mockResolvedValue({ success: true, data: null });
+  generateVariants.mockResolvedValue({ success: true, data: { variant_ids: ["v-new"] } });
+  updateOptions.mockResolvedValue({ success: true, data: { variant_id: "v-new" } });
 });
 
 const save = () =>
@@ -289,5 +296,94 @@ describe("InventoryProductEditClient", () => {
       })
     );
     await waitFor(() => expect(screen.queryByTestId("photo-upload")).not.toBeInTheDocument());
+  });
+
+  it("turns a simple product into one with variants, keeping its own variant first", async () => {
+    renderEdit(product({ product_type: "stocked" }));
+
+    fireEvent.click(screen.getByTestId("product-convert-to-variants"));
+    expect(screen.getByTestId("product-add-variant")).toBeInTheDocument();
+    // The SKU of the product moves into the table, on its own variant.
+    expect(screen.getByLabelText("SKU wariantu Zestaw naprawczy")).toHaveValue("ZN-1");
+
+    fireEvent.change(screen.getByLabelText("Atrybuty wariantu Zestaw naprawczy"), {
+      target: { value: "Kolor: Czarny" },
+    });
+    fireEvent.change(screen.getByLabelText("Nazwa wariantu Nowy wariant 1"), {
+      target: { value: "Zielony" },
+    });
+    fireEvent.change(screen.getByLabelText("SKU wariantu Nowy wariant 1"), {
+      target: { value: "ZN-1-ZIE" },
+    });
+    fireEvent.change(screen.getByLabelText("Atrybuty wariantu Nowy wariant 1"), {
+      target: { value: "Kolor: Zielony" },
+    });
+    save();
+
+    await waitFor(() => expect(generateVariants).toHaveBeenCalledTimes(1));
+    expect(generateVariants.mock.calls[0][0]).toMatchObject({
+      product_id: "p-1",
+      variants: [{ sku: "ZN-1-ZIE", name: "Zielony" }],
+    });
+    await waitFor(() => expect(updateOptions).toHaveBeenCalledTimes(2));
+    expect(updateOptions).toHaveBeenCalledWith({
+      variant_id: "v-1",
+      options: [{ name: "Kolor", value: "Czarny" }],
+    });
+    expect(updateOptions).toHaveBeenCalledWith({
+      variant_id: "v-new",
+      options: [{ name: "Kolor", value: "Zielony" }],
+    });
+    expect(push).toHaveBeenCalled();
+  });
+
+  it("goes back to a simple product when the change is cancelled", () => {
+    renderEdit(product({ product_type: "stocked" }));
+
+    fireEvent.click(screen.getByTestId("product-convert-to-variants"));
+    fireEvent.click(screen.getByRole("button", { name: "Zostaw jako towar bez wariantów" }));
+
+    expect(screen.queryByTestId("product-add-variant")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^SKU/)).toHaveValue("ZN-1");
+  });
+
+  it("adds variants to a product that has them and asks for the SKU of each", async () => {
+    const base = product().variants[0];
+    renderEdit(
+      product({
+        product_type: "stocked",
+        variant_count: 2,
+        variants: [
+          { ...base, id: "v-1", sku: "ZN-S", name: "S" },
+          { ...base, id: "v-2", sku: "ZN-M", name: "M", is_default: false },
+        ] as never,
+      })
+    );
+
+    fireEvent.click(screen.getByTestId("product-add-variant"));
+    expect(screen.getAllByTestId("product-new-variant-row")).toHaveLength(1);
+    save();
+
+    expect(await screen.findAllByText("Podaj SKU nowego wariantu 1.")).not.toHaveLength(0);
+    expect(saveProduct).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("SKU wariantu Nowy wariant 1"), {
+      target: { value: "zn-m" },
+    });
+    save();
+    expect(await screen.findAllByText(/SKU ZN-M występuje w kilku wariantach/)).not.toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("SKU wariantu Nowy wariant 1"), {
+      target: { value: "ZN-L" },
+    });
+    save();
+
+    await waitFor(() => expect(generateVariants).toHaveBeenCalledTimes(1));
+    // No name given: the SKU names the variant.
+    expect(generateVariants.mock.calls[0][0].variants[0]).toMatchObject({
+      sku: "ZN-L",
+      name: "ZN-L",
+    });
+    expect(updateOptions).not.toHaveBeenCalled();
   });
 });
