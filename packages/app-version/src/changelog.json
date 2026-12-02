@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-12-02",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Lokalizacje: wyszukiwanie, filtry (rodzaj, zachowanie, status) i zapisane widoki działają tak jak na innych listach, w drzewie i na liście.",
+          "Edycja produktu: można dodawać nowe warianty do produktu z wariantami („Dodaj wariant”) oraz zamienić prosty towar na towar z wariantami. Obecny towar zostaje wtedy pierwszym wariantem i zachowuje SKU, EAN, stan i historię."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Lokalizacje: na liście ścieżka nad nazwą pokazuje się tylko przy otwartej karcie lokalizacji.",
+          "Lokalizacje: strona wczytuje się jednym zapytaniem do bazy zamiast siedmiu, zakładka „Przypisane” otwiera się od razu, a panel zablokowanej lokalizacji pokazuje powód i datę blokady.",
+          "Lokalizacje: drzewo ma mniejsze wcięcia między poziomami, a kody lokalizacji są wyrównane do prawej krawędzi kolumny.",
+          "Start wraca do wcześniejszego układu: statystyki, skróty i widgety znów tworzą połączone bloki, a nie osobne kafelki z jasnymi ramkami. Zostaje tylko jedna poprawka: liczba kolumn pasuje do liczby kafelków, więc w siatce nie ma pustych szarych pól."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2026-12-01",
     "groups": [
