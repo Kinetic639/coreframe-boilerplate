@@ -137,17 +137,22 @@ export function initialExpanded(locations: WarehouseLocation[], selectedId: stri
 export function visibleTreeRows(
   locations: WarehouseLocation[],
   expanded: ReadonlySet<string>,
-  query = ""
+  query = "",
+  /** Filters: only locations it passes match (their parents are shown too). */
+  filter?: (location: WarehouseLocation) => boolean
 ): TreeRow[] {
   const children = childrenIndex(locations);
   const q = foldText(query.trim());
   let shown: Set<string> | null = null;
   const matches = new Set<string>();
-  if (q) {
+  if (q || filter) {
     const byId = new Map(locations.map((l) => [l.id, l]));
     shown = new Set();
     for (const location of locations) {
-      if (foldText(`${location.code ?? ""} ${location.name}`).includes(q)) {
+      if (
+        (!q || foldText(`${location.code ?? ""} ${location.name}`).includes(q)) &&
+        (!filter || filter(location))
+      ) {
         matches.add(location.id);
         for (const step of locationPath(byId, location.id)) shown.add(step.id);
       }

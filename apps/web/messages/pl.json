@@ -1209,7 +1209,7 @@
       "empty": "Pusta",
       "active": "Aktywna",
       "pcs": "szt.",
-      "noMatch": "Nic nie pasuje do wyszukiwania.",
+      "noMatch": "Nic nie pasuje do wyszukiwania ani filtrów.",
       "noLocations": "Brak lokalizacji. Utwórz pierwszą.",
       "cols": {
         "location": "Lokalizacja",
@@ -1236,7 +1236,8 @@
       "results": "{count, plural, one {# wynik} few {# wyniki} other {# wyników}}",
       "insideHeading": "W środku · {count}",
       "nothingInside": "Nic tu jeszcze nie ma.",
-      "topHeading": "Najwyższy poziom · {count}"
+      "topHeading": "Najwyższy poziom · {count}",
+      "noKind": "Bez rodzaju"
     },
     "picker": {
       "top": "Najwyższy poziom",
