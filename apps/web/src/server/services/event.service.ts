@@ -25,6 +25,7 @@ import "server-only";
 
 import { ZodError } from "zod";
 import { createServiceClient } from "@supabase/service";
+import { getRequestId } from "@/utils/supabase/request-id";
 import { getRegistryEntry } from "@/server/audit/event-registry";
 import type { EmitEventInput, EventServiceResult } from "@/server/audit/types";
 
@@ -116,7 +117,9 @@ async function emit(input: EmitEventInput): Promise<EventServiceResult<{ id: str
     target_id: input.targetId ?? null,
     metadata: normalizedMetadata,
     event_tier: entry.eventTier, // always use registry tier, not caller-supplied
-    request_id: input.requestId ?? null,
+    // Defaults to the request's id, so the event joins the database change
+    // trail of the same request (event coverage report).
+    request_id: input.requestId ?? getRequestId(),
     ip_address: input.ipAddress ?? null,
     user_agent: input.userAgent ?? null,
   };

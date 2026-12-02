@@ -16,7 +16,9 @@
 -- * Secrets are never copied: columns named token, token_hash, password,
 --   secret or api_key are dropped from every payload.
 -- * Request context comes from the PostgREST headers: x-client-info (the app's
---   op= signature) and x-request-id, plus the caller from the JWT.
+--   op= signature) and x-request-id (one id per app request, also stored on
+--   the request's platform_events), plus the caller from the JWT. Service-role
+--   writes name their user in x-ambra-actor.
 -- * Bulk maintenance (demo data reset, imports) can switch the trigger off for
 --   its own transaction with: select set_config('audit.skip', 'on', true);
 -- * Nothing in the audit schema is reachable through the API. Reading goes
@@ -234,8 +236,15 @@ begin
     tg_table_name,
     v_row ->> 'id',
     tg_op,
-    case when v_claims ->> 'sub' ~ '^[0-9a-f-]{36}$'
-         then (v_claims ->> 'sub')::uuid end,
+    case
+      when v_claims ->> 'sub' ~ '^[0-9a-f-]{36}$'
+        then (v_claims ->> 'sub')::uuid
+      -- Service-role writes name the user they act for (server-only key, so
+      -- the header cannot come from a browser).
+      when v_claims ->> 'role' = 'service_role'
+           and v_headers ->> 'x-ambra-actor' ~ '^[0-9a-f-]{36}$'
+        then (v_headers ->> 'x-ambra-actor')::uuid
+    end,
     coalesce(v_claims ->> 'role', session_user::text),
     v_fields,
     v_old,
@@ -407,6 +416,59 @@ $$;
 
 revoke all on function public.audit_record_history(uuid, text, text, timestamptz, integer) from public, anon;
 grant execute on function public.audit_record_history(uuid, text, text, timestamptz, integer) to authenticated, service_role;
+
+-- Event coverage: database writes of the last p_days days grouped by app
+-- operation (x-client-info without the page path) and table, with how many of
+-- those requests also emitted a platform event. Operations with writes but no
+-- events are the ones still missing curated events. Service role only.
+create or replace function audit.event_coverage(p_days integer default 7)
+returns table (
+  operation text,
+  table_name text,
+  op text,
+  writes bigint,
+  requests bigint,
+  requests_with_event bigint,
+  last_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with w as (
+    select regexp_replace(coalesce(rc.client_info, '(none)'), '; (page|from)=[^;]*', '', 'g') as operation,
+           rc.table_name, rc.op, rc.request_id, rc.changed_at
+      from audit.record_changes rc
+     where rc.changed_at >= now() - make_interval(days => greatest(p_days, 1))
+  ),
+  r as (
+    select distinct w.request_id,
+           exists (
+             select 1 from public.platform_events pe
+              where w.request_id ~ '^[0-9a-f-]{36}$'
+                and pe.request_id = w.request_id::uuid
+           ) as has_event
+      from w
+     where w.request_id is not null
+  )
+  select w.operation, w.table_name, w.op,
+         count(*) as writes,
+         count(distinct w.request_id) as requests,
+         count(distinct w.request_id) filter (where r.has_event) as requests_with_event,
+         max(w.changed_at) as last_at
+    from w
+    left join r on r.request_id = w.request_id
+   group by 1, 2, 3
+   order by (count(distinct w.request_id) filter (where r.has_event)) = 0 desc, count(*) desc;
+$$;
+
+revoke all on function audit.event_coverage(integer) from public, anon, authenticated;
+grant execute on function audit.event_coverage(integer) to service_role;
+
+create index if not exists pe_request_id_idx
+  on public.platform_events (request_id)
+  where request_id is not null;
 
 -- -----------------------------------------------------------------------------
 -- 6. Append-only

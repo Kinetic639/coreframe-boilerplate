@@ -7,6 +7,7 @@ import {
   fetchWithClientInfo,
   withOperation,
 } from "./request-source";
+import { getRequestId } from "./request-id";
 
 async function readClientInfo(op?: string): Promise<string> {
   try {
@@ -31,7 +32,7 @@ export const createClient = async (op?: string) => {
       global: {
         // Shows in Supabase API logs as request.headers.x_client_info.
         // Set in fetch: @supabase/ssr overwrites X-Client-Info in global.headers.
-        fetch: fetchWithClientInfo(clientInfo),
+        fetch: fetchWithClientInfo(clientInfo, fetch, getRequestId()),
       },
       cookieOptions: getAuthCookieOptions(),
       cookies: {
