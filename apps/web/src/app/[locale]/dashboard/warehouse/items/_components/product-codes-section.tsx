@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,6 +30,7 @@ export function ProductCodesSection({
   variants,
   codes,
   canManage,
+  eanRow,
 }: {
   productId: string;
   sku: string;
@@ -39,6 +40,8 @@ export function ProductCodesSection({
   >[];
   codes: InventoryVariantCodeRow[];
   canManage: boolean;
+  /** The EAN as a row of its own (changed in place), for a product without variants. */
+  eanRow?: ReactNode;
 }) {
   const t = useTranslations("warehouseInventory.productCodes");
   const router = useRouter();
@@ -110,7 +113,8 @@ export function ProductCodesSection({
     <div className="grid gap-1">
       <dl className="grid gap-0.5 text-sm">
         <CodeRow label={t("sku")} value={sku} onCopy={copy} copyLabel={t("copy")} />
-        {barcodes.map((variant) => (
+        {eanRow && !showVariant ? eanRow : null}
+        {(eanRow && !showVariant ? [] : barcodes).map((variant) => (
           <CodeRow
             key={`ean-${variant.id}`}
             label={showVariant ? `${t("ean")} · ${variant.sku}` : t("ean")}

@@ -9673,7 +9673,27 @@
       "fullCard": "Otwórz pełną kartę",
       "preview": "Podgląd",
       "close": "Zamknij podgląd",
-      "photoCount": "{count, plural, =0 {brak zdjęć} one {# zdjęcie} few {# zdjęcia} many {# zdjęć} other {# zdjęcia}}"
+      "photoCount": "{count, plural, =0 {brak zdjęć} one {# zdjęcie} few {# zdjęcia} many {# zdjęć} other {# zdjęcia}}",
+      "duplicate": "Duplikuj",
+      "otherData": "Pozostałe dane",
+      "missing": {
+        "title": "Brakuje:",
+        "fill": "Uzupełnij",
+        "photo": "zdjęcie",
+        "salesPrice": "cena sprzedaży",
+        "purchasePrice": "cena zakupu",
+        "ean": "EAN",
+        "vat": "stawka VAT",
+        "dimensions": "wymiary i waga",
+        "description": "opis"
+      },
+      "quickEdit": {
+        "edit": "Zmień: {label}",
+        "save": "Zapisz: {label}",
+        "cancel": "Anuluj",
+        "number": "Podaj liczbę 0 lub większą.",
+        "failed": "Nie udało się zapisać. Spróbuj ponownie."
+      }
     },
     "productForm": {
       "products": "Produkty",
@@ -9892,7 +9912,10 @@
         "fieldAfterSave": "po zapisie",
         "newVariantSku": "Podaj SKU nowego wariantu {number}.",
         "variantSkuRepeated": "SKU {sku} występuje w kilku wariantach. Każdy wariant musi mieć własne SKU.",
-        "addOneVariant": "Dodaj co najmniej jeden nowy wariant albo zostaw towar bez wariantów."
+        "addOneVariant": "Dodaj co najmniej jeden nowy wariant albo zostaw towar bez wariantów.",
+        "unsaved": "Niezapisane zmiany",
+        "discard": "Odrzuć",
+        "savedNow": "Zapisano"
       },
       "photoUpload": {
         "uploading": "Wysyłanie zdjęcia {name}",
@@ -9901,6 +9924,19 @@
         "retry": "Wyślij ponownie {name}",
         "waiting": "Czekam, aż zdjęcia się wyślą…",
         "partlyFailed": "{count, plural, one {Jedno zdjęcie się nie wysłało.} few {# zdjęcia się nie wysłały.} many {# zdjęć się nie wysłało.} other {# zdjęcia się nie wysłały.}} Wyślij ponownie albo usuń."
+      },
+      "leave": {
+        "title": "Wyjść bez zapisywania?",
+        "description": "Zmiany w tym formularzu nie są zapisane. Jeśli wyjdziesz, przepadną.",
+        "stay": "Zostań",
+        "leave": "Wyjdź bez zapisu"
+      },
+      "copyName": "{name} (kopia)",
+      "copyNotice": "Kopia produktu {name}. Dane są przepisane, SKU i EAN wpisz nowe.",
+      "moreDetails": {
+        "show": "Więcej szczegółów",
+        "hide": "Mniej szczegółów",
+        "summary": "zdjęcia, pola, stan początkowy, jednostki, wymiary, dostawcy, księgowość, opis"
       }
     }
   },

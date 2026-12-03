@@ -1,14 +1,16 @@
 "use client";
 
 import type React from "react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { ChevronDown, Maximize2, PackagePlus, Pencil } from "lucide-react";
+import { ChevronDown, CopyPlus, Maximize2, PackagePlus, Pencil } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Link as AppLink } from "@/i18n/navigation";
 import { InventoryImage } from "@/components/warehouse/inventory-image";
-import { listWarehouseItemSuppliersAction } from "@/app/actions/warehouse/item-suppliers";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
+import type { WarehouseItemSupplierRow } from "@/server/services/warehouse-item-suppliers.service";
 import type {
   InventoryCustomFieldDefinition,
   InventoryProductDetail,
@@ -22,7 +24,8 @@ import {
   trackingFromProductType,
 } from "../new/_components/product-form-utils";
 import { CopyTextButton } from "./copy-text-button";
-import { InventoryRichTextDisplay } from "./inventory-rich-text";
+import { fetchProductSuppliers } from "./product-card-reads";
+import { hasInventoryRichText, InventoryRichTextDisplay } from "./inventory-rich-text";
 import { ProductStatus } from "./inventory-products-table";
 import { CardSection, Prop } from "./product-card-layout";
 import { ProductCodesSection } from "./product-codes-section";
@@ -33,6 +36,7 @@ import {
   productGalleryImages,
 } from "./product-gallery";
 import { ProductHandling } from "./product-handling";
+import { QuickEditProp } from "./product-quick-edit";
 import { ProductStockSummary } from "./product-stock-summary";
 
 export type ProductCardTab = "info" | "variants" | "stock" | "suppliers";
@@ -40,8 +44,8 @@ export type ProductCardTab = "info" | "variants" | "stock" | "suppliers";
 /**
  * The one product card: the list's preview panel and the product's own page
  * show the same header, the same stock summary and the same tabs with the
- * same fields, the page only wider. Every field of the product form has its
- * place here, an empty one as a muted dash.
+ * same fields, the page only wider. Fields in daily use come first; empty
+ * ones are left out and listed in one "Brakuje" line that leads to the form.
  */
 export function ProductCard({
   detail,
@@ -81,13 +85,10 @@ export function ProductCard({
   const t = useTranslations("warehouseInventory.card");
   const [ownTab, setOwnTab] = useState<ProductCardTab>("info");
   const hasVariants = detail.variant_count > 1;
+  const organizationId = useAppStoreV2((state) => state.activeOrgId);
   const suppliers = useQuery({
     queryKey: ["inventory-product-suppliers", detail.id],
-    queryFn: async () => {
-      const result = await listWarehouseItemSuppliersAction(detail.id);
-      if (!result.success) throw new Error("error" in result ? result.error : "error");
-      return result.data;
-    },
+    queryFn: ({ signal }) => fetchProductSuppliers(detail.id, organizationId, signal),
     enabled: canReadSuppliers,
     staleTime: 60 * 1000,
   });
@@ -178,6 +179,7 @@ export function ProductCard({
               canReadStock={canReadStock}
               branchName={branchName}
               groupControl={groupControl}
+              editHref={editHref}
             />
           ) : null}
           {activeTab === "variants" ? (
@@ -236,7 +238,6 @@ function CardTop({
   const variant = defaultVariantOf(detail);
   const single = detail.variant_count <= 1;
   const money = useMoney(variant?.price_currency);
-  const tracking = trackingFromProductType(detail.product_type);
   const Heading = layout === "page" ? "h1" : "h2";
 
   const salesPrices = detail.variants
@@ -273,6 +274,16 @@ function CardTop({
       <Pencil className="size-3.5" />
       {t("edit")}
     </Link>
+  ) : null;
+  // "Duplikuj": the add form, filled in from this product, SKU and EAN empty.
+  const duplicateLink = canManage ? (
+    <AppLink
+      href={{ pathname: "/dashboard/warehouse/items/new", query: { z: detail.id } }}
+      className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted"
+    >
+      <CopyPlus className="size-3.5" aria-hidden />
+      {t("duplicate")}
+    </AppLink>
   ) : null;
 
   return (
@@ -327,9 +338,6 @@ function CardTop({
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
               <ProductStatus value={detail.status} label={statusLabel(tc, detail.status)} />
               <Chip>{tf(`kind.${kindFromProductType(detail.product_type)}`)}</Chip>
-              {tracking !== "none" ? <Chip>{tf(`tracking.${tracking}`)}</Chip> : null}
-              {detail.group_path ? <Chip>{detail.group_path}</Chip> : null}
-              {detail.brand_name ? <Chip>{detail.brand_name}</Chip> : null}
             </div>
           </div>
           {facts.length > 0 ? (
@@ -373,6 +381,7 @@ function CardTop({
         />
         <div className="flex flex-wrap items-center gap-2 sm:col-start-2">
           {editLink}
+          {duplicateLink}
           {fullHref ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -412,7 +421,11 @@ function defaultVariantOf(detail: InventoryProductDetail) {
   );
 }
 
-/** Every field of the form, in the form's order, two columns when there is room. */
+/**
+ * What the product is used for every day first (details, prices, the branch,
+ * codes), the rarely needed data folded under "Pozostałe dane", empty fields
+ * left out and named in one "Brakuje" line that opens the form at them.
+ */
 function Overview({
   detail,
   customFields,
@@ -420,6 +433,7 @@ function Overview({
   canReadStock,
   branchName,
   groupControl,
+  editHref,
 }: {
   detail: InventoryProductDetail;
   customFields: InventoryCustomFieldDefinition[];
@@ -427,6 +441,7 @@ function Overview({
   canReadStock: boolean;
   branchName: string | null;
   groupControl?: React.ReactNode;
+  editHref: string;
 }) {
   const t = useTranslations("warehouseInventory.card");
   const tc = useTranslations("warehouseInventory.common");
@@ -435,6 +450,8 @@ function Overview({
   const single = detail.variant_count <= 1;
   const variant = defaultVariantOf(detail);
   const money = useMoney(variant?.price_currency);
+  const kind = kindFromProductType(detail.product_type);
+  const service = kind === "service";
   const tracking = trackingFromProductType(detail.product_type);
   const prices = priceSummary(
     variant?.purchase_price ?? null,
@@ -444,158 +461,311 @@ function Overview({
   const percent = (value: number | null) =>
     value == null ? null : `${value.toLocaleString("pl-PL", { maximumFractionDigits: 1 })}%`;
   const productFields = customFields.filter((field) => field.entity_type === "product");
+  const filledFields = productFields.filter(
+    (field) => formatFieldValue(detail.custom_field_values[field.id], tc) != null
+  );
   const size = [detail.length_value, detail.width_value, detail.height_value];
+  const hasSize = size.some((value) => value != null);
   const num = (value: number) => value.toLocaleString(locale === "pl" ? "pl-PL" : "en-GB");
   const unit = (value: number | null, suffix: string | null) =>
     value == null ? null : `${num(value)} ${suffix ?? ""}`.trim();
+  const currency = variant?.price_currency || "PLN";
+  // A product without variants has its prices, EAN and reorder point changed
+  // right here; with variants they belong to each variant.
+  const quick = canManage && single && variant != null;
+
+  const hasDimensions = hasSize || detail.weight_value != null;
+  const hasAccounting = Boolean(
+    detail.sales_account_code || detail.purchase_account_code || detail.tax_code
+  );
+  const hasConversions = detail.unit_conversions.length > 0;
+  const hasDescription = hasInventoryRichText(detail.description);
+
+  const missing: { label: string; section: string }[] = [];
+  if (detail.images.length === 0 && !detail.thumbnail_url) {
+    missing.push({ label: t("missing.photo"), section: "photos" });
+  }
+  if (single && !quick) {
+    if (variant?.sales_price == null)
+      missing.push({ label: t("missing.salesPrice"), section: "prices" });
+    if (variant?.purchase_price == null)
+      missing.push({ label: t("missing.purchasePrice"), section: "prices" });
+    if (!variant?.barcode && !service) missing.push({ label: t("missing.ean"), section: "codes" });
+  }
+  if (detail.tax_rate_percent == null) missing.push({ label: t("missing.vat"), section: "prices" });
+  if (!service && !hasDimensions) {
+    missing.push({ label: t("missing.dimensions"), section: "dimensions" });
+  }
+  if (!hasDescription) missing.push({ label: t("missing.description"), section: "description" });
+  const fillHref = (section: string) => `${editHref}#section-${section}`;
+
+  const others: { key: string; title: string; body: React.ReactNode }[] = [];
+  if (hasDimensions) {
+    others.push({
+      key: "dimensions",
+      title: t("dimensions"),
+      body: (
+        <dl>
+          <Prop label={t("size")}>
+            {hasSize
+              ? `${size.map((value) => (value == null ? "–" : num(value))).join(" × ")} ${detail.dimension_unit ?? ""}`.trim()
+              : null}
+          </Prop>
+          <Prop label={t("weight")}>{unit(detail.weight_value, detail.weight_unit)}</Prop>
+        </dl>
+      ),
+    });
+  }
+  if (hasConversions) {
+    others.push({
+      key: "units",
+      title: t("unitConversions"),
+      body: (
+        <dl>
+          <Prop label={t("baseUnit")}>{detail.unit_code}</Prop>
+          {detail.unit_conversions.map((conversion) => (
+            <Prop
+              key={conversion.id}
+              label={t("conversion", {
+                from: conversion.from_unit_code || conversion.from_unit_id,
+              })}
+            >
+              {num(Number(conversion.factor))} {conversion.to_unit_code || conversion.to_unit_id}
+            </Prop>
+          ))}
+        </dl>
+      ),
+    });
+  }
+  if (hasAccounting) {
+    others.push({
+      key: "accounting",
+      title: t("accounting"),
+      body: (
+        <dl>
+          <Prop label={t("salesAccount")}>{detail.sales_account_code}</Prop>
+          <Prop label={t("purchaseAccount")}>{detail.purchase_account_code}</Prop>
+          <Prop label={t("taxCode")}>{detail.tax_code}</Prop>
+        </dl>
+      ),
+    });
+  }
 
   return (
-    <div className="grid items-start gap-4 @3xl:grid-cols-2">
-      <div className="grid min-w-0 gap-4">
-        <CardSection title={t("details")}>
-          <dl>
-            <Prop label={t("type")}>{tf(`kind.${kindFromProductType(detail.product_type)}`)}</Prop>
-            <Prop label={t("tracking")}>{tf(`tracking.${tracking}`)}</Prop>
-            <Prop label={t("status")}>{statusLabel(tc, detail.status)}</Prop>
-            <Prop label={t("unit")}>{detail.unit_code}</Prop>
-            <Prop label={t("group")}>
-              {groupControl ?? detail.group_path ?? (
-                <span className="text-muted-foreground">{t("noGroup")}</span>
-              )}
-            </Prop>
-            <Prop label={t("brand")}>{detail.brand_name}</Prop>
-            <Prop label={t("manufacturer")}>{detail.manufacturer_name}</Prop>
-            <Prop label={t("tags")}>
-              {detail.tags.length > 0 ? (
-                <span className="flex flex-wrap gap-1">
-                  {detail.tags.map((tag) => (
-                    <span key={tag} className="rounded-md bg-muted px-1.5 py-0.5 text-xs">
-                      {tag}
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-            </Prop>
-            <Prop label={t("returnable")}>{detail.returnable ? t("yes") : t("no")}</Prop>
-          </dl>
-        </CardSection>
+    <div className="grid gap-4">
+      {canManage && missing.length > 0 ? (
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 rounded-lg border border-dashed px-4 py-2.5 text-sm">
+          <span className="text-muted-foreground">{t("missing.title")}</span>
+          {missing.map((item, index) => (
+            <Fragment key={item.label}>
+              <Link
+                href={fillHref(item.section)}
+                className="underline decoration-muted-foreground/40 underline-offset-2 hover:decoration-foreground"
+              >
+                {item.label}
+              </Link>
+              {index < missing.length - 1 ? <span aria-hidden>,</span> : null}
+            </Fragment>
+          ))}
+          <Link
+            href={fillHref(missing[0].section)}
+            className="ml-auto pl-2 font-medium text-primary hover:underline"
+          >
+            {t("missing.fill")}
+          </Link>
+        </div>
+      ) : null}
 
-        <CardSection title={tf("sections.prices")}>
-          {single ? (
+      <div className="grid items-start gap-4 @3xl:grid-cols-2">
+        <div className="grid min-w-0 gap-4">
+          <CardSection title={t("details")}>
             <dl>
-              <Prop label={t("purchasePrice")}>
-                {variant?.purchase_price != null ? money(variant.purchase_price) : null}
+              <Prop label={t("type")}>{tf(`kind.${kind}`)}</Prop>
+              {tracking !== "none" ? (
+                <Prop label={t("tracking")}>{tf(`tracking.${tracking}`)}</Prop>
+              ) : null}
+              <Prop label={t("status")}>{statusLabel(tc, detail.status)}</Prop>
+              <Prop label={t("unit")}>{detail.unit_code}</Prop>
+              <Prop label={t("group")}>{groupControl ?? detail.group_path}</Prop>
+              <Prop label={t("brand")}>{detail.brand_name}</Prop>
+              <Prop label={t("manufacturer")}>{detail.manufacturer_name}</Prop>
+              <Prop label={t("tags")}>
+                {detail.tags.length > 0 ? (
+                  <span className="flex flex-wrap gap-1">
+                    {detail.tags.map((tag) => (
+                      <span key={tag} className="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+                        {tag}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
               </Prop>
-              <Prop label={t("salesPrice")}>
-                {variant?.sales_price != null ? money(variant.sales_price) : null}
-              </Prop>
-              <Prop label={t("vatRate")}>
-                {detail.tax_rate_percent != null ? `${detail.tax_rate_percent}%` : null}
-              </Prop>
-              <Prop label={t("gross")}>{prices.gross != null ? money(prices.gross) : null}</Prop>
-              <Prop label={t("margin")}>{percent(prices.margin)}</Prop>
-              <Prop label={t("markup")}>{percent(prices.markup)}</Prop>
-              <Prop label={t("profit")}>{prices.profit != null ? money(prices.profit) : null}</Prop>
+              <Prop label={t("returnable")}>{detail.returnable ? t("yes") : t("no")}</Prop>
             </dl>
-          ) : (
-            <>
+          </CardSection>
+
+          <CardSection title={tf("sections.prices")}>
+            {single ? (
               <dl>
+                {quick ? (
+                  <>
+                    <QuickEditProp
+                      label={t("salesPrice")}
+                      field="sales_price"
+                      productId={detail.id}
+                      variantId={variant.id}
+                      value={variant.sales_price}
+                      display={variant.sales_price != null ? money(variant.sales_price) : null}
+                      suffix={currency}
+                    />
+                    <QuickEditProp
+                      label={t("purchasePrice")}
+                      field="purchase_price"
+                      productId={detail.id}
+                      variantId={variant.id}
+                      value={variant.purchase_price}
+                      display={
+                        variant.purchase_price != null ? money(variant.purchase_price) : null
+                      }
+                      suffix={currency}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <Prop label={t("salesPrice")}>
+                      {variant?.sales_price != null ? money(variant.sales_price) : null}
+                    </Prop>
+                    <Prop label={t("purchasePrice")}>
+                      {variant?.purchase_price != null ? money(variant.purchase_price) : null}
+                    </Prop>
+                  </>
+                )}
                 <Prop label={t("vatRate")}>
                   {detail.tax_rate_percent != null ? `${detail.tax_rate_percent}%` : null}
                 </Prop>
-              </dl>
-              <p className="pt-2 text-sm text-muted-foreground">{t("pricesInVariants")}</p>
-            </>
-          )}
-        </CardSection>
-
-        <CardSection title={tf("sections.codes")}>
-          <ProductCodesSection
-            productId={detail.id}
-            sku={detail.sku}
-            variants={detail.variants}
-            codes={detail.codes ?? []}
-            canManage={canManage}
-          />
-        </CardSection>
-      </div>
-
-      <div className="grid min-w-0 gap-4">
-        {canReadStock ? (
-          <CardSection title={branchName ? t("branch", { branch: branchName }) : t("branchNoName")}>
-            <dl>
-              <Prop label={t("reorderPoint")}>
-                {single ? (
-                  variant?.reorder_point != null ? (
-                    `${variant.reorder_point} ${detail.unit_code}`
-                  ) : null
-                ) : (
-                  <span className="text-muted-foreground">{t("reorderInVariants")}</span>
-                )}
-              </Prop>
-            </dl>
-            <ProductHandling productId={detail.id} canManage={canManage} />
-          </CardSection>
-        ) : null}
-        {productFields.length > 0 ? (
-          <CardSection title={tf("sections.fields")}>
-            <dl>
-              {productFields.map((field) => (
-                <Prop key={field.id} label={field.name}>
-                  {formatFieldValue(detail.custom_field_values[field.id], tc)}
+                <Prop label={t("gross")}>{prices.gross != null ? money(prices.gross) : null}</Prop>
+                <Prop label={t("margin")}>{percent(prices.margin)}</Prop>
+                <Prop label={t("markup")}>{percent(prices.markup)}</Prop>
+                <Prop label={t("profit")}>
+                  {prices.profit != null ? money(prices.profit) : null}
                 </Prop>
-              ))}
-            </dl>
+              </dl>
+            ) : (
+              <>
+                <dl>
+                  <Prop label={t("vatRate")}>
+                    {detail.tax_rate_percent != null ? `${detail.tax_rate_percent}%` : null}
+                  </Prop>
+                </dl>
+                <p className="pt-2 text-sm text-muted-foreground">{t("pricesInVariants")}</p>
+              </>
+            )}
           </CardSection>
-        ) : null}
+        </div>
 
-        <CardSection title={t("dimensions")}>
-          <dl>
-            <Prop label={t("size")}>
-              {size.some((value) => value != null)
-                ? `${size.map((value) => (value == null ? "–" : num(value))).join(" × ")} ${detail.dimension_unit ?? ""}`.trim()
-                : null}
-            </Prop>
-            <Prop label={t("weight")}>{unit(detail.weight_value, detail.weight_unit)}</Prop>
-          </dl>
-        </CardSection>
-
-        <CardSection title={t("unitConversions")}>
-          <dl>
-            <Prop label={t("baseUnit")}>{detail.unit_code}</Prop>
-            {detail.unit_conversions.map((conversion) => (
-              <Prop
-                key={conversion.id}
-                label={t("conversion", {
-                  from: conversion.from_unit_code || conversion.from_unit_id,
-                })}
-              >
-                {num(Number(conversion.factor))} {conversion.to_unit_code || conversion.to_unit_id}
-              </Prop>
-            ))}
-          </dl>
-          {detail.unit_conversions.length === 0 ? (
-            <p className="pt-1 text-sm text-muted-foreground">{t("noConversions")}</p>
+        <div className="grid min-w-0 gap-4">
+          {canReadStock ? (
+            <CardSection
+              title={branchName ? t("branch", { branch: branchName }) : t("branchNoName")}
+            >
+              <dl>
+                {quick ? (
+                  <QuickEditProp
+                    label={t("reorderPoint")}
+                    field="reorder_point"
+                    productId={detail.id}
+                    variantId={variant.id}
+                    value={variant.reorder_point}
+                    display={
+                      variant.reorder_point != null
+                        ? `${num(variant.reorder_point)} ${detail.unit_code}`
+                        : null
+                    }
+                    suffix={detail.unit_code}
+                  />
+                ) : (
+                  <Prop label={t("reorderPoint")}>
+                    {single ? (
+                      variant?.reorder_point != null ? (
+                        `${num(variant.reorder_point)} ${detail.unit_code}`
+                      ) : null
+                    ) : (
+                      <span className="text-muted-foreground">{t("reorderInVariants")}</span>
+                    )}
+                  </Prop>
+                )}
+              </dl>
+              <ProductHandling productId={detail.id} canManage={canManage} />
+            </CardSection>
           ) : null}
-        </CardSection>
 
-        <CardSection title={t("accounting")}>
-          <dl>
-            <Prop label={t("salesAccount")}>{detail.sales_account_code}</Prop>
-            <Prop label={t("purchaseAccount")}>{detail.purchase_account_code}</Prop>
-            <Prop label={t("taxCode")}>{detail.tax_code}</Prop>
-            <Prop label={t("vatRate")}>
-              {detail.tax_rate_percent != null ? `${detail.tax_rate_percent}%` : null}
-            </Prop>
-          </dl>
-        </CardSection>
+          <CardSection title={tf("sections.codes")}>
+            <ProductCodesSection
+              productId={detail.id}
+              sku={detail.sku}
+              variants={detail.variants}
+              codes={detail.codes ?? []}
+              canManage={canManage}
+              eanRow={
+                quick ? (
+                  <QuickEditProp
+                    layout="code"
+                    label={t("ean")}
+                    field="barcode"
+                    productId={detail.id}
+                    variantId={variant.id}
+                    value={variant.barcode}
+                    display={variant.barcode}
+                  />
+                ) : undefined
+              }
+            />
+          </CardSection>
+
+          {filledFields.length > 0 ? (
+            <CardSection title={tf("sections.fields")}>
+              <dl>
+                {filledFields.map((field) => (
+                  <Prop key={field.id} label={field.name}>
+                    {formatFieldValue(detail.custom_field_values[field.id], tc)}
+                  </Prop>
+                ))}
+              </dl>
+            </CardSection>
+          ) : null}
+        </div>
       </div>
 
-      <CardSection title={t("description")} className="@3xl:col-span-2">
-        <div className="pt-1 text-sm">
-          <InventoryRichTextDisplay value={detail.description} emptyText={t("noDescription")} />
-        </div>
-      </CardSection>
+      {hasDescription ? (
+        <CardSection title={t("description")}>
+          <div className="pt-1 text-sm">
+            <InventoryRichTextDisplay value={detail.description} emptyText={t("noDescription")} />
+          </div>
+        </CardSection>
+      ) : null}
+
+      {others.length > 0 ? (
+        <details className="group/others rounded-lg border bg-card shadow-surface-raised">
+          <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <span className="text-sm font-semibold">{t("otherData")}</span>
+            <span className="ml-auto truncate text-xs text-muted-foreground">
+              {others.map((item) => item.title).join(", ")}
+            </span>
+            <ChevronDown
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-open/others:rotate-180 motion-reduce:transition-none"
+              aria-hidden
+            />
+          </summary>
+          <div className="grid items-start gap-x-6 gap-y-3 border-t px-4 py-3 @3xl:grid-cols-2">
+            {others.map((item) => (
+              <section key={item.key} className="min-w-0">
+                <h3 className="mb-1 text-sm font-medium text-muted-foreground">{item.title}</h3>
+                {item.body}
+              </section>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -771,12 +941,7 @@ function VariantRow({
   );
 }
 
-type SupplierRow =
-  Awaited<ReturnType<typeof listWarehouseItemSuppliersAction>> extends infer R
-    ? R extends { success: true; data: (infer S)[] }
-      ? S
-      : never
-    : never;
+type SupplierRow = WarehouseItemSupplierRow;
 
 function SupplierList({
   loading,

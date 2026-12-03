@@ -29,17 +29,21 @@ export function CardSection({
   );
 }
 
-/** A label and its value; an empty value shows as a muted dash, so every field has its place. */
+/**
+ * A label and its value. An empty value leaves the row out (the card lists
+ * what is missing in one line instead), unless `empty` says what to show.
+ */
 export function Prop({
   label,
   children,
-  empty = "—",
+  empty,
 }: {
   label: string;
   children?: React.ReactNode;
   empty?: string;
 }) {
   const blank = children === null || children === undefined || children === "";
+  if (blank && empty === undefined) return null;
   return (
     <div className="grid grid-cols-[minmax(7rem,0.9fr)_minmax(0,1.1fr)] items-baseline gap-3 border-b py-2 text-sm last:border-b-0">
       <dt className="text-muted-foreground">{label}</dt>

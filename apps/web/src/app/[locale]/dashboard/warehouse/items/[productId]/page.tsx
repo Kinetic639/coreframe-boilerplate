@@ -57,7 +57,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     });
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient("products.card-page");
   const orgId = context.app.activeOrgId;
   const activeBranchId = context.app.activeBranchId ?? null;
   const normalizedProductId = productId.includes("::") ? productId.split("::")[0] : productId;

@@ -266,6 +266,150 @@ function serviceError(result: ServiceResult<unknown>) {
   return (result as { success: false; error: string }).error;
 }
 
+/** The rows the list and the card are built from, besides the products themselves. */
+type EnrichRows = {
+  variants: VariantRow[];
+  units: InventoryUnitRow[];
+  images: Array<{
+    product_id: string;
+    variant_id: string | null;
+    public_url: string | null;
+    storage_path: string | null;
+    is_primary?: boolean | null;
+    sort_order?: number | null;
+  }>;
+  tags: Array<{ product_id: string; inventory_tags: { name: string } | null }>;
+  balances: BalanceRow[];
+  reorder: Array<{ variant_id: string; reorder_point: number | string }>;
+  option_links: Array<{ variant_id: string; option_group_id: string; option_value_id: string }>;
+  custom_values: Array<{
+    product_id: string | null;
+    variant_id: string | null;
+    field_id: string;
+    value_text: string | null;
+    value_number: number | string | null;
+    value_date: string | null;
+    value_boolean: boolean | null;
+    value_json: unknown;
+  }>;
+  option_groups: Array<{ id: string; name: string; display_order: number }>;
+  option_values: Array<{ id: string; value: string; display_order: number }>;
+};
+
+/** What inventory_product_card() returns (see 20261212090000_inventory_products_view.sql). */
+type ProductCardJson = {
+  product: (ProductRow & { group_id: string | null }) | null;
+  enrich?: Partial<EnrichRows>;
+  images?: InventoryProductImageRow[];
+  conversions?: Array<InventoryProductUnitConversionRow & { factor: number | string }>;
+  codes?: InventoryVariantCodeRow[];
+  group_path?: string | null;
+};
+
+/**
+ * Set once the database says a view RPC is not there (the migration is not
+ * applied yet): the separate reads are used from then on in this process.
+ */
+const viewRpcMissing = { enrich: false, card: false };
+
+/** For tests: forget that a view RPC was missing. */
+export function resetProductsViewRpcState(): void {
+  viewRpcMissing.enrich = false;
+  viewRpcMissing.card = false;
+}
+
+function isMissingFunction(error: { code?: string } | null | undefined): boolean {
+  // PGRST202: not in the schema cache; 42883: no such function.
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
+function enrichRowsFromJson(json: Partial<EnrichRows> | null | undefined): EnrichRows {
+  return {
+    variants: json?.variants ?? [],
+    units: json?.units ?? [],
+    images: json?.images ?? [],
+    tags: json?.tags ?? [],
+    balances: json?.balances ?? [],
+    reorder: json?.reorder ?? [],
+    option_links: json?.option_links ?? [],
+    custom_values: json?.custom_values ?? [],
+    option_groups: json?.option_groups ?? [],
+    option_values: json?.option_values ?? [],
+  };
+}
+
+/**
+ * The list's extra rows in one request (inventory_products_enrich), or the
+ * ten separate reads while the function is missing or fails.
+ */
+async function readEnrichRows(
+  supabase: SupabaseClient,
+  orgId: string,
+  productIds: string[],
+  unitIds: string[],
+  branchId: string | null
+): Promise<ServiceResult<EnrichRows>> {
+  if (!viewRpcMissing.enrich) {
+    const { data, error } = await (supabase as any).rpc("inventory_products_enrich", {
+      p_org_id: orgId,
+      p_product_ids: productIds,
+      p_branch_id: branchId,
+    });
+    if (!error && data) return { success: true, data: enrichRowsFromJson(data) };
+    if (isMissingFunction(error)) viewRpcMissing.enrich = true;
+  }
+  return InventoryProductsService.readEnrichRowsSeparately(
+    supabase,
+    orgId,
+    productIds,
+    unitIds,
+    branchId
+  );
+}
+
+/** The card: a list row plus the product's own fields and side rows. */
+function toProductDetail(
+  product: ProductRow,
+  row: InventoryProductListRow,
+  side: {
+    images: InventoryProductImageRow[];
+    unitConversions: InventoryProductUnitConversionRow[];
+    codes: InventoryVariantCodeRow[];
+    groupId: string | null;
+    groupPath: string | null;
+  }
+): InventoryProductDetail {
+  return {
+    ...row,
+    description: product.description,
+    base_unit_id: product.base_unit_id,
+    default_variant_id: product.default_variant_id,
+    returnable: product.returnable,
+    brand_name: product.brand_name,
+    manufacturer_name: product.manufacturer_name,
+    length_value: toNullableNumber(product.length_value),
+    width_value: toNullableNumber(product.width_value),
+    height_value: toNullableNumber(product.height_value),
+    dimension_unit: product.dimension_unit,
+    weight_value: toNullableNumber(product.weight_value),
+    weight_unit: product.weight_unit,
+    sales_description: product.sales_description,
+    purchase_description: product.purchase_description,
+    preferred_supplier_id: product.preferred_supplier_id,
+    sales_account_code: product.sales_account_code,
+    purchase_account_code: product.purchase_account_code,
+    tax_code: product.tax_code,
+    tax_rate_percent: toNullableNumber(product.tax_rate_percent),
+    images: side.images,
+    unit_conversions: side.unitConversions,
+    codes: side.codes,
+    group_id: side.groupId,
+    group_path: side.groupPath,
+    tags: row.tags,
+    variants: row.variants,
+  };
+}
+
 export class InventoryProductsService {
   static async listProducts(
     supabase: SupabaseClient,
@@ -605,6 +749,42 @@ export class InventoryProductsService {
     branchId?: string | null
   ): Promise<ServiceResult<InventoryProductDetail | null>> {
     const normalizedProductId = productId.includes("::") ? productId.split("::")[0] : productId;
+    // The whole card in one request (inventory_product_card); the separate
+    // reads below while the function is missing or fails.
+    if (!viewRpcMissing.card) {
+      const { data: card, error: cardError } = await (supabase as any).rpc(
+        "inventory_product_card",
+        { p_org_id: orgId, p_product_id: normalizedProductId, p_branch_id: branchId ?? null }
+      );
+      if (!cardError && card) {
+        const json = card as ProductCardJson;
+        if (!json.product) return { success: true, data: null };
+        const product = json.product;
+        const [row] = InventoryProductsService.buildEnrichedProducts(
+          [product],
+          enrichRowsFromJson(json.enrich)
+        );
+        return {
+          success: true,
+          data: toProductDetail(product, row, {
+            images: (json.images ?? []).map((image) => ({
+              ...image,
+              file_size: toNullableNumber(image.file_size),
+              sort_order: toNumber(image.sort_order),
+              is_primary: Boolean(image.is_primary),
+            })),
+            unitConversions: (json.conversions ?? []).map((conversion) => ({
+              ...conversion,
+              factor: toNumber(conversion.factor),
+            })),
+            codes: json.codes ?? [],
+            groupId: product.group_id ?? null,
+            groupPath: json.group_path ?? null,
+          }),
+        };
+      }
+      if (isMissingFunction(cardError)) viewRpcMissing.card = true;
+    }
     // The card's images and unit conversions need only the id: they are read
     // alongside the product instead of after it.
     const sidePromise = Promise.all([
@@ -638,35 +818,13 @@ export class InventoryProductsService {
 
     return {
       success: true,
-      data: {
-        ...enriched.data[0],
-        description: (data as ProductRow).description,
-        base_unit_id: (data as ProductRow).base_unit_id,
-        default_variant_id: (data as ProductRow).default_variant_id,
-        returnable: (data as ProductRow).returnable,
-        brand_name: (data as ProductRow).brand_name,
-        manufacturer_name: (data as ProductRow).manufacturer_name,
-        length_value: toNullableNumber((data as ProductRow).length_value),
-        width_value: toNullableNumber((data as ProductRow).width_value),
-        height_value: toNullableNumber((data as ProductRow).height_value),
-        dimension_unit: (data as ProductRow).dimension_unit,
-        weight_value: toNullableNumber((data as ProductRow).weight_value),
-        weight_unit: (data as ProductRow).weight_unit,
-        sales_description: (data as ProductRow).sales_description,
-        purchase_description: (data as ProductRow).purchase_description,
-        preferred_supplier_id: (data as ProductRow).preferred_supplier_id,
-        sales_account_code: (data as ProductRow).sales_account_code,
-        purchase_account_code: (data as ProductRow).purchase_account_code,
-        tax_code: (data as ProductRow).tax_code,
-        tax_rate_percent: toNullableNumber((data as ProductRow).tax_rate_percent),
+      data: toProductDetail(data as ProductRow, enriched.data[0], {
         images,
-        unit_conversions: unitConversions,
+        unitConversions,
         codes,
-        group_id: group.groupId,
-        group_path: group.groupPath,
-        tags: enriched.data[0].tags,
-        variants: enriched.data[0].variants,
-      },
+        groupId: group.groupId,
+        groupPath: group.groupPath,
+      }),
     };
   }
 
@@ -1704,6 +1862,99 @@ export class InventoryProductsService {
 
   /** A6 simplification pass: MOVED from InventoryEnterpriseService, see
    *  createOptionGroup's own doc comment above. */
+  /**
+   * One field of a variant, changed on the product card: a price or the EAN on
+   * the variant itself, or the reorder point of the active branch (its own
+   * rule, created on first use and set aside when cleared).
+   */
+  static async quickEditVariant(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: {
+      product_id: string;
+      variant_id: string;
+      branch_id: string | null;
+      field: "sales_price" | "purchase_price" | "barcode" | "reorder_point";
+      value: string | number | null;
+      actor_user_id?: string | null;
+    }
+  ): Promise<ServiceResult<{ id: string }>> {
+    const client = supabase as any;
+    if (input.field !== "reorder_point") {
+      const { data, error } = await client
+        .from("inventory_variants")
+        .update({ [input.field]: input.value, updated_by: input.actor_user_id ?? null })
+        .eq("organization_id", orgId)
+        .eq("product_id", input.product_id)
+        .eq("id", input.variant_id)
+        .is("deleted_at", null)
+        .select("id")
+        .maybeSingle();
+      if (error) return { success: false, error: errorMessage(error) };
+      if (!data) return { success: false, error: "Variant not found" };
+      return { success: true, data: { id: (data as { id: string }).id } };
+    }
+
+    if (!input.branch_id) return { success: false, error: "Choose a branch first" };
+    const { data: variant, error: variantError } = await client
+      .from("inventory_variants")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("product_id", input.product_id)
+      .eq("id", input.variant_id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (variantError) return { success: false, error: errorMessage(variantError) };
+    if (!variant) return { success: false, error: "Variant not found" };
+
+    const { data: rule, error: ruleError } = await client
+      .from("inventory_reorder_rules")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("branch_id", input.branch_id)
+      .eq("variant_id", input.variant_id)
+      .is("location_id", null)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (ruleError) return { success: false, error: errorMessage(ruleError) };
+
+    if (input.value == null) {
+      if (!rule) return { success: true, data: { id: input.variant_id } };
+      const { error } = await client
+        .from("inventory_reorder_rules")
+        .update({ deleted_at: new Date().toISOString(), updated_by: input.actor_user_id ?? null })
+        .eq("id", (rule as { id: string }).id);
+      if (error) return { success: false, error: errorMessage(error) };
+      return { success: true, data: { id: input.variant_id } };
+    }
+
+    if (rule) {
+      const { error } = await client
+        .from("inventory_reorder_rules")
+        .update({
+          reorder_point: input.value,
+          is_active: true,
+          updated_by: input.actor_user_id ?? null,
+        })
+        .eq("id", (rule as { id: string }).id);
+      if (error) return { success: false, error: errorMessage(error) };
+    } else {
+      const { error } = await client.from("inventory_reorder_rules").insert({
+        organization_id: orgId,
+        branch_id: input.branch_id,
+        variant_id: input.variant_id,
+        reorder_point: input.value,
+        is_active: true,
+        created_by: input.actor_user_id ?? null,
+        updated_by: input.actor_user_id ?? null,
+      });
+      if (error) return { success: false, error: errorMessage(error) };
+    }
+    return { success: true, data: { id: input.variant_id } };
+  }
+
   static async updateVariantDetails(
     supabase: SupabaseClient,
     orgId: string,
@@ -2957,11 +3208,25 @@ export class InventoryProductsService {
   ): Promise<ServiceResult<InventoryProductListRow[]>> {
     if (products.length === 0) return { success: true, data: [] };
 
-    // Three waves of reads instead of ten one after another: what needs only
-    // the products, then what needs their variants, then the option names.
-    const client = supabase as any;
     const productIds = products.map((product) => product.id);
     const unitIds = [...new Set(products.map((p) => p.base_unit_id))];
+    const raw = await readEnrichRows(supabase, orgId, productIds, unitIds, branchId ?? null);
+    if (!raw.success) return { success: false, error: serviceError(raw) };
+    return {
+      success: true,
+      data: InventoryProductsService.buildEnrichedProducts(products, raw.data),
+    };
+  }
+
+  /** The reads enrichProducts used before inventory_products_enrich(): three waves, ten requests. */
+  static async readEnrichRowsSeparately(
+    supabase: SupabaseClient,
+    orgId: string,
+    productIds: string[],
+    unitIds: string[],
+    branchId: string | null
+  ): Promise<ServiceResult<EnrichRows>> {
+    const client = supabase as any;
     const empty = Promise.resolve({ data: [] as unknown[], error: null });
 
     const [variantsResult, unitsResult, imagesResult, tagsResult] = await Promise.all([
@@ -3083,9 +3348,40 @@ export class InventoryProductsService {
     const { data: optionValueData, error: optionValueError } = optionValueResult;
     if (optionValueError) return { success: false, error: optionValueError.message };
 
-    const unitsById = new Map(
-      (unitsData ?? []).map((unit) => [(unit as InventoryUnitRow).id, unit as InventoryUnitRow])
-    );
+    return {
+      success: true,
+      data: {
+        variants,
+        units: (unitsData ?? []) as InventoryUnitRow[],
+        images: (imagesData ?? []) as EnrichRows["images"],
+        tags: (tagData ?? []) as EnrichRows["tags"],
+        balances: (balancesData ?? []) as BalanceRow[],
+        reorder: (reorderData ?? []) as EnrichRows["reorder"],
+        option_links: (optionLinkData ?? []) as EnrichRows["option_links"],
+        custom_values: (customFieldValueData ?? []) as EnrichRows["custom_values"],
+        option_groups: (optionGroupData ?? []) as EnrichRows["option_groups"],
+        option_values: (optionValueData ?? []) as EnrichRows["option_values"],
+      },
+    };
+  }
+
+  /** Turns the enrich rows into list rows (the same for the RPC and the separate reads). */
+  static buildEnrichedProducts(
+    products: ProductRow[],
+    rows: EnrichRows
+  ): InventoryProductListRow[] {
+    const variants = rows.variants;
+    const unitsData = rows.units;
+    const imagesData = rows.images;
+    const tagData = rows.tags;
+    const balancesData = rows.balances;
+    const reorderData = rows.reorder;
+    const optionLinkData = rows.option_links;
+    const customFieldValueData = rows.custom_values;
+    const optionGroupData = rows.option_groups;
+    const optionValueData = rows.option_values;
+
+    const unitsById = new Map(unitsData.map((unit) => [unit.id, unit]));
     const variantsByProduct = new Map<string, VariantRow[]>();
     for (const variant of variants) {
       const list = variantsByProduct.get(variant.product_id) ?? [];
@@ -3201,79 +3497,74 @@ export class InventoryProductsService {
       customFieldsByVariant.set(row.variant_id, values);
     }
 
-    return {
-      success: true,
-      data: products.map((product) => {
-        const productVariants = variantsByProduct.get(product.id) ?? [];
-        const defaultVariant =
-          productVariants.find((v) => v.id === product.default_variant_id) ??
-          productVariants.find((v) => v.is_default) ??
-          productVariants[0];
-        const quantities = productVariants.reduce(
-          (acc, variant) => {
-            const q = quantitiesByVariant.get(variant.id);
-            if (q) {
-              acc.onHand += q.onHand;
-              acc.available += q.available;
-              acc.reserved += q.reserved;
-              acc.blocked += q.blocked;
-            }
-            return acc;
-          },
-          { onHand: 0, available: 0, reserved: 0, blocked: 0 }
-        );
-        const enrichedVariants: InventoryProductVariantListRow[] = productVariants.map(
-          (variant) => {
-            const q = quantitiesByVariant.get(variant.id) ?? {
-              onHand: 0,
-              available: 0,
-              reserved: 0,
-              blocked: 0,
-            };
-            return {
-              ...variant,
-              thumbnail_url: variantImages.get(variant.id) ?? productImages.get(product.id) ?? null,
-              on_hand_quantity: q.onHand,
-              available_quantity: q.available,
-              reserved_total_quantity: q.reserved,
-              blocked_quantity: q.blocked,
-              reorder_point: reorderByVariant.get(variant.id) ?? null,
-              option_values: (optionValuesByVariant.get(variant.id) ?? []).sort(
-                (a, b) => a.display_order - b.display_order
-              ),
-              custom_field_values: customFieldsByVariant.get(variant.id) ?? {},
-            };
+    return products.map((product) => {
+      const productVariants = variantsByProduct.get(product.id) ?? [];
+      const defaultVariant =
+        productVariants.find((v) => v.id === product.default_variant_id) ??
+        productVariants.find((v) => v.is_default) ??
+        productVariants[0];
+      const quantities = productVariants.reduce(
+        (acc, variant) => {
+          const q = quantitiesByVariant.get(variant.id);
+          if (q) {
+            acc.onHand += q.onHand;
+            acc.available += q.available;
+            acc.reserved += q.reserved;
+            acc.blocked += q.blocked;
           }
-        );
-
-        return {
-          row_id: product.id,
-          id: product.id,
-          name: product.name,
-          sku: defaultVariant?.sku ?? "",
-          product_type: product.product_type,
-          status: product.status,
-          thumbnail_url: productImages.get(product.id) ?? null,
-          variant_count: productVariants.length,
-          on_hand_quantity: quantities.onHand,
-          available_quantity: quantities.available,
-          reserved_total_quantity: quantities.reserved,
-          blocked_quantity: quantities.blocked,
-          unit_code: unitsById.get(product.base_unit_id)?.code ?? "",
-          updated_at: product.updated_at,
-          sales_account_code: product.sales_account_code,
-          purchase_account_code: product.purchase_account_code,
-          tax_code: product.tax_code,
-          tax_rate_percent: toNullableNumber(product.tax_rate_percent),
-          tags: tagsByProduct.get(product.id) ?? [],
-          custom_field_values: customFieldsByProduct.get(product.id) ?? {},
-          variants: enrichedVariants,
-          is_variant_row: false,
-          variant_id: null,
-          parent_product_name: null,
+          return acc;
+        },
+        { onHand: 0, available: 0, reserved: 0, blocked: 0 }
+      );
+      const enrichedVariants: InventoryProductVariantListRow[] = productVariants.map((variant) => {
+        const q = quantitiesByVariant.get(variant.id) ?? {
+          onHand: 0,
+          available: 0,
+          reserved: 0,
+          blocked: 0,
         };
-      }),
-    };
+        return {
+          ...variant,
+          thumbnail_url: variantImages.get(variant.id) ?? productImages.get(product.id) ?? null,
+          on_hand_quantity: q.onHand,
+          available_quantity: q.available,
+          reserved_total_quantity: q.reserved,
+          blocked_quantity: q.blocked,
+          reorder_point: reorderByVariant.get(variant.id) ?? null,
+          option_values: (optionValuesByVariant.get(variant.id) ?? []).sort(
+            (a, b) => a.display_order - b.display_order
+          ),
+          custom_field_values: customFieldsByVariant.get(variant.id) ?? {},
+        };
+      });
+
+      return {
+        row_id: product.id,
+        id: product.id,
+        name: product.name,
+        sku: defaultVariant?.sku ?? "",
+        product_type: product.product_type,
+        status: product.status,
+        thumbnail_url: productImages.get(product.id) ?? null,
+        variant_count: productVariants.length,
+        on_hand_quantity: quantities.onHand,
+        available_quantity: quantities.available,
+        reserved_total_quantity: quantities.reserved,
+        blocked_quantity: quantities.blocked,
+        unit_code: unitsById.get(product.base_unit_id)?.code ?? "",
+        updated_at: product.updated_at,
+        sales_account_code: product.sales_account_code,
+        purchase_account_code: product.purchase_account_code,
+        tax_code: product.tax_code,
+        tax_rate_percent: toNullableNumber(product.tax_rate_percent),
+        tags: tagsByProduct.get(product.id) ?? [],
+        custom_field_values: customFieldsByProduct.get(product.id) ?? {},
+        variants: enrichedVariants,
+        is_variant_row: false,
+        variant_id: null,
+        parent_product_name: null,
+      };
+    });
   }
 
   private static flattenProductRows(rows: InventoryProductListRow[]): InventoryProductListRow[] {

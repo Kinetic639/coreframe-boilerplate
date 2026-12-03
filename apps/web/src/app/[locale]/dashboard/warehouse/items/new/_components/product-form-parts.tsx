@@ -11,11 +11,19 @@ export function FormCard({
   id,
   title,
   hint,
+  aside,
+  savesAtOnce,
+  className,
   children,
 }: {
   id: string;
   title: string;
   hint?: string;
+  /** Shown at the end of the title row, e.g. that the section was just saved. */
+  aside?: ReactNode;
+  /** The section saves its own changes, so typing in it leaves the form unchanged. */
+  savesAtOnce?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -23,16 +31,36 @@ export function FormCard({
       id={`section-${id}`}
       tabIndex={-1}
       aria-labelledby={`section-${id}-title`}
-      className="grid scroll-mt-6 gap-4 rounded-xl border bg-background p-5 shadow-sm focus:outline-none"
+      data-saves-at-once={savesAtOnce ? "" : undefined}
+      className={cn(
+        "grid scroll-mt-20 gap-4 rounded-xl border bg-background p-5 shadow-sm focus:outline-none",
+        className
+      )}
     >
-      <h2 id={`section-${id}-title`} className="text-base font-semibold">
-        {title}
-        {hint ? (
-          <span className="ml-2 text-xs font-normal text-muted-foreground">{hint}</span>
-        ) : null}
-      </h2>
+      <div className="flex items-baseline gap-2">
+        <h2 id={`section-${id}-title`} className="text-base font-semibold">
+          {title}
+          {hint ? (
+            <span className="ml-2 text-xs font-normal text-muted-foreground">{hint}</span>
+          ) : null}
+        </h2>
+        {aside ? <span className="ml-auto shrink-0">{aside}</span> : null}
+      </div>
       {children}
     </section>
+  );
+}
+
+/** A quiet note at a section that saves at once: its last change is stored. */
+export function SavedMark({ label }: { label: string }) {
+  return (
+    <span
+      role="status"
+      className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+    >
+      <Check className="size-3.5" aria-hidden />
+      {label}
+    </span>
   );
 }
 
@@ -44,6 +72,8 @@ export function FoldCard({
   open,
   onOpenChange,
   tone,
+  aside,
+  className,
   children,
 }: {
   id: string;
@@ -52,6 +82,8 @@ export function FoldCard({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tone?: "error";
+  aside?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -63,8 +95,9 @@ export function FoldCard({
         if (next !== open) onOpenChange(next);
       }}
       className={cn(
-        "group scroll-mt-6 rounded-xl border bg-background shadow-sm",
-        tone === "error" && "border-destructive/60"
+        "group scroll-mt-20 rounded-xl border bg-background shadow-sm",
+        tone === "error" && "border-destructive/60",
+        className
       )}
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-5 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
@@ -81,6 +114,7 @@ export function FoldCard({
         ) : (
           <span className="ml-auto" />
         )}
+        {aside}
         <ChevronDown
           className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
           aria-hidden
