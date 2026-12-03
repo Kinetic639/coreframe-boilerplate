@@ -99,6 +99,46 @@ export function validateBranchId(branchId: string | undefined): string | undefin
   return UUID_V4_PATTERN.test(branchId) ? branchId : undefined;
 }
 
+/** Filters of the audit feed and its CSV export (validated server-side). */
+export interface AuditFeedFilters {
+  /** Registry module slug, e.g. "warehouse". */
+  module?: string;
+  /** Inclusive start day, YYYY-MM-DD (UTC). */
+  from?: string;
+  /** Inclusive end day, YYYY-MM-DD (UTC). */
+  to?: string;
+}
+
+const MODULE_SLUG = /^[a-z][a-z0-9_-]{0,39}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function validDay(value: unknown): string | undefined {
+  if (typeof value !== "string" || !DAY.test(value)) return undefined;
+  return Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? undefined : value;
+}
+
+/** Keeps only well-formed filter values; anything else is dropped. */
+export function validateAuditFilters(raw: unknown): AuditFeedFilters {
+  if (!raw || typeof raw !== "object") return {};
+  const input = raw as Record<string, unknown>;
+  const filters: AuditFeedFilters = {};
+  if (typeof input.module === "string" && MODULE_SLUG.test(input.module)) {
+    filters.module = input.module;
+  }
+  const from = validDay(input.from);
+  const to = validDay(input.to);
+  if (from) filters.from = from;
+  if (to) filters.to = to;
+  return filters;
+}
+
+/** The day after `day` (YYYY-MM-DD) at 00:00 UTC, as an ISO timestamp. */
+function dayAfter(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString();
+}
+
 /**
  * Fetch platform events for an organization, optionally restricted to one actor
  * and/or one branch.
@@ -113,13 +153,15 @@ export function validateBranchId(branchId: string | undefined): string | undefin
  * @param actorUserId When provided, adds SQL filter for this user only.
  * @param branchId    When provided, filters to events with branch_id = branchId.
  *                    Must be a valid UUID — pass through validateBranchId() first.
+ * @param filters     Audit filters — pass through validateAuditFilters() first.
  */
 export async function fetchPlatformEvents(
   supabase: SupabaseClient,
   orgId: string,
   fetchLimit: number,
   actorUserId?: string,
-  branchId?: string
+  branchId?: string,
+  filters: AuditFeedFilters = {}
 ): Promise<{ rows: PlatformEventRow[]; dbError: string | null }> {
   // platform_events is not yet in generated DB types.
   // as any is isolated here — all callers receive PlatformEventRow[].
@@ -135,6 +177,16 @@ export async function fetchPlatformEvents(
 
   if (branchId) {
     query = query.eq("branch_id", branchId);
+  }
+
+  if (filters.module) {
+    query = query.eq("module_slug", filters.module);
+  }
+  if (filters.from) {
+    query = query.gte("created_at", `${filters.from}T00:00:00.000Z`);
+  }
+  if (filters.to) {
+    query = query.lt("created_at", dayAfter(filters.to));
   }
 
   const { data, error } = await query.order("created_at", { ascending: false }).limit(fetchLimit);

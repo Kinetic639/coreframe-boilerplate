@@ -7647,6 +7647,37 @@
       "SUCCESS": "Zakończenie",
       "FAIL": "Błąd",
       "REQUEST": "Prośba"
+    },
+    "filters": {
+      "module": "Moduł",
+      "allModules": "Wszystkie moduły",
+      "from": "Od",
+      "to": "Do",
+      "clear": "Wyczyść filtry",
+      "export": "Eksportuj CSV",
+      "exporting": "Eksportowanie…",
+      "exportFailed": "Eksport nie powiódł się. Spróbuj ponownie.",
+      "exportLimited": "Wyeksportowano najnowsze {count} wpisów. Zawęź daty, aby pobrać starsze.",
+      "modules": {
+        "auth": "Logowanie",
+        "organization-management": "Organizacja",
+        "warehouse": "Magazyn",
+        "qr": "Kody QR",
+        "workshop": "Warsztat",
+        "audit": "Audyt"
+      }
+    },
+    "csv": {
+      "time": "Czas",
+      "actor": "Kto",
+      "module": "Moduł",
+      "action": "Akcja",
+      "summary": "Opis",
+      "entityType": "Typ obiektu",
+      "entityId": "ID obiektu",
+      "branch": "Oddział",
+      "ip": "Adres IP",
+      "userAgent": "Przeglądarka"
     }
   },
   "adminInvitations": {
@@ -8192,6 +8223,15 @@
           "self": "Zatwierdziłeś sesję dopasowania",
           "default": "{actorName} zatwierdził sesję dopasowania",
           "audit": "{actorName} zatwierdził sesję dopasowania"
+        }
+      }
+    },
+    "audit": {
+      "events": {
+        "exported": {
+          "self": "Wyeksportowałeś dziennik audytu: {row_count} wpisów",
+          "default": "{actorName} wyeksportował dziennik audytu: {row_count} wpisów",
+          "audit": "{actorName} wyeksportował dziennik audytu ({row_count} wpisów, plik {file_name})"
         }
       }
     }

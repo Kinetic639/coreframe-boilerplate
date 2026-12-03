@@ -7564,6 +7564,37 @@
       "SUCCESS": "Completed",
       "FAIL": "Failed",
       "REQUEST": "Requested"
+    },
+    "filters": {
+      "module": "Module",
+      "allModules": "All modules",
+      "from": "From",
+      "to": "To",
+      "clear": "Clear filters",
+      "export": "Export CSV",
+      "exporting": "Exporting…",
+      "exportFailed": "Export failed. Try again.",
+      "exportLimited": "Exported the newest {count} entries. Narrow the dates to get older ones.",
+      "modules": {
+        "auth": "Sign-in",
+        "organization-management": "Organisation",
+        "warehouse": "Warehouse",
+        "qr": "QR codes",
+        "workshop": "Workshop",
+        "audit": "Audit"
+      }
+    },
+    "csv": {
+      "time": "Time",
+      "actor": "Actor",
+      "module": "Module",
+      "action": "Action",
+      "summary": "Summary",
+      "entityType": "Object type",
+      "entityId": "Object ID",
+      "branch": "Branch",
+      "ip": "IP address",
+      "userAgent": "Browser"
     }
   },
   "adminInvitations": {
@@ -8109,6 +8140,15 @@
           "self": "You approved a matcher session",
           "default": "{actorName} approved a matcher session",
           "audit": "{actorName} approved a matcher session"
+        }
+      }
+    },
+    "audit": {
+      "events": {
+        "exported": {
+          "self": "You exported the audit log: {row_count} entries",
+          "default": "{actorName} exported the audit log: {row_count} entries",
+          "audit": "{actorName} exported the audit log ({row_count} entries, file {file_name})"
         }
       }
     }
