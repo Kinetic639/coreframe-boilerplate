@@ -61,6 +61,13 @@ export function RecordChangeHistory({
               <p className="text-sm">
                 <span className="font-medium">{entry.actorName ?? t("system")}</span>{" "}
                 <span className="text-muted-foreground">{t(`op.${entry.op}`)}</span>
+                {entry.tableName !== tableName && (
+                  <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                    {t.has(`tables.${entry.tableName}`)
+                      ? t(`tables.${entry.tableName}`)
+                      : entry.tableName.replace(/_/g, " ")}
+                  </span>
+                )}
               </p>
               <time
                 dateTime={entry.changedAt}

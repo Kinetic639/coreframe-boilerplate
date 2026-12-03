@@ -11969,7 +11969,27 @@
       "purchase_description": "Opis zakupowy",
       "returnable": "Zwrotny",
       "block_reason": "Powód blokady",
-      "blocked_at": "Zablokowano"
+      "blocked_at": "Zablokowano",
+      "ordered_quantity": "Ilość zamówiona",
+      "product_code": "Kod produktu",
+      "product_name": "Nazwa produktu",
+      "unit": "Jednostka",
+      "quantity": "Ilość"
+    },
+    "tables": {
+      "repair_order_lines": "Pozycja zlecenia",
+      "repair_order_source_document_links": "Dokument źródłowy",
+      "inventory_variants": "Wariant",
+      "inventory_item_images": "Zdjęcie",
+      "workshop_source_document_lines": "Pozycja dokumentu",
+      "helpdesk_ticket_assignees": "Osoba przypisana",
+      "helpdesk_ticket_acceptors": "Akceptujący",
+      "helpdesk_ticket_comments": "Komentarz",
+      "helpdesk_ticket_references": "Powiązanie",
+      "role_permissions": "Uprawnienie roli",
+      "inventory_movement_lines": "Pozycja dokumentu",
+      "internal_order_lines": "Pozycja zamówienia",
+      "inventory_count_lines": "Pozycja inwentaryzacji"
     }
   }
 }

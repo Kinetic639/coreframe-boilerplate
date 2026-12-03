@@ -1,9 +1,9 @@
 /**
  * Coverage of the automatic change trail (audit.record_changes).
  *
- * Every organisation-scoped table created in supabase-target migrations must be
- * listed here: either TRACKED (a migration enrols it with audit.enable_tracking)
- * or UNTRACKED with the reason. The test in __tests__/tracked-tables.test.ts
+ * Every public table (created in supabase-target migrations or present in the
+ * generated database types) must be listed here: either TRACKED (a migration
+ * enrols it with audit.enable_tracking) or UNTRACKED with the reason. The test in __tests__/tracked-tables.test.ts
  * fails when a new table is added without a decision, so new modules cannot
  * silently skip the audit trail.
  */
@@ -121,6 +121,34 @@ export const TRACKED_TABLES = [
   "planning_settings",
   "app_calendars",
   "app_calendar_events",
+  // tables without organization_id (organisation read from org_id, a parent
+  // row or the role scope; 20261213090000_audit_record_changes_coverage)
+  "organizations",
+  "users",
+  "user_role_assignments",
+  "role_permissions",
+  "invitation_role_assignments",
+  "org_positions",
+  "org_position_assignments",
+  "repair_order_lines",
+  "repair_order_source_document_links",
+  "workshop_source_document_lines",
+  "wdd_matcher_sessions",
+  "wdd_matcher_session_files",
+  "app_attachments",
+  "app_comments",
+  "helpdesk_settings",
+  "helpdesk_ticket_types",
+  "helpdesk_ticket_type_acceptors",
+  "helpdesk_ticket_type_default_responders",
+  "helpdesk_tickets",
+  "helpdesk_ticket_assignees",
+  "helpdesk_ticket_acceptors",
+  "helpdesk_ticket_comments",
+  "helpdesk_ticket_references",
+  "inventory_import_jobs",
+  "inventory_reorder_suggestion_actions",
+  "inventory_movement_type_effects",
 ] as const;
 
 const DERIVED = "derived from other tables (rebuilt automatically)";
@@ -128,6 +156,8 @@ const OWN_LOG = "already an append-only log of its own";
 const COUNTER = "number sequence or counter";
 const PERSONAL = "personal preference or private content of one user";
 const WORKING = "temporary working data or job state";
+const PLATFORM = "platform-wide catalogue or setting, not organisation data";
+const LINK = "link rows written by stock postings (the postings are tracked)";
 
 export const UNTRACKED_TABLES: Record<string, string> = {
   platform_events: OWN_LOG,
@@ -164,16 +194,29 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   notifications: PERSONAL,
   platform_feedback: PERSONAL,
   push_queue: WORKING,
-  inventory_import_jobs: WORKING,
   inventory_export_jobs: WORKING,
   inventory_report_runs: WORKING,
-  inventory_reorder_suggestion_actions: WORKING,
-  wdd_matcher_sessions: WORKING,
-  wdd_matcher_session_files: WORKING,
   wdd_matcher_lines: WORKING,
   wdd_matcher_blocks: WORKING,
   wdd_matcher_block_matches: WORKING,
   wdd_matcher_line_matches: WORKING,
+  helpdesk_ticket_activity: OWN_LOG,
+  app_comment_events: OWN_LOG,
+  repair_order_line_source_links: DERIVED,
+  repair_order_line_movement_links: LINK,
+  internal_order_line_movement_links: LINK,
+  platform_feedback_messages: PERSONAL,
+  platform_feedback_attachments: PERSONAL,
+  push_subscriptions: PERSONAL,
+  push_activity: WORKING,
+  user_enabled_tools: PERSONAL,
+  user_modules: PERSONAL,
+  permissions: PLATFORM,
+  modules: PLATFORM,
+  subscription_plans: PLATFORM,
+  tools_catalog: PLATFORM,
+  app_config: PLATFORM,
+  admin_entitlements: PLATFORM,
   warehouse_layout_shapes: "layout editor geometry, saved on every drag",
   warehouse_location_visual_nodes: "layout editor geometry, saved on every drag",
   warehouse_layout_split_nodes: "layout editor geometry, saved on every drag",

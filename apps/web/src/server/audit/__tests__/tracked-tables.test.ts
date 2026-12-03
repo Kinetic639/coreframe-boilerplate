@@ -12,16 +12,25 @@ function readMigrations(): string[] {
     .map((f) => readFileSync(path.join(MIGRATIONS_DIR, f), "utf8"));
 }
 
-/** Tables created in migrations that carry an organization_id column. */
-function orgScopedTables(sqls: string[]): Set<string> {
+const TYPES_FILE = path.resolve(
+  __dirname,
+  "../../../../../../packages/supabase/src/database.types.ts"
+);
+
+/**
+ * Public tables: those created in migrations plus those in the generated
+ * database types (older tables were created outside the migration tree).
+ */
+function publicTables(sqls: string[]): Set<string> {
   const out = new Set<string>();
-  const re =
-    /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:"?public"?\.)?"?([a-z_0-9]+)"?\s*\(([\s\S]*?)\n\)\s*;/gi;
+  const re = /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:"?public"?\.)?"?([a-z_0-9]+)"?\s*\(/gi;
   for (const sql of sqls) {
-    for (const m of sql.matchAll(re)) {
-      if (/^\s*"?organization_id"?\s/im.test(m[2])) out.add(m[1].toLowerCase());
-    }
+    for (const m of sql.matchAll(re)) out.add(m[1].toLowerCase());
   }
+  const types = readFileSync(TYPES_FILE, "utf8");
+  const start = types.indexOf("  public: {");
+  const block = types.slice(start, types.indexOf("    Views: {", start));
+  for (const m of block.matchAll(/^ {6}([a-z_0-9]+): \{\n {8}Row: \{/gm)) out.add(m[1]);
   return out;
 }
 
@@ -37,6 +46,12 @@ function enrolledTables(sqls: string[]): Set<string> {
     )) {
       for (const n of m[1].matchAll(/'([a-z_0-9]+)'/g)) out.add(n[1]);
     }
+    // foreach v_entry slice 1 in array array[array['table', 'options'], ...]
+    for (const m of sql.matchAll(
+      /foreach\s+v_entry\s+slice\s+1\s+in\s+array\s+array\[([\s\S]*?)\n\s*\]\s*\n\s*loop/gi
+    )) {
+      for (const n of m[1].matchAll(/array\['([a-z_0-9]+)'/g)) out.add(n[1]);
+    }
     for (const m of sql.matchAll(/audit\.disable_tracking\(\s*'public\.([a-z_0-9]+)'/gi)) {
       out.delete(m[1]);
     }
@@ -48,8 +63,13 @@ describe("audit trail table coverage", () => {
   const sqls = readMigrations();
   const tracked = new Set<string>(TRACKED_TABLES);
 
-  it("decides every organisation table: tracked or untracked with a reason", () => {
-    const undecided = [...orgScopedTables(sqls)].filter(
+  it("finds the public tables (migrations and generated types)", () => {
+    // Guards the parsers: an empty set would let every other check pass.
+    expect(publicTables(sqls).size).toBeGreaterThan(130);
+  });
+
+  it("decides every public table: tracked or untracked with a reason", () => {
+    const undecided = [...publicTables(sqls)].filter(
       (t) => !tracked.has(t) && !(t in UNTRACKED_TABLES)
     );
     expect(

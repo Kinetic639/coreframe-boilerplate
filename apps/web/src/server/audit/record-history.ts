@@ -26,6 +26,8 @@ export interface RecordFieldChange {
 export interface RecordHistoryEntry {
   id: string;
   changedAt: string;
+  /** Table of the changed row: the record itself or one of its child rows (lines, comments). */
+  tableName: string;
   op: RecordChangeRow["op"];
   actorUserId: string | null;
   actorName: string | null;
@@ -125,6 +127,7 @@ export async function loadRecordHistory(
     entries: page.map((row) => ({
       id: row.id,
       changedAt: row.changed_at,
+      tableName: row.table_name,
       op: row.op,
       actorUserId: row.actor_user_id,
       actorName: row.actor_user_id ? (names.get(row.actor_user_id) ?? null) : null,

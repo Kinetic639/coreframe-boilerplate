@@ -11886,7 +11886,27 @@
       "purchase_description": "Purchase description",
       "returnable": "Returnable",
       "block_reason": "Block reason",
-      "blocked_at": "Blocked"
+      "blocked_at": "Blocked",
+      "ordered_quantity": "Ordered quantity",
+      "product_code": "Product code",
+      "product_name": "Product name",
+      "unit": "Unit",
+      "quantity": "Quantity"
+    },
+    "tables": {
+      "repair_order_lines": "Order line",
+      "repair_order_source_document_links": "Source document",
+      "inventory_variants": "Variant",
+      "inventory_item_images": "Image",
+      "workshop_source_document_lines": "Document line",
+      "helpdesk_ticket_assignees": "Assignee",
+      "helpdesk_ticket_acceptors": "Acceptor",
+      "helpdesk_ticket_comments": "Comment",
+      "helpdesk_ticket_references": "Reference",
+      "role_permissions": "Role permission",
+      "inventory_movement_lines": "Document line",
+      "internal_order_lines": "Order line",
+      "inventory_count_lines": "Count line"
     }
   }
 }
