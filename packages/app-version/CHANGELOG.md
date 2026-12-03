@@ -1,5 +1,29 @@
 # @repo/app-version
 
+## 1.9.0 (2026-12-03)
+
+### Nowe funkcje
+
+- Nowa zakładka „Historia zmian” w zleceniu warsztatowym i sekcja „Historia zmian” na karcie produktu: kto zmienił które pola, z jakiej wartości na jaką i kiedy. Dziennik audytu ma filtry (moduł, zakres dat) i eksport do pliku CSV; każdy eksport jest zapisywany w dzienniku. Widoczne dla osób z uprawnieniem do audytu.
+
+- Produkty są szybsze i wygodniejsze w obsłudze:
+  - Lista i karta towaru pobierają dane z bazy jednym zapytaniem zamiast kilkunastu, a uprawnienia do produktów są sprawdzane wydajniej.
+  - Edycja produktu pokazuje u góry pasek „Niezapisane zmiany” z przyciskami Zapisz i Odrzuć. Sekcje zapisywane od razu (zdjęcia, inne kody, dostawcy) pokazują „Zapisano”.
+  - Formularz dodawania i edycji pyta przed wyjściem, gdy zostały niezapisane zmiany.
+  - Edycja otwarta z podglądu na liście wraca po zapisie do tej samej listy z otwartym produktem.
+  - Nowy przycisk „Duplikuj” na karcie otwiera formularz dodawania wypełniony danymi produktu, z pustym SKU i EAN.
+  - Formularz dodawania pokazuje najpierw podstawy, ceny, kody i warianty, a resztę pod „Więcej szczegółów”.
+  - Karta jest spokojniejsza: przy nazwie tylko status i rodzaj, puste pola zebrane w jednej linii „Brakuje: …”, a wymiary, przeliczniki i księgowość zwinięte w „Pozostałe dane”.
+  - Cenę sprzedaży, cenę zakupu, EAN i punkt zamówienia towaru bez wariantów można zmienić ołówkiem prosto na karcie.
+
+### Poprawki
+
+- Aktywność i dziennik audytu: wpisy z magazynu, kodów QR i warsztatu pokazują się po polsku, z nazwą lokalizacji, produktu lub zlecenia i linkiem do niego, zamiast tekstu z podwójnymi nawiasami, np. `{{location_name}}`.
+
+  Historia aktywności jest lepiej chroniona: zwykły członek organizacji widzi tylko własną aktywność, a aktywność oddziału lub całej organizacji widzą osoby z odpowiednim uprawnieniem. Adres IP i przeglądarka są widoczne wyłącznie w module audytu, a wpisów w historii nie można zmieniać ani usuwać. Baza zapisuje też automatyczny ślad zmian w danych firmy (kto, co i kiedy zmienił), przechowywany przez 24 miesiące.
+
+- Ślad zmian obejmuje teraz także nadawanie ról i uprawnień, pozycje zleceń warsztatowych, załączniki, komentarze, zgłoszenia helpdesk i sesje matchera. „Historia zmian” zlecenia pokazuje również zmiany jego pozycji.
+
 ## 1.8.0 (2026-12-02)
 
 ### Nowe funkcje
