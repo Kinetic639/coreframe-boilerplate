@@ -24,7 +24,7 @@ import type { PlatformEventRow } from "@/server/audit/types";
 /**
  * Columns feeds read through the user's (RLS) client. ip_address and
  * user_agent are not granted to `authenticated` (migration
- * 20261212090000_platform_events_access_hardening); the audit feed loads them
+ * 20261212093000_platform_events_access_hardening); the audit feed loads them
  * with fetchEventForensics() after its permission check.
  */
 export const EVENT_COLUMNS =

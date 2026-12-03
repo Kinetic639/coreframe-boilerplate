@@ -15,7 +15,7 @@ import path from "node:path";
 const sql = fs.readFileSync(
   path.resolve(
     __dirname,
-    "../../../../supabase-target/supabase/migrations/20261212090000_platform_events_access_hardening.sql"
+    "../../../../supabase-target/supabase/migrations/20261212093000_platform_events_access_hardening.sql"
   ),
   "utf8"
 );
