@@ -200,22 +200,41 @@ export function projectEvents(input: ProjectionInput): ProjectionResult {
 // ---------------------------------------------------------------------------
 
 /**
- * Interpolate a summaryTemplate string.
+ * Interpolate a summaryTemplate string (legacy fallback text).
  *
  * Supported variables:
  *   {{actor}}  — resolved actor display string
  *   {{entity}} — entity_type:entity_id
  *   {{target}} — target_type:target_id (or empty string if null)
+ *   {{<key>}}  — any scalar value from the event metadata
+ *
+ * Variables with no value are removed, so the raw `{{name}}` placeholder
+ * never reaches the UI.
  */
-function generateSummary(row: PlatformEventRow, template: string): string {
+export function generateSummary(row: PlatformEventRow, template: string): string {
   const actor = resolveActorDisplay(row);
   const entity = `${row.entity_type}:${row.entity_id}`;
   const target = row.target_type && row.target_id ? `${row.target_type}:${row.target_id}` : "";
+  const metadata = (row.metadata ?? {}) as Record<string, unknown>;
 
   return template
-    .replace(/\{\{actor\}\}/g, actor)
-    .replace(/\{\{entity\}\}/g, entity)
-    .replace(/\{\{target\}\}/g, target);
+    .replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, name: string) => {
+      if (name === "actor") return actor;
+      if (name === "entity") return entity;
+      if (name === "target") return target;
+      if (name === "target_type") return row.target_type ?? "";
+      const value = metadata[name];
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        return String(value);
+      }
+      if (Array.isArray(value)) {
+        return value.filter((v) => typeof v === "string" || typeof v === "number").join(", ");
+      }
+      return "";
+    })
+    .replace(/\s{2,}/g, " ")
+    .replace(/\(\s*\)/g, "")
+    .trim();
 }
 
 /**

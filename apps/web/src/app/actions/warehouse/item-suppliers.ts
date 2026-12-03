@@ -24,7 +24,7 @@ import { getAuthUser } from "@/server/auth/get-auth-user";
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
 async function getAuthedContext() {
-  const supabase = await createClient();
+  const supabase = await createClient("products.suppliers");
   const context = await loadDashboardContextV2();
   if (!context?.app.activeOrgId) return null;
   const {

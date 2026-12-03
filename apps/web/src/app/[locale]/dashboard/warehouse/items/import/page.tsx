@@ -38,7 +38,7 @@ export default async function WarehouseItemsImportPage() {
     });
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient("products.import-page");
   const [unitsResult, taxRatesResult, tagsResult, customFieldsResult] = await Promise.all([
     InventoryProductsService.listUnits(supabase, context.app.activeOrgId),
     InventoryProductsService.listTaxRates(supabase, context.app.activeOrgId),

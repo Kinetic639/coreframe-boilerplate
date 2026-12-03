@@ -13,12 +13,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWarehouseLocationsQuery } from "@/hooks/queries/warehouse";
-import {
-  getProductHandlingAction,
-  saveProductHandlingAction,
-} from "@/app/actions/warehouse/receiving";
+import { saveProductHandlingAction } from "@/app/actions/warehouse/receiving";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import type { ProductHandlingMode } from "@/server/services/inventory-receiving.service";
 import { Prop } from "./product-card-layout";
+import { fetchProductHandling } from "./product-card-reads";
 
 const NO_LOCATION = "__none__";
 
@@ -41,13 +40,11 @@ export function ProductHandling({
   const t = useTranslations("warehouseInventory.detail.handling");
   const tc = useTranslations("warehouseInventory.card");
   const queryClient = useQueryClient();
+  const organizationId = useAppStoreV2((state) => state.activeOrgId);
+  const branchId = useAppStoreV2((state) => state.activeBranchId);
   const query = useQuery({
-    queryKey: productHandlingKey(productId),
-    queryFn: async () => {
-      const result = await getProductHandlingAction(productId);
-      if (!("data" in result)) throw new Error(result.error);
-      return result.data;
-    },
+    queryKey: [...productHandlingKey(productId), branchId] as const,
+    queryFn: ({ signal }) => fetchProductHandling(productId, { organizationId, branchId }, signal),
     staleTime: 60 * 1000,
     retry: false,
   });

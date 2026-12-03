@@ -444,7 +444,7 @@ describe("T-REQUEST-CORRELATION: multi-event workflow request correlation", () =
     expect(call2.actor_user_id).toBe(OTHER_USER_ID);
   });
 
-  it("requestId=null is stored as null — auth events without explicit correlation", async () => {
+  it("requestId not given falls back to the request's own id (joins the change trail)", async () => {
     const client = makeInsertClient({ data: { id: EVENT_ID_1 } });
     vi.mocked(createServiceClient).mockReturnValue(client as any);
 
@@ -455,11 +455,11 @@ describe("T-REQUEST-CORRELATION: multi-event workflow request correlation", () =
       entityType: "user",
       entityId: USER_ID,
       eventTier: "baseline",
-      // requestId not provided — defaults to undefined → null in insert
+      // requestId not provided — falls back to getRequestId()
     });
 
     const insertArg = (client._insert as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
-    expect(insertArg.request_id).toBeNull();
+    expect(insertArg.request_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("multiple correlated events form a traceable workflow in the projected output", () => {

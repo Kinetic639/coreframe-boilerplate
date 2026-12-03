@@ -12,10 +12,13 @@ import {
 } from "@/server/audit/reference-enrichment";
 import {
   fetchPlatformEvents,
+  fetchEventForensics,
   computeFetchLimit,
   validatePagination,
   validateBranchId,
+  validateAuditFilters,
   DEFAULT_PAGE_LIMIT,
+  type AuditFeedFilters,
 } from "./_query";
 
 export type GetAuditFeedResult =
@@ -38,14 +41,17 @@ export type GetAuditFeedResult =
  * @param rawBranchId Optional branch UUID. When provided, results are scoped to
  *                   events with branch_id = branchId. Invalid UUIDs are silently
  *                   ignored and the unfiltered feed is returned instead.
+ * @param rawFilters  Optional module and date range; malformed values are dropped.
  */
 export async function getAuditFeedAction(
   rawLimit = DEFAULT_PAGE_LIMIT,
   rawOffset = 0,
-  rawBranchId?: string
+  rawBranchId?: string,
+  rawFilters?: AuditFeedFilters
 ): Promise<GetAuditFeedResult> {
   const { limit, offset } = validatePagination(rawLimit, rawOffset);
   const branchId = validateBranchId(rawBranchId);
+  const filters = validateAuditFilters(rawFilters);
 
   const context = await loadDashboardContextV2();
   if (!context?.app.activeOrgId || !context.user.user?.id) {
@@ -65,7 +71,8 @@ export async function getAuditFeedAction(
     orgId,
     computeFetchLimit(offset, limit),
     undefined,
-    branchId
+    branchId,
+    filters
   );
 
   if (dbError) {
@@ -94,5 +101,16 @@ export async function getAuditFeedAction(
   const ctx = await batchLoadReferences(refs);
   const enrichedEvents = applyReferenceEnrichment(result.events, ctx);
 
-  return { success: true, data: { ...result, events: enrichedEvents } };
+  // IP and browser are not readable through the user's client; load them for
+  // this page only, now that audit.events.read is confirmed.
+  const forensics = await fetchEventForensics(
+    orgId,
+    enrichedEvents.map((event) => event.id)
+  );
+  const events = enrichedEvents.map((event) => {
+    const extra = forensics.get(event.id);
+    return extra ? { ...event, ip_address: extra.ip_address, user_agent: extra.user_agent } : event;
+  });
+
+  return { success: true, data: { ...result, events } };
 }

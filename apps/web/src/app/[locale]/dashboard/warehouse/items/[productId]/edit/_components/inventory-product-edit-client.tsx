@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,8 @@ import {
   Tag,
   X,
 } from "lucide-react";
+import NextLink from "next/link";
+import { useRouter as useAppRouter, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
 import { Link, useRouter } from "@/i18n/navigation";
 import {
@@ -53,10 +55,12 @@ import {
   FoldCard,
   FormCard,
   FormField,
+  SavedMark,
   SectionNav,
   Segmented,
   type SectionStatus,
 } from "../../../new/_components/product-form-parts";
+import { safeReturnPath, useLeaveGuard } from "../../../_components/unsaved-changes";
 import { ProductGroupDialog } from "../../../new/_components/product-group-dialog";
 import { ProductPhotoUploadState } from "../../../new/_components/product-photo-upload-state";
 import {
@@ -273,16 +277,7 @@ const sameDraft = (a: VariantDraft, b: VariantDraft) =>
  * Product data and variants save together with one button; photos, other codes
  * and CRM suppliers save at once, because they are separate records.
  */
-export function InventoryProductEditClient({
-  product,
-  units,
-  brands,
-  manufacturers,
-  taxRates,
-  customFields,
-  groups,
-  canUseCrm,
-}: {
+type EditClientProps = {
   product: InventoryProductDetail;
   units: UnitOption[];
   brands: InventoryMasterDataRow[];
@@ -291,13 +286,56 @@ export function InventoryProductEditClient({
   customFields: InventoryCustomFieldDefinition[];
   groups: InventoryProductGroupRow[];
   canUseCrm: boolean;
-}) {
+};
+
+/**
+ * The edit page. "Odrzuć" in the unsaved-changes bar starts the form over:
+ * at once from what the page has, and again once the page has reloaded the
+ * product (photos, codes and suppliers saved meanwhile included).
+ */
+export function InventoryProductEditClient(props: EditClientProps) {
+  const router = useRouter();
+  const [formKey, setFormKey] = useState(0);
+  const reloading = useRef(false);
+  useEffect(() => {
+    if (!reloading.current) return;
+    reloading.current = false;
+    setFormKey((key) => key + 1);
+  }, [props.product]);
+  return (
+    <ProductEditForm
+      key={formKey}
+      {...props}
+      onDiscard={() => {
+        reloading.current = true;
+        setFormKey((key) => key + 1);
+        router.refresh();
+      }}
+    />
+  );
+}
+
+function ProductEditForm({
+  product,
+  units,
+  brands,
+  manufacturers,
+  taxRates,
+  customFields,
+  groups,
+  canUseCrm,
+  onDiscard,
+}: EditClientProps & { onDiscard: () => void }) {
   const t = useTranslations("warehouseInventory.edit");
   const tf = useTranslations("warehouseInventory.productForm");
   const te = useTranslations("warehouseInventory.productForm.editForm");
   const tc = useTranslations("warehouseInventory.common");
   const tCreate = useTranslations("warehouseInventory.create");
   const router = useRouter();
+  const appRouter = useAppRouter();
+  const searchParams = useSearchParams();
+  // Opened from the list's panel: saving or cancelling goes back to that list.
+  const returnTo = safeReturnPath(searchParams.get("wroc"));
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
@@ -390,6 +428,46 @@ export function InventoryProductEditClient({
     )
   );
 
+  // ---- Unsaved changes ----
+
+  // Typed fields mark the form changed through their change events; the
+  // controlled ones (selects, lists, variants) through what they hold.
+  const [touched, setTouched] = useState(false);
+  const stateSignature = JSON.stringify([
+    name,
+    status,
+    unitId,
+    kind,
+    tracking,
+    groupId,
+    tags,
+    unitConversions,
+    variantDrafts,
+    newVariants,
+    convertingToVariants,
+    taxRateId,
+    productCustomTokens,
+    variantCustomValues,
+  ]);
+  const baseline = useRef<string | null>(null);
+  if (baseline.current === null) baseline.current = stateSignature;
+  const dirty = touched || stateSignature !== baseline.current;
+  const markClean = () => {
+    setTouched(false);
+    baseline.current = null;
+  };
+  const leaveGuard = useLeaveGuard(dirty);
+
+  // Sections that save at once say so for a moment after each save.
+  const [savedSection, setSavedSection] = useState<string | null>(null);
+  const savedTimer = useRef<number | undefined>(undefined);
+  const markSaved = useCallback((section: string) => {
+    window.clearTimeout(savedTimer.current);
+    setSavedSection(section);
+    savedTimer.current = window.setTimeout(() => setSavedSection(null), 4000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(savedTimer.current), []);
+
   // ---- Group: its fields and what it requires ----
 
   const group = useMemo(() => resolveProductGroup(groups, groupId), [groupId, groups]);
@@ -436,6 +514,14 @@ export function InventoryProductEditClient({
       (target as HTMLElement | null)?.focus({ preventScroll: true });
     });
   };
+
+  // The card's "Uzupełnij" links open the form at the section to fill in.
+  const focusIssueRef = useRef(focusIssue);
+  focusIssueRef.current = focusIssue;
+  useEffect(() => {
+    const match = /^#section-([a-z]+)$/.exec(window.location.hash);
+    if (match) focusIssueRef.current({ section: match[1] as SectionId, message: "" });
+  }, []);
 
   const fold = (section: SectionId) => ({
     open: openFolds.has(section),
@@ -770,15 +856,19 @@ export function InventoryProductEditClient({
       await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
       if (problems.length > 0) {
         setMessage(te("partlySaved", { details: problems.join(" ") }));
+        markClean();
         window.scrollTo({ top: 0, behavior: "smooth" });
         router.refresh();
         return;
       }
       toast.success(t("productSaved"));
-      router.push({
-        pathname: "/dashboard/warehouse/items/[productId]",
-        params: { productId: product.id },
-      });
+      leaveGuard.allowLeave();
+      if (returnTo) appRouter.push(returnTo);
+      else
+        router.push({
+          pathname: "/dashboard/warehouse/items/[productId]",
+          params: { productId: product.id },
+        });
     });
   };
 
@@ -819,6 +909,7 @@ export function InventoryProductEditClient({
       } as InventoryProductImageRow;
       if (variantId) setVariantImages((list) => [...list, row]);
       else setImages((list) => [...list, row]);
+      markSaved("photos");
       await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
     })();
   });
@@ -897,7 +988,10 @@ export function InventoryProductEditClient({
     startTransition(async () => {
       const result = await updateInventoryProductImagesAction(payload);
       if (!result.success) toast.error("error" in result ? result.error : failText);
-      else await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
+      else {
+        markSaved("photos");
+        await queryClient.invalidateQueries({ queryKey: inventoryProductKeys.all });
+      }
     });
 
   const moveImage = (index: number, step: -1 | 1) => {
@@ -965,6 +1059,7 @@ export function InventoryProductEditClient({
       }
       setCodes((list) => [...list, result.data as InventoryVariantCodeRow]);
       setCodeDraft("");
+      markSaved("codes");
       toast.success(te("codeAdded", { code }));
     });
   };
@@ -980,6 +1075,7 @@ export function InventoryProductEditClient({
         return;
       }
       setCodes((list) => list.filter((item) => item.id !== code.id));
+      markSaved("codes");
       toast.success(te("codeRemoved", { code: code.code }));
     });
 
@@ -1008,7 +1104,6 @@ export function InventoryProductEditClient({
       label: tf("sections.basics"),
       status: statusOf("basics", requiredFilled === requiredDone),
     },
-    { id: "photos", label: tf("sections.photos"), status: statusOf("photos", images.length > 0) },
     {
       id: "prices",
       label: tf("sections.prices"),
@@ -1017,6 +1112,7 @@ export function InventoryProductEditClient({
         hasVariants || Boolean(simple?.sales_price || simple?.purchase_price)
       ),
     },
+    { id: "photos", label: tf("sections.photos"), status: statusOf("photos", images.length > 0) },
     ...(fieldsShown
       ? [
           {
@@ -1110,7 +1206,11 @@ export function InventoryProductEditClient({
         {isPending ? tf("saving") : te("save")}
       </Button>
       <Button asChild type="button" variant="ghost" size="sm" className="w-full">
-        <Link href={cardHref}>{tc("cancel")}</Link>
+        {returnTo ? (
+          <NextLink href={returnTo}>{tc("cancel")}</NextLink>
+        ) : (
+          <Link href={cardHref}>{tc("cancel")}</Link>
+        )}
       </Button>
       <p className="text-[11px] text-muted-foreground">
         <kbd className="rounded border px-1">Ctrl</kbd> +{" "}
@@ -1144,6 +1244,14 @@ export function InventoryProductEditClient({
         event.preventDefault();
         save(new FormData(event.currentTarget));
       }}
+      onChange={(event) => {
+        if ((event.target as HTMLElement).closest?.("[data-saves-at-once]")) return;
+        setTouched(true);
+      }}
+      onInput={(event) => {
+        if ((event.target as HTMLElement).closest?.("[data-saves-at-once]")) return;
+        setTouched(true);
+      }}
       onKeyDown={(event) => {
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
           event.preventDefault();
@@ -1152,31 +1260,57 @@ export function InventoryProductEditClient({
       }}
       className="flex min-h-[calc(100vh-4rem)] flex-col bg-muted/30 text-foreground"
     >
-      <nav
-        aria-label={tf("breadcrumb")}
-        className="flex h-12 items-center gap-1.5 border-b bg-background px-4 text-sm sm:px-6"
-      >
-        <Link
-          href="/dashboard/warehouse/items"
-          className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+      {dirty ? (
+        <div
+          role="region"
+          aria-label={te("unsaved")}
+          className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b bg-foreground px-4 text-sm text-background sm:px-6"
         >
-          <ChevronLeft className="size-4" aria-hidden />
-          {tf("products")}
-        </Link>
-        <span className="text-muted-foreground" aria-hidden>
-          /
-        </span>
-        <Link
-          href={cardHref}
-          className="truncate font-mono text-muted-foreground hover:text-foreground"
+          <AlertCircle className="size-4 shrink-0" aria-hidden />
+          <span className="truncate font-medium">{te("unsaved")}</span>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={isPending}
+              className="text-background hover:bg-background/15 hover:text-background"
+              onClick={onDiscard}
+            >
+              {te("discard")}
+            </Button>
+            <Button type="submit" size="sm" variant="secondary" disabled={isPending}>
+              {isPending ? tf("saving") : te("save")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <nav
+          aria-label={tf("breadcrumb")}
+          className="sticky top-0 z-30 flex h-12 items-center gap-1.5 border-b bg-background px-4 text-sm sm:px-6"
         >
-          {product.sku}
-        </Link>
-        <span className="text-muted-foreground" aria-hidden>
-          /
-        </span>
-        <span className="font-medium">{t("title")}</span>
-      </nav>
+          <Link
+            href="/dashboard/warehouse/items"
+            className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+            {tf("products")}
+          </Link>
+          <span className="text-muted-foreground" aria-hidden>
+            /
+          </span>
+          <Link
+            href={cardHref}
+            className="truncate font-mono text-muted-foreground hover:text-foreground"
+          >
+            {product.sku}
+          </Link>
+          <span className="text-muted-foreground" aria-hidden>
+            /
+          </span>
+          <span className="font-medium">{t("title")}</span>
+        </nav>
+      )}
 
       <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
@@ -1433,7 +1567,107 @@ export function InventoryProductEditClient({
             </label>
           </FormCard>
 
-          <FormCard id="photos" title={tf("sections.photos")} hint={te("photosHint")}>
+          <FormCard id="prices" title={tf("sections.prices")}>
+            {simple && defaultVariant ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <MoneyField
+                  id="field-purchase-price"
+                  label={tf("purchaseNet")}
+                  value={simple.purchase_price}
+                  onChange={(value) =>
+                    updateVariantDraft(defaultVariant.id, { purchase_price: value })
+                  }
+                />
+                <MoneyField
+                  id="field-sales-price"
+                  label={tf("salesNet")}
+                  value={simple.sales_price}
+                  onChange={(value) =>
+                    updateVariantDraft(defaultVariant.id, { sales_price: value })
+                  }
+                />
+                <MoneyField
+                  id="field-gross-price"
+                  label={tf("gross")}
+                  value={prices.gross == null ? "" : formatMoney(prices.gross)}
+                  readOnly
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{tf("pricesInVariants")}</p>
+            )}
+            <FormField label={tf("vat")}>
+              {taxRates.length > 0 ? (
+                <div className="grid gap-1">
+                  <Segmented
+                    label={tf("vat")}
+                    value={taxRateId}
+                    options={[
+                      ...taxRates.map((tax) => ({
+                        value: tax.id,
+                        label: tax.name || `${tax.rate_percent}%`,
+                      })),
+                      { value: "", label: tf("noVat") },
+                    ]}
+                    onChange={(value) => {
+                      setTaxRateId(value);
+                      setTaxTouched(true);
+                    }}
+                  />
+                  {!taxTouched && !selectedTaxPresetId && product.tax_rate_percent != null ? (
+                    <p className="text-xs text-muted-foreground">
+                      {te("otherRate", { rate: product.tax_rate_percent })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {tf("noTaxRates")}{" "}
+                  <Link
+                    href={{ pathname: "/dashboard/warehouse/settings", query: { tab: "tax" } }}
+                    className="text-primary underline"
+                  >
+                    {tf("settings")}
+                  </Link>
+                </p>
+              )}
+            </FormField>
+            {simple && prices.profit != null ? (
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("margin")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {prices.margin == null ? "—" : `${formatMoney(prices.margin, 1)}%`}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("markup")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {prices.markup == null ? "—" : `${formatMoney(prices.markup, 1)}%`}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{tf("profit")}</dt>
+                  <dd
+                    className={cn(
+                      "font-medium tabular-nums",
+                      prices.profit < 0 && "text-destructive"
+                    )}
+                  >
+                    {formatMoney(prices.profit)} zł
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
+          </FormCard>
+
+          <FormCard
+            id="photos"
+            title={tf("sections.photos")}
+            hint={te("photosHint")}
+            savesAtOnce
+            aside={savedSection === "photos" ? <SavedMark label={te("savedNow")} /> : null}
+          >
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {images.map((image, index) => {
                 const url = image.public_url ?? image.storage_path;
@@ -1614,100 +1848,6 @@ export function InventoryProductEditClient({
             ) : null}
           </FormCard>
 
-          <FormCard id="prices" title={tf("sections.prices")}>
-            {simple && defaultVariant ? (
-              <div className="grid gap-4 sm:grid-cols-3">
-                <MoneyField
-                  id="field-purchase-price"
-                  label={tf("purchaseNet")}
-                  value={simple.purchase_price}
-                  onChange={(value) =>
-                    updateVariantDraft(defaultVariant.id, { purchase_price: value })
-                  }
-                />
-                <MoneyField
-                  id="field-sales-price"
-                  label={tf("salesNet")}
-                  value={simple.sales_price}
-                  onChange={(value) =>
-                    updateVariantDraft(defaultVariant.id, { sales_price: value })
-                  }
-                />
-                <MoneyField
-                  id="field-gross-price"
-                  label={tf("gross")}
-                  value={prices.gross == null ? "" : formatMoney(prices.gross)}
-                  readOnly
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">{tf("pricesInVariants")}</p>
-            )}
-            <FormField label={tf("vat")}>
-              {taxRates.length > 0 ? (
-                <div className="grid gap-1">
-                  <Segmented
-                    label={tf("vat")}
-                    value={taxRateId}
-                    options={[
-                      ...taxRates.map((tax) => ({
-                        value: tax.id,
-                        label: tax.name || `${tax.rate_percent}%`,
-                      })),
-                      { value: "", label: tf("noVat") },
-                    ]}
-                    onChange={(value) => {
-                      setTaxRateId(value);
-                      setTaxTouched(true);
-                    }}
-                  />
-                  {!taxTouched && !selectedTaxPresetId && product.tax_rate_percent != null ? (
-                    <p className="text-xs text-muted-foreground">
-                      {te("otherRate", { rate: product.tax_rate_percent })}
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {tf("noTaxRates")}{" "}
-                  <Link
-                    href={{ pathname: "/dashboard/warehouse/settings", query: { tab: "tax" } }}
-                    className="text-primary underline"
-                  >
-                    {tf("settings")}
-                  </Link>
-                </p>
-              )}
-            </FormField>
-            {simple && prices.profit != null ? (
-              <dl className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                <div className="flex gap-1.5">
-                  <dt className="text-muted-foreground">{tf("margin")}</dt>
-                  <dd className="font-medium tabular-nums">
-                    {prices.margin == null ? "—" : `${formatMoney(prices.margin, 1)}%`}
-                  </dd>
-                </div>
-                <div className="flex gap-1.5">
-                  <dt className="text-muted-foreground">{tf("markup")}</dt>
-                  <dd className="font-medium tabular-nums">
-                    {prices.markup == null ? "—" : `${formatMoney(prices.markup, 1)}%`}
-                  </dd>
-                </div>
-                <div className="flex gap-1.5">
-                  <dt className="text-muted-foreground">{tf("profit")}</dt>
-                  <dd
-                    className={cn(
-                      "font-medium tabular-nums",
-                      prices.profit < 0 && "text-destructive"
-                    )}
-                  >
-                    {formatMoney(prices.profit)} zł
-                  </dd>
-                </div>
-              </dl>
-            ) : null}
-          </FormCard>
-
           {fieldsShown ? (
             <FormCard
               id="fields"
@@ -1735,7 +1875,12 @@ export function InventoryProductEditClient({
           ) : null}
 
           {simple && defaultVariant ? (
-            <FormCard id="codes" title={tf("sections.codes")} hint={tf("codesHint")}>
+            <FormCard
+              id="codes"
+              title={tf("sections.codes")}
+              hint={tf("codesHint")}
+              aside={savedSection === "codes" ? <SavedMark label={te("savedNow")} /> : null}
+            >
               <FormField id="field-barcode" label={tf("barcode")}>
                 <Input
                   id="field-barcode"
@@ -1749,7 +1894,7 @@ export function InventoryProductEditClient({
                 />
               </FormField>
               <FormField id="field-other-code" label={tf("otherCodes")} hint={te("codesHint")}>
-                <div className="grid gap-2">
+                <div className="grid gap-2" data-saves-at-once="">
                   {codes.length > 0 ? (
                     <ul className="flex flex-wrap gap-1.5" aria-label={tf("otherCodes")}>
                       {codes.map((code) => (
@@ -2125,9 +2270,12 @@ export function InventoryProductEditClient({
               id="suppliers"
               title={tf("sections.suppliers")}
               summary={te("suppliersSummary")}
+              aside={savedSection === "suppliers" ? <SavedMark label={te("savedNow")} /> : null}
               {...fold("suppliers")}
             >
-              <CrmItemSuppliersPanel itemId={product.id} />
+              <div data-saves-at-once="">
+                <CrmItemSuppliersPanel itemId={product.id} onSaved={() => markSaved("suppliers")} />
+              </div>
             </FoldCard>
           ) : null}
 
@@ -2187,6 +2335,7 @@ export function InventoryProductEditClient({
           }}
         />
       ) : null}
+      {leaveGuard.dialog}
     </form>
   );
 }

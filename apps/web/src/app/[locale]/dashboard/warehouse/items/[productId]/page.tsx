@@ -10,6 +10,7 @@ import {
   WAREHOUSE_PRODUCTS_MANAGE,
   WAREHOUSE_PRODUCTS_READ,
   WAREHOUSE_READ,
+  AUDIT_EVENTS_READ,
 } from "@/lib/constants/permissions";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { createClient } from "@/utils/supabase/server";
@@ -24,6 +25,9 @@ import { ItemStockActions } from "@/components/warehouse/stock-commitments";
 import { StockByLocationTable } from "@/components/warehouse/stock-by-location-table";
 import { WarehouseStockSection } from "@/components/warehouse/warehouse-stock-section";
 import { WarehouseStockService } from "@/server/services/warehouse-stock.service";
+import { UUID_RE } from "@/lib/mentions";
+import { loadRecordHistory } from "@/server/audit/record-history";
+import { RecordChangeHistory } from "@/components/features/record-history/record-change-history";
 
 type PageProps = {
   params: Promise<{ productId: string }>;
@@ -33,18 +37,29 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
   // Everything the card needs is read in two waves: the context, then all the
   // reads at once (the stock reads start as soon as the variant ids are known,
   // alongside the product itself).
-  const [locale, context, { productId }, tc, tList, tStock, tWarehouseStock, tCommit, tCard] =
-    await Promise.all([
-      getLocale(),
-      loadDashboardContextV2(),
-      params,
-      getTranslations("warehouseInventory.common"),
-      getTranslations("warehouseInventory.list"),
-      getTranslations("warehouseInventory.detail.stockByLocation"),
-      getTranslations("warehouseInventory.detail.warehouseStock"),
-      getTranslations("modules.warehouse.stockCommitments"),
-      getTranslations("warehouseInventory.card"),
-    ]);
+  const [
+    locale,
+    context,
+    { productId },
+    tc,
+    tList,
+    tStock,
+    tWarehouseStock,
+    tCommit,
+    tCard,
+    tChanges,
+  ] = await Promise.all([
+    getLocale(),
+    loadDashboardContextV2(),
+    params,
+    getTranslations("warehouseInventory.common"),
+    getTranslations("warehouseInventory.list"),
+    getTranslations("warehouseInventory.detail.stockByLocation"),
+    getTranslations("warehouseInventory.detail.warehouseStock"),
+    getTranslations("modules.warehouse.stockCommitments"),
+    getTranslations("warehouseInventory.card"),
+    getTranslations("recordHistory"),
+  ]);
 
   if (!context?.app.activeOrgId) return redirect({ href: "/sign-in", locale });
   if (
@@ -57,7 +72,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     });
   }
 
-  const supabase = await createClient();
+  const supabase = await createClient("products.card-page");
   const orgId = context.app.activeOrgId;
   const activeBranchId = context.app.activeBranchId ?? null;
   const normalizedProductId = productId.includes("::") ? productId.split("::")[0] : productId;
@@ -107,12 +122,18 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
         })
       : Promise.resolve(null);
 
-  const [productResult, customFieldsResult, stockBundle, groupsResult] = await Promise.all([
-    InventoryProductsService.getProductDetail(supabase, orgId, productId, activeBranchId),
-    InventoryProductsService.listCustomFields(supabase, orgId),
-    stockPromise,
-    InventoryProductGroupsService.list(supabase, orgId),
-  ]);
+  const canReadChanges =
+    checkPermission(context.user.permissionSnapshot, AUDIT_EVENTS_READ) && UUID_RE.test(productId);
+  const [productResult, customFieldsResult, stockBundle, groupsResult, changesPage] =
+    await Promise.all([
+      InventoryProductsService.getProductDetail(supabase, orgId, productId, activeBranchId),
+      InventoryProductsService.listCustomFields(supabase, orgId),
+      stockPromise,
+      InventoryProductGroupsService.list(supabase, orgId),
+      canReadChanges
+        ? loadRecordHistory(supabase, orgId, "inventory_products", productId)
+        : Promise.resolve(null),
+    ]);
   const productGroups = groupsResult.success ? groupsResult.data : [];
   if (!productResult.success || !productResult.data) notFound();
   const product = productResult.data;
@@ -267,6 +288,20 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
           ) : undefined
         }
       />
+
+      {changesPage && (
+        <section aria-labelledby="product-changes-title" className="grid gap-3">
+          <h2 id="product-changes-title" className="text-base font-semibold">
+            {tChanges("title")}
+          </h2>
+          <RecordChangeHistory
+            tableName="inventory_products"
+            recordId={product.id}
+            initialEntries={changesPage.entries}
+            initialNextBefore={changesPage.nextBefore}
+          />
+        </section>
+      )}
     </div>
   );
 }

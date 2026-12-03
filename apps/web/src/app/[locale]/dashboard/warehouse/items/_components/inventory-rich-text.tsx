@@ -39,6 +39,12 @@ function parseInventoryRichText(value: string | null | undefined): RichTextValue
   return plainTextToRichText(trimmed);
 }
 
+/** Whether a stored description holds any text. */
+export function hasInventoryRichText(value: string | null | undefined): boolean {
+  const parsed = parseInventoryRichText(value);
+  return parsed != null && !isRichTextEmpty(parsed);
+}
+
 function serializeInventoryRichText(value: RichTextValue | null): string {
   if (!value || isRichTextEmpty(value)) return "";
   return JSON.stringify(value);

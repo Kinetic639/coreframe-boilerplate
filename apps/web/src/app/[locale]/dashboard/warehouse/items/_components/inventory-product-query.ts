@@ -48,7 +48,7 @@ export const LIST_STALE_TIME = 30 * 1000;
 /** A card changes less often than the list's quantities. */
 export const DETAIL_STALE_TIME = 2 * 60 * 1000;
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, credentials: "same-origin" });
   const body = (await response.json().catch(() => null)) as
     | { success: true; data: T }

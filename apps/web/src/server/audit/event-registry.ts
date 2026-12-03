@@ -1565,6 +1565,34 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
   },
 
   // -------------------------------------------------------------------------
+  // Audit module
+  // -------------------------------------------------------------------------
+
+  "audit.events.exported": {
+    actionKey: "audit.events.exported",
+    moduleSlug: "audit",
+    eventTier: "enhanced",
+    category: "SECURITY",
+    intent: "SUCCESS",
+    i18nKey: "events.audit.events.exported",
+    description: "The audit log was exported to a CSV file",
+    metadataSchema: z.object({
+      row_count: z.number().int().nonnegative(),
+      file_name: z.string(),
+      module_filter: z.string().nullable().optional(),
+      date_from: z.string().nullable().optional(),
+      date_to: z.string().nullable().optional(),
+    }),
+    summaryTemplate: "Exported {{row_count}} audit log entries",
+    scope: "organization",
+    actorVisible: true,
+    selfVisible: true,
+    visibilityClass: "audit",
+    visibleTo: ["auditor"],
+    sensitiveFields: [],
+  },
+
+  // -------------------------------------------------------------------------
   // Workshop module — Zone 3 RepairOrders
   // -------------------------------------------------------------------------
 

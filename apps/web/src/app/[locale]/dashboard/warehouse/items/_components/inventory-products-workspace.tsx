@@ -226,7 +226,9 @@ export function InventoryProductsWorkspace({
             canReadSuppliers={canReadSuppliers}
             branchName={branchName}
             fullPath={productPath(state.selected.split("::")[0])}
-            editPath={productPath(state.selected.split("::")[0], true)}
+            editPath={`${productPath(state.selected.split("::")[0], true)}?wroc=${encodeURIComponent(
+              productHref(path, state)
+            )}`}
             onClose={() => preview(null)}
             onTabChange={(tab) => preview(state.selected, tab)}
           />

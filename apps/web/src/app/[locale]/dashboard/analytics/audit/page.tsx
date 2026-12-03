@@ -5,6 +5,7 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { ANALYTICS_AUDIT_READ } from "@/lib/constants/permissions";
 import { getAuditFeedAction } from "@/app/actions/audit/get-audit-feed";
 import { AuditFeedWrapper } from "./_components/audit-feed-wrapper";
+import { EVENT_REGISTRY } from "@/server/audit/event-registry";
 
 const DEFAULT_LIMIT = 50;
 
@@ -33,6 +34,7 @@ export default async function AnalyticsAuditPage() {
       initialEvents={result.success ? result.data.events : []}
       initialTotal={result.success ? result.data.total : 0}
       limit={DEFAULT_LIMIT}
+      modules={[...new Set(Object.values(EVENT_REGISTRY).map((entry) => entry.moduleSlug))]}
     />
   );
 }

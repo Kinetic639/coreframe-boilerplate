@@ -579,6 +579,30 @@ describe("T-FEED-ACTIONS-AUDIT: getAuditFeedAction", () => {
     expect(result.data.events[0].user_agent).toBe("Mozilla/5.0");
   });
 
+  it("loads ip/ua with the service client, pinned to the org, after the permission check", async () => {
+    const row = { ...(makeAuditOnlyRow() as { id: string }), ip_address: null, user_agent: null };
+    const rls = mockFromReturning([row]);
+    const forensicChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockResolvedValue({
+        data: [{ id: row.id, ip_address: "9.9.9.9", user_agent: "UA" }],
+        error: null,
+      }),
+    };
+    mockServiceFromChain.mockReturnValue(forensicChain);
+
+    const result = await getAuditFeedAction(50, 0);
+    if (!result.success) throw new Error("narrowing");
+
+    // The user's client never asks for ip/ua
+    expect(rls.select).toHaveBeenCalledWith(expect.not.stringContaining("ip_address"));
+    expect(forensicChain.select).toHaveBeenCalledWith("id, ip_address, user_agent");
+    expect(forensicChain.eq).toHaveBeenCalledWith("organization_id", ORG_ID);
+    expect(result.data.events[0].ip_address).toBe("9.9.9.9");
+    expect(result.data.events[0].user_agent).toBe("UA");
+  });
+
   it("returns Unauthorized when audit.events.read is denied", async () => {
     vi.mocked(checkPermission).mockReturnValue(false);
     const result = await getAuditFeedAction(50, 0);
