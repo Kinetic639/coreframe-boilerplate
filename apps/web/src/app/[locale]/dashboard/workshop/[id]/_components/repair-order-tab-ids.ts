@@ -12,6 +12,7 @@ export const REPAIR_ORDER_TABS = [
   "history",
   "documents",
   "related",
+  "changes",
 ] as const;
 export type RepairOrderTab = (typeof REPAIR_ORDER_TABS)[number];
 

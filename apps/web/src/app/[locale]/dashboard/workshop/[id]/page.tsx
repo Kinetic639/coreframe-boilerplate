@@ -9,6 +9,7 @@ import {
   WORKSHOP_REPAIR_ORDERS_READ,
   WORKSHOP_REPAIR_ORDERS_MANAGE_OWN,
   WORKSHOP_REPAIR_ORDERS_MANAGE_ALL,
+  AUDIT_EVENTS_READ,
 } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
 import {
@@ -43,6 +44,8 @@ import {
   type RepairOrderTab,
 } from "./_components/repair-order-tab-ids";
 import { formatDateTime } from "@/lib/date-time/format";
+import { loadRecordHistory } from "@/server/audit/record-history";
+import { RecordChangeHistory } from "@/components/features/record-history/record-change-history";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -105,6 +108,7 @@ export default async function RepairOrderDetailPage({ params, searchParams }: Pa
   const snapshot = context.user.permissionSnapshot;
   const canManageOwn = checkPermission(snapshot, WORKSHOP_REPAIR_ORDERS_MANAGE_OWN);
   const canManageAll = checkPermission(snapshot, WORKSHOP_REPAIR_ORDERS_MANAGE_ALL);
+  const canReadChanges = checkPermission(snapshot, AUDIT_EVENTS_READ);
 
   const [
     orderResult,
@@ -115,6 +119,7 @@ export default async function RepairOrderDetailPage({ params, searchParams }: Pa
     containersResult,
     warehouseResult,
     branchWarehousesResult,
+    changesPage,
   ] = await Promise.all([
     RepairOrdersService.getByIdForWorkshop(supabase, orgId, branchId, id),
     canManageAll
@@ -131,6 +136,9 @@ export default async function RepairOrderDetailPage({ params, searchParams }: Pa
     // Phase 11: PZ / RW documents and current locations per line
     RepairOrdersService.getWarehouseView(supabase, orgId, branchId, id),
     BranchWarehousesService.list(supabase, orgId, branchId),
+    canReadChanges && UUID_RE.test(id)
+      ? loadRecordHistory(supabase, orgId, "repair_orders", id)
+      : Promise.resolve(null),
   ]);
 
   if (!orderResult.success || !orderResult.data) {
@@ -432,6 +440,22 @@ export default async function RepairOrderDetailPage({ params, searchParams }: Pa
               <RepairOrderRelations items={relations} loadError={!relationsResult.success} />
             ),
           },
+          ...(changesPage
+            ? [
+                {
+                  id: "changes" as const,
+                  label: t("tabs.changes"),
+                  content: (
+                    <RecordChangeHistory
+                      tableName="repair_orders"
+                      recordId={order.id}
+                      initialEntries={changesPage.entries}
+                      initialNextBefore={changesPage.nextBefore}
+                    />
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
 

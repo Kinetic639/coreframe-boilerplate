@@ -4688,7 +4688,8 @@
           "documents": "Dokumenty",
           "related": "Powiązania",
           "containers": "Kontenery",
-          "history": "Historia"
+          "history": "Historia",
+          "changes": "Historia zmian"
         },
         "relations": {
           "loadError": "Nie udało się wczytać powiązań.",
@@ -11879,6 +11880,56 @@
       "noAccessTitle": "Brak dostępu do aplikacji",
       "noAccessBody": "Twoje konto nie ma jeszcze dostępu do żadnej aplikacji Ambra. Poproś administratora swojej firmy o nadanie uprawnień.",
       "website": "Strona Ambra"
+    }
+  },
+  "recordHistory": {
+    "title": "Historia zmian",
+    "empty": "Brak zapisanych zmian. Historia zbierana jest od 3 grudnia 2026.",
+    "system": "System",
+    "op": {
+      "INSERT": "utworzył(a) rekord",
+      "UPDATE": "zmienił(a)",
+      "DELETE": "usunął(-ęła) rekord"
+    },
+    "emptyValue": "(puste)",
+    "changedTo": "zmieniono na",
+    "loadOlder": "Pokaż starsze",
+    "loading": "Ładowanie…",
+    "loadError": "Nie udało się wczytać historii. Spróbuj ponownie.",
+    "fields": {
+      "name": "Nazwa",
+      "status": "Status",
+      "description": "Opis",
+      "sku": "SKU",
+      "code": "Kod",
+      "zl_number": "Numer ZL",
+      "order_number": "Numer zlecenia",
+      "client_name": "Klient",
+      "dealer_name": "Dealer",
+      "vin": "VIN",
+      "vehicle_brand": "Marka pojazdu",
+      "deleted_at": "Usunięto",
+      "archived_at": "Zarchiwizowano",
+      "archived_by": "Zarchiwizował",
+      "group_id": "Grupa",
+      "parent_id": "Lokalizacja nadrzędna",
+      "product_type": "Typ produktu",
+      "base_unit_id": "Jednostka",
+      "brand_name": "Marka",
+      "manufacturer_name": "Producent",
+      "advisor_contact_id": "Doradca",
+      "identity_status": "Status identyfikacji",
+      "warehouse_code": "Kod magazynu",
+      "color": "Kolor",
+      "icon_name": "Ikona",
+      "sort_order": "Kolejność",
+      "tax_rate_percent": "Stawka VAT",
+      "preferred_supplier_id": "Preferowany dostawca",
+      "sales_description": "Opis sprzedażowy",
+      "purchase_description": "Opis zakupowy",
+      "returnable": "Zwrotny",
+      "block_reason": "Powód blokady",
+      "blocked_at": "Zablokowano"
     }
   }
 }

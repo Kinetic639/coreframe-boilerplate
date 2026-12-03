@@ -4608,7 +4608,8 @@
           "documents": "Documents",
           "related": "Related",
           "containers": "Containers",
-          "history": "History"
+          "history": "History",
+          "changes": "Change history"
         },
         "relations": {
           "loadError": "The related items could not be loaded.",
@@ -11796,6 +11797,56 @@
       "noAccessTitle": "No access to any app",
       "noAccessBody": "Your account does not have access to any Ambra app yet. Ask your company's administrator to grant you permissions.",
       "website": "Ambra website"
+    }
+  },
+  "recordHistory": {
+    "title": "Change history",
+    "empty": "No recorded changes. History is collected from 3 December 2026.",
+    "system": "System",
+    "op": {
+      "INSERT": "created the record",
+      "UPDATE": "changed",
+      "DELETE": "deleted the record"
+    },
+    "emptyValue": "(empty)",
+    "changedTo": "changed to",
+    "loadOlder": "Show older",
+    "loading": "Loading…",
+    "loadError": "Could not load the history. Try again.",
+    "fields": {
+      "name": "Name",
+      "status": "Status",
+      "description": "Description",
+      "sku": "SKU",
+      "code": "Code",
+      "zl_number": "ZL number",
+      "order_number": "Order number",
+      "client_name": "Client",
+      "dealer_name": "Dealer",
+      "vin": "VIN",
+      "vehicle_brand": "Vehicle brand",
+      "deleted_at": "Deleted",
+      "archived_at": "Archived",
+      "archived_by": "Archived by",
+      "group_id": "Group",
+      "parent_id": "Parent location",
+      "product_type": "Product type",
+      "base_unit_id": "Unit",
+      "brand_name": "Brand",
+      "manufacturer_name": "Manufacturer",
+      "advisor_contact_id": "Advisor",
+      "identity_status": "Identity status",
+      "warehouse_code": "Warehouse code",
+      "color": "Colour",
+      "icon_name": "Icon",
+      "sort_order": "Order",
+      "tax_rate_percent": "VAT rate",
+      "preferred_supplier_id": "Preferred supplier",
+      "sales_description": "Sales description",
+      "purchase_description": "Purchase description",
+      "returnable": "Returnable",
+      "block_reason": "Block reason",
+      "blocked_at": "Blocked"
     }
   }
 }
