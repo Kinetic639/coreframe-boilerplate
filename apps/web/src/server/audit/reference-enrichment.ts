@@ -465,7 +465,7 @@ function enrichEvent(event: ProjectedEvent, ctx: ReferenceEnrichmentContext): Pr
  * Priority: "${first_name} ${last_name}".trim() → email → "User <first-8>"
  * Never throws — returns empty map on error.
  */
-async function fetchUserDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+export async function fetchUserDisplayNames(userIds: string[]): Promise<Map<string, string>> {
   try {
     const client = createServiceClient();
     const { data, error } = await (client as any)

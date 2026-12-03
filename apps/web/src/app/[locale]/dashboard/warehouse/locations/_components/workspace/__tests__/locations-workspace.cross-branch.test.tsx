@@ -37,7 +37,6 @@ vi.mock("nuqs", () => ({
   parseAsArrayOf: () => ({ withDefault: () => ({}) }),
   parseAsString: { withDefault: () => ({}) },
   parseAsStringLiteral: () => ({ withDefault: () => ({}) }),
-  parseAsArrayOf: () => ({ withDefault: () => ({}) }),
   useQueryStates: () => {
     const params = new URL(window.location.href).searchParams;
     return [

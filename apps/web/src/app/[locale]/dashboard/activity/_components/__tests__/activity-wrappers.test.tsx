@@ -6,12 +6,12 @@ const mockGetOrgActivityAction = vi.fn();
 const mockGetAuditFeedAction = vi.fn();
 
 vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string, values?: Record<string, unknown>) => {
-    if (values) {
-      return `${key}:${JSON.stringify(values)}`;
-    }
-    return key;
-  },
+  useTranslations: () =>
+    Object.assign(
+      (key: string, values?: Record<string, unknown>) =>
+        values ? `${key}:${JSON.stringify(values)}` : key,
+      { has: () => false }
+    ),
 }));
 
 vi.mock("@/app/actions/audit/get-personal-activity", () => ({
@@ -20,6 +20,10 @@ vi.mock("@/app/actions/audit/get-personal-activity", () => ({
 
 vi.mock("@/app/actions/audit/get-org-activity", () => ({
   getOrgActivityAction: (...args: unknown[]) => mockGetOrgActivityAction(...args),
+}));
+
+vi.mock("@/app/actions/audit/export-audit-csv", () => ({
+  exportAuditCsvAction: vi.fn(),
 }));
 
 vi.mock("@/app/actions/audit/get-audit-feed", () => ({
@@ -121,7 +125,14 @@ describe("activity wrappers", () => {
   it("renders audit feed heading and keeps initial data when fetch fails", async () => {
     mockGetAuditFeedAction.mockResolvedValue({ success: false });
 
-    render(<AuditFeedWrapper initialEvents={initialEvents} initialTotal={6} limit={15} />);
+    render(
+      <AuditFeedWrapper
+        initialEvents={initialEvents}
+        initialTotal={6}
+        limit={15}
+        modules={["warehouse"]}
+      />
+    );
 
     expect(screen.getByText("auditTitle")).toBeInTheDocument();
     expect(screen.getByText("auditDescription")).toBeInTheDocument();
@@ -129,7 +140,7 @@ describe("activity wrappers", () => {
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
 
     await waitFor(() => {
-      expect(mockGetAuditFeedAction).toHaveBeenCalledWith(15, 15);
+      expect(mockGetAuditFeedAction).toHaveBeenCalledWith(15, 15, undefined, {});
       // The failed fetch settles after the call, so wait for the list to return.
       expect(screen.getByTestId("audit-events")).toHaveTextContent("Initial event");
       expect(screen.getByTestId("audit-meta")).toHaveTextContent("6:15:0");

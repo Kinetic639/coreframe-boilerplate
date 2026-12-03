@@ -16,7 +16,9 @@ import {
   computeFetchLimit,
   validatePagination,
   validateBranchId,
+  validateAuditFilters,
   DEFAULT_PAGE_LIMIT,
+  type AuditFeedFilters,
 } from "./_query";
 
 export type GetAuditFeedResult =
@@ -39,14 +41,17 @@ export type GetAuditFeedResult =
  * @param rawBranchId Optional branch UUID. When provided, results are scoped to
  *                   events with branch_id = branchId. Invalid UUIDs are silently
  *                   ignored and the unfiltered feed is returned instead.
+ * @param rawFilters  Optional module and date range; malformed values are dropped.
  */
 export async function getAuditFeedAction(
   rawLimit = DEFAULT_PAGE_LIMIT,
   rawOffset = 0,
-  rawBranchId?: string
+  rawBranchId?: string,
+  rawFilters?: AuditFeedFilters
 ): Promise<GetAuditFeedResult> {
   const { limit, offset } = validatePagination(rawLimit, rawOffset);
   const branchId = validateBranchId(rawBranchId);
+  const filters = validateAuditFilters(rawFilters);
 
   const context = await loadDashboardContextV2();
   if (!context?.app.activeOrgId || !context.user.user?.id) {
@@ -66,7 +71,8 @@ export async function getAuditFeedAction(
     orgId,
     computeFetchLimit(offset, limit),
     undefined,
-    branchId
+    branchId,
+    filters
   );
 
   if (dbError) {
