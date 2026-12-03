@@ -77,7 +77,8 @@ export function buildEventSummary(input: SummaryBuildInput): BuiltSummary {
     entry,
     actorDisplay,
     actorRawId,
-    viewerUserId
+    viewerUserId,
+    viewerScope
   );
 
   return {
@@ -146,10 +147,11 @@ function resolveOrgUsersHref(): string {
 
 function buildParamsAndEntities(
   event: PlatformEventRow,
-  _entry: EventRegistryEntry,
+  entry: EventRegistryEntry,
   actorDisplay: string,
   actorRawId: string | null,
-  viewerUserId: string | null
+  viewerUserId: string | null,
+  viewerScope: ProjectionScope
 ): {
   summaryParams: Record<string, string | number | boolean | null>;
   summaryEntities: ActivityEntityRefs;
@@ -380,6 +382,34 @@ function buildParamsAndEntities(
       primaryHref = resolveBranchHref();
       break;
     }
+
+    // -------------------------------------------------------------------------
+    // Module events (warehouse, qr, workshop, …) — generic, registry-driven
+    // -------------------------------------------------------------------------
+    default: {
+      const label = resolveEntityLabel(metadata, event.entity_type);
+      const href = resolveEntityHref(event.entity_type, event.entity_id, metadata);
+      entities.entity = {
+        kind: "unknown",
+        id: event.entity_id,
+        label,
+        href,
+      };
+      primaryHref = href;
+      break;
+    }
+  }
+
+  // Shared params every translation may use. Always present (never undefined)
+  // so an ICU message never fails on a missing argument.
+  if (params.entityLabel === undefined) {
+    params.entityLabel = entities.entity?.label ?? resolveEntityLabel(metadata, event.entity_type);
+  }
+  // Metadata values for translations — never the registry's sensitive fields
+  // outside audit scope, and never overriding a param set above.
+  const hidden = viewerScope === "audit" ? [] : entry.sensitiveFields;
+  for (const [key, value] of Object.entries(buildMetadataParams(metadata))) {
+    if (!hidden.includes(key) && params[key] === undefined) params[key] = value;
   }
 
   return { summaryParams: params, summaryEntities: entities, primaryHref };
@@ -403,4 +433,84 @@ function resolveTargetLabel(event: PlatformEventRow): string {
     return `User ${event.target_id.slice(0, 8)}`;
   }
   return "Unknown";
+}
+
+// ---------------------------------------------------------------------------
+// Generic module-event helpers
+// ---------------------------------------------------------------------------
+
+/** Metadata keys that name the event's main object, most specific first. */
+const ENTITY_LABEL_KEYS = [
+  "location_name",
+  "sku",
+  "movement_number",
+  "transfer_number",
+  "zlNumber",
+  "name",
+  "code",
+  "label",
+  "token_prefix",
+] as const;
+
+/**
+ * Product events name the product, never the code or file they touched;
+ * when the metadata has no product name, reference enrichment looks it up.
+ */
+const PRODUCT_LABEL_KEYS = ["product_name", "sku"] as const;
+
+export function resolveEntityLabel(metadata: Record<string, unknown>, entityType?: string): string {
+  const isProduct = entityType === "inventory_product" || entityType === "inventory_product_image";
+  const keys: readonly string[] = isProduct ? PRODUCT_LABEL_KEYS : ENTITY_LABEL_KEYS;
+  for (const key of keys) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+/**
+ * Route of the page that shows an event's entity, when one exists.
+ * Paths are locale-less; the UI wraps them in the i18n Link.
+ */
+export function resolveEntityHref(
+  entityType: string,
+  entityId: string,
+  metadata: Record<string, unknown>
+): string | undefined {
+  const str = (key: string) => (typeof metadata[key] === "string" ? String(metadata[key]) : null);
+  switch (entityType) {
+    case "warehouse_location":
+      return `/dashboard/warehouse/locations?selected=${entityId}&view=tree`;
+    case "inventory_product":
+      return `/dashboard/warehouse/items/${entityId}`;
+    case "inventory_product_image": {
+      const productId = str("product_id");
+      return productId ? `/dashboard/warehouse/items/${productId}` : undefined;
+    }
+    case "inventory_movement":
+    case "movement":
+      return `/dashboard/warehouse/inventory/movements/${entityId}`;
+    case "inventory_count_session":
+      return `/dashboard/warehouse/audits/${entityId}/review`;
+    case "repair_order":
+      return `/dashboard/workshop/${entityId}`;
+    default:
+      return undefined;
+  }
+}
+
+/** Scalar metadata values exposed to translations (`{line_count}`, `{newStatus}`…). */
+function buildMetadataParams(
+  metadata: Record<string, unknown>
+): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(metadata)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) continue;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      out[key] = value;
+    } else if (Array.isArray(value)) {
+      out[key] = value.filter((v) => typeof v === "string" || typeof v === "number").join(", ");
+    }
+  }
+  return out;
 }

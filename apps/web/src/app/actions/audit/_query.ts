@@ -21,6 +21,15 @@ import type { PlatformEventRow } from "@/server/audit/types";
 // Constants
 // ---------------------------------------------------------------------------
 
+/**
+ * Columns feeds read through the user's (RLS) client. ip_address and
+ * user_agent are not granted to `authenticated` (migration
+ * 20261212090000_platform_events_access_hardening); the audit feed loads them
+ * with fetchEventForensics() after its permission check.
+ */
+export const EVENT_COLUMNS =
+  "id, created_at, organization_id, branch_id, actor_user_id, actor_type, module_slug, action_key, entity_type, entity_id, target_type, target_id, metadata, event_tier, request_id";
+
 /** Multiplier above (offset + limit) to absorb projection-layer filtering. */
 const PROJECTION_BUFFER = 2;
 
@@ -115,7 +124,10 @@ export async function fetchPlatformEvents(
   // platform_events is not yet in generated DB types.
   // as any is isolated here — all callers receive PlatformEventRow[].
   // actorUserId filter applied before .limit() so the chain terminates cleanly.
-  let query = (supabase as any).from("platform_events").select("*").eq("organization_id", orgId);
+  let query = (supabase as any)
+    .from("platform_events")
+    .select(EVENT_COLUMNS)
+    .eq("organization_id", orgId);
 
   if (actorUserId) {
     query = query.eq("actor_user_id", actorUserId);
@@ -175,7 +187,7 @@ export async function fetchPersonalOrgEvents(
 
   const { data, error } = await (supabase as any)
     .from("platform_events")
-    .select("*")
+    .select(EVENT_COLUMNS)
     .eq("organization_id", orgId)
     .or(orFilter)
     .order("created_at", { ascending: false })
@@ -231,7 +243,7 @@ export async function fetchPersonalOrgNullEvents(
 
   const { data, error } = await (client as any)
     .from("platform_events")
-    .select("*")
+    .select(EVENT_COLUMNS)
     .is("organization_id", null)
     .or(orFilter)
     .order("created_at", { ascending: false })
@@ -242,6 +254,51 @@ export async function fetchPersonalOrgNullEvents(
   }
 
   return { rows: (data ?? []) as PlatformEventRow[], dbError: null };
+}
+
+// ---------------------------------------------------------------------------
+// Forensic fields for the audit feed (service-role — caller checks permission)
+// ---------------------------------------------------------------------------
+
+export type EventForensics = { ip_address: string | null; user_agent: string | null };
+
+/**
+ * Load ip_address and user_agent for the given event ids.
+ *
+ * SECURITY: only for callers that already verified audit.events.read and pass
+ * ids of events that passed projection for the active organization. The query
+ * is additionally pinned to that organization. Never throws: on failure the
+ * audit feed simply shows no IP / browser.
+ */
+export async function fetchEventForensics(
+  orgId: string,
+  ids: string[]
+): Promise<Map<string, EventForensics>> {
+  const result = new Map<string, EventForensics>();
+  if (ids.length === 0) return result;
+  try {
+    const { data, error } = await (createServiceClient() as any)
+      .from("platform_events")
+      .select("id, ip_address, user_agent")
+      .eq("organization_id", orgId)
+      .in("id", ids);
+    if (error) {
+      console.warn("[fetchEventForensics] query failed (non-fatal)", { error: error.message });
+      return result;
+    }
+    for (const row of (data ?? []) as Array<{
+      id: string;
+      ip_address: string | null;
+      user_agent: string | null;
+    }>) {
+      result.set(row.id, { ip_address: row.ip_address, user_agent: row.user_agent });
+    }
+  } catch (err) {
+    console.warn("[fetchEventForensics] threw (non-fatal)", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------

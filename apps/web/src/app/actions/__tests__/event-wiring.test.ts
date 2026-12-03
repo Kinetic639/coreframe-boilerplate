@@ -1667,8 +1667,9 @@ describe("T-SUMMARY-RENDERING: invitation event summary template rendering", () 
       user_agent: null,
     };
     const result = projectEvents({ events: [row], context: makeAuditContext(VIEWER_ID) });
-    // Template: "{{actor}} invited {{target}} to the organization" — {{target}} → ""
-    expect(result.events[0].summary).toBe(`${VIEWER_ID} invited  to the organization`);
+    // Template: "{{actor}} invited {{target}} to the organization" — {{target}} → "",
+    // and the gap it leaves collapses to one space
+    expect(result.events[0].summary).toBe(`${VIEWER_ID} invited to the organization`);
   });
 
   it("org.invitation.cancelled renders {{target}} as invitation_email when set", () => {

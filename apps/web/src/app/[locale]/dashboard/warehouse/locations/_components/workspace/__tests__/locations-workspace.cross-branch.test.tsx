@@ -34,6 +34,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 vi.mock("nuqs", () => ({
+  parseAsArrayOf: () => ({ withDefault: () => ({}) }),
   parseAsString: { withDefault: () => ({}) },
   parseAsStringLiteral: () => ({ withDefault: () => ({}) }),
   parseAsArrayOf: () => ({ withDefault: () => ({}) }),

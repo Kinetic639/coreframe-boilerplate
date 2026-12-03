@@ -12,6 +12,7 @@ import {
 } from "@/server/audit/reference-enrichment";
 import {
   fetchPlatformEvents,
+  fetchEventForensics,
   computeFetchLimit,
   validatePagination,
   validateBranchId,
@@ -94,5 +95,16 @@ export async function getAuditFeedAction(
   const ctx = await batchLoadReferences(refs);
   const enrichedEvents = applyReferenceEnrichment(result.events, ctx);
 
-  return { success: true, data: { ...result, events: enrichedEvents } };
+  // IP and browser are not readable through the user's client; load them for
+  // this page only, now that audit.events.read is confirmed.
+  const forensics = await fetchEventForensics(
+    orgId,
+    enrichedEvents.map((event) => event.id)
+  );
+  const events = enrichedEvents.map((event) => {
+    const extra = forensics.get(event.id);
+    return extra ? { ...event, ip_address: extra.ip_address, user_agent: extra.user_agent } : event;
+  });
+
+  return { success: true, data: { ...result, events } };
 }

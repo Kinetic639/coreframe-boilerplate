@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { buildClientInfo, fetchWithClientInfo, normalizeSourcePath } from "../request-source";
 
 const h = (values: Record<string, string>) => ({
@@ -101,5 +101,21 @@ describe("fetchWithClientInfo with @supabase/ssr", () => {
     await client.rpc("some_function");
 
     expect(seen).toEqual(["ambra-web; kind=test", "ambra-web; kind=test"]);
+  });
+});
+
+describe("fetchWithClientInfo request id", () => {
+  it("sends X-Request-Id when given, so writes join their events", async () => {
+    const base = vi.fn().mockResolvedValue(new Response(null));
+    await fetchWithClientInfo("ambra-web; kind=page", base, "req-123")("https://x/rest/v1/t");
+    const headers = base.mock.calls[0][1].headers as Headers;
+    expect(headers.get("X-Request-Id")).toBe("req-123");
+    expect(headers.get("X-Client-Info")).toBe("ambra-web; kind=page");
+  });
+
+  it("leaves X-Request-Id out when none is given", async () => {
+    const base = vi.fn().mockResolvedValue(new Response(null));
+    await fetchWithClientInfo("ambra-web; kind=page", base)("https://x/rest/v1/t");
+    expect((base.mock.calls[0][1].headers as Headers).has("X-Request-Id")).toBe(false);
   });
 });

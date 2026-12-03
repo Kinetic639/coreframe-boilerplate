@@ -72,11 +72,14 @@ function requestKind(headers: HeaderReader): string {
  */
 export function fetchWithClientInfo(
   clientInfo: string,
-  baseFetch: typeof fetch = fetch
+  baseFetch: typeof fetch = fetch,
+  requestId?: string
 ): typeof fetch {
   return (input, init) => {
     const headers = new Headers(init?.headers);
     headers.set("X-Client-Info", clientInfo);
+    // Read by the audit.record_changes trigger to tie writes to their events.
+    if (requestId) headers.set("X-Request-Id", requestId);
     return baseFetch(input, { ...init, headers });
   };
 }

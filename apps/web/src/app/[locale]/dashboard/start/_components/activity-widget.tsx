@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { EventCategoryIcon } from "@/components/audit/event-icons";
+import { resolveEventSummary, type EventSummaryTranslator } from "@/lib/audit/event-summary";
 import { loadHomeActivity } from "../_lib/data";
 import { activityForBranch, formatActivityDate } from "../_lib/model";
 import type { HomeCopy } from "../_lib/copy";
@@ -29,10 +30,7 @@ export async function ActivityWidget({
       ) : (
         <ol className="relative before:absolute before:bottom-3 before:left-[9px] before:top-3 before:w-px before:bg-border">
           {events.map((event) => {
-            const key = `${event.summaryKey}.${event.summaryPerspective}`;
-            const summary = t.has(key)
-              ? t(key, event.summaryParams as Parameters<typeof t>[1])
-              : event.summary;
+            const summary = resolveEventSummary(t as unknown as EventSummaryTranslator, event);
             const date = formatActivityDate(event.created_at, locale);
             return (
               <li key={event.id} className="relative flex gap-2.5 py-1.5 first:pt-0 last:pb-0">

@@ -7634,7 +7634,19 @@
     "next": "Następna",
     "pageOf": "Strona {page} z {total}",
     "ip": "IP",
-    "ua": "Przeglądarka"
+    "ua": "Przeglądarka",
+    "intent": {
+      "CREATE": "Utworzenie",
+      "UPDATE": "Zmiana",
+      "DELETE": "Usunięcie",
+      "REMOVE": "Usunięcie",
+      "ASSIGN": "Przypisanie",
+      "ACCEPT": "Akceptacja",
+      "DECLINE": "Odrzucenie",
+      "SUCCESS": "Zakończenie",
+      "FAIL": "Błąd",
+      "REQUEST": "Prośba"
+    }
   },
   "adminInvitations": {
     "inviteMemberButton": "Zaproś członka",
@@ -7830,6 +7842,355 @@
           "self": "Usunąłeś oddział {branchName}",
           "default": "{actorName} usunął oddział {branchName}",
           "audit": "{actorName} usunął oddział {branchName}"
+        }
+      }
+    },
+    "warehouse": {
+      "location": {
+        "created": {
+          "self": "Utworzyłeś lokalizację {entityLabel}",
+          "default": "{actorName} utworzył lokalizację {entityLabel}",
+          "audit": "{actorName} utworzył lokalizację {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś lokalizację {entityLabel}",
+          "default": "{actorName} zmienił lokalizację {entityLabel}",
+          "audit": "{actorName} zmienił lokalizację {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś lokalizację {entityLabel}",
+          "default": "{actorName} usunął lokalizację {entityLabel}",
+          "audit": "{actorName} usunął lokalizację {entityLabel}"
+        }
+      },
+      "inventory": {
+        "product": {
+          "created": {
+            "self": "Dodałeś produkt {entityLabel}",
+            "default": "{actorName} dodał produkt {entityLabel}",
+            "audit": "{actorName} dodał produkt {entityLabel}"
+          },
+          "updated": {
+            "self": "Zmieniłeś produkt {entityLabel}",
+            "default": "{actorName} zmienił produkt {entityLabel}",
+            "audit": "{actorName} zmienił produkt {entityLabel}"
+          },
+          "archived": {
+            "self": "Zarchiwizowałeś produkt {entityLabel}",
+            "default": "{actorName} zarchiwizował produkt {entityLabel}",
+            "audit": "{actorName} zarchiwizował produkt {entityLabel}"
+          },
+          "image": {
+            "uploaded": {
+              "self": "Dodałeś zdjęcie produktu {entityLabel}",
+              "default": "{actorName} dodał zdjęcie produktu {entityLabel}",
+              "audit": "{actorName} dodał zdjęcie produktu {entityLabel}"
+            },
+            "assigned": {
+              "self": "Przypisałeś zdjęcie do wariantu produktu {entityLabel}",
+              "default": "{actorName} przypisał zdjęcie do wariantu produktu {entityLabel}",
+              "audit": "{actorName} przypisał zdjęcie do wariantu produktu {entityLabel}"
+            }
+          },
+          "images": {
+            "updated": {
+              "self": "Zmieniłeś zdjęcia produktu {entityLabel}",
+              "default": "{actorName} zmienił zdjęcia produktu {entityLabel}",
+              "audit": "{actorName} zmienił zdjęcia produktu {entityLabel}"
+            }
+          },
+          "code": {
+            "added": {
+              "self": "Dodałeś kod {code} do produktu {entityLabel}",
+              "default": "{actorName} dodał kod {code} do produktu {entityLabel}",
+              "audit": "{actorName} dodał kod {code} do produktu {entityLabel}"
+            },
+            "removed": {
+              "self": "Usunąłeś kod {code} z produktu {entityLabel}",
+              "default": "{actorName} usunął kod {code} z produktu {entityLabel}",
+              "audit": "{actorName} usunął kod {code} z produktu {entityLabel}"
+            }
+          },
+          "groupChanged": {
+            "self": "Zmieniłeś grupę produktu {entityLabel}",
+            "default": "{actorName} zmienił grupę produktu {entityLabel}",
+            "audit": "{actorName} zmienił grupę produktu {entityLabel}"
+          }
+        },
+        "movement": {
+          "posted": {
+            "self": "Zaksięgowałeś dokument {entityLabel}",
+            "default": "{actorName} zaksięgował dokument {entityLabel}",
+            "audit": "{actorName} zaksięgował dokument {entityLabel}"
+          },
+          "reversed": {
+            "self": "Wycofałeś dokument {entityLabel}",
+            "default": "{actorName} wycofał dokument {entityLabel}",
+            "audit": "{actorName} wycofał dokument {entityLabel}"
+          }
+        },
+        "productGroup": {
+          "created": {
+            "self": "Utworzyłeś grupę produktów {entityLabel}",
+            "default": "{actorName} utworzył grupę produktów {entityLabel}",
+            "audit": "{actorName} utworzył grupę produktów {entityLabel}"
+          },
+          "updated": {
+            "self": "Zmieniłeś grupę produktów {entityLabel}",
+            "default": "{actorName} zmienił grupę produktów {entityLabel}",
+            "audit": "{actorName} zmienił grupę produktów {entityLabel}"
+          },
+          "archived": {
+            "self": "Usunąłeś grupę produktów {entityLabel}",
+            "default": "{actorName} usunął grupę produktów {entityLabel}",
+            "audit": "{actorName} usunął grupę produktów {entityLabel}"
+          }
+        },
+        "import": {
+          "completed": {
+            "self": "Zaimportowałeś produkty: {imported_products}",
+            "default": "{actorName} zaimportował produkty: {imported_products}",
+            "audit": "{actorName} zaimportował produkty: {imported_products}"
+          }
+        },
+        "export": {
+          "completed": {
+            "self": "Wyeksportowałeś produkty do pliku {file_name}",
+            "default": "{actorName} wyeksportował produkty do pliku {file_name}",
+            "audit": "{actorName} wyeksportował produkty do pliku {file_name}"
+          }
+        },
+        "settings": {
+          "unit": {
+            "created": {
+              "self": "Dodałeś jednostkę {entityLabel}",
+              "default": "{actorName} dodał jednostkę {entityLabel}",
+              "audit": "{actorName} dodał jednostkę {entityLabel}"
+            },
+            "archived": {
+              "self": "Usunąłeś jednostkę {entityLabel}",
+              "default": "{actorName} usunął jednostkę {entityLabel}",
+              "audit": "{actorName} usunął jednostkę {entityLabel}"
+            }
+          },
+          "unitConversion": {
+            "created": {
+              "self": "Dodałeś przelicznik jednostek",
+              "default": "{actorName} dodał przelicznik jednostek",
+              "audit": "{actorName} dodał przelicznik jednostek"
+            },
+            "archived": {
+              "self": "Usunąłeś przelicznik jednostek",
+              "default": "{actorName} usunął przelicznik jednostek",
+              "audit": "{actorName} usunął przelicznik jednostek"
+            }
+          },
+          "taxRate": {
+            "created": {
+              "self": "Dodałeś stawkę VAT {entityLabel}",
+              "default": "{actorName} dodał stawkę VAT {entityLabel}",
+              "audit": "{actorName} dodał stawkę VAT {entityLabel}"
+            },
+            "archived": {
+              "self": "Usunąłeś stawkę VAT {entityLabel}",
+              "default": "{actorName} usunął stawkę VAT {entityLabel}",
+              "audit": "{actorName} usunął stawkę VAT {entityLabel}"
+            }
+          },
+          "tag": {
+            "created": {
+              "self": "Dodałeś tag {entityLabel}",
+              "default": "{actorName} dodał tag {entityLabel}",
+              "audit": "{actorName} dodał tag {entityLabel}"
+            },
+            "archived": {
+              "self": "Usunąłeś tag {entityLabel}",
+              "default": "{actorName} usunął tag {entityLabel}",
+              "audit": "{actorName} usunął tag {entityLabel}"
+            }
+          },
+          "customField": {
+            "created": {
+              "self": "Dodałeś pole własne {entityLabel}",
+              "default": "{actorName} dodał pole własne {entityLabel}",
+              "audit": "{actorName} dodał pole własne {entityLabel}"
+            },
+            "updated": {
+              "self": "Zmieniłeś pole własne {entityLabel}",
+              "default": "{actorName} zmienił pole własne {entityLabel}",
+              "audit": "{actorName} zmienił pole własne {entityLabel}"
+            },
+            "archived": {
+              "self": "Usunąłeś pole własne {entityLabel}",
+              "default": "{actorName} usunął pole własne {entityLabel}",
+              "audit": "{actorName} usunął pole własne {entityLabel}"
+            }
+          },
+          "skuTemplate": {
+            "created": {
+              "self": "Dodałeś szablon SKU {entityLabel}",
+              "default": "{actorName} dodał szablon SKU {entityLabel}",
+              "audit": "{actorName} dodał szablon SKU {entityLabel}"
+            },
+            "updated": {
+              "self": "Zmieniłeś szablon SKU {entityLabel}",
+              "default": "{actorName} zmienił szablon SKU {entityLabel}",
+              "audit": "{actorName} zmienił szablon SKU {entityLabel}"
+            },
+            "archived": {
+              "self": "Usunąłeś szablon SKU {entityLabel}",
+              "default": "{actorName} usunął szablon SKU {entityLabel}",
+              "audit": "{actorName} usunął szablon SKU {entityLabel}"
+            }
+          }
+        },
+        "branchTransfer": {
+          "created": {
+            "self": "Utworzyłeś przesunięcie między oddziałami {entityLabel}",
+            "default": "{actorName} utworzył przesunięcie między oddziałami {entityLabel}",
+            "audit": "{actorName} utworzył przesunięcie między oddziałami {entityLabel}"
+          },
+          "accepted": {
+            "self": "Przyjąłeś przesunięcie {entityLabel}",
+            "default": "{actorName} przyjął przesunięcie {entityLabel}",
+            "audit": "{actorName} przyjął przesunięcie {entityLabel}"
+          },
+          "sent": {
+            "self": "Wysłałeś przesunięcie {entityLabel}",
+            "default": "{actorName} wysłał przesunięcie {entityLabel}",
+            "audit": "{actorName} wysłał przesunięcie {entityLabel}"
+          },
+          "cancelled": {
+            "self": "Anulowałeś przesunięcie {entityLabel}",
+            "default": "{actorName} anulował przesunięcie {entityLabel}",
+            "audit": "{actorName} anulował przesunięcie {entityLabel}"
+          },
+          "declined": {
+            "self": "Odrzuciłeś przesunięcie {entityLabel}",
+            "default": "{actorName} odrzucił przesunięcie {entityLabel}",
+            "audit": "{actorName} odrzucił przesunięcie {entityLabel}"
+          }
+        },
+        "countSession": {
+          "created": {
+            "self": "Rozpocząłeś inwentaryzację",
+            "default": "{actorName} rozpoczął inwentaryzację",
+            "audit": "{actorName} rozpoczął inwentaryzację"
+          },
+          "approved": {
+            "self": "Zatwierdziłeś inwentaryzację",
+            "default": "{actorName} zatwierdził inwentaryzację",
+            "audit": "{actorName} zatwierdził inwentaryzację"
+          }
+        },
+        "countLine": {
+          "updated": {
+            "self": "Zapisałeś pozycję inwentaryzacji",
+            "default": "{actorName} zapisał pozycję inwentaryzacji",
+            "audit": "{actorName} zapisał pozycję inwentaryzacji"
+          }
+        }
+      }
+    },
+    "qr": {
+      "code": {
+        "created": {
+          "self": "Utworzyłeś kod QR {entityLabel}",
+          "default": "{actorName} utworzył kod QR {entityLabel}",
+          "audit": "{actorName} utworzył kod QR {entityLabel}"
+        },
+        "assigned": {
+          "self": "Przypisałeś kod QR {entityLabel}",
+          "default": "{actorName} przypisał kod QR {entityLabel}",
+          "audit": "{actorName} przypisał kod QR {entityLabel}"
+        },
+        "revoked": {
+          "self": "Unieważniłeś kod QR {entityLabel}",
+          "default": "{actorName} unieważnił kod QR {entityLabel}",
+          "audit": "{actorName} unieważnił kod QR {entityLabel}"
+        }
+      },
+      "labels": {
+        "exported": {
+          "self": "Wydrukowałeś etykiety QR: {label_count}",
+          "default": "{actorName} wydrukował etykiety QR: {label_count}",
+          "audit": "{actorName} wydrukował etykiety QR: {label_count}"
+        }
+      }
+    },
+    "workshop": {
+      "repair_orders": {
+        "materialized": {
+          "self": "Utworzyłeś zlecenia z sesji dopasowania: {createdRepairOrders}",
+          "default": "{actorName} utworzył zlecenia z sesji dopasowania: {createdRepairOrders}",
+          "audit": "{actorName} utworzył zlecenia z sesji dopasowania: {createdRepairOrders}"
+        },
+        "materialization_failed": {
+          "self": "Nie udało się utworzyć zleceń z sesji dopasowania",
+          "default": "Nie udało się utworzyć zleceń z sesji dopasowania",
+          "audit": "Nie udało się utworzyć zleceń z sesji dopasowania"
+        },
+        "created": {
+          "self": "Utworzyłeś zlecenie {entityLabel}",
+          "default": "{actorName} utworzył zlecenie {entityLabel}",
+          "audit": "{actorName} utworzył zlecenie {entityLabel}"
+        },
+        "header_updated": {
+          "self": "Zmieniłeś dane zlecenia {entityLabel}",
+          "default": "{actorName} zmienił dane zlecenia {entityLabel}",
+          "audit": "{actorName} zmienił dane zlecenia {entityLabel}"
+        },
+        "advisor_assigned": {
+          "self": "Przypisałeś doradcę do zlecenia {entityLabel}",
+          "default": "{actorName} przypisał doradcę do zlecenia {entityLabel}",
+          "audit": "{actorName} przypisał doradcę do zlecenia {entityLabel}"
+        },
+        "status_changed": {
+          "self": "Zmieniłeś status zlecenia {entityLabel}: {previousStatus} → {newStatus}",
+          "default": "{actorName} zmienił status zlecenia {entityLabel}: {previousStatus} → {newStatus}",
+          "audit": "{actorName} zmienił status zlecenia {entityLabel}: {previousStatus} → {newStatus}"
+        },
+        "movement_attributed": {
+          "self": "Powiązałeś ruch magazynowy ({appliedQuantity}) z pozycją zlecenia",
+          "default": "{actorName} powiązał ruch magazynowy ({appliedQuantity}) z pozycją zlecenia",
+          "audit": "{actorName} powiązał ruch magazynowy ({appliedQuantity}) z pozycją zlecenia"
+        },
+        "reservation_created": {
+          "self": "Zarezerwowałeś {quantity} dla pozycji zlecenia",
+          "default": "{actorName} zarezerwował {quantity} dla pozycji zlecenia",
+          "audit": "{actorName} zarezerwował {quantity} dla pozycji zlecenia"
+        },
+        "reservation_released": {
+          "self": "Zwolniłeś rezerwację pozycji zlecenia",
+          "default": "{actorName} zwolnił rezerwację pozycji zlecenia",
+          "audit": "{actorName} zwolnił rezerwację pozycji zlecenia"
+        },
+        "allocation_created": {
+          "self": "Przydzieliłeś {quantity} do pozycji zlecenia",
+          "default": "{actorName} przydzielił {quantity} do pozycji zlecenia",
+          "audit": "{actorName} przydzielił {quantity} do pozycji zlecenia"
+        },
+        "container_created": {
+          "self": "Utworzyłeś pojemnik {code} dla zlecenia",
+          "default": "{actorName} utworzył pojemnik {code} dla zlecenia",
+          "audit": "{actorName} utworzył pojemnik {code} dla zlecenia"
+        },
+        "stock_placed_in_container": {
+          "self": "Włożyłeś {quantity} do pojemnika zlecenia",
+          "default": "{actorName} włożył {quantity} do pojemnika zlecenia",
+          "audit": "{actorName} włożył {quantity} do pojemnika zlecenia"
+        },
+        "stock_removed_from_container": {
+          "self": "Wyjąłeś {quantity} z pojemnika zlecenia",
+          "default": "{actorName} wyjął {quantity} z pojemnika zlecenia",
+          "audit": "{actorName} wyjął {quantity} z pojemnika zlecenia"
+        }
+      },
+      "matcher_session": {
+        "approved": {
+          "self": "Zatwierdziłeś sesję dopasowania",
+          "default": "{actorName} zatwierdził sesję dopasowania",
+          "audit": "{actorName} zatwierdził sesję dopasowania"
         }
       }
     }
