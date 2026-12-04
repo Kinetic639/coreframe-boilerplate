@@ -1,5 +1,29 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2026-12-04",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Dziennik aktywności i audyt pokazują teraz także: dodawanie i usuwanie załączników w zleceniach warsztatowych, pracę z kontrahentami w CRM (dodawanie, zmiany, usuwanie, logo, adresy, osoby kontaktowe) oraz zmiany osób kontaktowych (widoczne tylko dla autora i audytu, bo kontakty mogą być prywatne), a także zmiany planu i modułów dodatkowych organizacji oraz ustawień serwisu.",
+          "Dziennik aktywności i audyt pokazują teraz kolejne działania: tworzenie, zmianę i usuwanie stanowisk, przypisywanie i odbieranie stanowisk, aktywowanie i dezaktywowanie członków, porządkowanie wygasłych zaproszeń, zmiany jednostek i magazynów oddziału oraz pracę z kodami QR (generowanie, przypisywanie, odpinanie, unieważnianie, usuwanie i przywracanie kodów, ustawienia i szablony etykiet). Każdy wpis ma czytelny opis po polsku i link do odpowiedniej strony.",
+          "Dziennik aktywności i audyt pokazują teraz także pozostałe operacje magazynowe: zmiany konfiguracji (grupy i rodzaje lokalizacji, stałe produkty na lokalizacjach, dostawcy produktów, ustawienia etykiet, publiczne mapy, domyślny kontrahent), zamówienia wewnętrzne (ZW) i przesunięcia między oddziałami (MM/MMJ) wraz z dotychczasową historią, szkice i anulowanie dokumentów, zmiany wariantów produktów, sposób przyjmowania produktów, propozycje zamówień, import dokumentów, mapy magazynu oraz kolejność lokalizacji. Naprawiono też wpisy o mapach magazynu, eksporcie etykiet lokalizacji i krokach inwentaryzacji, które wcześniej nie były zapisywane.",
+          "Nowa galeria załączników w zadaniach, zgłoszeniach i zleceniach warsztatowych: duże miniatury z przyciskami pobierania, otwarcia w nowej karcie i zaznaczania w rogu. Kliknięcie otwiera podgląd pełnoekranowy, w którym widać dane pliku, można przechodzić między wszystkimi załącznikami (strzałki, miniatury, przesunięcie palcem) i przybliżać zdjęcia (kółko myszy, rozsunięcie palców, dwuklik).",
+          "Dziennik aktywności i audyt pokazują teraz także historię zadań z planowania, zgłoszeń z helpdesku (tylko dla osób z dostępem do wrażliwej aktywności), blokad towaru i rezerwacji części, razem z wcześniejszą historią. Kilka pozycji zapisanych jedną akcją (np. rezerwacja wielu części) to jeden wpis.",
+          "Galeria zdjęć na karcie towaru: kliknięcie w dowolną miniaturę otwiera podgląd pełnoekranowy od tego zdjęcia, a w podglądzie można przybliżać zdjęcia (kółko myszy, rozsunięcie palców, dwuklik, przyciski +/−) i przełączać je przesunięciem palca."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Naprawa: zaksięgowane i wycofane dokumenty magazynowe (PZ, WZ, MM, RW, KPZ i inne) znów trafiają do dziennika aktywności, niezależnie od tego, skąd zostały zaksięgowane (formularz, szybkie przyjęcie, rozlokowanie, zamówienia wewnętrzne, rezerwacje, zlecenia). Wcześniejsze dokumenty bez wpisu zostały uzupełnione.",
+          "Nowe zadanie, tworzone szybko z nagłówka lub z pełnego formularza, jest teraz domyślnie przypisane do osoby, która je tworzy. Przed zapisaniem można zmienić przypisaną osobę albo wybrać „Nikt”."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-03",
     "groups": [
