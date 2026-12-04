@@ -17,6 +17,7 @@ import {
   type ReceivingPending,
 } from "@/server/services/inventory-receiving.service";
 import { loadRulePlacement, type RulePlacement } from "@/server/loaders/product-rule-placement";
+import { withActivity } from "@/server/audit/record-activity";
 
 type Fail<E extends string = string> = { success: false; error: E };
 
@@ -170,14 +171,25 @@ export async function saveProductHandlingAction(
     if (!parsed.success) return { success: false, error: "Invalid input" };
 
     const supabase = await createClient("receiving.save-product-handling");
-    return InventoryReceivingService.saveProductSettings(supabase, {
-      organizationId: scope.orgId,
-      branchId: scope.branchId,
-      actorUserId: scope.userId,
-      productId: parsed.data.productId!,
-      handlingMode: parsed.data.handlingMode!,
-      defaultLocationId: parsed.data.defaultLocationId ?? null,
-    });
+    return withActivity(
+      InventoryReceivingService.saveProductSettings(supabase, {
+        organizationId: scope.orgId,
+        branchId: scope.branchId,
+        actorUserId: scope.userId,
+        productId: parsed.data.productId!,
+        handlingMode: parsed.data.handlingMode!,
+        defaultLocationId: parsed.data.defaultLocationId ?? null,
+      }),
+      () => ({
+        actionKey: "warehouse.inventory.product.handling_updated",
+        actorUserId: scope.userId,
+        organizationId: scope.orgId,
+        branchId: scope.branchId,
+        entityType: "inventory_product",
+        entityId: parsed.data.productId!,
+        metadata: { product_id: parsed.data.productId!, handling_mode: parsed.data.handlingMode! },
+      })
+    );
   } catch {
     return { success: false, error: "Unexpected error" };
   }

@@ -8017,6 +8017,11 @@
             "self": "You removed supplier {supplier_name} from product {entityLabel}",
             "default": "{actorName} removed supplier {supplier_name} from product {entityLabel}",
             "audit": "{actorName} removed supplier {supplier_name} from product {entityLabel}"
+          },
+          "handling_updated": {
+            "self": "You set {handling_mode, select, bulk {bulk receiving} other {standard receiving}} for product {entityLabel}",
+            "default": "{actorName} set {handling_mode, select, bulk {bulk receiving} other {standard receiving}} for product {entityLabel}",
+            "audit": "{actorName} set {handling_mode, select, bulk {bulk receiving} other {standard receiving}} for product {entityLabel}"
           }
         },
         "movement": {
@@ -8029,6 +8034,21 @@
             "self": "You reversed document {entityLabel}",
             "default": "{actorName} reversed document {entityLabel}",
             "audit": "{actorName} reversed document {entityLabel}"
+          },
+          "draft_created": {
+            "self": "You created document draft {entityLabel}",
+            "default": "{actorName} created document draft {entityLabel}",
+            "audit": "{actorName} created document draft {entityLabel}"
+          },
+          "draft_saved": {
+            "self": "You saved document draft {entityLabel}",
+            "default": "{actorName} saved document draft {entityLabel}",
+            "audit": "{actorName} saved document draft {entityLabel}"
+          },
+          "cancelled": {
+            "self": "You cancelled document {entityLabel}",
+            "default": "{actorName} cancelled document {entityLabel}",
+            "audit": "{actorName} cancelled document {entityLabel}"
           }
         },
         "productGroup": {
@@ -8205,6 +8225,39 @@
             "default": "{actorName} {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}",
             "audit": "{actorName} {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}"
           }
+        },
+        "count_session": {
+          "status_updated": {
+            "self": "You {status, select, submitted {submitted the stock count for approval} other {started counting}}",
+            "default": "{actorName} {status, select, submitted {submitted the stock count for approval} other {started counting}}",
+            "audit": "{actorName} {status, select, submitted {submitted the stock count for approval} other {started counting}}"
+          }
+        },
+        "count_line": {
+          "unexpected_added": {
+            "self": "You added an unexpected item to the stock count",
+            "default": "{actorName} added an unexpected item to the stock count",
+            "audit": "{actorName} added an unexpected item to the stock count"
+          },
+          "bulk_approved": {
+            "self": "You approved {approved_count, plural, one {# stock count line} other {# stock count lines}}",
+            "default": "{actorName} approved {approved_count, plural, one {# stock count line} other {# stock count lines}}",
+            "audit": "{actorName} approved {approved_count, plural, one {# stock count line} other {# stock count lines}}"
+          }
+        },
+        "reorder_suggestion": {
+          "updated": {
+            "self": "You {status, select, accepted {accepted the} other {ignored the}} reorder suggestion for product {entityLabel}",
+            "default": "{actorName} {status, select, accepted {accepted the} other {ignored the}} reorder suggestion for product {entityLabel}",
+            "audit": "{actorName} {status, select, accepted {accepted the} other {ignored the}} reorder suggestion for product {entityLabel}"
+          }
+        },
+        "movement_import": {
+          "items_created": {
+            "self": "You created {kind, select, units {new units} other {new products}} while importing a document ({count})",
+            "default": "{actorName} created {kind, select, units {new units} other {new products}} while importing a document ({count})",
+            "audit": "{actorName} created {kind, select, units {new units} other {new products}} while importing a document ({count})"
+          }
         }
       },
       "location_group": {
@@ -8260,6 +8313,79 @@
           "self": "{cleared, select, true {You cleared the default warehouse counterparty} other {You set the default warehouse counterparty: {entityLabel}}}",
           "default": "{actorName} {cleared, select, true {cleared the default warehouse counterparty} other {set the default warehouse counterparty: {entityLabel}}}",
           "audit": "{actorName} {cleared, select, true {cleared the default warehouse counterparty} other {set the default warehouse counterparty: {entityLabel}}}"
+        }
+      },
+      "layout": {
+        "created": {
+          "self": "You created warehouse map {entityLabel}",
+          "default": "{actorName} created warehouse map {entityLabel}",
+          "audit": "{actorName} created warehouse map {entityLabel}"
+        },
+        "updated": {
+          "self": "You changed the settings of warehouse map {entityLabel}",
+          "default": "{actorName} changed the settings of warehouse map {entityLabel}",
+          "audit": "{actorName} changed the settings of warehouse map {entityLabel}"
+        },
+        "published": {
+          "self": "You published warehouse map {entityLabel}",
+          "default": "{actorName} published warehouse map {entityLabel}",
+          "audit": "{actorName} published warehouse map {entityLabel}"
+        },
+        "unpublished": {
+          "self": "You withdrew warehouse map {entityLabel} to draft",
+          "default": "{actorName} withdrew warehouse map {entityLabel} to draft",
+          "audit": "{actorName} withdrew warehouse map {entityLabel} to draft"
+        },
+        "deleted": {
+          "self": "You deleted warehouse map {entityLabel}",
+          "default": "{actorName} deleted warehouse map {entityLabel}",
+          "audit": "{actorName} deleted warehouse map {entityLabel}"
+        },
+        "map_saved": {
+          "self": "You saved warehouse map {entityLabel} ({count, plural, one {# shape} other {# shapes}})",
+          "default": "{actorName} saved warehouse map {entityLabel} ({count, plural, one {# shape} other {# shapes}})",
+          "audit": "{actorName} saved warehouse map {entityLabel} ({count, plural, one {# shape} other {# shapes}})"
+        }
+      },
+      "location_labels": {
+        "exported": {
+          "self": "You exported {label_count, plural, one {# location label} other {# location labels}}",
+          "default": "{actorName} exported {label_count, plural, one {# location label} other {# location labels}}",
+          "audit": "{actorName} exported {label_count, plural, one {# location label} other {# location labels}}"
+        }
+      },
+      "locations": {
+        "reordered": {
+          "self": "You changed {kind, select, groups {the order of location groups} other {the order of locations}}",
+          "default": "{actorName} changed {kind, select, groups {the order of location groups} other {the order of locations}}",
+          "audit": "{actorName} changed {kind, select, groups {the order of location groups} other {the order of locations}}"
+        }
+      },
+      "internal_order": {
+        "created": {
+          "self": "You created internal order {entityLabel}",
+          "default": "{actorName} created internal order {entityLabel}",
+          "audit": "{actorName} created internal order {entityLabel}"
+        },
+        "completed": {
+          "self": "You completed internal order {entityLabel}",
+          "default": "{actorName} completed internal order {entityLabel}",
+          "audit": "{actorName} completed internal order {entityLabel}"
+        },
+        "cancelled": {
+          "self": "You cancelled internal order {entityLabel}",
+          "default": "{actorName} cancelled internal order {entityLabel}",
+          "audit": "{actorName} cancelled internal order {entityLabel}"
+        },
+        "external_number_set": {
+          "self": "You set AutoStacja number {external_number} on internal order {entityLabel}",
+          "default": "{actorName} set AutoStacja number {external_number} on internal order {entityLabel}",
+          "audit": "{actorName} set AutoStacja number {external_number} on internal order {entityLabel}"
+        },
+        "line_cancelled": {
+          "self": "You cancelled a line of internal order {entityLabel}",
+          "default": "{actorName} cancelled a line of internal order {entityLabel}",
+          "audit": "{actorName} cancelled a line of internal order {entityLabel}"
         }
       }
     },

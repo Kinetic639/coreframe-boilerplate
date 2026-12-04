@@ -39,9 +39,9 @@ import {
   normalizeListParams,
   requireActiveBranch,
   requireWarehouseContext,
-  textFromRecord,
   userIdFrom,
 } from "./action-context";
+import { recordActivity, withActivity } from "@/server/audit/record-activity";
 import {
   archiveInventoryProductSchema,
   archiveInventoryTagSchema,
@@ -126,6 +126,51 @@ import {
   movementRequiresCrmCounterparty,
 } from "@/lib/warehouse/movement-counterparty";
 import { splitByWarehouse, warehousesOf } from "@/lib/warehouse/split-by-warehouse";
+
+/** A product change made through one of its variants: one "product updated" entry. */
+async function productUpdatedActivity(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  scope: { orgId: string; userId: string | null | undefined },
+  ref: { productId?: string | null; variantId?: string | null },
+  fields: string[]
+) {
+  let productId = ref.productId ?? null;
+  if (!productId && ref.variantId) {
+    const { data } = await supabase
+      .from("inventory_variants")
+      .select("product_id")
+      .eq("id", ref.variantId)
+      .maybeSingle();
+    productId = (data as { product_id?: string } | null)?.product_id ?? null;
+  }
+  if (!productId) return null;
+  return {
+    actionKey: "warehouse.inventory.product.updated",
+    actorUserId: scope.userId ?? null,
+    organizationId: scope.orgId,
+    entityType: "inventory_product",
+    entityId: productId,
+    metadata: { product_id: productId, updated_fields: fields },
+  };
+}
+
+/** A document draft created, saved or cancelled. */
+function movementDraftActivity(
+  actionKey: string,
+  scope: { orgId: string; branchId: string | null; userId: string },
+  movementId: string,
+  movementNumber?: string | null
+) {
+  return {
+    actionKey,
+    actorUserId: scope.userId,
+    organizationId: scope.orgId,
+    branchId: scope.branchId,
+    entityType: "inventory_movement",
+    entityId: movementId,
+    metadata: { movement_id: movementId, movement_number: movementNumber || undefined },
+  };
+}
 
 export async function listInventoryProductsAction(rawInput: unknown) {
   try {
@@ -1931,7 +1976,7 @@ export async function createDraftMovementAction(rawInput: unknown) {
     ) {
       return { success: false, error: "warehouse_required" };
     }
-    return InventoryMovementsService.createDraft(
+    const created = InventoryMovementsService.createDraft(
       supabase,
       auth.context.app.activeOrgId,
       branch.branchId,
@@ -1964,6 +2009,14 @@ export async function createDraftMovementAction(rawInput: unknown) {
         idempotency_key: parsed.data.idempotency_key ?? null,
       },
       userId
+    );
+    return withActivity(created, (result) =>
+      movementDraftActivity(
+        "warehouse.inventory.movement.draft_created",
+        { orgId: auth.context.app.activeOrgId, branchId: branch.branchId, userId },
+        result.data.movement_id,
+        result.data.draft_number
+      )
     );
   } catch (error) {
     return mapUnexpected(error);
@@ -2034,7 +2087,31 @@ export async function cancelMovementAction(rawInput: unknown) {
     if (!userId) return { success: false, error: "User identity unavailable" };
 
     const supabase = await createClient("products.cancel-movement");
-    return InventoryMovementsService.cancelMovement(supabase, parsed.data.id, userId);
+    return withActivity(
+      InventoryMovementsService.cancelMovement(supabase, parsed.data.id, userId),
+      async () => {
+        const { data } = await supabase
+          .from("inventory_movement_headers")
+          .select("branch_id, document_number, draft_number")
+          .eq("id", parsed.data.id)
+          .maybeSingle();
+        const row = data as {
+          branch_id?: string | null;
+          document_number?: string | null;
+          draft_number?: string | null;
+        } | null;
+        return movementDraftActivity(
+          "warehouse.inventory.movement.cancelled",
+          {
+            orgId: auth.context.app.activeOrgId,
+            branchId: row?.branch_id ?? auth.context.app.activeBranchId ?? null,
+            userId,
+          },
+          parsed.data.id,
+          row?.document_number ?? row?.draft_number
+        );
+      }
+    );
   } catch (error) {
     return mapUnexpected(error);
   }
@@ -2255,7 +2332,7 @@ export async function removeLineFromDraftAction(rawInput: unknown) {
   }
 }
 
-export async function saveDraftMovementAction(rawInput: unknown) {
+async function saveDraftMovement(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
     if (!auth.success) return auth;
@@ -2364,8 +2441,33 @@ export async function saveDraftMovementAction(rawInput: unknown) {
   }
 }
 
+export async function saveDraftMovementAction(rawInput: unknown) {
+  const result = await saveDraftMovement(rawInput);
+  if (!result.success) return result;
+  const auth = await requireWarehouseContext();
+  if (auth.success) {
+    const movementId = (result as { data?: { movement_id?: string } }).data?.movement_id;
+    const userId = userIdFrom(auth);
+    if (movementId && userId) {
+      recordActivity(
+        movementDraftActivity(
+          "warehouse.inventory.movement.draft_saved",
+          {
+            orgId: auth.context.app.activeOrgId,
+            branchId: auth.context.app.activeBranchId ?? null,
+            userId,
+          },
+          movementId
+        )
+      );
+    }
+  }
+  return result;
+}
+
+/** Saves the draft and posts it: the posting is the entry, not the save. */
 export async function saveAndPostDraftMovementAction(rawInput: unknown) {
-  const saveResult = await saveDraftMovementAction(rawInput);
+  const saveResult = await saveDraftMovement(rawInput);
   if (!saveResult.success) return saveResult;
   const data = (saveResult as any).data as { movement_id: string };
   return finalizePostingAction({ id: data.movement_id });
@@ -2893,19 +2995,32 @@ export async function generateInventoryVariantsAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
     const userId = userIdFrom(auth);
     const supabase = await createClient("products.generate-variants");
-    return InventoryProductsService.generateVariants(supabase, auth.context.app.activeOrgId, {
-      product_id: parsed.data.product_id!,
-      variants: (parsed.data.variants ?? []).map((variant) => ({
-        sku: variant.sku!,
-        name: variant.name!,
-        option_value_ids: variant.option_value_ids ?? [],
-        barcode: variant.barcode,
-        purchase_price: variant.purchase_price,
-        sales_price: variant.sales_price,
-        price_currency: variant.price_currency,
-      })),
-      actor_user_id: userId,
-    });
+    const productId = parsed.data.product_id!;
+    const result = InventoryProductsService.generateVariants(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        product_id: parsed.data.product_id!,
+        variants: (parsed.data.variants ?? []).map((variant) => ({
+          sku: variant.sku!,
+          name: variant.name!,
+          option_value_ids: variant.option_value_ids ?? [],
+          barcode: variant.barcode,
+          purchase_price: variant.purchase_price,
+          sales_price: variant.sales_price,
+          price_currency: variant.price_currency,
+        })),
+        actor_user_id: userId,
+      }
+    );
+    return withActivity(result, () =>
+      productUpdatedActivity(
+        supabase,
+        { orgId: auth.context.app.activeOrgId, userId },
+        { productId },
+        ["variants"]
+      )
+    );
   } catch (error) {
     return mapUnexpected(error);
   }
@@ -2962,14 +3077,26 @@ export async function quickEditInventoryVariantAction(rawInput: unknown) {
 
     const userId = userIdFrom(auth);
     const supabase = await createClient("products.quick-edit-variant");
-    return InventoryProductsService.quickEditVariant(supabase, auth.context.app.activeOrgId, {
-      product_id: parsed.data.product_id,
-      variant_id: parsed.data.variant_id,
-      branch_id: auth.context.app.activeBranchId ?? null,
-      field,
-      value: stored,
-      actor_user_id: userId,
-    });
+    const result = InventoryProductsService.quickEditVariant(
+      supabase,
+      auth.context.app.activeOrgId,
+      {
+        product_id: parsed.data.product_id,
+        variant_id: parsed.data.variant_id,
+        branch_id: auth.context.app.activeBranchId ?? null,
+        field,
+        value: stored,
+        actor_user_id: userId,
+      }
+    );
+    return withActivity(result, () =>
+      productUpdatedActivity(
+        supabase,
+        { orgId: auth.context.app.activeOrgId, userId },
+        { productId: parsed.data.product_id, variantId: parsed.data.variant_id },
+        [field]
+      )
+    );
   } catch (error) {
     return mapUnexpected(error);
   }
@@ -3000,7 +3127,7 @@ export async function updateInventoryVariantAction(rawInput: unknown) {
       };
     }
 
-    return InventoryProductsService.updateVariantDetails(
+    const result = InventoryProductsService.updateVariantDetails(
       supabase,
       auth.context.app.activeOrgId,
       parsed.data.variant_id!,
@@ -3017,6 +3144,14 @@ export async function updateInventoryVariantAction(rawInput: unknown) {
         default_supplier_id: parsed.data.default_supplier_id,
         actor_user_id: userId,
       }
+    );
+    return withActivity(result, () =>
+      productUpdatedActivity(
+        supabase,
+        { orgId: auth.context.app.activeOrgId, userId },
+        { variantId: parsed.data.variant_id },
+        ["variant"]
+      )
     );
   } catch (error) {
     return mapUnexpected(error);
@@ -3042,12 +3177,20 @@ export async function updateInventoryVariantOptionsAction(rawInput: unknown) {
       .filter((option): option is { name: string; value: string } =>
         Boolean(option.name && option.value)
       );
-    return InventoryProductsService.replaceVariantOptions(
+    const result = InventoryProductsService.replaceVariantOptions(
       supabase,
       auth.context.app.activeOrgId,
       parsed.data.variant_id!,
       options,
       userId
+    );
+    return withActivity(result, () =>
+      productUpdatedActivity(
+        supabase,
+        { orgId: auth.context.app.activeOrgId, userId },
+        { variantId: parsed.data.variant_id },
+        ["variant_options"]
+      )
     );
   } catch (error) {
     return mapUnexpected(error);
@@ -3852,6 +3995,16 @@ export async function createMovementImportUnitsAction(rawInput: unknown) {
       created.push({ key: unit.key, unit: result.data });
     }
 
+    if (created.length > 0) {
+      recordActivity({
+        actionKey: "warehouse.inventory.movement_import.items_created",
+        actorUserId: userId,
+        organizationId: auth.context.app.activeOrgId,
+        entityType: "organization",
+        entityId: auth.context.app.activeOrgId,
+        metadata: { kind: "units", count: created.length },
+      });
+    }
     return { success: true, data: { created } };
   } catch (error) {
     return mapUnexpected(error);
@@ -3999,6 +4152,16 @@ export async function createMovementImportProductsAction(rawInput: unknown) {
       });
     }
 
+    if (created.length > 0) {
+      recordActivity({
+        actionKey: "warehouse.inventory.movement_import.items_created",
+        actorUserId: userId,
+        organizationId: auth.context.app.activeOrgId,
+        entityType: "organization",
+        entityId: auth.context.app.activeOrgId,
+        metadata: { kind: "products", count: created.length },
+      });
+    }
     return { success: true, data: { created } };
   } catch (error) {
     return mapUnexpected(error);
@@ -4102,21 +4265,7 @@ export async function createInventoryBranchTransferAction(rawInput: unknown) {
         actor_user_id: userId,
       }
     );
-    const transferId = textFromRecord(result.success ? result.data : null, ["transfer_id", "id"]);
-    if (result.success && transferId) {
-      await emitInventoryEvent(auth, userId, {
-        actionKey: "warehouse.inventory.branch_transfer.created",
-        entityType: "inventory_branch_transfer",
-        entityId: transferId,
-        branchId: branch.branchId,
-        metadata: {
-          transfer_id: transferId,
-          source_branch_id: branch.branchId,
-          destination_branch_id: parsed.data.destination_branch_id!,
-          line_count: parsed.data.lines?.length ?? 0,
-        },
-      });
-    }
+    // The activity entry is written by the database (20261214110000).
     return result;
   } catch (error) {
     return mapUnexpected(error);
@@ -4143,24 +4292,6 @@ export async function acceptInventoryBranchTransferAction(rawInput: unknown) {
         accepted_quantity: number;
       }> | null
     );
-    if (result.success) {
-      // IC-4 correction pass: `partial` must reflect the RPC's own
-      // result status, never the shape of the input payload -- an
-      // explicit line_acceptances payload can still fully accept every
-      // line (status='accepted'), and a NULL payload can still short-
-      // fall if sent/accepted quantities diverge some other way.
-      const resultStatus = (result.data as Record<string, unknown> | undefined)?.status;
-      await emitInventoryEvent(auth, userId, {
-        actionKey: "warehouse.inventory.branch_transfer.accepted",
-        entityType: "inventory_branch_transfer",
-        entityId: parsed.data.id!,
-        metadata: {
-          transfer_id: parsed.data.id!,
-          destination_location_id: parsed.data.destination_location_id!,
-          partial: resultStatus === "partially_accepted",
-        },
-      });
-    }
     return result;
   } catch (error) {
     return mapUnexpected(error);
@@ -4182,14 +4313,6 @@ export async function sendInventoryBranchTransferAction(rawInput: unknown) {
       parsed.data.id!,
       userId
     );
-    if (result.success) {
-      await emitInventoryEvent(auth, userId, {
-        actionKey: "warehouse.inventory.branch_transfer.sent",
-        entityType: "inventory_branch_transfer",
-        entityId: parsed.data.id!,
-        metadata: { transfer_id: parsed.data.id! },
-      });
-    }
     return result;
   } catch (error) {
     return mapUnexpected(error);
@@ -4212,17 +4335,6 @@ export async function cancelInventoryBranchTransferAction(rawInput: unknown) {
       userId,
       parsed.data.reason ?? null
     );
-    if (result.success) {
-      await emitInventoryEvent(auth, userId, {
-        actionKey: "warehouse.inventory.branch_transfer.cancelled",
-        entityType: "inventory_branch_transfer",
-        entityId: parsed.data.id!,
-        metadata: {
-          transfer_id: parsed.data.id!,
-          has_reason: Boolean(parsed.data.reason),
-        },
-      });
-    }
     return result;
   } catch (error) {
     return mapUnexpected(error);
@@ -4245,17 +4357,6 @@ export async function declineInventoryBranchTransferAction(rawInput: unknown) {
       parsed.data.decline_reason ?? null,
       userId
     );
-    if (result.success) {
-      await emitInventoryEvent(auth, userId, {
-        actionKey: "warehouse.inventory.branch_transfer.declined",
-        entityType: "inventory_branch_transfer",
-        entityId: parsed.data.id!,
-        metadata: {
-          transfer_id: parsed.data.id!,
-          has_decline_reason: Boolean(parsed.data.decline_reason),
-        },
-      });
-    }
     return result;
   } catch (error) {
     return mapUnexpected(error);

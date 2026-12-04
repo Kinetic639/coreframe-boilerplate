@@ -182,11 +182,23 @@ export async function reorderGroupsAction(rawInput: unknown) {
     }
 
     const supabase = await createClient("locations.groups.reorder-groups");
-    return WarehouseLocationGroupsService.reorderBatch(
-      supabase,
-      auth.context.app.activeOrgId,
-      auth.context.app.activeBranchId,
-      parsed.data.items as { id: string; sort_order: number }[]
+    const branchId = auth.context.app.activeBranchId;
+    return withActivity(
+      WarehouseLocationGroupsService.reorderBatch(
+        supabase,
+        auth.context.app.activeOrgId,
+        branchId,
+        parsed.data.items as { id: string; sort_order: number }[]
+      ),
+      () => ({
+        actionKey: "warehouse.locations.reordered",
+        actorUserId: auth.context.user.user?.id ?? null,
+        organizationId: auth.context.app.activeOrgId,
+        branchId,
+        entityType: "branch",
+        entityId: branchId,
+        metadata: { kind: "groups", count: parsed.data.items.length },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);

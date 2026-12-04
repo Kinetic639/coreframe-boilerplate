@@ -32,6 +32,7 @@ import {
   updateCountLineSchema,
   updateCountSessionStatusSchema,
 } from "./schemas";
+import { withActivity } from "@/server/audit/record-activity";
 
 // All reads below require WAREHOUSE_AUDITS_READ, all writes require
 // WAREHOUSE_AUDITS_MANAGE. Final posting (approveInventoryCountSessionAction)
@@ -321,8 +322,8 @@ export async function bulkApproveCountLinesAction(rawInput: unknown) {
         entityType: "inventory_count_line",
         entityId: result.data.approvedIds[0],
         metadata: {
-          approved_ids: result.data.approvedIds,
-          skipped_ids: result.data.skippedIds,
+          approved_count: result.data.approvedIds.length,
+          skipped_count: result.data.skippedIds.length,
         },
       });
     }
@@ -384,15 +385,38 @@ export async function setReorderSuggestionActionAction(rawInput: unknown) {
 
     const userId = userIdFrom(auth);
     const supabase = await createClient("counts.set-reorder-suggestion-action");
-    return await InventoryCountSessionsService.setReorderSuggestionAction(supabase, {
-      organization_id: auth.context.app.activeOrgId,
-      branch_id: branch.branchId,
-      variant_id: parsed.data.variant_id,
-      location_id: parsed.data.location_id,
-      status: parsed.data.status,
-      actor_user_id: userId,
-      count_session_id: parsed.data.count_session_id ?? null,
-    });
+    return await withActivity(
+      InventoryCountSessionsService.setReorderSuggestionAction(supabase, {
+        organization_id: auth.context.app.activeOrgId,
+        branch_id: branch.branchId,
+        variant_id: parsed.data.variant_id,
+        location_id: parsed.data.location_id,
+        status: parsed.data.status,
+        actor_user_id: userId,
+        count_session_id: parsed.data.count_session_id ?? null,
+      }),
+      async () => {
+        const { data } = await supabase
+          .from("inventory_variants")
+          .select("product_id")
+          .eq("id", parsed.data.variant_id)
+          .maybeSingle();
+        const productId = (data as { product_id?: string } | null)?.product_id;
+        return {
+          actionKey: "warehouse.inventory.reorder_suggestion.updated",
+          actorUserId: userId,
+          organizationId: auth.context.app.activeOrgId,
+          branchId: branch.branchId,
+          entityType: productId ? "inventory_product" : "inventory_variant",
+          entityId: productId ?? parsed.data.variant_id,
+          metadata: {
+            variant_id: parsed.data.variant_id,
+            product_id: productId,
+            status: parsed.data.status,
+          },
+        };
+      }
+    );
   } catch (error) {
     return mapUnexpected(error);
   }
