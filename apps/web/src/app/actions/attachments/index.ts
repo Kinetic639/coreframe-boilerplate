@@ -17,6 +17,7 @@ import {
   type UploadedAttachmentFile,
 } from "@/server/services/attachments.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
+import { recordActivity } from "@/server/audit/record-activity";
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -29,6 +30,47 @@ async function getAuthedContext() {
   } = await getAuthUser();
   if (!user) return null;
   return { supabase, context, userId: user.id, orgId: context.app.activeOrgId };
+}
+
+type Ctx = NonNullable<Awaited<ReturnType<typeof getAuthedContext>>>;
+
+async function repairOrderBranch(ctx: Ctx, repairOrderId: string): Promise<string | null> {
+  try {
+    const { data } = await ctx.supabase
+      .from("repair_orders")
+      .select("branch_id")
+      .eq("id", repairOrderId)
+      .maybeSingle();
+    return (data as { branch_id: string | null } | null)?.branch_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Activity entry for files added to a target. Only repair orders: chat files
+ * are private, and helpdesk and planning keep their own module history.
+ */
+async function recordAttachmentsAdded(
+  ctx: Ctx,
+  target: ListAttachmentsInput,
+  result: ActionResult<AppAttachment[]>
+): Promise<void> {
+  if (!result.success || result.data.length === 0) return;
+  if (target.targetType !== "workshop.repair_order") return;
+  recordActivity({
+    actionKey: "workshop.attachments.added",
+    actorUserId: ctx.userId,
+    organizationId: ctx.orgId,
+    branchId: await repairOrderBranch(ctx, target.targetId),
+    entityType: "repair_order",
+    entityId: target.targetId,
+    metadata: {
+      count: result.data.length,
+      file_name: result.data[0].file_name,
+      file_names: result.data.map((a) => a.file_name),
+    },
+  });
 }
 
 function firstZodError(error: { issues?: Array<{ message: string }>; message: string }): string {
@@ -101,13 +143,15 @@ export async function uploadAttachmentsAction(
     const files = filesFromFormData(formData);
     if (files.length === 0) return { success: false, error: "No files selected" };
 
-    return AttachmentsService.uploadForTarget(
+    const result = await AttachmentsService.uploadForTarget(
       ctx.supabase,
       ctx.orgId,
       ctx.userId,
       parsed.data,
       files
     );
+    await recordAttachmentsAdded(ctx, parsed.data, result);
+    return result;
   } catch (error) {
     console.error("[uploadAttachmentsAction] Unexpected error", error);
     return { success: false, error: "Unexpected error" };
@@ -135,13 +179,15 @@ export async function registerAttachmentsAction(
     }
 
     const { files, ...target } = parsed.data;
-    return AttachmentsService.registerUploaded(
+    const result = await AttachmentsService.registerUploaded(
       ctx.supabase,
       ctx.orgId,
       ctx.userId,
       target as ListAttachmentsInput,
       files as UploadedAttachmentFile[]
     );
+    await recordAttachmentsAdded(ctx, target as ListAttachmentsInput, result);
+    return result;
   } catch (error) {
     console.error("[registerAttachmentsAction] Unexpected error", error);
     return { success: false, error: "Unexpected error" };
@@ -158,12 +204,35 @@ export async function deleteAttachmentAction(
     const ctx = await getAuthedContext();
     if (!ctx) return { success: false, error: "Unauthorized" };
 
-    return AttachmentsService.softDelete(
+    const before = await ctx.supabase
+      .from("app_attachments")
+      .select("target_type, target_id, file_name")
+      .eq("id", parsed.data.attachmentId)
+      .eq("org_id", ctx.orgId)
+      .maybeSingle()
+      .then(
+        ({ data }) => data,
+        () => null
+      );
+    const result = await AttachmentsService.softDelete(
       ctx.supabase,
       ctx.orgId,
       ctx.userId,
       parsed.data.attachmentId
     );
+    const row = before as { target_type: string; target_id: string; file_name: string } | null;
+    if (result.success && row?.target_type === "workshop.repair_order") {
+      recordActivity({
+        actionKey: "workshop.attachment.deleted",
+        actorUserId: ctx.userId,
+        organizationId: ctx.orgId,
+        branchId: await repairOrderBranch(ctx, row.target_id),
+        entityType: "repair_order",
+        entityId: row.target_id,
+        metadata: { file_name: row.file_name, attachment_id: parsed.data.attachmentId },
+      });
+    }
+    return result;
   } catch (error) {
     console.error("[deleteAttachmentAction] Unexpected error", error);
     return { success: false, error: "Unexpected error" };

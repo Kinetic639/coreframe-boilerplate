@@ -16,6 +16,7 @@ import {
 } from "@/lib/constants/permissions";
 import { EmailService } from "@/server/services/email.service";
 import { eventService } from "@/server/services/event.service";
+import { withActivity } from "@/server/audit/record-activity";
 import { headers } from "next/headers";
 import { getTrustedRequestOrigin } from "@/lib/urls";
 import { bumpDashboardContextVersion } from "@/server/loaders/v2/load-dashboard-context-rpc.v2";
@@ -440,7 +441,21 @@ export async function cleanupExpiredInvitationsAction() {
     const canCancel = checkPermission(context.user.permissionSnapshot, INVITES_CANCEL);
     if (!canCancel) return { success: false, error: "Unauthorized" };
 
-    return await OrgInvitationsService.cleanupExpiredInvitations(supabase, context.app.activeOrgId);
+    const orgId = context.app.activeOrgId;
+    return await withActivity(
+      OrgInvitationsService.cleanupExpiredInvitations(supabase, orgId),
+      ({ data }) =>
+        data > 0
+          ? {
+              actionKey: "org.invitations.expired_cleaned",
+              actorUserId: context.user.user.id,
+              organizationId: orgId,
+              entityType: "organization",
+              entityId: orgId,
+              metadata: { count: data },
+            }
+          : null
+    );
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };

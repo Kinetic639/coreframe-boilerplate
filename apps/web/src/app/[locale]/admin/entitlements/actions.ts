@@ -12,6 +12,22 @@ import {
   isAdminActionError,
 } from "./schemas";
 import { enforceAdminAccess } from "./actions.server";
+import { recordActivity } from "@/server/audit/record-activity";
+
+function recordPlanChange(
+  ctx: { orgId: string; userId: string },
+  actionKey: string,
+  metadata: Record<string, unknown> = {}
+): void {
+  recordActivity({
+    actionKey,
+    actorUserId: ctx.userId,
+    organizationId: ctx.orgId,
+    entityType: "organization",
+    entityId: ctx.orgId,
+    metadata,
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Result type (only type export — safe for client import)
@@ -33,6 +49,7 @@ export async function actionSwitchPlan(planName: string): Promise<ActionResult> 
     const ctx = await enforceAdminAccess();
     orgId = ctx.orgId;
     await EntitlementsAdminService.switchPlan(ctx.supabase, ctx.orgId, parsed.data);
+    recordPlanChange(ctx, "org.plan.changed", { plan: parsed.data });
     revalidatePath(ADMIN_PATH, "page");
     return { ok: true };
   } catch (error) {
@@ -55,6 +72,7 @@ export async function actionAddModuleAddon(moduleSlug: string): Promise<ActionRe
     const ctx = await enforceAdminAccess();
     orgId = ctx.orgId;
     await EntitlementsAdminService.addModuleAddon(ctx.supabase, ctx.orgId, parsed.data);
+    recordPlanChange(ctx, "org.module_addon.added", { module: parsed.data });
     revalidatePath(ADMIN_PATH, "page");
     return { ok: true };
   } catch (error) {
@@ -77,6 +95,7 @@ export async function actionRemoveModuleAddon(moduleSlug: string): Promise<Actio
     const ctx = await enforceAdminAccess();
     orgId = ctx.orgId;
     await EntitlementsAdminService.removeModuleAddon(ctx.supabase, ctx.orgId, parsed.data);
+    recordPlanChange(ctx, "org.module_addon.removed", { module: parsed.data });
     revalidatePath(ADMIN_PATH, "page");
     return { ok: true };
   } catch (error) {
@@ -112,6 +131,10 @@ export async function actionSetLimitOverride(
       keyParsed.data,
       valueParsed.data
     );
+    recordPlanChange(ctx, "org.limit_override.set", {
+      limit_key: keyParsed.data,
+      value: valueParsed.data,
+    });
     revalidatePath(ADMIN_PATH, "page");
     return { ok: true };
   } catch (error) {
@@ -129,6 +152,7 @@ export async function actionResetToFree(): Promise<ActionResult> {
     const ctx = await enforceAdminAccess();
     orgId = ctx.orgId;
     await EntitlementsAdminService.resetToFree(ctx.supabase, ctx.orgId);
+    recordPlanChange(ctx, "org.plan.reset");
     revalidatePath(ADMIN_PATH, "page");
     return { ok: true };
   } catch (error) {

@@ -20,6 +20,42 @@ import "server-only";
 import { z } from "zod";
 import type { EventRegistryEntry } from "./types";
 
+type ActivityEntryInput = Pick<
+  EventRegistryEntry,
+  "actionKey" | "moduleSlug" | "category" | "intent" | "description" | "metadataSchema"
+> &
+  Partial<Pick<EventRegistryEntry, "scope" | "selfVisible" | "visibilityClass" | "iconKey">> & {
+    summaryTemplate?: string;
+  };
+
+/**
+ * Registry entry for an everyday user action (stage 4b): baseline tier,
+ * visible to the actor and to org-activity readers. The text lives in
+ * the translations under `events.<actionKey>`.
+ */
+function activity(input: ActivityEntryInput): EventRegistryEntry {
+  const visibilityClass = input.visibilityClass ?? "org_activity";
+  return {
+    eventTier: "baseline",
+    summaryTemplate: input.summaryTemplate ?? `{{actor}}: ${input.description}`,
+    i18nKey: `events.${input.actionKey}`,
+    scope: input.scope ?? "organization",
+    actorVisible: true,
+    selfVisible: input.selfVisible ?? false,
+    visibilityClass,
+    visibleTo:
+      visibilityClass === "org_activity"
+        ? ["self", "org_member", "org_admin", "auditor"]
+        : ["self", "org_admin", "auditor"],
+    sensitiveFields: [],
+    ...input,
+  };
+}
+
+const named = z.object({ name: z.string() });
+const coded = z.object({ code: z.string(), name: z.string().nullable().optional() });
+const counted = z.object({ count: z.number().int().nonnegative() });
+
 // ---------------------------------------------------------------------------
 // Registry map
 // ---------------------------------------------------------------------------
@@ -715,6 +751,7 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
       movement_id: z.string().uuid(),
       movement_number: z.string(),
       status: z.string(),
+      movement_type_code: z.string().nullable().optional(),
     }),
     summaryTemplate: "Posted inventory movement {{movement_number}}",
     scope: "branch",
@@ -737,6 +774,7 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
       movement_id: z.string().uuid(),
       movement_number: z.string(),
       status: z.string(),
+      movement_type_code: z.string().nullable().optional(),
     }),
     summaryTemplate: "Reversed inventory movement {{movement_number}}",
     scope: "branch",
@@ -1510,6 +1548,8 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
       target_type: z.string(),
       target_id: z.string().uuid(),
       branch_id: z.string().uuid().nullable().optional(),
+      token_prefix: z.string().optional(),
+      label: z.string().nullable().optional(),
     }),
     summaryTemplate: "Assigned QR code to {{target_type}}",
     scope: "branch",
@@ -1531,6 +1571,8 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
     metadataSchema: z.object({
       qr_code_id: z.string().uuid(),
       revocation_reason: z.string().nullable().optional(),
+      token_prefix: z.string().optional(),
+      label: z.string().nullable().optional(),
     }),
     summaryTemplate: "Revoked QR code",
     scope: "organization",
@@ -1918,6 +1960,414 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
     visibleTo: ["org_member", "org_admin", "auditor"],
     sensitiveFields: [],
   },
+
+  // -------------------------------------------------------------------------
+  // Stage 4b — organization structure
+  // -------------------------------------------------------------------------
+
+  "org.position.created": activity({
+    actionKey: "org.position.created",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "CREATE",
+    description: "A position was created",
+    metadataSchema: named,
+  }),
+  "org.position.updated": activity({
+    actionKey: "org.position.updated",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "A position was updated",
+    metadataSchema: named.extend({ updated_fields: z.array(z.string()).optional() }),
+  }),
+  "org.position.deleted": activity({
+    actionKey: "org.position.deleted",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "DELETE",
+    description: "A position was deleted",
+    metadataSchema: named,
+  }),
+  "org.position.assigned": activity({
+    actionKey: "org.position.assigned",
+    moduleSlug: "organization-management",
+    category: "MEMBERSHIP",
+    intent: "ASSIGN",
+    description: "A member was given a position",
+    metadataSchema: named.extend({ branch_id: z.string().uuid().nullable().optional() }),
+    selfVisible: true,
+  }),
+  "org.position.unassigned": activity({
+    actionKey: "org.position.unassigned",
+    moduleSlug: "organization-management",
+    category: "MEMBERSHIP",
+    intent: "REMOVE",
+    description: "A member's position was taken away",
+    metadataSchema: named,
+    selfVisible: true,
+  }),
+  "org.member.activated": activity({
+    actionKey: "org.member.activated",
+    moduleSlug: "organization-management",
+    category: "MEMBERSHIP",
+    intent: "UPDATE",
+    description: "A member was activated",
+    metadataSchema: z.object({ status: z.literal("active").optional() }),
+    selfVisible: true,
+    visibilityClass: "org_sensitive",
+  }),
+  "org.member.deactivated": activity({
+    actionKey: "org.member.deactivated",
+    moduleSlug: "organization-management",
+    category: "MEMBERSHIP",
+    intent: "UPDATE",
+    description: "A member was deactivated",
+    metadataSchema: z.object({ status: z.literal("inactive").optional() }),
+    selfVisible: true,
+    visibilityClass: "org_sensitive",
+  }),
+  "org.invitations.expired_cleaned": activity({
+    actionKey: "org.invitations.expired_cleaned",
+    moduleSlug: "organization-management",
+    category: "INVITATION",
+    intent: "DELETE",
+    description: "Expired invitations were cleaned up",
+    metadataSchema: counted,
+    visibilityClass: "org_sensitive",
+  }),
+  "org.unit.created": activity({
+    actionKey: "org.unit.created",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "CREATE",
+    description: "An organizational unit was added to a branch",
+    metadataSchema: coded,
+    scope: "branch",
+  }),
+  "org.unit.updated": activity({
+    actionKey: "org.unit.updated",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "An organizational unit was updated",
+    metadataSchema: coded,
+    scope: "branch",
+  }),
+  "org.unit.deleted": activity({
+    actionKey: "org.unit.deleted",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "DELETE",
+    description: "An organizational unit was removed",
+    metadataSchema: coded,
+    scope: "branch",
+  }),
+  "org.unit.default_warehouse_changed": activity({
+    actionKey: "org.unit.default_warehouse_changed",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "The default warehouse of a unit was changed",
+    metadataSchema: coded.extend({ warehouse_id: z.string().uuid().nullable().optional() }),
+    scope: "branch",
+  }),
+  "org.unit_warehouse.created": activity({
+    actionKey: "org.unit_warehouse.created",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "CREATE",
+    description: "A warehouse was added to a unit",
+    metadataSchema: coded,
+    scope: "branch",
+  }),
+  "org.unit_warehouse.updated": activity({
+    actionKey: "org.unit_warehouse.updated",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "A unit warehouse was updated",
+    metadataSchema: coded,
+    scope: "branch",
+  }),
+  "org.unit_warehouse.deleted": activity({
+    actionKey: "org.unit_warehouse.deleted",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "DELETE",
+    description: "A unit warehouse was removed",
+    metadataSchema: coded,
+    scope: "branch",
+  }),
+
+  // -------------------------------------------------------------------------
+  // Stage 4b — QR codes
+  // -------------------------------------------------------------------------
+
+  "qr.codes.batch_created": activity({
+    actionKey: "qr.codes.batch_created",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "CREATE",
+    description: "A batch of QR codes was generated",
+    metadataSchema: counted.extend({ label_prefix: z.string().nullable().optional() }),
+  }),
+  "qr.code.unassigned": activity({
+    actionKey: "qr.code.unassigned",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "REMOVE",
+    description: "A QR code was detached from its target",
+    metadataSchema: z.object({
+      qr_code_id: z.string().uuid(),
+      token_prefix: z.string(),
+      label: z.string().nullable().optional(),
+      target_type: z.string().optional(),
+      target_id: z.string().optional(),
+      revocation_reason: z.string().nullable().optional(),
+    }),
+    scope: "branch",
+  }),
+  "qr.codes.deleted": activity({
+    actionKey: "qr.codes.deleted",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "DELETE",
+    description: "QR codes were deleted",
+    metadataSchema: counted,
+  }),
+  "qr.codes.restored": activity({
+    actionKey: "qr.codes.restored",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "UPDATE",
+    description: "Expired QR codes were restored",
+    metadataSchema: counted,
+  }),
+  "qr.settings.updated": activity({
+    actionKey: "qr.settings.updated",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "UPDATE",
+    description: "QR settings were changed",
+    metadataSchema: z.object({ unused_expiry_days: z.number().int() }),
+  }),
+  "qr.label_template.created": activity({
+    actionKey: "qr.label_template.created",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "CREATE",
+    description: "A label template was created",
+    metadataSchema: named,
+  }),
+  "qr.label_template.updated": activity({
+    actionKey: "qr.label_template.updated",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "UPDATE",
+    description: "A label template was updated",
+    metadataSchema: named,
+  }),
+  "qr.label_template.duplicated": activity({
+    actionKey: "qr.label_template.duplicated",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "CREATE",
+    description: "A label template was duplicated",
+    metadataSchema: named.extend({ source_name: z.string().optional() }),
+  }),
+  "qr.label_template.deleted": activity({
+    actionKey: "qr.label_template.deleted",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "DELETE",
+    description: "A label template was deleted",
+    metadataSchema: named,
+  }),
+  "qr.label_template.default_set": activity({
+    actionKey: "qr.label_template.default_set",
+    moduleSlug: "qr",
+    category: "QR",
+    intent: "UPDATE",
+    description: "A label template became the default",
+    metadataSchema: named,
+  }),
+
+  // -------------------------------------------------------------------------
+  // Stage 4b — attachments, CRM, plan and site settings
+  // -------------------------------------------------------------------------
+
+  "workshop.attachments.added": activity({
+    actionKey: "workshop.attachments.added",
+    moduleSlug: "workshop",
+    category: "DATA",
+    intent: "CREATE",
+    description: "Files were attached to a repair order",
+    metadataSchema: counted.extend({
+      file_name: z.string(),
+      file_names: z.array(z.string()).optional(),
+      zlNumber: z.string().nullable().optional(),
+    }),
+    scope: "branch",
+  }),
+  "workshop.attachment.deleted": activity({
+    actionKey: "workshop.attachment.deleted",
+    moduleSlug: "workshop",
+    category: "DATA",
+    intent: "DELETE",
+    description: "An attachment was removed from a repair order",
+    metadataSchema: z.object({
+      file_name: z.string(),
+      attachment_id: z.string().uuid().optional(),
+      zlNumber: z.string().nullable().optional(),
+    }),
+    scope: "branch",
+  }),
+  "crm.party.created": activity({
+    actionKey: "crm.party.created",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "CREATE",
+    description: "A contractor was added",
+    metadataSchema: named,
+  }),
+  "crm.party.updated": activity({
+    actionKey: "crm.party.updated",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A contractor was updated",
+    metadataSchema: named.extend({ updated_fields: z.array(z.string()).optional() }),
+  }),
+  "crm.party.deleted": activity({
+    actionKey: "crm.party.deleted",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "DELETE",
+    description: "A contractor was deleted",
+    metadataSchema: named,
+  }),
+  "crm.party.contact_linked": activity({
+    actionKey: "crm.party.contact_linked",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "ASSIGN",
+    description: "A contact person was linked to a contractor",
+    metadataSchema: named.extend({
+      contact_name: z.string(),
+      contact_id: z.string().uuid().optional(),
+    }),
+  }),
+  "crm.party.contact_unlinked": activity({
+    actionKey: "crm.party.contact_unlinked",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "REMOVE",
+    description: "A contact person was unlinked from a contractor",
+    metadataSchema: named.extend({
+      contact_name: z.string(),
+      contact_id: z.string().uuid().optional(),
+    }),
+  }),
+  "crm.party.address_added": activity({
+    actionKey: "crm.party.address_added",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "CREATE",
+    description: "An address was added to a contractor",
+    metadataSchema: named.extend({ address_type: z.string().optional() }),
+  }),
+  "crm.party.address_deleted": activity({
+    actionKey: "crm.party.address_deleted",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "DELETE",
+    description: "An address was removed from a contractor",
+    metadataSchema: named.extend({ address_type: z.string().optional() }),
+  }),
+  // Contacts can be private: only their author and auditors see these.
+  "crm.contact.created": activity({
+    actionKey: "crm.contact.created",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "CREATE",
+    description: "A contact person was added",
+    metadataSchema: named.extend({ visibility_scope: z.string().optional() }),
+    visibilityClass: "audit",
+  }),
+  "crm.contact.updated": activity({
+    actionKey: "crm.contact.updated",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A contact person was updated",
+    metadataSchema: named.extend({ updated_fields: z.array(z.string()).optional() }),
+    visibilityClass: "audit",
+  }),
+  "crm.contact.deleted": activity({
+    actionKey: "crm.contact.deleted",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "DELETE",
+    description: "A contact person was deleted",
+    metadataSchema: named,
+    visibilityClass: "audit",
+  }),
+  "org.plan.changed": activity({
+    actionKey: "org.plan.changed",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "The organization's plan was changed",
+    metadataSchema: z.object({ plan: z.string() }),
+    visibilityClass: "org_sensitive",
+  }),
+  "org.module_addon.added": activity({
+    actionKey: "org.module_addon.added",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "CREATE",
+    description: "A module add-on was enabled",
+    metadataSchema: z.object({ module: z.string() }),
+    visibilityClass: "org_sensitive",
+  }),
+  "org.module_addon.removed": activity({
+    actionKey: "org.module_addon.removed",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "DELETE",
+    description: "A module add-on was disabled",
+    metadataSchema: z.object({ module: z.string() }),
+    visibilityClass: "org_sensitive",
+  }),
+  "org.limit_override.set": activity({
+    actionKey: "org.limit_override.set",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "A plan limit was overridden",
+    metadataSchema: z.object({ limit_key: z.string(), value: z.union([z.number(), z.string()]) }),
+    visibilityClass: "org_sensitive",
+  }),
+  "org.plan.reset": activity({
+    actionKey: "org.plan.reset",
+    moduleSlug: "organization-management",
+    category: "ORGANIZATION",
+    intent: "UPDATE",
+    description: "The organization was reset to the free plan",
+    metadataSchema: z.object({}),
+    visibilityClass: "org_sensitive",
+  }),
+  "platform.site_settings.updated": activity({
+    actionKey: "platform.site_settings.updated",
+    moduleSlug: "audit",
+    category: "SYSTEM",
+    intent: "UPDATE",
+    description: "Site settings were changed",
+    metadataSchema: z.object({ updated_fields: z.array(z.string()) }),
+    scope: "platform",
+    visibilityClass: "audit",
+  }),
 };
 
 // ---------------------------------------------------------------------------

@@ -40,6 +40,9 @@ import { QrCodesService, QrAssignmentsService, QR_ASSIGN_ERRORS } from "../qr.se
 import type { QrCode, QrAssignment } from "../qr.service";
 import type { PermissionSnapshot } from "@/lib/types/permissions";
 
+const recordActivity = vi.hoisted(() => vi.fn());
+vi.mock("@/server/audit/record-activity", () => ({ recordActivity }));
+
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------

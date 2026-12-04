@@ -7675,7 +7675,8 @@
         "warehouse": "Magazyn",
         "qr": "Kody QR",
         "workshop": "Warsztat",
-        "audit": "Audyt"
+        "audit": "Audyt",
+        "crm": "CRM"
       }
     },
     "csv": {
@@ -7829,6 +7830,16 @@
           "self": "Usunąłeś rolę {roleName} od użytkownika {targetName}",
           "default": "{actorName} usunął rolę {roleName} od użytkownika {targetName}",
           "audit": "{actorName} usunął rolę {roleName} od {targetName}"
+        },
+        "activated": {
+          "self": "Aktywowałeś konto członka {targetName}",
+          "default": "{actorName} aktywował konto członka {targetName}",
+          "audit": "{actorName} aktywował konto członka {targetName}"
+        },
+        "deactivated": {
+          "self": "Dezaktywowałeś konto członka {targetName}",
+          "default": "{actorName} dezaktywował konto członka {targetName}",
+          "audit": "{actorName} dezaktywował konto członka {targetName}"
         }
       },
       "invitation": {
@@ -7885,6 +7896,110 @@
           "self": "Usunąłeś oddział {branchName}",
           "default": "{actorName} usunął oddział {branchName}",
           "audit": "{actorName} usunął oddział {branchName}"
+        }
+      },
+      "position": {
+        "created": {
+          "self": "Utworzyłeś stanowisko {entityLabel}",
+          "default": "{actorName} utworzył stanowisko {entityLabel}",
+          "audit": "{actorName} utworzył stanowisko {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś stanowisko {entityLabel}",
+          "default": "{actorName} zmienił stanowisko {entityLabel}",
+          "audit": "{actorName} zmienił stanowisko {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś stanowisko {entityLabel}",
+          "default": "{actorName} usunął stanowisko {entityLabel}",
+          "audit": "{actorName} usunął stanowisko {entityLabel}"
+        },
+        "assigned": {
+          "self": "Przypisałeś stanowisko {entityLabel} użytkownikowi {targetName}",
+          "default": "{actorName} przypisał stanowisko {entityLabel} użytkownikowi {targetName}",
+          "audit": "{actorName} przypisał stanowisko {entityLabel} użytkownikowi {targetName}"
+        },
+        "unassigned": {
+          "self": "Odebrałeś stanowisko {entityLabel} użytkownikowi {targetName}",
+          "default": "{actorName} odebrał stanowisko {entityLabel} użytkownikowi {targetName}",
+          "audit": "{actorName} odebrał stanowisko {entityLabel} użytkownikowi {targetName}"
+        }
+      },
+      "invitations": {
+        "expired_cleaned": {
+          "self": "Usunąłeś wygasłe zaproszenia: {count}",
+          "default": "{actorName} usunął wygasłe zaproszenia: {count}",
+          "audit": "{actorName} usunął wygasłe zaproszenia: {count}"
+        }
+      },
+      "unit": {
+        "created": {
+          "self": "Dodałeś jednostkę {entityLabel}",
+          "default": "{actorName} dodał jednostkę {entityLabel}",
+          "audit": "{actorName} dodał jednostkę {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś jednostkę {entityLabel}",
+          "default": "{actorName} zmienił jednostkę {entityLabel}",
+          "audit": "{actorName} zmienił jednostkę {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś jednostkę {entityLabel}",
+          "default": "{actorName} usunął jednostkę {entityLabel}",
+          "audit": "{actorName} usunął jednostkę {entityLabel}"
+        },
+        "default_warehouse_changed": {
+          "self": "Zmieniłeś domyślny magazyn jednostki {entityLabel}",
+          "default": "{actorName} zmienił domyślny magazyn jednostki {entityLabel}",
+          "audit": "{actorName} zmienił domyślny magazyn jednostki {entityLabel}"
+        }
+      },
+      "unit_warehouse": {
+        "created": {
+          "self": "Dodałeś magazyn {entityLabel}",
+          "default": "{actorName} dodał magazyn {entityLabel}",
+          "audit": "{actorName} dodał magazyn {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś magazyn {entityLabel}",
+          "default": "{actorName} zmienił magazyn {entityLabel}",
+          "audit": "{actorName} zmienił magazyn {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś magazyn {entityLabel}",
+          "default": "{actorName} usunął magazyn {entityLabel}",
+          "audit": "{actorName} usunął magazyn {entityLabel}"
+        }
+      },
+      "plan": {
+        "changed": {
+          "self": "Zmieniłeś plan organizacji na {plan}",
+          "default": "{actorName} zmienił plan organizacji na {plan}",
+          "audit": "{actorName} zmienił plan organizacji na {plan}"
+        },
+        "reset": {
+          "self": "Przywróciłeś darmowy plan organizacji",
+          "default": "{actorName} przywrócił darmowy plan organizacji",
+          "audit": "{actorName} przywrócił darmowy plan organizacji"
+        }
+      },
+      "module_addon": {
+        "added": {
+          "self": "Włączyłeś dodatkowy moduł {module}",
+          "default": "{actorName} włączył dodatkowy moduł {module}",
+          "audit": "{actorName} włączył dodatkowy moduł {module}"
+        },
+        "removed": {
+          "self": "Wyłączyłeś dodatkowy moduł {module}",
+          "default": "{actorName} wyłączył dodatkowy moduł {module}",
+          "audit": "{actorName} wyłączył dodatkowy moduł {module}"
+        }
+      },
+      "limit_override": {
+        "set": {
+          "self": "Ustawiłeś limit {limit_key} na {value}",
+          "default": "{actorName} ustawił limit {limit_key} na {value}",
+          "audit": "{actorName} ustawił limit {limit_key} na {value}"
         }
       }
     },
@@ -8151,6 +8266,11 @@
           "self": "Unieważniłeś kod QR {entityLabel}",
           "default": "{actorName} unieważnił kod QR {entityLabel}",
           "audit": "{actorName} unieważnił kod QR {entityLabel}"
+        },
+        "unassigned": {
+          "self": "Odpiąłeś kod QR {entityLabel}",
+          "default": "{actorName} odpiął kod QR {entityLabel}",
+          "audit": "{actorName} odpiął kod QR {entityLabel}"
         }
       },
       "labels": {
@@ -8158,6 +8278,57 @@
           "self": "Wydrukowałeś etykiety QR: {label_count}",
           "default": "{actorName} wydrukował etykiety QR: {label_count}",
           "audit": "{actorName} wydrukował etykiety QR: {label_count}"
+        }
+      },
+      "codes": {
+        "batch_created": {
+          "self": "Wygenerowałeś {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "default": "{actorName} wygenerował {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "audit": "{actorName} wygenerował {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}"
+        },
+        "deleted": {
+          "self": "Usunąłeś {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "default": "{actorName} usunął {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "audit": "{actorName} usunął {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}"
+        },
+        "restored": {
+          "self": "Przywróciłeś {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "default": "{actorName} przywrócił {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "audit": "{actorName} przywrócił {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}"
+        }
+      },
+      "settings": {
+        "updated": {
+          "self": "Zmieniłeś ustawienia kodów QR (wygaszanie po {unused_expiry_days} dniach)",
+          "default": "{actorName} zmienił ustawienia kodów QR (wygaszanie po {unused_expiry_days} dniach)",
+          "audit": "{actorName} zmienił ustawienia kodów QR (wygaszanie po {unused_expiry_days} dniach)"
+        }
+      },
+      "label_template": {
+        "created": {
+          "self": "Utworzyłeś szablon etykiety {entityLabel}",
+          "default": "{actorName} utworzył szablon etykiety {entityLabel}",
+          "audit": "{actorName} utworzył szablon etykiety {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś szablon etykiety {entityLabel}",
+          "default": "{actorName} zmienił szablon etykiety {entityLabel}",
+          "audit": "{actorName} zmienił szablon etykiety {entityLabel}"
+        },
+        "duplicated": {
+          "self": "Skopiowałeś szablon etykiety jako {entityLabel}",
+          "default": "{actorName} skopiował szablon etykiety jako {entityLabel}",
+          "audit": "{actorName} skopiował szablon etykiety jako {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś szablon etykiety {entityLabel}",
+          "default": "{actorName} usunął szablon etykiety {entityLabel}",
+          "audit": "{actorName} usunął szablon etykiety {entityLabel}"
+        },
+        "default_set": {
+          "self": "Ustawiłeś domyślny szablon etykiety {entityLabel}",
+          "default": "{actorName} ustawił domyślny szablon etykiety {entityLabel}",
+          "audit": "{actorName} ustawił domyślny szablon etykiety {entityLabel}"
         }
       }
     },
@@ -8235,6 +8406,20 @@
           "default": "{actorName} zatwierdził sesję dopasowania",
           "audit": "{actorName} zatwierdził sesję dopasowania"
         }
+      },
+      "attachments": {
+        "added": {
+          "self": "Dodałeś {count, plural, one {załącznik {file_name}} few {# załączniki} many {# załączników} other {# załącznika}} do zlecenia {entityLabel}",
+          "default": "{actorName} dodał {count, plural, one {załącznik {file_name}} few {# załączniki} many {# załączników} other {# załącznika}} do zlecenia {entityLabel}",
+          "audit": "{actorName} dodał {count, plural, one {załącznik {file_name}} few {# załączniki} many {# załączników} other {# załącznika}} do zlecenia {entityLabel}"
+        }
+      },
+      "attachment": {
+        "deleted": {
+          "self": "Usunąłeś załącznik {file_name} ze zlecenia {entityLabel}",
+          "default": "{actorName} usunął załącznik {file_name} ze zlecenia {entityLabel}",
+          "audit": "{actorName} usunął załącznik {file_name} ze zlecenia {entityLabel}"
+        }
       }
     },
     "audit": {
@@ -8243,6 +8428,71 @@
           "self": "Wyeksportowałeś dziennik audytu: {row_count} wpisów",
           "default": "{actorName} wyeksportował dziennik audytu: {row_count} wpisów",
           "audit": "{actorName} wyeksportował dziennik audytu ({row_count} wpisów, plik {file_name})"
+        }
+      }
+    },
+    "crm": {
+      "party": {
+        "created": {
+          "self": "Dodałeś kontrahenta {entityLabel}",
+          "default": "{actorName} dodał kontrahenta {entityLabel}",
+          "audit": "{actorName} dodał kontrahenta {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś dane kontrahenta {entityLabel}",
+          "default": "{actorName} zmienił dane kontrahenta {entityLabel}",
+          "audit": "{actorName} zmienił dane kontrahenta {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś kontrahenta {entityLabel}",
+          "default": "{actorName} usunął kontrahenta {entityLabel}",
+          "audit": "{actorName} usunął kontrahenta {entityLabel}"
+        },
+        "contact_linked": {
+          "self": "Dodałeś osobę kontaktową {contact_name} do kontrahenta {entityLabel}",
+          "default": "{actorName} dodał osobę kontaktową {contact_name} do kontrahenta {entityLabel}",
+          "audit": "{actorName} dodał osobę kontaktową {contact_name} do kontrahenta {entityLabel}"
+        },
+        "contact_unlinked": {
+          "self": "Odłączyłeś osobę kontaktową {contact_name} od kontrahenta {entityLabel}",
+          "default": "{actorName} odłączył osobę kontaktową {contact_name} od kontrahenta {entityLabel}",
+          "audit": "{actorName} odłączył osobę kontaktową {contact_name} od kontrahenta {entityLabel}"
+        },
+        "address_added": {
+          "self": "Dodałeś adres kontrahenta {entityLabel}",
+          "default": "{actorName} dodał adres kontrahenta {entityLabel}",
+          "audit": "{actorName} dodał adres kontrahenta {entityLabel}"
+        },
+        "address_deleted": {
+          "self": "Usunąłeś adres kontrahenta {entityLabel}",
+          "default": "{actorName} usunął adres kontrahenta {entityLabel}",
+          "audit": "{actorName} usunął adres kontrahenta {entityLabel}"
+        }
+      },
+      "contact": {
+        "created": {
+          "self": "Dodałeś osobę kontaktową {entityLabel}",
+          "default": "{actorName} dodał osobę kontaktową {entityLabel}",
+          "audit": "{actorName} dodał osobę kontaktową {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś dane osoby kontaktowej {entityLabel}",
+          "default": "{actorName} zmienił dane osoby kontaktowej {entityLabel}",
+          "audit": "{actorName} zmienił dane osoby kontaktowej {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś osobę kontaktową {entityLabel}",
+          "default": "{actorName} usunął osobę kontaktową {entityLabel}",
+          "audit": "{actorName} usunął osobę kontaktową {entityLabel}"
+        }
+      }
+    },
+    "platform": {
+      "site_settings": {
+        "updated": {
+          "self": "Zmieniłeś ustawienia serwisu: {updated_fields}",
+          "default": "{actorName} zmienił ustawienia serwisu: {updated_fields}",
+          "audit": "{actorName} zmienił ustawienia serwisu: {updated_fields}"
         }
       }
     }

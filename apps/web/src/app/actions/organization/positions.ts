@@ -10,6 +10,7 @@ import {
   type CreatePositionInput,
 } from "@/server/services/organization.service";
 import { MODULE_ORGANIZATION_MANAGEMENT } from "@/lib/constants/modules";
+import { withActivity } from "@/server/audit/record-activity";
 import {
   MODULE_ORGANIZATION_MANAGEMENT_ACCESS,
   MEMBERS_READ,
@@ -36,6 +37,18 @@ const assignPositionSchema = z.object({
 });
 
 const removeAssignmentSchema = z.object({ assignmentId: z.string().uuid() });
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+/** Name of a position, for the activity log (read before it changes). */
+async function positionName(supabase: Client, positionId: string): Promise<string> {
+  const { data } = await supabase
+    .from("org_positions")
+    .select("name")
+    .eq("id", positionId)
+    .maybeSingle();
+  return (data as { name?: string } | null)?.name ?? "";
+}
 
 export async function listPositionsAction() {
   try {
@@ -94,11 +107,23 @@ export async function createPositionAction(rawInput: unknown) {
     const parsed = createPositionSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    return await OrgPositionsService.createPosition(
-      supabase,
-      context.app.activeOrgId,
-      context.user.user.id,
-      parsed.data as CreatePositionInput
+    const orgId = context.app.activeOrgId;
+    const actorUserId = context.user.user.id;
+    return await withActivity(
+      OrgPositionsService.createPosition(
+        supabase,
+        orgId,
+        actorUserId,
+        parsed.data as CreatePositionInput
+      ),
+      ({ data }) => ({
+        actionKey: "org.position.created",
+        actorUserId,
+        organizationId: orgId,
+        entityType: "org_position",
+        entityId: data.id,
+        metadata: { name: data.name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
@@ -123,12 +148,28 @@ export async function updatePositionAction(rawInput: unknown) {
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
     const { positionId, ...updateInput } = parsed.data;
-    return await OrgPositionsService.updatePosition(
+    const orgId = context.app.activeOrgId;
+    const result = await OrgPositionsService.updatePosition(
       supabase,
       positionId,
-      context.app.activeOrgId,
+      orgId,
       updateInput
     );
+    const name =
+      updateInput.name ?? (result.success ? await positionName(supabase, positionId) : "");
+    return await withActivity(result, () => ({
+      actionKey: "org.position.updated",
+      actorUserId: context.user.user.id,
+      organizationId: orgId,
+      entityType: "org_position",
+      entityId: positionId,
+      metadata: {
+        name,
+        updated_fields: Object.keys(updateInput).filter(
+          (k) => updateInput[k as keyof typeof updateInput] !== undefined
+        ),
+      },
+    }));
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
@@ -151,10 +192,19 @@ export async function deletePositionAction(rawInput: unknown) {
     const parsed = positionIdSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    return await OrgPositionsService.deletePosition(
-      supabase,
-      parsed.data.positionId,
-      context.app.activeOrgId
+    const orgId = context.app.activeOrgId;
+    const { positionId } = parsed.data;
+    const name = await positionName(supabase, positionId);
+    return await withActivity(
+      OrgPositionsService.deletePosition(supabase, positionId, orgId),
+      () => ({
+        actionKey: "org.position.deleted",
+        actorUserId: context.user.user.id,
+        organizationId: orgId,
+        entityType: "org_position",
+        entityId: positionId,
+        metadata: { name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
@@ -180,13 +230,29 @@ export async function assignPositionAction(rawInput: unknown) {
     const parsed = assignPositionSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    return await OrgPositionsService.assignPosition(
-      supabase,
-      context.app.activeOrgId,
-      parsed.data.userId,
-      parsed.data.positionId,
-      context.user.user.id,
-      parsed.data.branchId
+    const orgId = context.app.activeOrgId;
+    const actorUserId = context.user.user.id;
+    const { userId, positionId, branchId } = parsed.data;
+    return await withActivity(
+      OrgPositionsService.assignPosition(
+        supabase,
+        orgId,
+        userId,
+        positionId,
+        actorUserId,
+        branchId
+      ),
+      async () => ({
+        actionKey: "org.position.assigned",
+        actorUserId,
+        organizationId: orgId,
+        branchId: branchId ?? null,
+        entityType: "org_position",
+        entityId: positionId,
+        targetType: "user",
+        targetId: userId,
+        metadata: { name: await positionName(supabase, positionId), branch_id: branchId ?? null },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
@@ -210,10 +276,38 @@ export async function removePositionAssignmentAction(rawInput: unknown) {
     const parsed = removeAssignmentSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    return await OrgPositionsService.removeAssignment(
-      supabase,
-      parsed.data.assignmentId,
-      context.app.activeOrgId
+    const orgId = context.app.activeOrgId;
+    const { assignmentId } = parsed.data;
+    const { data: assignment } = await supabase
+      .from("org_position_assignments")
+      .select("user_id, position_id, branch_id, org_positions(name)")
+      .eq("id", assignmentId)
+      .maybeSingle();
+    const found = assignment as {
+      user_id: string;
+      position_id: string;
+      branch_id: string | null;
+      org_positions: { name: string } | { name: string }[] | null;
+    } | null;
+    const position = Array.isArray(found?.org_positions)
+      ? found?.org_positions[0]
+      : found?.org_positions;
+    return await withActivity(
+      OrgPositionsService.removeAssignment(supabase, assignmentId, orgId),
+      () =>
+        found
+          ? {
+              actionKey: "org.position.unassigned",
+              actorUserId: context.user.user.id,
+              organizationId: orgId,
+              branchId: found.branch_id,
+              entityType: "org_position",
+              entityId: found.position_id,
+              targetType: "user",
+              targetId: found.user_id,
+              metadata: { name: position?.name ?? "" },
+            }
+          : null
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);

@@ -7592,7 +7592,8 @@
         "warehouse": "Warehouse",
         "qr": "QR codes",
         "workshop": "Workshop",
-        "audit": "Audit"
+        "audit": "Audit",
+        "crm": "CRM"
       }
     },
     "csv": {
@@ -7746,6 +7747,16 @@
           "self": "You removed the role {roleName} from {targetName}",
           "default": "{actorName} removed the role {roleName} from {targetName}",
           "audit": "{actorName} removed role {roleName} from {targetName}"
+        },
+        "activated": {
+          "self": "You activated {targetName}'s membership",
+          "default": "{actorName} activated {targetName}'s membership",
+          "audit": "{actorName} activated {targetName}'s membership"
+        },
+        "deactivated": {
+          "self": "You deactivated {targetName}'s membership",
+          "default": "{actorName} deactivated {targetName}'s membership",
+          "audit": "{actorName} deactivated {targetName}'s membership"
         }
       },
       "invitation": {
@@ -7802,6 +7813,110 @@
           "self": "You deleted the branch {branchName}",
           "default": "{actorName} deleted the branch {branchName}",
           "audit": "{actorName} deleted branch {branchName}"
+        }
+      },
+      "position": {
+        "created": {
+          "self": "You created the position {entityLabel}",
+          "default": "{actorName} created the position {entityLabel}",
+          "audit": "{actorName} created the position {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the position {entityLabel}",
+          "default": "{actorName} updated the position {entityLabel}",
+          "audit": "{actorName} updated the position {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the position {entityLabel}",
+          "default": "{actorName} deleted the position {entityLabel}",
+          "audit": "{actorName} deleted the position {entityLabel}"
+        },
+        "assigned": {
+          "self": "You gave {targetName} the position {entityLabel}",
+          "default": "{actorName} gave {targetName} the position {entityLabel}",
+          "audit": "{actorName} gave {targetName} the position {entityLabel}"
+        },
+        "unassigned": {
+          "self": "You removed the position {entityLabel} from {targetName}",
+          "default": "{actorName} removed the position {entityLabel} from {targetName}",
+          "audit": "{actorName} removed the position {entityLabel} from {targetName}"
+        }
+      },
+      "invitations": {
+        "expired_cleaned": {
+          "self": "You cleaned up expired invitations: {count}",
+          "default": "{actorName} cleaned up expired invitations: {count}",
+          "audit": "{actorName} cleaned up expired invitations: {count}"
+        }
+      },
+      "unit": {
+        "created": {
+          "self": "You added the unit {entityLabel}",
+          "default": "{actorName} added the unit {entityLabel}",
+          "audit": "{actorName} added the unit {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the unit {entityLabel}",
+          "default": "{actorName} updated the unit {entityLabel}",
+          "audit": "{actorName} updated the unit {entityLabel}"
+        },
+        "deleted": {
+          "self": "You removed the unit {entityLabel}",
+          "default": "{actorName} removed the unit {entityLabel}",
+          "audit": "{actorName} removed the unit {entityLabel}"
+        },
+        "default_warehouse_changed": {
+          "self": "You changed the default warehouse of unit {entityLabel}",
+          "default": "{actorName} changed the default warehouse of unit {entityLabel}",
+          "audit": "{actorName} changed the default warehouse of unit {entityLabel}"
+        }
+      },
+      "unit_warehouse": {
+        "created": {
+          "self": "You added the warehouse {entityLabel}",
+          "default": "{actorName} added the warehouse {entityLabel}",
+          "audit": "{actorName} added the warehouse {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the warehouse {entityLabel}",
+          "default": "{actorName} updated the warehouse {entityLabel}",
+          "audit": "{actorName} updated the warehouse {entityLabel}"
+        },
+        "deleted": {
+          "self": "You removed the warehouse {entityLabel}",
+          "default": "{actorName} removed the warehouse {entityLabel}",
+          "audit": "{actorName} removed the warehouse {entityLabel}"
+        }
+      },
+      "plan": {
+        "changed": {
+          "self": "You switched the organization to the {plan} plan",
+          "default": "{actorName} switched the organization to the {plan} plan",
+          "audit": "{actorName} switched the organization to the {plan} plan"
+        },
+        "reset": {
+          "self": "You reset the organization to the free plan",
+          "default": "{actorName} reset the organization to the free plan",
+          "audit": "{actorName} reset the organization to the free plan"
+        }
+      },
+      "module_addon": {
+        "added": {
+          "self": "You enabled the add-on module {module}",
+          "default": "{actorName} enabled the add-on module {module}",
+          "audit": "{actorName} enabled the add-on module {module}"
+        },
+        "removed": {
+          "self": "You disabled the add-on module {module}",
+          "default": "{actorName} disabled the add-on module {module}",
+          "audit": "{actorName} disabled the add-on module {module}"
+        }
+      },
+      "limit_override": {
+        "set": {
+          "self": "You set the limit {limit_key} to {value}",
+          "default": "{actorName} set the limit {limit_key} to {value}",
+          "audit": "{actorName} set the limit {limit_key} to {value}"
         }
       }
     },
@@ -8068,6 +8183,11 @@
           "self": "You revoked QR code {entityLabel}",
           "default": "{actorName} revoked QR code {entityLabel}",
           "audit": "{actorName} revoked QR code {entityLabel}"
+        },
+        "unassigned": {
+          "self": "You detached QR code {entityLabel}",
+          "default": "{actorName} detached QR code {entityLabel}",
+          "audit": "{actorName} detached QR code {entityLabel}"
         }
       },
       "labels": {
@@ -8075,6 +8195,57 @@
           "self": "You printed QR labels: {label_count}",
           "default": "{actorName} printed QR labels: {label_count}",
           "audit": "{actorName} printed QR labels: {label_count}"
+        }
+      },
+      "codes": {
+        "batch_created": {
+          "self": "You generated {count, plural, one {# QR code} other {# QR codes}}",
+          "default": "{actorName} generated {count, plural, one {# QR code} other {# QR codes}}",
+          "audit": "{actorName} generated {count, plural, one {# QR code} other {# QR codes}}"
+        },
+        "deleted": {
+          "self": "You deleted {count, plural, one {# QR code} other {# QR codes}}",
+          "default": "{actorName} deleted {count, plural, one {# QR code} other {# QR codes}}",
+          "audit": "{actorName} deleted {count, plural, one {# QR code} other {# QR codes}}"
+        },
+        "restored": {
+          "self": "You restored {count, plural, one {# QR code} other {# QR codes}}",
+          "default": "{actorName} restored {count, plural, one {# QR code} other {# QR codes}}",
+          "audit": "{actorName} restored {count, plural, one {# QR code} other {# QR codes}}"
+        }
+      },
+      "settings": {
+        "updated": {
+          "self": "You changed the QR settings (expire after {unused_expiry_days} days)",
+          "default": "{actorName} changed the QR settings (expire after {unused_expiry_days} days)",
+          "audit": "{actorName} changed the QR settings (expire after {unused_expiry_days} days)"
+        }
+      },
+      "label_template": {
+        "created": {
+          "self": "You created the label template {entityLabel}",
+          "default": "{actorName} created the label template {entityLabel}",
+          "audit": "{actorName} created the label template {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the label template {entityLabel}",
+          "default": "{actorName} updated the label template {entityLabel}",
+          "audit": "{actorName} updated the label template {entityLabel}"
+        },
+        "duplicated": {
+          "self": "You copied a label template as {entityLabel}",
+          "default": "{actorName} copied a label template as {entityLabel}",
+          "audit": "{actorName} copied a label template as {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the label template {entityLabel}",
+          "default": "{actorName} deleted the label template {entityLabel}",
+          "audit": "{actorName} deleted the label template {entityLabel}"
+        },
+        "default_set": {
+          "self": "You made {entityLabel} the default label template",
+          "default": "{actorName} made {entityLabel} the default label template",
+          "audit": "{actorName} made {entityLabel} the default label template"
         }
       }
     },
@@ -8152,6 +8323,20 @@
           "default": "{actorName} approved a matcher session",
           "audit": "{actorName} approved a matcher session"
         }
+      },
+      "attachments": {
+        "added": {
+          "self": "You attached {count, plural, one {the file {file_name}} other {# files}} to repair order {entityLabel}",
+          "default": "{actorName} attached {count, plural, one {the file {file_name}} other {# files}} to repair order {entityLabel}",
+          "audit": "{actorName} attached {count, plural, one {the file {file_name}} other {# files}} to repair order {entityLabel}"
+        }
+      },
+      "attachment": {
+        "deleted": {
+          "self": "You removed the file {file_name} from repair order {entityLabel}",
+          "default": "{actorName} removed the file {file_name} from repair order {entityLabel}",
+          "audit": "{actorName} removed the file {file_name} from repair order {entityLabel}"
+        }
       }
     },
     "audit": {
@@ -8160,6 +8345,71 @@
           "self": "You exported the audit log: {row_count} entries",
           "default": "{actorName} exported the audit log: {row_count} entries",
           "audit": "{actorName} exported the audit log ({row_count} entries, file {file_name})"
+        }
+      }
+    },
+    "crm": {
+      "party": {
+        "created": {
+          "self": "You added the contractor {entityLabel}",
+          "default": "{actorName} added the contractor {entityLabel}",
+          "audit": "{actorName} added the contractor {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the contractor {entityLabel}",
+          "default": "{actorName} updated the contractor {entityLabel}",
+          "audit": "{actorName} updated the contractor {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the contractor {entityLabel}",
+          "default": "{actorName} deleted the contractor {entityLabel}",
+          "audit": "{actorName} deleted the contractor {entityLabel}"
+        },
+        "contact_linked": {
+          "self": "You linked {contact_name} to the contractor {entityLabel}",
+          "default": "{actorName} linked {contact_name} to the contractor {entityLabel}",
+          "audit": "{actorName} linked {contact_name} to the contractor {entityLabel}"
+        },
+        "contact_unlinked": {
+          "self": "You unlinked {contact_name} from the contractor {entityLabel}",
+          "default": "{actorName} unlinked {contact_name} from the contractor {entityLabel}",
+          "audit": "{actorName} unlinked {contact_name} from the contractor {entityLabel}"
+        },
+        "address_added": {
+          "self": "You added an address to the contractor {entityLabel}",
+          "default": "{actorName} added an address to the contractor {entityLabel}",
+          "audit": "{actorName} added an address to the contractor {entityLabel}"
+        },
+        "address_deleted": {
+          "self": "You removed an address from the contractor {entityLabel}",
+          "default": "{actorName} removed an address from the contractor {entityLabel}",
+          "audit": "{actorName} removed an address from the contractor {entityLabel}"
+        }
+      },
+      "contact": {
+        "created": {
+          "self": "You added the contact {entityLabel}",
+          "default": "{actorName} added the contact {entityLabel}",
+          "audit": "{actorName} added the contact {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the contact {entityLabel}",
+          "default": "{actorName} updated the contact {entityLabel}",
+          "audit": "{actorName} updated the contact {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the contact {entityLabel}",
+          "default": "{actorName} deleted the contact {entityLabel}",
+          "audit": "{actorName} deleted the contact {entityLabel}"
+        }
+      }
+    },
+    "platform": {
+      "site_settings": {
+        "updated": {
+          "self": "You changed site settings: {updated_fields}",
+          "default": "{actorName} changed site settings: {updated_fields}",
+          "audit": "{actorName} changed site settings: {updated_fields}"
         }
       }
     }

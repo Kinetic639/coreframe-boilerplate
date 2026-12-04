@@ -7,6 +7,7 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { entitlements, mapEntitlementError } from "@/server/guards/entitlements-guards";
 import { OrgMembersService } from "@/server/services/organization.service";
 import { eventService } from "@/server/services/event.service";
+import { withActivity } from "@/server/audit/record-activity";
 import { MODULE_ORGANIZATION_MANAGEMENT } from "@/lib/constants/modules";
 import {
   MODULE_ORGANIZATION_MANAGEMENT_ACCESS,
@@ -58,11 +59,20 @@ export async function updateMemberStatusAction(rawInput: unknown) {
     const parsed = updateStatusSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    return await OrgMembersService.updateMemberStatus(
-      supabase,
-      context.app.activeOrgId,
-      parsed.data.userId,
-      parsed.data.status
+    const orgId = context.app.activeOrgId;
+    const { userId, status } = parsed.data;
+    return await withActivity(
+      OrgMembersService.updateMemberStatus(supabase, orgId, userId, status),
+      () => ({
+        actionKey: status === "active" ? "org.member.activated" : "org.member.deactivated",
+        actorUserId: context.user.user.id,
+        organizationId: orgId,
+        entityType: "user",
+        entityId: userId,
+        targetType: "user",
+        targetId: userId,
+        metadata: { status },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
