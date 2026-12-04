@@ -208,3 +208,42 @@ describe("stage 4b event sentences (pl)", () => {
     expect(href).toBe("/dashboard/organization/users/positions");
   });
 });
+
+describe("attachments, CRM and plan sentences (pl)", () => {
+  it("counts repair order attachments and links to the order", () => {
+    const added = (count: number) =>
+      render(
+        row({
+          action_key: "workshop.attachments.added",
+          module_slug: "workshop",
+          entity_type: "repair_order",
+          entity_id: "ro-1",
+          metadata: { count, file_name: "faktura.pdf", zlNumber: "ZL/12/2026/110/BL" },
+        })
+      );
+    expect(added(1).text).toContain("dodał załącznik faktura.pdf do zlecenia ZL/12/2026/110/BL");
+    expect(added(4).text).toContain("dodał 4 załączniki do zlecenia");
+    expect(added(1).href).toBe("/dashboard/workshop/ro-1");
+  });
+
+  it("names the contractor and the linked contact", () => {
+    const { text, href } = render(
+      row({
+        action_key: "crm.party.contact_linked",
+        module_slug: "crm",
+        entity_type: "crm_party",
+        entity_id: "party-1",
+        metadata: { name: "Auto-Serwis Sp. z o.o.", contact_name: "Jan Kowalski" },
+      })
+    );
+    expect(text).toContain(
+      "dodał osobę kontaktową Jan Kowalski do kontrahenta Auto-Serwis Sp. z o.o."
+    );
+    expect(href).toBe("/dashboard/crm/parties?selected=party-1");
+  });
+
+  it("keeps contact events to their author and auditors", () => {
+    expect(EVENT_REGISTRY["crm.contact.created"].visibilityClass).toBe("audit");
+    expect(EVENT_REGISTRY["crm.party.created"].visibilityClass).toBe("org_activity");
+  });
+});

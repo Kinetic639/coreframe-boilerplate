@@ -502,6 +502,10 @@ export function resolveEntityHref(
     case "qr_code":
     case "qr_batch":
       return `/dashboard/qr`;
+    case "crm_party":
+      return `/dashboard/crm/parties?selected=${entityId}`;
+    case "crm_contact":
+      return `/dashboard/crm/contacts?selected=${entityId}`;
     default:
       return undefined;
   }

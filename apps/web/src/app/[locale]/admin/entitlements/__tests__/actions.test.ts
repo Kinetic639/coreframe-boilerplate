@@ -13,6 +13,8 @@ import {
 import { LIMIT_KEYS } from "@/lib/types/entitlements";
 
 // Mock dependencies
+vi.mock("@/server/audit/record-activity", () => ({ recordActivity: vi.fn() }));
+
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
@@ -112,7 +114,7 @@ import { logActionError, ADMIN_PATH } from "../schemas";
 describe("Entitlements Admin Actions", () => {
   const mockSupabase = {} as any;
   const mockOrgId = "org-123";
-  const mockCtx = { supabase: mockSupabase, orgId: mockOrgId };
+  const mockCtx = { supabase: mockSupabase, orgId: mockOrgId, userId: "user-1" };
 
   beforeEach(() => {
     vi.clearAllMocks();

@@ -7664,7 +7664,8 @@
         "warehouse": "Magazyn",
         "qr": "Kody QR",
         "workshop": "Warsztat",
-        "audit": "Audyt"
+        "audit": "Audyt",
+        "crm": "CRM"
       }
     },
     "csv": {
@@ -7957,6 +7958,37 @@
           "self": "Usunąłeś magazyn {entityLabel}",
           "default": "{actorName} usunął magazyn {entityLabel}",
           "audit": "{actorName} usunął magazyn {entityLabel}"
+        }
+      },
+      "plan": {
+        "changed": {
+          "self": "Zmieniłeś plan organizacji na {plan}",
+          "default": "{actorName} zmienił plan organizacji na {plan}",
+          "audit": "{actorName} zmienił plan organizacji na {plan}"
+        },
+        "reset": {
+          "self": "Przywróciłeś darmowy plan organizacji",
+          "default": "{actorName} przywrócił darmowy plan organizacji",
+          "audit": "{actorName} przywrócił darmowy plan organizacji"
+        }
+      },
+      "module_addon": {
+        "added": {
+          "self": "Włączyłeś dodatkowy moduł {module}",
+          "default": "{actorName} włączył dodatkowy moduł {module}",
+          "audit": "{actorName} włączył dodatkowy moduł {module}"
+        },
+        "removed": {
+          "self": "Wyłączyłeś dodatkowy moduł {module}",
+          "default": "{actorName} wyłączył dodatkowy moduł {module}",
+          "audit": "{actorName} wyłączył dodatkowy moduł {module}"
+        }
+      },
+      "limit_override": {
+        "set": {
+          "self": "Ustawiłeś limit {limit_key} na {value}",
+          "default": "{actorName} ustawił limit {limit_key} na {value}",
+          "audit": "{actorName} ustawił limit {limit_key} na {value}"
         }
       }
     },
@@ -8363,6 +8395,20 @@
           "default": "{actorName} zatwierdził sesję dopasowania",
           "audit": "{actorName} zatwierdził sesję dopasowania"
         }
+      },
+      "attachments": {
+        "added": {
+          "self": "Dodałeś {count, plural, one {załącznik {file_name}} few {# załączniki} many {# załączników} other {# załącznika}} do zlecenia {entityLabel}",
+          "default": "{actorName} dodał {count, plural, one {załącznik {file_name}} few {# załączniki} many {# załączników} other {# załącznika}} do zlecenia {entityLabel}",
+          "audit": "{actorName} dodał {count, plural, one {załącznik {file_name}} few {# załączniki} many {# załączników} other {# załącznika}} do zlecenia {entityLabel}"
+        }
+      },
+      "attachment": {
+        "deleted": {
+          "self": "Usunąłeś załącznik {file_name} ze zlecenia {entityLabel}",
+          "default": "{actorName} usunął załącznik {file_name} ze zlecenia {entityLabel}",
+          "audit": "{actorName} usunął załącznik {file_name} ze zlecenia {entityLabel}"
+        }
       }
     },
     "audit": {
@@ -8371,6 +8417,71 @@
           "self": "Wyeksportowałeś dziennik audytu: {row_count} wpisów",
           "default": "{actorName} wyeksportował dziennik audytu: {row_count} wpisów",
           "audit": "{actorName} wyeksportował dziennik audytu ({row_count} wpisów, plik {file_name})"
+        }
+      }
+    },
+    "crm": {
+      "party": {
+        "created": {
+          "self": "Dodałeś kontrahenta {entityLabel}",
+          "default": "{actorName} dodał kontrahenta {entityLabel}",
+          "audit": "{actorName} dodał kontrahenta {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś dane kontrahenta {entityLabel}",
+          "default": "{actorName} zmienił dane kontrahenta {entityLabel}",
+          "audit": "{actorName} zmienił dane kontrahenta {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś kontrahenta {entityLabel}",
+          "default": "{actorName} usunął kontrahenta {entityLabel}",
+          "audit": "{actorName} usunął kontrahenta {entityLabel}"
+        },
+        "contact_linked": {
+          "self": "Dodałeś osobę kontaktową {contact_name} do kontrahenta {entityLabel}",
+          "default": "{actorName} dodał osobę kontaktową {contact_name} do kontrahenta {entityLabel}",
+          "audit": "{actorName} dodał osobę kontaktową {contact_name} do kontrahenta {entityLabel}"
+        },
+        "contact_unlinked": {
+          "self": "Odłączyłeś osobę kontaktową {contact_name} od kontrahenta {entityLabel}",
+          "default": "{actorName} odłączył osobę kontaktową {contact_name} od kontrahenta {entityLabel}",
+          "audit": "{actorName} odłączył osobę kontaktową {contact_name} od kontrahenta {entityLabel}"
+        },
+        "address_added": {
+          "self": "Dodałeś adres kontrahenta {entityLabel}",
+          "default": "{actorName} dodał adres kontrahenta {entityLabel}",
+          "audit": "{actorName} dodał adres kontrahenta {entityLabel}"
+        },
+        "address_deleted": {
+          "self": "Usunąłeś adres kontrahenta {entityLabel}",
+          "default": "{actorName} usunął adres kontrahenta {entityLabel}",
+          "audit": "{actorName} usunął adres kontrahenta {entityLabel}"
+        }
+      },
+      "contact": {
+        "created": {
+          "self": "Dodałeś osobę kontaktową {entityLabel}",
+          "default": "{actorName} dodał osobę kontaktową {entityLabel}",
+          "audit": "{actorName} dodał osobę kontaktową {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś dane osoby kontaktowej {entityLabel}",
+          "default": "{actorName} zmienił dane osoby kontaktowej {entityLabel}",
+          "audit": "{actorName} zmienił dane osoby kontaktowej {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś osobę kontaktową {entityLabel}",
+          "default": "{actorName} usunął osobę kontaktową {entityLabel}",
+          "audit": "{actorName} usunął osobę kontaktową {entityLabel}"
+        }
+      }
+    },
+    "platform": {
+      "site_settings": {
+        "updated": {
+          "self": "Zmieniłeś ustawienia serwisu: {updated_fields}",
+          "default": "{actorName} zmienił ustawienia serwisu: {updated_fields}",
+          "audit": "{actorName} zmienił ustawienia serwisu: {updated_fields}"
         }
       }
     }

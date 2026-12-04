@@ -7581,7 +7581,8 @@
         "warehouse": "Warehouse",
         "qr": "QR codes",
         "workshop": "Workshop",
-        "audit": "Audit"
+        "audit": "Audit",
+        "crm": "CRM"
       }
     },
     "csv": {
@@ -7874,6 +7875,37 @@
           "self": "You removed the warehouse {entityLabel}",
           "default": "{actorName} removed the warehouse {entityLabel}",
           "audit": "{actorName} removed the warehouse {entityLabel}"
+        }
+      },
+      "plan": {
+        "changed": {
+          "self": "You switched the organization to the {plan} plan",
+          "default": "{actorName} switched the organization to the {plan} plan",
+          "audit": "{actorName} switched the organization to the {plan} plan"
+        },
+        "reset": {
+          "self": "You reset the organization to the free plan",
+          "default": "{actorName} reset the organization to the free plan",
+          "audit": "{actorName} reset the organization to the free plan"
+        }
+      },
+      "module_addon": {
+        "added": {
+          "self": "You enabled the add-on module {module}",
+          "default": "{actorName} enabled the add-on module {module}",
+          "audit": "{actorName} enabled the add-on module {module}"
+        },
+        "removed": {
+          "self": "You disabled the add-on module {module}",
+          "default": "{actorName} disabled the add-on module {module}",
+          "audit": "{actorName} disabled the add-on module {module}"
+        }
+      },
+      "limit_override": {
+        "set": {
+          "self": "You set the limit {limit_key} to {value}",
+          "default": "{actorName} set the limit {limit_key} to {value}",
+          "audit": "{actorName} set the limit {limit_key} to {value}"
         }
       }
     },
@@ -8280,6 +8312,20 @@
           "default": "{actorName} approved a matcher session",
           "audit": "{actorName} approved a matcher session"
         }
+      },
+      "attachments": {
+        "added": {
+          "self": "You attached {count, plural, one {the file {file_name}} other {# files}} to repair order {entityLabel}",
+          "default": "{actorName} attached {count, plural, one {the file {file_name}} other {# files}} to repair order {entityLabel}",
+          "audit": "{actorName} attached {count, plural, one {the file {file_name}} other {# files}} to repair order {entityLabel}"
+        }
+      },
+      "attachment": {
+        "deleted": {
+          "self": "You removed the file {file_name} from repair order {entityLabel}",
+          "default": "{actorName} removed the file {file_name} from repair order {entityLabel}",
+          "audit": "{actorName} removed the file {file_name} from repair order {entityLabel}"
+        }
       }
     },
     "audit": {
@@ -8288,6 +8334,71 @@
           "self": "You exported the audit log: {row_count} entries",
           "default": "{actorName} exported the audit log: {row_count} entries",
           "audit": "{actorName} exported the audit log ({row_count} entries, file {file_name})"
+        }
+      }
+    },
+    "crm": {
+      "party": {
+        "created": {
+          "self": "You added the contractor {entityLabel}",
+          "default": "{actorName} added the contractor {entityLabel}",
+          "audit": "{actorName} added the contractor {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the contractor {entityLabel}",
+          "default": "{actorName} updated the contractor {entityLabel}",
+          "audit": "{actorName} updated the contractor {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the contractor {entityLabel}",
+          "default": "{actorName} deleted the contractor {entityLabel}",
+          "audit": "{actorName} deleted the contractor {entityLabel}"
+        },
+        "contact_linked": {
+          "self": "You linked {contact_name} to the contractor {entityLabel}",
+          "default": "{actorName} linked {contact_name} to the contractor {entityLabel}",
+          "audit": "{actorName} linked {contact_name} to the contractor {entityLabel}"
+        },
+        "contact_unlinked": {
+          "self": "You unlinked {contact_name} from the contractor {entityLabel}",
+          "default": "{actorName} unlinked {contact_name} from the contractor {entityLabel}",
+          "audit": "{actorName} unlinked {contact_name} from the contractor {entityLabel}"
+        },
+        "address_added": {
+          "self": "You added an address to the contractor {entityLabel}",
+          "default": "{actorName} added an address to the contractor {entityLabel}",
+          "audit": "{actorName} added an address to the contractor {entityLabel}"
+        },
+        "address_deleted": {
+          "self": "You removed an address from the contractor {entityLabel}",
+          "default": "{actorName} removed an address from the contractor {entityLabel}",
+          "audit": "{actorName} removed an address from the contractor {entityLabel}"
+        }
+      },
+      "contact": {
+        "created": {
+          "self": "You added the contact {entityLabel}",
+          "default": "{actorName} added the contact {entityLabel}",
+          "audit": "{actorName} added the contact {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the contact {entityLabel}",
+          "default": "{actorName} updated the contact {entityLabel}",
+          "audit": "{actorName} updated the contact {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the contact {entityLabel}",
+          "default": "{actorName} deleted the contact {entityLabel}",
+          "audit": "{actorName} deleted the contact {entityLabel}"
+        }
+      }
+    },
+    "platform": {
+      "site_settings": {
+        "updated": {
+          "self": "You changed site settings: {updated_fields}",
+          "default": "{actorName} changed site settings: {updated_fields}",
+          "audit": "{actorName} changed site settings: {updated_fields}"
         }
       }
     }

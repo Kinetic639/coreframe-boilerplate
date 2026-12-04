@@ -8,7 +8,8 @@ export interface ActivityInput {
   actionKey: string;
   /** The signed-in user who did it; null records a system action. */
   actorUserId: string | null | undefined;
-  organizationId: string;
+  /** null only for platform-level actions (site settings). */
+  organizationId: string | null;
   branchId?: string | null;
   entityType: string;
   entityId: string;
