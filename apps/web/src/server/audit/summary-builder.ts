@@ -494,6 +494,14 @@ export function resolveEntityHref(
       return `/dashboard/warehouse/audits/${entityId}/review`;
     case "repair_order":
       return `/dashboard/workshop/${entityId}`;
+    case "org_position":
+      return `/dashboard/organization/users/positions`;
+    case "branch_unit":
+    case "unit_warehouse":
+      return `/dashboard/organization/branches`;
+    case "qr_code":
+    case "qr_batch":
+      return `/dashboard/qr`;
     default:
       return undefined;
   }

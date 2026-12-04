@@ -6,6 +6,7 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { checkPermission } from "@/lib/utils/permissions";
 import { QR_READ, QR_REVOKE } from "@/lib/constants/permissions";
 import { QrCodesService, type QrSettings } from "@/server/services/qr.service";
+import { withActivity } from "@/server/audit/record-activity";
 
 // Bulk actions and settings of the QR codes registry (Organization → QR codes).
 
@@ -57,7 +58,20 @@ export async function deleteQrCodesAction(rawInput: unknown): Promise<Result<num
     if (!parsed.success) return { success: false, error: "Invalid input" };
 
     const supabase = await createClient();
-    return QrCodesService.softDeleteMany(supabase, ctx.orgId, parsed.data.ids);
+    return withActivity(
+      QrCodesService.softDeleteMany(supabase, ctx.orgId, parsed.data.ids),
+      ({ data }) =>
+        data > 0
+          ? {
+              actionKey: "qr.codes.deleted",
+              actorUserId: ctx.userId,
+              organizationId: ctx.orgId,
+              entityType: "organization",
+              entityId: ctx.orgId,
+              metadata: { count: data },
+            }
+          : null
+    );
   } catch {
     return { success: false, error: "Unexpected error" };
   }
@@ -72,7 +86,20 @@ export async function restoreQrCodesAction(rawInput: unknown): Promise<Result<nu
     if (!parsed.success) return { success: false, error: "Invalid input" };
 
     const supabase = await createClient();
-    return QrCodesService.restoreMany(supabase, ctx.orgId, parsed.data.ids);
+    return withActivity(
+      QrCodesService.restoreMany(supabase, ctx.orgId, parsed.data.ids),
+      ({ data }) =>
+        data > 0
+          ? {
+              actionKey: "qr.codes.restored",
+              actorUserId: ctx.userId,
+              organizationId: ctx.orgId,
+              entityType: "organization",
+              entityId: ctx.orgId,
+              metadata: { count: data },
+            }
+          : null
+    );
   } catch {
     return { success: false, error: "Unexpected error" };
   }
@@ -100,11 +127,21 @@ export async function saveQrSettingsAction(rawInput: unknown): Promise<Result<Qr
     if (!parsed.success) return { success: false, error: "Invalid input" };
 
     const supabase = await createClient();
-    return QrCodesService.saveSettings(
-      supabase,
-      ctx.orgId,
-      { unused_expiry_days: parsed.data.unused_expiry_days as number },
-      ctx.userId
+    return withActivity(
+      QrCodesService.saveSettings(
+        supabase,
+        ctx.orgId,
+        { unused_expiry_days: parsed.data.unused_expiry_days as number },
+        ctx.userId
+      ),
+      ({ data }) => ({
+        actionKey: "qr.settings.updated",
+        actorUserId: ctx.userId,
+        organizationId: ctx.orgId,
+        entityType: "organization",
+        entityId: ctx.orgId,
+        metadata: { unused_expiry_days: data.unused_expiry_days },
+      })
     );
   } catch {
     return { success: false, error: "Unexpected error" };

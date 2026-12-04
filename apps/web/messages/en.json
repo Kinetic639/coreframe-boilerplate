@@ -7735,6 +7735,16 @@
           "self": "You removed the role {roleName} from {targetName}",
           "default": "{actorName} removed the role {roleName} from {targetName}",
           "audit": "{actorName} removed role {roleName} from {targetName}"
+        },
+        "activated": {
+          "self": "You activated {targetName}'s membership",
+          "default": "{actorName} activated {targetName}'s membership",
+          "audit": "{actorName} activated {targetName}'s membership"
+        },
+        "deactivated": {
+          "self": "You deactivated {targetName}'s membership",
+          "default": "{actorName} deactivated {targetName}'s membership",
+          "audit": "{actorName} deactivated {targetName}'s membership"
         }
       },
       "invitation": {
@@ -7791,6 +7801,79 @@
           "self": "You deleted the branch {branchName}",
           "default": "{actorName} deleted the branch {branchName}",
           "audit": "{actorName} deleted branch {branchName}"
+        }
+      },
+      "position": {
+        "created": {
+          "self": "You created the position {entityLabel}",
+          "default": "{actorName} created the position {entityLabel}",
+          "audit": "{actorName} created the position {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the position {entityLabel}",
+          "default": "{actorName} updated the position {entityLabel}",
+          "audit": "{actorName} updated the position {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the position {entityLabel}",
+          "default": "{actorName} deleted the position {entityLabel}",
+          "audit": "{actorName} deleted the position {entityLabel}"
+        },
+        "assigned": {
+          "self": "You gave {targetName} the position {entityLabel}",
+          "default": "{actorName} gave {targetName} the position {entityLabel}",
+          "audit": "{actorName} gave {targetName} the position {entityLabel}"
+        },
+        "unassigned": {
+          "self": "You removed the position {entityLabel} from {targetName}",
+          "default": "{actorName} removed the position {entityLabel} from {targetName}",
+          "audit": "{actorName} removed the position {entityLabel} from {targetName}"
+        }
+      },
+      "invitations": {
+        "expired_cleaned": {
+          "self": "You cleaned up expired invitations: {count}",
+          "default": "{actorName} cleaned up expired invitations: {count}",
+          "audit": "{actorName} cleaned up expired invitations: {count}"
+        }
+      },
+      "unit": {
+        "created": {
+          "self": "You added the unit {entityLabel}",
+          "default": "{actorName} added the unit {entityLabel}",
+          "audit": "{actorName} added the unit {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the unit {entityLabel}",
+          "default": "{actorName} updated the unit {entityLabel}",
+          "audit": "{actorName} updated the unit {entityLabel}"
+        },
+        "deleted": {
+          "self": "You removed the unit {entityLabel}",
+          "default": "{actorName} removed the unit {entityLabel}",
+          "audit": "{actorName} removed the unit {entityLabel}"
+        },
+        "default_warehouse_changed": {
+          "self": "You changed the default warehouse of unit {entityLabel}",
+          "default": "{actorName} changed the default warehouse of unit {entityLabel}",
+          "audit": "{actorName} changed the default warehouse of unit {entityLabel}"
+        }
+      },
+      "unit_warehouse": {
+        "created": {
+          "self": "You added the warehouse {entityLabel}",
+          "default": "{actorName} added the warehouse {entityLabel}",
+          "audit": "{actorName} added the warehouse {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the warehouse {entityLabel}",
+          "default": "{actorName} updated the warehouse {entityLabel}",
+          "audit": "{actorName} updated the warehouse {entityLabel}"
+        },
+        "deleted": {
+          "self": "You removed the warehouse {entityLabel}",
+          "default": "{actorName} removed the warehouse {entityLabel}",
+          "audit": "{actorName} removed the warehouse {entityLabel}"
         }
       }
     },
@@ -8057,6 +8140,11 @@
           "self": "You revoked QR code {entityLabel}",
           "default": "{actorName} revoked QR code {entityLabel}",
           "audit": "{actorName} revoked QR code {entityLabel}"
+        },
+        "unassigned": {
+          "self": "You detached QR code {entityLabel}",
+          "default": "{actorName} detached QR code {entityLabel}",
+          "audit": "{actorName} detached QR code {entityLabel}"
         }
       },
       "labels": {
@@ -8064,6 +8152,57 @@
           "self": "You printed QR labels: {label_count}",
           "default": "{actorName} printed QR labels: {label_count}",
           "audit": "{actorName} printed QR labels: {label_count}"
+        }
+      },
+      "codes": {
+        "batch_created": {
+          "self": "You generated {count, plural, one {# QR code} other {# QR codes}}",
+          "default": "{actorName} generated {count, plural, one {# QR code} other {# QR codes}}",
+          "audit": "{actorName} generated {count, plural, one {# QR code} other {# QR codes}}"
+        },
+        "deleted": {
+          "self": "You deleted {count, plural, one {# QR code} other {# QR codes}}",
+          "default": "{actorName} deleted {count, plural, one {# QR code} other {# QR codes}}",
+          "audit": "{actorName} deleted {count, plural, one {# QR code} other {# QR codes}}"
+        },
+        "restored": {
+          "self": "You restored {count, plural, one {# QR code} other {# QR codes}}",
+          "default": "{actorName} restored {count, plural, one {# QR code} other {# QR codes}}",
+          "audit": "{actorName} restored {count, plural, one {# QR code} other {# QR codes}}"
+        }
+      },
+      "settings": {
+        "updated": {
+          "self": "You changed the QR settings (expire after {unused_expiry_days} days)",
+          "default": "{actorName} changed the QR settings (expire after {unused_expiry_days} days)",
+          "audit": "{actorName} changed the QR settings (expire after {unused_expiry_days} days)"
+        }
+      },
+      "label_template": {
+        "created": {
+          "self": "You created the label template {entityLabel}",
+          "default": "{actorName} created the label template {entityLabel}",
+          "audit": "{actorName} created the label template {entityLabel}"
+        },
+        "updated": {
+          "self": "You updated the label template {entityLabel}",
+          "default": "{actorName} updated the label template {entityLabel}",
+          "audit": "{actorName} updated the label template {entityLabel}"
+        },
+        "duplicated": {
+          "self": "You copied a label template as {entityLabel}",
+          "default": "{actorName} copied a label template as {entityLabel}",
+          "audit": "{actorName} copied a label template as {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted the label template {entityLabel}",
+          "default": "{actorName} deleted the label template {entityLabel}",
+          "audit": "{actorName} deleted the label template {entityLabel}"
+        },
+        "default_set": {
+          "self": "You made {entityLabel} the default label template",
+          "default": "{actorName} made {entityLabel} the default label template",
+          "audit": "{actorName} made {entityLabel} the default label template"
         }
       }
     },

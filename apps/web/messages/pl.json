@@ -7818,6 +7818,16 @@
           "self": "Usunąłeś rolę {roleName} od użytkownika {targetName}",
           "default": "{actorName} usunął rolę {roleName} od użytkownika {targetName}",
           "audit": "{actorName} usunął rolę {roleName} od {targetName}"
+        },
+        "activated": {
+          "self": "Aktywowałeś konto członka {targetName}",
+          "default": "{actorName} aktywował konto członka {targetName}",
+          "audit": "{actorName} aktywował konto członka {targetName}"
+        },
+        "deactivated": {
+          "self": "Dezaktywowałeś konto członka {targetName}",
+          "default": "{actorName} dezaktywował konto członka {targetName}",
+          "audit": "{actorName} dezaktywował konto członka {targetName}"
         }
       },
       "invitation": {
@@ -7874,6 +7884,79 @@
           "self": "Usunąłeś oddział {branchName}",
           "default": "{actorName} usunął oddział {branchName}",
           "audit": "{actorName} usunął oddział {branchName}"
+        }
+      },
+      "position": {
+        "created": {
+          "self": "Utworzyłeś stanowisko {entityLabel}",
+          "default": "{actorName} utworzył stanowisko {entityLabel}",
+          "audit": "{actorName} utworzył stanowisko {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś stanowisko {entityLabel}",
+          "default": "{actorName} zmienił stanowisko {entityLabel}",
+          "audit": "{actorName} zmienił stanowisko {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś stanowisko {entityLabel}",
+          "default": "{actorName} usunął stanowisko {entityLabel}",
+          "audit": "{actorName} usunął stanowisko {entityLabel}"
+        },
+        "assigned": {
+          "self": "Przypisałeś stanowisko {entityLabel} użytkownikowi {targetName}",
+          "default": "{actorName} przypisał stanowisko {entityLabel} użytkownikowi {targetName}",
+          "audit": "{actorName} przypisał stanowisko {entityLabel} użytkownikowi {targetName}"
+        },
+        "unassigned": {
+          "self": "Odebrałeś stanowisko {entityLabel} użytkownikowi {targetName}",
+          "default": "{actorName} odebrał stanowisko {entityLabel} użytkownikowi {targetName}",
+          "audit": "{actorName} odebrał stanowisko {entityLabel} użytkownikowi {targetName}"
+        }
+      },
+      "invitations": {
+        "expired_cleaned": {
+          "self": "Usunąłeś wygasłe zaproszenia: {count}",
+          "default": "{actorName} usunął wygasłe zaproszenia: {count}",
+          "audit": "{actorName} usunął wygasłe zaproszenia: {count}"
+        }
+      },
+      "unit": {
+        "created": {
+          "self": "Dodałeś jednostkę {entityLabel}",
+          "default": "{actorName} dodał jednostkę {entityLabel}",
+          "audit": "{actorName} dodał jednostkę {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś jednostkę {entityLabel}",
+          "default": "{actorName} zmienił jednostkę {entityLabel}",
+          "audit": "{actorName} zmienił jednostkę {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś jednostkę {entityLabel}",
+          "default": "{actorName} usunął jednostkę {entityLabel}",
+          "audit": "{actorName} usunął jednostkę {entityLabel}"
+        },
+        "default_warehouse_changed": {
+          "self": "Zmieniłeś domyślny magazyn jednostki {entityLabel}",
+          "default": "{actorName} zmienił domyślny magazyn jednostki {entityLabel}",
+          "audit": "{actorName} zmienił domyślny magazyn jednostki {entityLabel}"
+        }
+      },
+      "unit_warehouse": {
+        "created": {
+          "self": "Dodałeś magazyn {entityLabel}",
+          "default": "{actorName} dodał magazyn {entityLabel}",
+          "audit": "{actorName} dodał magazyn {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś magazyn {entityLabel}",
+          "default": "{actorName} zmienił magazyn {entityLabel}",
+          "audit": "{actorName} zmienił magazyn {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś magazyn {entityLabel}",
+          "default": "{actorName} usunął magazyn {entityLabel}",
+          "audit": "{actorName} usunął magazyn {entityLabel}"
         }
       }
     },
@@ -8140,6 +8223,11 @@
           "self": "Unieważniłeś kod QR {entityLabel}",
           "default": "{actorName} unieważnił kod QR {entityLabel}",
           "audit": "{actorName} unieważnił kod QR {entityLabel}"
+        },
+        "unassigned": {
+          "self": "Odpiąłeś kod QR {entityLabel}",
+          "default": "{actorName} odpiął kod QR {entityLabel}",
+          "audit": "{actorName} odpiął kod QR {entityLabel}"
         }
       },
       "labels": {
@@ -8147,6 +8235,57 @@
           "self": "Wydrukowałeś etykiety QR: {label_count}",
           "default": "{actorName} wydrukował etykiety QR: {label_count}",
           "audit": "{actorName} wydrukował etykiety QR: {label_count}"
+        }
+      },
+      "codes": {
+        "batch_created": {
+          "self": "Wygenerowałeś {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "default": "{actorName} wygenerował {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "audit": "{actorName} wygenerował {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}"
+        },
+        "deleted": {
+          "self": "Usunąłeś {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "default": "{actorName} usunął {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "audit": "{actorName} usunął {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}"
+        },
+        "restored": {
+          "self": "Przywróciłeś {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "default": "{actorName} przywrócił {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}",
+          "audit": "{actorName} przywrócił {count, plural, one {# kod QR} few {# kody QR} many {# kodów QR} other {# kodu QR}}"
+        }
+      },
+      "settings": {
+        "updated": {
+          "self": "Zmieniłeś ustawienia kodów QR (wygaszanie po {unused_expiry_days} dniach)",
+          "default": "{actorName} zmienił ustawienia kodów QR (wygaszanie po {unused_expiry_days} dniach)",
+          "audit": "{actorName} zmienił ustawienia kodów QR (wygaszanie po {unused_expiry_days} dniach)"
+        }
+      },
+      "label_template": {
+        "created": {
+          "self": "Utworzyłeś szablon etykiety {entityLabel}",
+          "default": "{actorName} utworzył szablon etykiety {entityLabel}",
+          "audit": "{actorName} utworzył szablon etykiety {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś szablon etykiety {entityLabel}",
+          "default": "{actorName} zmienił szablon etykiety {entityLabel}",
+          "audit": "{actorName} zmienił szablon etykiety {entityLabel}"
+        },
+        "duplicated": {
+          "self": "Skopiowałeś szablon etykiety jako {entityLabel}",
+          "default": "{actorName} skopiował szablon etykiety jako {entityLabel}",
+          "audit": "{actorName} skopiował szablon etykiety jako {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś szablon etykiety {entityLabel}",
+          "default": "{actorName} usunął szablon etykiety {entityLabel}",
+          "audit": "{actorName} usunął szablon etykiety {entityLabel}"
+        },
+        "default_set": {
+          "self": "Ustawiłeś domyślny szablon etykiety {entityLabel}",
+          "default": "{actorName} ustawił domyślny szablon etykiety {entityLabel}",
+          "audit": "{actorName} ustawił domyślny szablon etykiety {entityLabel}"
         }
       }
     },
