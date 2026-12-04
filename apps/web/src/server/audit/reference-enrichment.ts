@@ -56,6 +56,8 @@ const ENTITY_LABEL_SOURCES: Record<string, { table: string; column: string }> = 
   inventory_product: { table: "inventory_products", column: "name" },
   repair_order: { table: "repair_orders", column: "zl_number" },
   inventory_branch_transfer: { table: "inventory_branch_transfers", column: "transfer_number" },
+  internal_order: { table: "internal_orders", column: "order_number" },
+  warehouse_layout: { table: "warehouse_layouts", column: "name" },
 };
 
 /** The entity whose label an event needs, as `[entity_type, id]`, or null. */

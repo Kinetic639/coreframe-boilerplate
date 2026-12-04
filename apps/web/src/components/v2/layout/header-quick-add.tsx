@@ -47,6 +47,7 @@ import { createTaskAction } from "@/app/actions/planning";
 import { TASK_PRIORITIES, type TaskPriority } from "@/lib/validations/planning";
 import type { KanbanBoardDetail, KanbanBoardSummary } from "@/lib/types/kanban";
 import { columnName } from "@/components/planning/task-editor/task-labels";
+import { useUserStoreV2 } from "@/lib/stores/v2/user-store";
 
 type QuickAddDialog = "task" | "kanban-card" | null;
 
@@ -231,6 +232,9 @@ function QuickTaskDialog({
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("normal");
   const [dueAt, setDueAt] = useState("");
+  const currentUserId = useUserStoreV2((s) => s.user?.id ?? null);
+  // The person creating the task is its assignee unless they choose nobody.
+  const [assignToMe, setAssignToMe] = useState(true);
   const [isPending, startTransition] = useTransition();
 
   const reset = useCallback(() => {
@@ -238,6 +242,7 @@ function QuickTaskDialog({
     setDescription("");
     setPriority("normal");
     setDueAt("");
+    setAssignToMe(true);
   }, []);
 
   const handleOpenChange = useCallback(
@@ -259,6 +264,7 @@ function QuickTaskDialog({
         description_plain: description.trim() || undefined,
         priority,
         due_at: toDateTime(dueAt),
+        assigned_to: assignToMe && currentUserId ? currentUserId : null,
       });
 
       if (!result.success) {
@@ -271,7 +277,18 @@ function QuickTaskDialog({
       onOpenChange(false);
       router.push(`/dashboard/planning/tasks?selected=${result.data.task_number}`);
     });
-  }, [description, dueAt, onOpenChange, priority, reset, router, t, title]);
+  }, [
+    assignToMe,
+    currentUserId,
+    description,
+    dueAt,
+    onOpenChange,
+    priority,
+    reset,
+    router,
+    t,
+    title,
+  ]);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -333,6 +350,24 @@ function QuickTaskDialog({
               />
             </div>
           </div>
+          {currentUserId ? (
+            <div className="space-y-2">
+              <Label>{t("fields.assignee")}</Label>
+              <Select
+                value={assignToMe ? "me" : "nobody"}
+                onValueChange={(value) => setAssignToMe(value === "me")}
+                disabled={isPending}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="me">{t("assignees.me")}</SelectItem>
+                  <SelectItem value="nobody">{t("assignees.nobody")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isPending}>

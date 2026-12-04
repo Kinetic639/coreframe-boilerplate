@@ -442,6 +442,7 @@ function resolveTargetLabel(event: PlatformEventRow): string {
 /** Metadata keys that name the event's main object, most specific first. */
 const ENTITY_LABEL_KEYS = [
   "location_name",
+  "layout_name",
   "sku",
   "movement_number",
   "transfer_number",
@@ -481,6 +482,14 @@ export function resolveEntityHref(
   switch (entityType) {
     case "warehouse_location":
       return `/dashboard/warehouse/locations?selected=${entityId}&view=tree`;
+    case "warehouse_layout":
+      return `/dashboard/warehouse/map/${entityId}`;
+    case "internal_order":
+      return `/dashboard/warehouse/internal-orders/${entityId}`;
+    case "warehouse_location_group":
+      return `/dashboard/warehouse/locations`;
+    case "warehouse_location_kind":
+      return `/dashboard/warehouse/settings?tab=locations`;
     case "inventory_product":
       return `/dashboard/warehouse/items/${entityId}`;
     case "inventory_product_image": {
@@ -494,6 +503,22 @@ export function resolveEntityHref(
       return `/dashboard/warehouse/audits/${entityId}/review`;
     case "repair_order":
       return `/dashboard/workshop/${entityId}`;
+    case "org_position":
+      return `/dashboard/organization/users/positions`;
+    case "branch_unit":
+    case "unit_warehouse":
+      return `/dashboard/organization/branches`;
+    case "qr_code":
+    case "qr_batch":
+      return `/dashboard/qr`;
+    case "planning_task":
+      return `/dashboard/planning/tasks/${entityId}`;
+    case "helpdesk_ticket":
+      return `/dashboard/help-desk/tickets/${entityId}`;
+    case "crm_party":
+      return `/dashboard/crm/parties?selected=${entityId}`;
+    case "crm_contact":
+      return `/dashboard/crm/contacts?selected=${entityId}`;
     default:
       return undefined;
   }

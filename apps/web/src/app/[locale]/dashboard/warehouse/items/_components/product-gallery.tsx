@@ -1,9 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronLeft, ChevronRight, ImageIcon, Maximize2, Package, Plus, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ImageIcon,
+  Maximize2,
+  Package,
+  Plus,
+  RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import {
   Dialog,
   DialogClose,
@@ -11,6 +22,11 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  MAX_ZOOM,
+  ZoomableImage,
+  type ZoomableImageHandle,
+} from "@/components/primitives/attachments/zoomable-image";
 import { InventoryImage } from "@/components/warehouse/inventory-image";
 import { cn } from "@/lib/utils";
 
@@ -20,9 +36,11 @@ export type { GalleryImage };
 export { productGalleryImages } from "./product-gallery-images";
 
 /**
- * The product's main picture with its thumbnails. A click on the picture
- * opens all pictures full screen (arrows or swipe-free buttons to move, Esc
- * to close). `thumbnails` renders the row elsewhere, e.g. next to actions.
+ * The product's main picture with its thumbnails. A click on the picture or
+ * on a thumbnail opens all pictures full screen at that picture (arrows,
+ * buttons or a swipe to move, wheel or pinch to zoom, Esc to close).
+ * `showThumbnails={false}` leaves the row to the parent (e.g. next to
+ * actions); it then passes `open`/`onOpenChange` so its row opens it too.
  */
 export function ProductGallery({
   images,
@@ -31,6 +49,8 @@ export function ProductGallery({
   showThumbnails = true,
   index: controlledIndex,
   onIndexChange,
+  open: controlledOpen,
+  onOpenChange,
   add,
 }: {
   images: GalleryImage[];
@@ -39,6 +59,9 @@ export function ProductGallery({
   showThumbnails?: boolean;
   index?: number;
   onIndexChange?: (index: number) => void;
+  /** Whether the full-screen gallery is open, for a parent that renders the thumbnails. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Shown in the first free thumbnail place, e.g. a link to add photos. */
   add?: ReactNode;
 }) {
@@ -46,7 +69,9 @@ export function ProductGallery({
   const [ownIndex, setOwnIndex] = useState(0);
   const index = Math.min(controlledIndex ?? ownIndex, Math.max(images.length - 1, 0));
   const setIndex = onIndexChange ?? setOwnIndex;
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const current = images[index];
 
   return (
@@ -80,7 +105,15 @@ export function ProductGallery({
         )}
       </div>
       {showThumbnails ? (
-        <GalleryThumbnails images={images} index={index} onSelect={setIndex} add={add} />
+        <GalleryThumbnails
+          images={images}
+          index={index}
+          onSelect={(position) => {
+            setIndex(position);
+            setOpen(true);
+          }}
+          add={add}
+        />
       ) : null}
       <ProductLightbox
         images={images}
@@ -95,8 +128,9 @@ export function ProductGallery({
 }
 
 /**
- * A row of four thumbnail places under the main picture. Places without a
- * picture stay as quiet outlines, so the card never has a hole there; with
+ * A row of four thumbnail places under the main picture; a click on one
+ * should open that picture full screen. Places without a picture stay as
+ * quiet outlines, so the card never has a hole there; with
  * more than four pictures the last place says how many more there are.
  */
 export function GalleryThumbnails({
@@ -203,6 +237,9 @@ export function GalleryAddContent() {
   );
 }
 
+const toolButton =
+  "inline-grid size-9 shrink-0 place-items-center rounded-md text-neutral-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:pointer-events-none disabled:opacity-40";
+
 export function ProductLightbox({
   images,
   name,
@@ -219,6 +256,8 @@ export function ProductLightbox({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("warehouseInventory.gallery");
+  const zoom = useRef<ZoomableImageHandle>(null);
+  const [scale, setScale] = useState(1);
   const count = images.length;
   const move = useCallback(
     (step: number) => {
@@ -233,6 +272,9 @@ export function ProductLightbox({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowRight") move(1);
       if (event.key === "ArrowLeft") move(-1);
+      if (event.key === "+" || event.key === "=") zoom.current?.zoomIn();
+      if (event.key === "-") zoom.current?.zoomOut();
+      if (event.key === "0") zoom.current?.reset();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -254,21 +296,60 @@ export function ProductLightbox({
           <span className="text-sm text-neutral-400 tabular-nums">
             {index + 1} / {count}
           </span>
-          <DialogClose
-            className="ml-auto inline-grid size-9 place-items-center rounded-md text-neutral-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-            aria-label={t("close")}
-          >
-            <X className="size-5" />
-          </DialogClose>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              className={cn(toolButton, "hidden sm:inline-grid")}
+              onClick={() => zoom.current?.zoomOut()}
+              disabled={scale <= 1}
+              aria-label={t("zoomOut")}
+              title={t("zoomOut")}
+            >
+              <ZoomOut className="size-[18px]" />
+            </button>
+            <button
+              type="button"
+              className={cn(toolButton, "hidden sm:inline-grid")}
+              onClick={() => zoom.current?.zoomIn()}
+              disabled={scale >= MAX_ZOOM}
+              aria-label={t("zoomIn")}
+              title={t("zoomIn")}
+            >
+              <ZoomIn className="size-[18px]" />
+            </button>
+            {scale > 1 ? (
+              <button
+                type="button"
+                className={cn(
+                  toolButton,
+                  "inline-flex w-auto items-center gap-1 px-2 text-xs tabular-nums"
+                )}
+                onClick={() => zoom.current?.reset()}
+                aria-label={t("zoomReset")}
+                title={t("zoomReset")}
+              >
+                <RotateCcw className="size-3.5" />
+                {Math.round(scale * 100)}%
+              </button>
+            ) : null}
+            <DialogClose
+              className="inline-grid size-9 place-items-center rounded-md text-neutral-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              aria-label={t("close")}
+            >
+              <X className="size-5" />
+            </DialogClose>
+          </div>
         </header>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-16">
-          {/* The full file, not a small version: this is where details are read. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+        <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 sm:px-20">
+          {/* The full file, not a small version: this is where details are read.
+              A new picture starts whole, not zoomed like the one before. */}
+          <ZoomableImage
             key={current.id}
+            ref={zoom}
             src={current.url}
             alt={current.alt}
-            className="max-h-full max-w-full object-contain"
+            onScaleChange={setScale}
+            onSwipe={move}
           />
           {count > 1 ? (
             <>

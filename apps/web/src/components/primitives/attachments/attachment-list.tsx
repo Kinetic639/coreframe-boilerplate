@@ -2,39 +2,16 @@
 
 /* eslint-disable @next/next/no-img-element -- Attachment previews use private signed URLs. */
 
-import {
-  Download,
-  ExternalLink,
-  FileArchive,
-  FileImage,
-  FileText,
-  MoreHorizontal,
-  Trash2,
-} from "lucide-react";
+import { Check, Download, ExternalLink } from "lucide-react";
 import { useLocale } from "next-intl";
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Link } from "@/i18n/navigation";
+import { useState } from "react";
 import type { AppAttachment } from "@/server/services/attachments.service";
 import { attachmentImageSrc, retryAttachmentImage } from "@/lib/attachments/image-variants";
 import { cn } from "@/utils";
 import { attachmentFilePath } from "./attachment-download";
-import { formatFileSize, isImageMimeType } from "./attachment-utils";
+import { AttachmentFileIcon, fileExtension } from "./attachment-file-icon";
+import { AttachmentLightbox } from "./attachment-lightbox";
+import { isImageMimeType } from "./attachment-utils";
 
 export interface AttachmentListLabels {
   empty?: string;
@@ -59,28 +36,17 @@ interface AttachmentListProps {
   onToggleSelected?: (attachmentId: string) => void;
 }
 
-function FileIcon({ contentType }: { contentType: string }) {
-  if (isImageMimeType(contentType)) return <FileImage className="h-4 w-4" />;
-  if (contentType === "application/pdf") return <FileText className="h-4 w-4" />;
-  return <FileArchive className="h-4 w-4" />;
-}
+/** Small square buttons over a thumbnail; light so they read on any picture. */
+const cornerButton =
+  "inline-grid size-8 place-items-center rounded-md bg-background/90 text-foreground shadow-sm ring-1 ring-black/5 backdrop-blur-sm transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-function canPreview(attachment: AppAttachment): boolean {
-  return isImageMimeType(attachment.content_type) || attachment.content_type === "application/pdf";
-}
-
-function attachmentFileParams(attachment: AppAttachment): {
-  attachmentId: string;
-  fileName: string;
-} {
-  return {
-    attachmentId: attachment.id,
-    fileName: attachment.file_name,
-  };
-}
-
-const localizedAttachmentFilePath = attachmentFilePath;
-
+/**
+ * The files as a grid of large thumbnails. Each thumbnail keeps its actions
+ * (tick, download, open in a new tab) as small buttons in its top right
+ * corner, shown on hover or focus (always on touch screens). A click opens
+ * the full-screen gallery, where the file's name and details are shown and
+ * every file can be reached without closing it.
+ */
 export function AttachmentList({
   attachments,
   onDelete,
@@ -92,12 +58,8 @@ export function AttachmentList({
   onToggleSelected,
 }: AttachmentListProps) {
   const locale = useLocale();
-  const [previewId, setPreviewId] = useState<string | null>(null);
-
-  const previewAttachment = useMemo(
-    () => attachments.find((attachment) => attachment.id === previewId) ?? null,
-    [attachments, previewId]
-  );
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const selecting = Boolean(selectedIds && selectedIds.size > 0);
 
   if (attachments.length === 0) {
     return (
@@ -107,176 +69,136 @@ export function AttachmentList({
     );
   }
 
+  const removable = (attachment: AppAttachment) =>
+    Boolean(onDelete) && (canDelete ? canDelete(attachment) : attachment.is_own);
+
   return (
     <>
-      <div className={cn("grid gap-2", className)}>
-        {attachments.map((attachment) => {
-          const canRemove = onDelete && (canDelete ? canDelete(attachment) : attachment.is_own);
-          const isPreviewable = canPreview(attachment);
-          const fileHref = {
-            pathname: "/attachments/[attachmentId]/download/[fileName]",
-            params: attachmentFileParams(attachment),
-          } as const;
-          const downloadHref = { ...fileHref, query: { download: "1" } } as const;
+      <ul className={cn("grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2", className)}>
+        {attachments.map((attachment, index) => {
           const selected = selectedIds?.has(attachment.id) ?? false;
+          const isImage = isImageMimeType(attachment.content_type);
+          const extension = fileExtension(attachment.file_name);
 
           return (
-            <div
+            <li
               key={attachment.id}
               className={cn(
-                "flex min-w-0 items-center gap-3 rounded-md border bg-card p-2",
-                isPreviewable && "transition-colors hover:bg-muted/40",
-                selected && "border-primary bg-primary/5"
+                "group relative aspect-square min-w-0 overflow-hidden rounded-lg border bg-muted/40",
+                selected && "border-primary ring-2 ring-primary",
+                deletingId === attachment.id && "opacity-50"
               )}
             >
-              {onToggleSelected ? (
-                <Checkbox
-                  checked={selected}
-                  onCheckedChange={() => onToggleSelected(attachment.id)}
-                  aria-label={`${labels?.select ?? "Select"}: ${attachment.file_name}`}
-                  className="ml-1 h-5 w-5"
-                />
-              ) : null}
               <button
                 type="button"
-                className={cn(
-                  "flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border bg-muted text-muted-foreground",
-                  isPreviewable && "cursor-pointer"
-                )}
-                disabled={!isPreviewable}
-                onClick={() => setPreviewId(attachment.id)}
-                aria-label={labels?.preview ?? "Preview attachment"}
+                onClick={() => {
+                  // While ticking files, a click on a file ticks it too.
+                  if (selecting && onToggleSelected) onToggleSelected(attachment.id);
+                  else setOpenIndex(index);
+                }}
+                className="block size-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                aria-label={`${labels?.preview ?? "Preview"}: ${attachment.file_name}`}
+                title={attachment.file_name}
               >
-                {isImageMimeType(attachment.content_type) ? (
+                {isImage ? (
                   <img
-                    src={attachmentImageSrc(attachment.id, "thumb")}
+                    src={attachmentImageSrc(attachment.id, "card")}
                     onError={retryAttachmentImage}
                     alt=""
-                    width={56}
-                    height={56}
                     loading="lazy"
                     decoding="async"
-                    className="h-full w-full object-cover"
+                    className="size-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-[1.03]"
                   />
                 ) : (
-                  <FileIcon contentType={attachment.content_type} />
+                  <span className="flex size-full flex-col items-center justify-center gap-2 px-3 pb-3 pt-11 text-muted-foreground">
+                    <AttachmentFileIcon contentType={attachment.content_type} className="size-9" />
+                    {extension ? (
+                      <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wide text-foreground/80 ring-1 ring-border">
+                        {extension}
+                      </span>
+                    ) : null}
+                    {/* Without a picture the name is the only way to tell files apart. */}
+                    <span className="line-clamp-2 w-full break-all text-center text-xs text-foreground/80">
+                      {attachment.file_name}
+                    </span>
+                  </span>
                 )}
               </button>
 
-              <button
-                type="button"
-                className={cn("min-w-0 flex-1 text-left", isPreviewable && "cursor-pointer")}
-                disabled={!isPreviewable}
-                onClick={() => setPreviewId(attachment.id)}
-              >
-                <p className="truncate text-sm font-medium">{attachment.file_name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatFileSize(attachment.size_bytes)} · {attachment.author?.name ?? "Unknown"}
-                </p>
-              </button>
-
-              <Button asChild variant="ghost" size="icon" className="h-8 w-8 shrink-0">
-                <Link
-                  href={fileHref}
-                  target="_blank"
-                  aria-label={labels?.openPreviewPage ?? "Open file"}
+              <div className="absolute right-1.5 top-1.5 flex items-center gap-1">
+                <div
+                  className={cn(
+                    "flex items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+                    selecting && "hidden"
+                  )}
                 >
-                  <ExternalLink className="h-4 w-4" />
-                </Link>
-              </Button>
-
-              {/* Not modal: removing the file unmounts this menu while it closes, and a modal menu
-                  then leaves the page locked (pointer-events: none on body). */}
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    aria-label={labels?.actions ?? "Attachment actions"}
+                  <a
+                    href={attachmentFilePath(attachment, locale, true)}
+                    download={attachment.file_name}
+                    className={cornerButton}
+                    aria-label={`${labels?.download ?? "Download"}: ${attachment.file_name}`}
+                    title={labels?.download ?? "Download"}
                   >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem asChild>
-                    <Link href={downloadHref} target="_blank">
-                      <Download className="h-4 w-4" />
-                      {labels?.download ?? "Download"}
-                    </Link>
-                  </DropdownMenuItem>
-                  {canRemove ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="text-destructive focus:text-destructive"
-                        disabled={deletingId === attachment.id}
-                        onSelect={() => onDelete(attachment.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        {labels?.remove ?? "Remove attachment"}
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                    <Download className="size-4" />
+                  </a>
+                  <a
+                    href={attachmentFilePath(attachment, locale)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cornerButton}
+                    aria-label={`${labels?.openPreviewPage ?? "Open file"}: ${attachment.file_name}`}
+                    title={labels?.openPreviewPage ?? "Open file"}
+                  >
+                    <ExternalLink className="size-4" />
+                  </a>
+                </div>
+                {onToggleSelected ? (
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={selected}
+                    onClick={() => onToggleSelected(attachment.id)}
+                    aria-label={`${labels?.select ?? "Select"}: ${attachment.file_name}`}
+                    title={labels?.select ?? "Select"}
+                    className={cn(
+                      cornerButton,
+                      selected
+                        ? "bg-primary text-primary-foreground ring-primary hover:bg-primary/90"
+                        : "opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                      selecting && "opacity-100"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "grid size-4 place-items-center rounded-[4px] border-2",
+                        selected ? "border-transparent" : "border-foreground/60"
+                      )}
+                    >
+                      {selected ? <Check className="size-3.5" strokeWidth={3} /> : null}
+                    </span>
+                  </button>
+                ) : null}
+              </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
 
-      <Dialog
-        open={Boolean(previewAttachment)}
-        onOpenChange={(open) => !open && setPreviewId(null)}
-      >
-        <DialogContent className="flex max-h-[90vh] max-w-5xl flex-col overflow-hidden">
-          {previewAttachment ? (
-            <>
-              <DialogHeader>
-                <DialogTitle className="truncate pr-6">{previewAttachment.file_name}</DialogTitle>
-                <DialogDescription>
-                  {formatFileSize(previewAttachment.size_bytes)}
-                  {previewAttachment.author?.name ? ` · ${previewAttachment.author.name}` : ""}
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted/20">
-                {isImageMimeType(previewAttachment.content_type) ? (
-                  <img
-                    src={attachmentImageSrc(previewAttachment.id)}
-                    onError={retryAttachmentImage}
-                    alt={previewAttachment.file_name}
-                    decoding="async"
-                    className="mx-auto max-h-[70vh] w-auto max-w-full object-contain"
-                  />
-                ) : previewAttachment.content_type === "application/pdf" ? (
-                  <iframe
-                    src={localizedAttachmentFilePath(previewAttachment, locale)}
-                    title={previewAttachment.file_name}
-                    className="h-[70vh] w-full"
-                  />
-                ) : (
-                  <div className="flex min-h-48 items-center justify-center p-6 text-sm text-muted-foreground">
-                    {labels?.previewUnavailable ?? "Preview is not available for this file."}
-                  </div>
-                )}
-              </div>
-
-              <Button asChild variant="outline" className="self-start">
-                <a
-                  href={localizedAttachmentFilePath(previewAttachment, locale, true)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Download className="h-4 w-4" />
-                  {labels?.download ?? "Download"}
-                </a>
-              </Button>
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <AttachmentLightbox
+        attachments={attachments}
+        index={openIndex}
+        onIndexChange={setOpenIndex}
+        onClose={() => setOpenIndex(null)}
+        canRemove={removable}
+        onRemove={(attachment) => {
+          // The gallery stays open on the next file; it closes with the last one.
+          if (attachments.length <= 1) setOpenIndex(null);
+          else if (openIndex !== null && openIndex >= attachments.length - 1) {
+            setOpenIndex(attachments.length - 2);
+          }
+          onDelete?.(attachment.id);
+        }}
+      />
     </>
   );
 }

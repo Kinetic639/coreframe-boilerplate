@@ -18,6 +18,7 @@ import {
   type QrPrintBatch,
 } from "@/server/services/qr-labels.service";
 import { QrAssignmentsService } from "@/server/services/qr.service";
+import { withActivity, type ActivityInput } from "@/server/audit/record-activity";
 
 // QR label templates and print runs (docs/QR_LABELS_PLAN.md, Q3).
 
@@ -93,14 +94,17 @@ export async function saveQrLabelTemplateAction(
     const config = input.config as LabelConfig;
 
     if (!input.id) {
-      return await QrLabelTemplatesService.create(supabase, ctx.orgId, {
-        name: input.name,
-        targetType: input.targetType,
-        format: input.format,
-        config,
-        isDefault: input.isDefault,
-        userId: ctx.userId,
-      });
+      return await withActivity(
+        QrLabelTemplatesService.create(supabase, ctx.orgId, {
+          name: input.name,
+          targetType: input.targetType,
+          format: input.format,
+          config,
+          isDefault: input.isDefault,
+          userId: ctx.userId,
+        }),
+        ({ data }) => templateActivity(ctx, "qr.label_template.created", data)
+      );
     }
 
     const existing = await QrLabelTemplatesService.get(supabase, ctx.orgId, input.id);
@@ -118,6 +122,9 @@ export async function saveQrLabelTemplateAction(
       userId: ctx.userId,
     });
     if (!saved.success) return saved;
+    await withActivity(saved, ({ data }) =>
+      templateActivity(ctx, "qr.label_template.updated", data)
+    );
 
     if (input.isDefault && !saved.data.is_default) {
       const def = await QrLabelTemplatesService.setDefault(supabase, saved.data.id);
@@ -128,6 +135,22 @@ export async function saveQrLabelTemplateAction(
   } catch {
     return { success: false, error: "Unexpected error" };
   }
+}
+
+function templateActivity(
+  ctx: { orgId: string; userId: string | null },
+  actionKey: string,
+  template: { id: string; name: string },
+  extra: Record<string, unknown> = {}
+): ActivityInput {
+  return {
+    actionKey,
+    actorUserId: ctx.userId,
+    organizationId: ctx.orgId,
+    entityType: "qr_label_template",
+    entityId: template.id,
+    metadata: { name: template.name, ...extra },
+  };
 }
 
 async function editableTemplate(rawId: unknown) {
@@ -152,12 +175,18 @@ export async function duplicateQrLabelTemplateAction(
     if (!parsed.success) return { success: false, error: "Invalid input" };
     const found = await editableTemplate({ id: parsed.data.id });
     if ("error" in found) return { success: false, error: found.error as string };
-    return await QrLabelTemplatesService.duplicate(
-      found.supabase,
-      found.ctx.orgId,
-      found.template.id,
-      parsed.data.name,
-      found.ctx.userId
+    return await withActivity(
+      QrLabelTemplatesService.duplicate(
+        found.supabase,
+        found.ctx.orgId,
+        found.template.id,
+        parsed.data.name,
+        found.ctx.userId
+      ),
+      ({ data }) =>
+        templateActivity(found.ctx, "qr.label_template.duplicated", data, {
+          source_name: found.template.name,
+        })
     );
   } catch {
     return { success: false, error: "Unexpected error" };
@@ -168,11 +197,14 @@ export async function deleteQrLabelTemplateAction(rawInput: unknown): Promise<Re
   try {
     const found = await editableTemplate(rawInput);
     if ("error" in found) return { success: false, error: found.error as string };
-    return await QrLabelTemplatesService.remove(
-      found.supabase,
-      found.ctx.orgId,
-      found.template.id,
-      found.ctx.userId
+    return await withActivity(
+      QrLabelTemplatesService.remove(
+        found.supabase,
+        found.ctx.orgId,
+        found.template.id,
+        found.ctx.userId
+      ),
+      () => templateActivity(found.ctx, "qr.label_template.deleted", found.template)
     );
   } catch {
     return { success: false, error: "Unexpected error" };
@@ -183,7 +215,10 @@ export async function setDefaultQrLabelTemplateAction(rawInput: unknown): Promis
   try {
     const found = await editableTemplate(rawInput);
     if ("error" in found) return { success: false, error: found.error as string };
-    return await QrLabelTemplatesService.setDefault(found.supabase, found.template.id);
+    return await withActivity(
+      QrLabelTemplatesService.setDefault(found.supabase, found.template.id),
+      () => templateActivity(found.ctx, "qr.label_template.default_set", found.template)
+    );
   } catch {
     return { success: false, error: "Unexpected error" };
   }

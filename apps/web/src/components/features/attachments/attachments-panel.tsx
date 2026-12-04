@@ -118,7 +118,7 @@ export function AttachmentsPanel({
     remove: labels?.remove ?? t("remove"),
     preview: labels?.preview ?? t("preview"),
     previewUnavailable: labels?.previewUnavailable ?? t("previewUnavailable"),
-    openPreviewPage: labels?.openPreviewPage ?? t("openPreviewPage"),
+    openPreviewPage: labels?.openPreviewPage ?? t("openInNewTab"),
     actions: labels?.actions ?? t("actions"),
     select: t("select"),
   };
@@ -357,7 +357,7 @@ export function AttachmentsPanel({
           canDelete={(attachment) => canDelete && attachment.is_own}
           deletingId={deletingId}
           labels={listLabels}
-          className={cn("sm:grid-cols-2", listClassName)}
+          className={listClassName}
           selectedIds={rows.length > 1 ? selected : undefined}
           onToggleSelected={rows.length > 1 ? toggle : undefined}
           onDelete={
