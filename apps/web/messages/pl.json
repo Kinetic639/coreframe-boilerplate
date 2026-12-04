@@ -11835,7 +11835,10 @@
       "noResults": "Nic nie znaleziono",
       "loadFailed": "Nie udało się wczytać rozmów",
       "soundOn": "Włącz dźwięk nowych wiadomości",
-      "soundOff": "Wyłącz dźwięk nowych wiadomości"
+      "soundOff": "Wyłącz dźwięk nowych wiadomości",
+      "collapseAllWindows": "Zwiń wszystkie okna czatu",
+      "expandAllWindows": "Rozwiń wszystkie okna czatu",
+      "closeAllWindows": "Zamknij wszystkie okna czatu"
     },
     "window": {
       "emoji": "Emoji",

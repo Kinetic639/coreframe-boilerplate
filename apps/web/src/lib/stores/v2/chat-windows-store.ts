@@ -31,6 +31,10 @@ interface ChatWindowsStore extends PersistedChatUi {
   openWindow: (conversationId: string, options?: { collapsed?: boolean }) => void;
   toggleCollapsed: (conversationId: string) => void;
   closeWindow: (conversationId: string) => void;
+  /** Closes every chat window */
+  closeAllWindows: () => void;
+  /** Collapses every window to its header, or expands them all when all are already collapsed */
+  toggleAllCollapsed: () => void;
 }
 
 const EMPTY: PersistedChatUi = { expanded: false, windows: [] };
@@ -98,5 +102,11 @@ export const useChatWindowsStore = create<ChatWindowsStore>((set, get) => {
       }),
     closeWindow: (conversationId) =>
       update({ windows: get().windows.filter((w) => w.conversationId !== conversationId) }),
+    closeAllWindows: () => update({ windows: [] }),
+    toggleAllCollapsed: () => {
+      const windows = get().windows;
+      const collapsed = windows.some((w) => !w.collapsed);
+      update({ windows: windows.map((w) => ({ ...w, collapsed })) });
+    },
   };
 });
