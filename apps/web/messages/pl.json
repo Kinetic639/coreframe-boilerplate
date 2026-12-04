@@ -9958,12 +9958,15 @@
       "noImages": "Brak zdjęć",
       "thumbnails": "Zdjęcia produktu",
       "show": "Pokaż zdjęcie {number} z {total}",
-      "hint": "Strzałki w lewo i w prawo przełączają zdjęcia, Esc zamyka galerię.",
+      "hint": "Strzałki w lewo i w prawo przełączają zdjęcia, + i − przybliżają zdjęcie, Esc zamyka galerię.",
       "close": "Zamknij galerię",
       "previous": "Poprzednie zdjęcie",
       "next": "Następne zdjęcie",
       "more": "{count, plural, one {Jeszcze # zdjęcie} few {Jeszcze # zdjęcia} many {Jeszcze # zdjęć} other {Jeszcze # zdjęcia}}",
-      "add": "Dodaj zdjęcia"
+      "add": "Dodaj zdjęcia",
+      "zoomIn": "Przybliż",
+      "zoomOut": "Oddal",
+      "zoomReset": "Pokaż całe zdjęcie"
     },
     "productCodes": {
       "title": "Kody",
