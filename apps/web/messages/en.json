@@ -7593,7 +7593,9 @@
         "qr": "QR codes",
         "workshop": "Workshop",
         "audit": "Audit",
-        "crm": "CRM"
+        "crm": "CRM",
+        "planning": "Planning",
+        "help-desk": "Helpdesk"
       }
     },
     "csv": {
@@ -8164,6 +8166,20 @@
             "default": "{actorName} recorded a stock count line",
             "audit": "{actorName} recorded a stock count line"
           }
+        },
+        "stock_block": {
+          "activity": {
+            "self": "You {activity, select, blocked {blocked stock} unblocked {unblocked stock} moved {moved blocked stock} returned_to_supplier {returned blocked stock to the supplier} scrapped {scrapped blocked stock} other {changed a stock block}} (block {entityLabel})",
+            "default": "{actorName} {activity, select, blocked {blocked stock} unblocked {unblocked stock} moved {moved blocked stock} returned_to_supplier {returned blocked stock to the supplier} scrapped {scrapped blocked stock} other {changed a stock block}} (block {entityLabel})",
+            "audit": "{actorName} {activity, select, blocked {blocked stock} unblocked {unblocked stock} moved {moved blocked stock} returned_to_supplier {returned blocked stock to the supplier} scrapped {scrapped blocked stock} other {changed a stock block}} (block {entityLabel})"
+          }
+        },
+        "reservation": {
+          "activity": {
+            "self": "You {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}",
+            "default": "{actorName} {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}",
+            "audit": "{actorName} {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}"
+          }
         }
       }
     },
@@ -8410,6 +8426,24 @@
           "self": "You changed site settings: {updated_fields}",
           "default": "{actorName} changed site settings: {updated_fields}",
           "audit": "{actorName} changed site settings: {updated_fields}"
+        }
+      }
+    },
+    "planning": {
+      "task": {
+        "activity": {
+          "self": "You {activity, select, task_created {created the task} assigned {assigned the task} unassigned {unassigned the task} completed {completed the task} reopened {reopened the task} cancelled {cancelled the task} archived {archived the task} status_changed {changed the status of the task} title_changed {renamed the task} description_changed {edited the description of the task} due_date_changed {changed the due date of the task} priority_changed {changed the priority of the task} labels_changed {changed the labels of the task} cover_changed {changed the cover of the task} checklist_added {added a checklist to the task} comment_added {commented on the task} attachment_added {attached a file to the task} card_created {added to a board the task} card_moved {moved on the board the task} card_moved_to_inbox {moved to the inbox the task} card_moved_from_inbox {moved from the inbox to a board the task} card_updated {updated the card of the task} copied_from {copied the task} other {updated the task}} {entityLabel}",
+          "default": "{actorName} {activity, select, task_created {created the task} assigned {assigned the task} unassigned {unassigned the task} completed {completed the task} reopened {reopened the task} cancelled {cancelled the task} archived {archived the task} status_changed {changed the status of the task} title_changed {renamed the task} description_changed {edited the description of the task} due_date_changed {changed the due date of the task} priority_changed {changed the priority of the task} labels_changed {changed the labels of the task} cover_changed {changed the cover of the task} checklist_added {added a checklist to the task} comment_added {commented on the task} attachment_added {attached a file to the task} card_created {added to a board the task} card_moved {moved on the board the task} card_moved_to_inbox {moved to the inbox the task} card_moved_from_inbox {moved from the inbox to a board the task} card_updated {updated the card of the task} copied_from {copied the task} other {updated the task}} {entityLabel}",
+          "audit": "{actorName} {activity, select, task_created {created the task} assigned {assigned the task} unassigned {unassigned the task} completed {completed the task} reopened {reopened the task} cancelled {cancelled the task} archived {archived the task} status_changed {changed the status of the task} title_changed {renamed the task} description_changed {edited the description of the task} due_date_changed {changed the due date of the task} priority_changed {changed the priority of the task} labels_changed {changed the labels of the task} cover_changed {changed the cover of the task} checklist_added {added a checklist to the task} comment_added {commented on the task} attachment_added {attached a file to the task} card_created {added to a board the task} card_moved {moved on the board the task} card_moved_to_inbox {moved to the inbox the task} card_moved_from_inbox {moved from the inbox to a board the task} card_updated {updated the card of the task} copied_from {copied the task} other {updated the task}} {entityLabel}"
+        }
+      }
+    },
+    "helpdesk": {
+      "ticket": {
+        "activity": {
+          "self": "You {activity, select, ticket_created {created the ticket} ticket_updated {updated the ticket} status_changed {changed the status of the ticket} ticket_accepted {accepted the ticket} ticket_taken {took the ticket} ticket_closed {closed the ticket} assigned {assigned the ticket} comment_added {commented on the ticket} attachment_added {attached a file to the ticket} other {updated the ticket}} {entityLabel}",
+          "default": "{actorName} {activity, select, ticket_created {created the ticket} ticket_updated {updated the ticket} status_changed {changed the status of the ticket} ticket_accepted {accepted the ticket} ticket_taken {took the ticket} ticket_closed {closed the ticket} assigned {assigned the ticket} comment_added {commented on the ticket} attachment_added {attached a file to the ticket} other {updated the ticket}} {entityLabel}",
+          "audit": "{actorName} {activity, select, ticket_created {created the ticket} ticket_updated {updated the ticket} status_changed {changed the status of the ticket} ticket_accepted {accepted the ticket} ticket_taken {took the ticket} ticket_closed {closed the ticket} assigned {assigned the ticket} comment_added {commented on the ticket} attachment_added {attached a file to the ticket} other {updated the ticket}} {entityLabel}"
         }
       }
     }

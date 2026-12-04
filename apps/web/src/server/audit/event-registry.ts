@@ -2368,6 +2368,64 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
     scope: "platform",
     visibilityClass: "audit",
   }),
+
+  // -------------------------------------------------------------------------
+  // Module histories mirrored by the database (migration 20261214100000)
+  // -------------------------------------------------------------------------
+
+  "planning.task.activity": activity({
+    actionKey: "planning.task.activity",
+    moduleSlug: "planning",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A planning task changed (task history)",
+    metadataSchema: z.object({
+      activity: z.string(),
+      name: z.string().nullable().optional(),
+      task_number: z.string().nullable().optional(),
+    }),
+  }),
+  "helpdesk.ticket.activity": activity({
+    actionKey: "helpdesk.ticket.activity",
+    moduleSlug: "help-desk",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A helpdesk ticket changed (ticket history)",
+    metadataSchema: z.object({
+      activity: z.string(),
+      name: z.string().nullable().optional(),
+      ticket_number: z.string().nullable().optional(),
+    }),
+    visibilityClass: "org_sensitive",
+  }),
+  "warehouse.inventory.stock_block.activity": activity({
+    actionKey: "warehouse.inventory.stock_block.activity",
+    moduleSlug: "warehouse",
+    category: "WAREHOUSE",
+    intent: "UPDATE",
+    description: "Stock was blocked or a block changed (block history)",
+    metadataSchema: z.object({
+      activity: z.string(),
+      code: z.string().nullable().optional(),
+      reason_code: z.string().nullable().optional(),
+    }),
+    scope: "branch",
+  }),
+  "warehouse.inventory.reservation.activity": activity({
+    actionKey: "warehouse.inventory.reservation.activity",
+    moduleSlug: "warehouse",
+    category: "WAREHOUSE",
+    intent: "UPDATE",
+    description: "Stock was reserved or a reservation changed (reservation history)",
+    metadataSchema: z.object({
+      activity: z.string(),
+      reservation_number: z.string().nullable().optional(),
+      reference_type: z.string().nullable().optional(),
+      reference_number: z.string().nullable().optional(),
+      code: z.string().nullable().optional(),
+    }),
+    scope: "branch",
+  }),
 };
 
 // ---------------------------------------------------------------------------

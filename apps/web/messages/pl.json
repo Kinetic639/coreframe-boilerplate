@@ -7676,7 +7676,9 @@
         "qr": "Kody QR",
         "workshop": "Warsztat",
         "audit": "Audyt",
-        "crm": "CRM"
+        "crm": "CRM",
+        "planning": "Planowanie",
+        "help-desk": "Helpdesk"
       }
     },
     "csv": {
@@ -8247,6 +8249,20 @@
             "default": "{actorName} zapisał pozycję inwentaryzacji",
             "audit": "{actorName} zapisał pozycję inwentaryzacji"
           }
+        },
+        "stock_block": {
+          "activity": {
+            "self": "{activity, select, blocked {Zablokowałeś towar} unblocked {Odblokowałeś towar} moved {Przeniosłeś zablokowany towar} returned_to_supplier {Zwróciłeś dostawcy zablokowany towar} scrapped {Zezłomowałeś zablokowany towar} other {Zmieniłeś blokadę towaru}} (blokada {entityLabel})",
+            "default": "{actorName} {activity, select, blocked {zablokował towar} unblocked {odblokował towar} moved {przeniósł zablokowany towar} returned_to_supplier {zwrócił dostawcy zablokowany towar} scrapped {zezłomował zablokowany towar} other {zmienił blokadę towaru}} (blokada {entityLabel})",
+            "audit": "{actorName} {activity, select, blocked {zablokował towar} unblocked {odblokował towar} moved {przeniósł zablokowany towar} returned_to_supplier {zwrócił dostawcy zablokowany towar} scrapped {zezłomował zablokowany towar} other {zmienił blokadę towaru}} (blokada {entityLabel})"
+          }
+        },
+        "reservation": {
+          "activity": {
+            "self": "{activity, select, created {Zarezerwowałeś części} released {Zwolniłeś rezerwację części} transferred {Przeniosłeś rezerwację części} allocated {Przydzieliłeś zarezerwowane części} moved {Przeniosłeś zarezerwowane części} issued {Wydałeś zarezerwowane części} other {Zmieniłeś rezerwację części}}: {entityLabel}",
+            "default": "{actorName} {activity, select, created {zarezerwował części} released {zwolnił rezerwację części} transferred {przeniósł rezerwację części} allocated {przydzielił zarezerwowane części} moved {przeniósł zarezerwowane części} issued {wydał zarezerwowane części} other {zmienił rezerwację części}}: {entityLabel}",
+            "audit": "{actorName} {activity, select, created {zarezerwował części} released {zwolnił rezerwację części} transferred {przeniósł rezerwację części} allocated {przydzielił zarezerwowane części} moved {przeniósł zarezerwowane części} issued {wydał zarezerwowane części} other {zmienił rezerwację części}}: {entityLabel}"
+          }
         }
       }
     },
@@ -8493,6 +8509,24 @@
           "self": "Zmieniłeś ustawienia serwisu: {updated_fields}",
           "default": "{actorName} zmienił ustawienia serwisu: {updated_fields}",
           "audit": "{actorName} zmienił ustawienia serwisu: {updated_fields}"
+        }
+      }
+    },
+    "planning": {
+      "task": {
+        "activity": {
+          "self": "{activity, select, task_created {Utworzyłeś zadanie} assigned {Przypisałeś zadanie} unassigned {Zdjąłeś przypisanie zadania} completed {Ukończyłeś zadanie} reopened {Wznowiłeś zadanie} cancelled {Anulowałeś zadanie} archived {Zarchiwizowałeś zadanie} status_changed {Zmieniłeś status zadania} title_changed {Zmieniłeś tytuł zadania} description_changed {Zmieniłeś opis zadania} due_date_changed {Zmieniłeś termin zadania} priority_changed {Zmieniłeś priorytet zadania} labels_changed {Zmieniłeś etykiety zadania} cover_changed {Zmieniłeś okładkę zadania} checklist_added {Dodałeś listę kontrolną do zadania} comment_added {Skomentowałeś zadanie} attachment_added {Dodałeś załącznik do zadania} card_created {Dodałeś na tablicę zadanie} card_moved {Przeniosłeś na tablicy zadanie} card_moved_to_inbox {Przeniosłeś do skrzynki zadanie} card_moved_from_inbox {Przeniosłeś ze skrzynki na tablicę zadanie} card_updated {Zmieniłeś kartę zadania} copied_from {Skopiowałeś zadanie} other {Zmieniłeś zadanie}} {entityLabel}",
+          "default": "{actorName} {activity, select, task_created {utworzył zadanie} assigned {przypisał zadanie} unassigned {zdjął przypisanie zadania} completed {ukończył zadanie} reopened {wznowił zadanie} cancelled {anulował zadanie} archived {zarchiwizował zadanie} status_changed {zmienił status zadania} title_changed {zmienił tytuł zadania} description_changed {zmienił opis zadania} due_date_changed {zmienił termin zadania} priority_changed {zmienił priorytet zadania} labels_changed {zmienił etykiety zadania} cover_changed {zmienił okładkę zadania} checklist_added {dodał listę kontrolną do zadania} comment_added {skomentował zadanie} attachment_added {dodał załącznik do zadania} card_created {dodał na tablicę zadanie} card_moved {przeniósł na tablicy zadanie} card_moved_to_inbox {przeniósł do skrzynki zadanie} card_moved_from_inbox {przeniósł ze skrzynki na tablicę zadanie} card_updated {zmienił kartę zadania} copied_from {skopiował zadanie} other {zmienił zadanie}} {entityLabel}",
+          "audit": "{actorName} {activity, select, task_created {utworzył zadanie} assigned {przypisał zadanie} unassigned {zdjął przypisanie zadania} completed {ukończył zadanie} reopened {wznowił zadanie} cancelled {anulował zadanie} archived {zarchiwizował zadanie} status_changed {zmienił status zadania} title_changed {zmienił tytuł zadania} description_changed {zmienił opis zadania} due_date_changed {zmienił termin zadania} priority_changed {zmienił priorytet zadania} labels_changed {zmienił etykiety zadania} cover_changed {zmienił okładkę zadania} checklist_added {dodał listę kontrolną do zadania} comment_added {skomentował zadanie} attachment_added {dodał załącznik do zadania} card_created {dodał na tablicę zadanie} card_moved {przeniósł na tablicy zadanie} card_moved_to_inbox {przeniósł do skrzynki zadanie} card_moved_from_inbox {przeniósł ze skrzynki na tablicę zadanie} card_updated {zmienił kartę zadania} copied_from {skopiował zadanie} other {zmienił zadanie}} {entityLabel}"
+        }
+      }
+    },
+    "helpdesk": {
+      "ticket": {
+        "activity": {
+          "self": "{activity, select, ticket_created {Utworzyłeś zgłoszenie} ticket_updated {Zmieniłeś zgłoszenie} status_changed {Zmieniłeś status zgłoszenia} ticket_accepted {Przyjąłeś zgłoszenie} ticket_taken {Przejąłeś zgłoszenie} ticket_closed {Zamknąłeś zgłoszenie} assigned {Przypisałeś zgłoszenie} comment_added {Skomentowałeś zgłoszenie} attachment_added {Dodałeś załącznik do zgłoszenia} other {Zmieniłeś zgłoszenie}} {entityLabel}",
+          "default": "{actorName} {activity, select, ticket_created {utworzył zgłoszenie} ticket_updated {zmienił zgłoszenie} status_changed {zmienił status zgłoszenia} ticket_accepted {przyjął zgłoszenie} ticket_taken {przejął zgłoszenie} ticket_closed {zamknął zgłoszenie} assigned {przypisał zgłoszenie} comment_added {skomentował zgłoszenie} attachment_added {dodał załącznik do zgłoszenia} other {zmienił zgłoszenie}} {entityLabel}",
+          "audit": "{actorName} {activity, select, ticket_created {utworzył zgłoszenie} ticket_updated {zmienił zgłoszenie} status_changed {zmienił status zgłoszenia} ticket_accepted {przyjął zgłoszenie} ticket_taken {przejął zgłoszenie} ticket_closed {zamknął zgłoszenie} assigned {przypisał zgłoszenie} comment_added {skomentował zgłoszenie} attachment_added {dodał załącznik do zgłoszenia} other {zmienił zgłoszenie}} {entityLabel}"
         }
       }
     }
