@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  ChevronsDownUp,
   ChevronsRight,
+  ChevronsUpDown,
   ExternalLink,
   Loader2,
   MessageSquare,
@@ -11,6 +13,7 @@ import {
   SquarePen,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -58,6 +61,10 @@ export function MessagesBar() {
   const setExpanded = useChatWindowsStore((s) => s.setExpanded);
   const openWindow = useChatWindowsStore((s) => s.openWindow);
   const windows = useChatWindowsStore((s) => s.windows);
+  const closeAllWindows = useChatWindowsStore((s) => s.closeAllWindows);
+  const toggleAllCollapsed = useChatWindowsStore((s) => s.toggleAllCollapsed);
+  // With every window collapsed the button expands them; otherwise it collapses them
+  const allCollapsed = windows.length > 0 && windows.every((w) => w.collapsed);
   const conversations = useConversations(orgId);
   const list = useMemo(() => conversations.data ?? [], [conversations.data]);
   // Invitations to groups count like unread conversations: both wait for the user
@@ -89,6 +96,10 @@ export function MessagesBar() {
             openIds={openIds}
             onOpen={(id) => openWindow(id)}
             onCollapse={() => setExpanded(false)}
+            windowCount={windows.length}
+            allCollapsed={allCollapsed}
+            onToggleAllCollapsed={toggleAllCollapsed}
+            onCloseAll={closeAllWindows}
           />
         ) : (
           <div className="flex h-full flex-col items-center gap-1 py-2">
@@ -133,6 +144,29 @@ export function MessagesBar() {
                 })
               )}
             </div>
+            {windows.length > 0 ? (
+              <>
+                <RailButton
+                  label={allCollapsed ? t("bar.expandAllWindows") : t("bar.collapseAllWindows")}
+                  onClick={toggleAllCollapsed}
+                  testId="messages-bar-toggle-all-windows"
+                >
+                  {allCollapsed ? (
+                    <ChevronsUpDown className="size-4" />
+                  ) : (
+                    <ChevronsDownUp className="size-4" />
+                  )}
+                </RailButton>
+                <RailButton
+                  label={t("bar.closeAllWindows")}
+                  onClick={closeAllWindows}
+                  testId="messages-bar-close-all-windows"
+                >
+                  <X className="size-4" />
+                </RailButton>
+                <span className="my-0.5 h-px w-6 bg-primary/30" />
+              </>
+            ) : null}
             <NewConversationPopover onCreated={(id) => openWindow(id)}>
               <button
                 type="button"
@@ -194,6 +228,10 @@ function ExpandedList({
   openIds,
   onOpen,
   onCollapse,
+  windowCount,
+  allCollapsed,
+  onToggleAllCollapsed,
+  onCloseAll,
 }: {
   list: ChatConversationSummary[];
   loading: boolean;
@@ -202,6 +240,10 @@ function ExpandedList({
   openIds: ReadonlySet<string>;
   onOpen: (conversationId: string) => void;
   onCollapse: () => void;
+  windowCount: number;
+  allCollapsed: boolean;
+  onToggleAllCollapsed: () => void;
+  onCloseAll: () => void;
 }) {
   const t = useTranslations("chat");
   const { meId } = useChat();
@@ -243,6 +285,34 @@ function ExpandedList({
           </span>
         ) : null}
         <span className="flex-1" />
+        {windowCount > 0 ? (
+          <>
+            <button
+              type="button"
+              aria-label={allCollapsed ? t("bar.expandAllWindows") : t("bar.collapseAllWindows")}
+              title={allCollapsed ? t("bar.expandAllWindows") : t("bar.collapseAllWindows")}
+              onClick={onToggleAllCollapsed}
+              data-testid="messages-bar-toggle-all-windows"
+              className="flex size-7 items-center justify-center rounded-md text-foreground/80 hover:bg-sidebar-accent"
+            >
+              {allCollapsed ? (
+                <ChevronsUpDown className="size-3.5" />
+              ) : (
+                <ChevronsDownUp className="size-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label={t("bar.closeAllWindows")}
+              title={t("bar.closeAllWindows")}
+              onClick={onCloseAll}
+              data-testid="messages-bar-close-all-windows"
+              className="flex size-7 items-center justify-center rounded-md text-foreground/80 hover:bg-sidebar-accent"
+            >
+              <X className="size-3.5" />
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           aria-label={soundOn ? t("bar.soundOff") : t("bar.soundOn")}

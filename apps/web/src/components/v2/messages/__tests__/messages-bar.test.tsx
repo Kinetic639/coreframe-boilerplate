@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatConversationSummary } from "@/lib/messages/types";
 import { MAX_CHAT_WINDOWS, useChatWindowsStore } from "@/lib/stores/v2/chat-windows-store";
@@ -127,6 +127,38 @@ describe("MessagesBar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "bar.collapse" }));
     expect(screen.getByTestId("messages-bar")).toHaveAttribute("data-expanded", "false");
+  });
+
+  it("rail: collapses, expands and closes all chat windows at once", () => {
+    renderBar();
+    expect(screen.queryByRole("button", { name: "bar.closeAllWindows" })).toBeNull();
+
+    act(() => {
+      useChatWindowsStore.getState().openWindow("a");
+      useChatWindowsStore.getState().openWindow("b", { collapsed: true });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "bar.collapseAllWindows" }));
+    expect(useChatWindowsStore.getState().windows.every((w) => w.collapsed)).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "bar.expandAllWindows" }));
+    expect(useChatWindowsStore.getState().windows.every((w) => !w.collapsed)).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "bar.closeAllWindows" }));
+    expect(useChatWindowsStore.getState().windows).toEqual([]);
+    expect(screen.queryByRole("button", { name: "bar.closeAllWindows" })).toBeNull();
+  });
+
+  it("expanded list header has the same all-windows buttons", () => {
+    act(() => useChatWindowsStore.getState().openWindow("a"));
+    renderBar();
+    fireEvent.click(screen.getByRole("button", { name: "bar.expand" }));
+    fireEvent.click(screen.getByRole("button", { name: "bar.collapseAllWindows" }));
+    expect(useChatWindowsStore.getState().windows).toEqual([
+      { conversationId: "a", collapsed: true },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "bar.closeAllWindows" }));
+    expect(useChatWindowsStore.getState().windows).toEqual([]);
   });
 });
 
