@@ -6498,11 +6498,16 @@
             "title": "Tytuł",
             "description": "Opis",
             "priority": "Priorytet",
-            "due": "Termin"
+            "due": "Termin",
+            "assignee": "Przypisz do"
           },
           "placeholders": {
             "title": "Krótkie podsumowanie zadania",
             "description": "Opcjonalny kontekst..."
+          },
+          "assignees": {
+            "me": "Do mnie",
+            "nobody": "Nikt"
           },
           "priorities": {
             "low": "Niski",

@@ -87,7 +87,7 @@ interface PlanningTaskCreateFormProps {
    * one column, quick choices and the create button stuck to the bottom.
    */
   variant?: "dialog" | "page";
-  /** Starts with "Me" chosen as the assignee. */
+  /** Starts with "Me" chosen as the assignee (the default); false starts with nobody. */
   defaultAssignToMe?: boolean;
 }
 
@@ -153,7 +153,7 @@ export function PlanningTaskCreateForm({
   initialToken,
   initialLabel,
   variant = "dialog",
-  defaultAssignToMe = false,
+  defaultAssignToMe = true,
 }: PlanningTaskCreateFormProps) {
   const t = useTranslations("modules.planning.tasks");
   const tFiles = useTranslations("components.attachments");
