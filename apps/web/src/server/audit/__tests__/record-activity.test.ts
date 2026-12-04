@@ -288,3 +288,47 @@ describe("movement events written by the database", () => {
     expect(actions).not.toContain('"warehouse.inventory.movement.reversed"');
   });
 });
+
+describe("module histories (pl)", () => {
+  it("says what happened to the task and links to it", () => {
+    const { text, href } = render(
+      row({
+        action_key: "planning.task.activity",
+        module_slug: "planning",
+        entity_type: "planning_task",
+        entity_id: "task-1",
+        metadata: { activity: "completed", name: "Inwentaryzacja", task_number: "PT-1" },
+      })
+    );
+    expect(text).toContain("ukończył zadanie Inwentaryzacja");
+    expect(href).toBe("/dashboard/planning/tasks/task-1");
+  });
+
+  it("falls back to a general sentence for an unknown kind", () => {
+    const { text } = render(
+      row({
+        action_key: "helpdesk.ticket.activity",
+        module_slug: "help-desk",
+        entity_type: "helpdesk_ticket",
+        metadata: { activity: "something_new", name: "Drukarka" },
+      })
+    );
+    expect(text).toContain("zmienił zgłoszenie Drukarka");
+  });
+
+  it("names the block", () => {
+    const { text } = render(
+      row({
+        action_key: "warehouse.inventory.stock_block.activity",
+        module_slug: "warehouse",
+        entity_type: "inventory_stock_block",
+        metadata: { activity: "blocked", code: "BLK/3" },
+      })
+    );
+    expect(text).toContain("zablokował towar (blokada BLK/3)");
+  });
+
+  it("keeps helpdesk history to sensitive readers", () => {
+    expect(EVENT_REGISTRY["helpdesk.ticket.activity"].visibilityClass).toBe("org_sensitive");
+  });
+});
