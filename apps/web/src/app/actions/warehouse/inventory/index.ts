@@ -2011,9 +2011,8 @@ export async function finalizePostingAction(rawInput: unknown) {
       parsed.data.id,
       userId
     );
-    if (result.success) {
-      await emitMovementEvent(auth, userId, "warehouse.inventory.movement.posted", result.data);
-    }
+    // The activity event is written by the database when the document is posted
+    // (trigger inventory_movement_activity_event), for every posting path.
     return result;
   } catch (error) {
     return mapUnexpected(error);
@@ -4266,29 +4265,6 @@ export async function declineInventoryBranchTransferAction(rawInput: unknown) {
 // createInventoryCountSessionAction / updateInventoryCountLineAction /
 // approveInventoryCountSessionAction moved to ./count-sessions.ts as part of
 // the Stock Audit feature — see apps/web/docs/stock-audit-implementation-plan.md §3.
-
-async function emitMovementEvent(
-  auth: Extract<Awaited<ReturnType<typeof requireWarehouseContext>>, { success: true }>,
-  userId: string,
-  actionKey: "warehouse.inventory.movement.posted" | "warehouse.inventory.movement.reversed",
-  movement: { movement_id: string; status: string; document_number?: string; draft_number?: string }
-) {
-  await eventService.emit({
-    actionKey,
-    actorType: "user",
-    actorUserId: userId,
-    organizationId: auth.context.app.activeOrgId,
-    branchId: auth.context.app.activeBranchId ?? null,
-    entityType: "inventory_movement",
-    entityId: movement.movement_id,
-    eventTier: actionKey.endsWith(".reversed") ? "enhanced" : "baseline",
-    metadata: {
-      movement_id: movement.movement_id,
-      document_number: movement.document_number ?? movement.draft_number ?? null,
-      status: movement.status,
-    },
-  });
-}
 
 function groupSettingsInput(settings: {
   default_product_type?: "stocked" | "consumable" | "service" | null;

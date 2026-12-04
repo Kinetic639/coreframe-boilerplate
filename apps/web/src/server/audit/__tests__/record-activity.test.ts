@@ -5,6 +5,8 @@
  * write, and the sentences the new events render as.
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -245,5 +247,44 @@ describe("attachments, CRM and plan sentences (pl)", () => {
   it("keeps contact events to their author and auditors", () => {
     expect(EVENT_REGISTRY["crm.contact.created"].visibilityClass).toBe("audit");
     expect(EVENT_REGISTRY["crm.party.created"].visibilityClass).toBe("org_activity");
+  });
+});
+
+describe("movement events written by the database", () => {
+  const sql = readFileSync(
+    path.resolve(
+      __dirname,
+      "../../../../supabase-target/supabase/migrations/20261214090000_movement_activity_events.sql"
+    ),
+    "utf8"
+  );
+
+  it("writes only registered keys, with metadata the registry accepts", () => {
+    for (const key of [
+      "warehouse.inventory.movement.posted",
+      "warehouse.inventory.movement.reversed",
+    ]) {
+      expect(sql).toContain(`'${key}'`);
+      expect(() =>
+        EVENT_REGISTRY[key].metadataSchema.parse({
+          movement_id: "6f1c1d3e-1b2a-4c3d-8e9f-0a1b2c3d4e5f",
+          movement_number: "PZ/1/2026",
+          status: "posted",
+          movement_type_code: "101",
+        })
+      ).not.toThrow();
+    }
+    for (const field of ["movement_id", "movement_number", "status", "movement_type_code"]) {
+      expect(sql).toContain(`'${field}'`);
+    }
+  });
+
+  it("is the only writer: the application no longer emits these events", () => {
+    const actions = readFileSync(
+      path.resolve(__dirname, "../../../app/actions/warehouse/inventory/index.ts"),
+      "utf8"
+    );
+    expect(actions).not.toContain('"warehouse.inventory.movement.posted"');
+    expect(actions).not.toContain('"warehouse.inventory.movement.reversed"');
   });
 });
