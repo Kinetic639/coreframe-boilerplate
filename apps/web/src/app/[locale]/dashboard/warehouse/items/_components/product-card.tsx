@@ -231,6 +231,7 @@ function CardTop({
   const tc = useTranslations("warehouseInventory.common");
   const tf = useTranslations("warehouseInventory.productForm");
   const [imageIndex, setImageIndex] = useState(0);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const images = productGalleryImages(detail.images, detail.name);
   if (images.length === 0 && detail.thumbnail_url) {
     images.push({ id: "thumbnail", url: detail.thumbnail_url, alt: detail.name });
@@ -303,6 +304,8 @@ function CardTop({
           showThumbnails={false}
           index={imageIndex}
           onIndexChange={setImageIndex}
+          open={galleryOpen}
+          onOpenChange={setGalleryOpen}
           className={layout === "page" ? "w-[200px]" : "w-[168px]"}
         />
         <div
@@ -370,7 +373,10 @@ function CardTop({
         <GalleryThumbnails
           images={images}
           index={imageIndex}
-          onSelect={setImageIndex}
+          onSelect={(position) => {
+            setImageIndex(position);
+            setGalleryOpen(true);
+          }}
           add={
             canManage ? (
               <Link href={editHref} className="rounded-md">

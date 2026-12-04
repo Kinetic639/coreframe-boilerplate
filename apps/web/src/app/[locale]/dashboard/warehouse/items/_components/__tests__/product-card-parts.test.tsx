@@ -68,14 +68,30 @@ describe("ProductGallery", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("switches the main photo from a thumbnail", () => {
+  it("opens the clicked thumbnail's photo full screen", async () => {
     wrap(<ProductGallery images={IMAGES} name="Szyba" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Pokaż zdjęcie 2 z 3" }));
+    const row = screen.getByRole("group", { name: "Zdjęcia produktu" });
+    fireEvent.click(within(row).getByRole("button", { name: "Pokaż zdjęcie 2 z 3" }));
 
-    expect(screen.getByRole("button", { name: "Pokaż zdjęcie 2 z 3" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("2 / 3")).toBeInTheDocument();
+    expect(within(dialog).getByRole("img", { name: "Szyba 2" })).toBeInTheDocument();
+  });
+
+  it("zooms the photo full screen with the buttons", async () => {
+    wrap(<ProductGallery images={IMAGES} name="Szyba" />);
+    fireEvent.click(screen.getByRole("button", { name: "Powiększ zdjęcia produktu Szyba" }));
+    const dialog = await screen.findByRole("dialog");
+
+    expect(within(dialog).getByRole("button", { name: "Oddal" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Przybliż" }));
+    expect(within(dialog).getByRole("img", { name: "Szyba 1" }).style.transform).toContain(
+      "scale(1.5)"
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pokaż całe zdjęcie" }));
+    expect(within(dialog).getByRole("img", { name: "Szyba 1" }).style.transform).toContain(
+      "scale(1)"
     );
   });
 

@@ -10136,12 +10136,15 @@
       "noImages": "No photos",
       "thumbnails": "Product photos",
       "show": "Show photo {number} of {total}",
-      "hint": "Left and right arrows switch photos, Esc closes the gallery.",
+      "hint": "Left and right arrows switch photos, + and − zoom the photo, Esc closes the gallery.",
       "close": "Close gallery",
       "previous": "Previous photo",
       "next": "Next photo",
       "more": "{count, plural, one {# more photo} other {# more photos}}",
-      "add": "Add photos"
+      "add": "Add photos",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Show the whole picture"
     },
     "productCodes": {
       "title": "Codes",
