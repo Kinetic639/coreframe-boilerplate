@@ -399,6 +399,7 @@ describe("Entitlements Admin Server Helpers", () => {
       expect(result).toEqual({
         supabase: mockSupabase,
         orgId: "org-123",
+        userId: "user-123",
       });
 
       // Verify call order and arguments

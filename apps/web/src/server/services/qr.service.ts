@@ -28,6 +28,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PermissionSnapshot } from "@/lib/types/permissions";
 import { checkPermission } from "@/lib/utils/permissions";
 import { QR_READ, QR_CREATE, QR_ASSIGN, QR_REVOKE } from "@/lib/constants/permissions";
+import { recordActivity } from "@/server/audit/record-activity";
+
+/** First 4 token characters: enough to find the code, not enough to scan it. */
+const tokenPrefix = (token: string | null | undefined) => (token ?? "").slice(0, 4);
 import { generateQrToken } from "@/lib/qr/token";
 import { getTargetDescriptor, isSupportedTargetType } from "@/server/qr/target-registry";
 
@@ -187,7 +191,16 @@ export class QrCodesService {
       .single();
 
     if (error) return { success: false, error: normalizeDbError(error) };
-    return { success: true, data: data as QrCode };
+    const code = data as QrCode;
+    recordActivity({
+      actionKey: "qr.code.created",
+      actorUserId: input.createdBy,
+      organizationId: orgId,
+      entityType: "qr_code",
+      entityId: code.id,
+      metadata: { qr_code_id: code.id, token_prefix: tokenPrefix(code.token), label: code.label },
+    });
+    return { success: true, data: code };
   }
 
   /**
@@ -213,7 +226,18 @@ export class QrCodesService {
     }));
     const { data, error } = await supabase.from("qr_codes").insert(rows).select("*");
     if (error) return { success: false, error: normalizeDbError(error) };
-    return { success: true, data: (data ?? []) as QrCode[] };
+    const codes = (data ?? []) as QrCode[];
+    if (codes.length > 0) {
+      recordActivity({
+        actionKey: "qr.codes.batch_created",
+        actorUserId: input.createdBy,
+        organizationId: orgId,
+        entityType: "qr_batch",
+        entityId: input.batchId ?? codes[0].id,
+        metadata: { count: codes.length, label_prefix: input.labelPrefix ?? null },
+      });
+    }
+    return { success: true, data: codes };
   }
 
   /**
@@ -354,11 +378,25 @@ export class QrCodesService {
       .eq("id", id)
       .eq("organization_id", orgId)
       .eq("status", "active")
-      .select("id")
+      .select("id, token, label")
       .single();
 
     if (error) return { success: false, error: normalizeDbError(error) };
     if (!data) return { success: false, error: "QR code not found or already revoked." };
+    const code = data as Pick<QrCode, "id" | "token" | "label">;
+    recordActivity({
+      actionKey: "qr.code.revoked",
+      actorUserId: input.revokedBy,
+      organizationId: orgId,
+      entityType: "qr_code",
+      entityId: id,
+      metadata: {
+        qr_code_id: id,
+        revocation_reason: input.reason ?? null,
+        token_prefix: tokenPrefix(code.token),
+        label: code.label,
+      },
+    });
     return { success: true, data: undefined };
   }
 
@@ -456,7 +494,7 @@ export class QrAssignmentsService {
     // Step 1: load QR row; derive org from DB, not from caller
     const { data: qrRow, error: qrError } = await supabase
       .from("qr_codes")
-      .select("id, organization_id, status")
+      .select("id, organization_id, status, token, label")
       .eq("id", input.qrCodeId)
       .is("deleted_at", null)
       .maybeSingle();
@@ -521,6 +559,23 @@ export class QrAssignmentsService {
       return { success: false, error: normalizeDbError(insertError) };
     }
 
+    const qr = qrRow as Pick<QrCode, "token" | "label">;
+    recordActivity({
+      actionKey: "qr.code.assigned",
+      actorUserId: input.assignedBy,
+      organizationId: derivedOrgId,
+      branchId: validation.branchId ?? null,
+      entityType: "qr_code",
+      entityId: input.qrCodeId,
+      metadata: {
+        qr_code_id: input.qrCodeId,
+        target_type: input.targetType,
+        target_id: input.targetId,
+        branch_id: validation.branchId ?? null,
+        token_prefix: tokenPrefix(qr.token),
+        label: qr.label,
+      },
+    });
     return { success: true, data: data as QrAssignment };
   }
 
@@ -714,11 +769,37 @@ export class QrAssignmentsService {
       .eq("id", assignmentId)
       .eq("organization_id", orgId)
       .is("revoked_at", null)
-      .select("id")
+      .select(
+        "id, qr_code_id, branch_id, target_type, target_id, qr_codes!qr_assignments_qr_code_id_fkey(token, label)"
+      )
       .single();
 
     if (error) return { success: false, error: normalizeDbError(error) };
     if (!data) return { success: false, error: "Assignment not found or already revoked." };
+    const row = data as unknown as {
+      qr_code_id: string;
+      branch_id: string | null;
+      target_type: string;
+      target_id: string;
+      qr_codes: Pick<QrCode, "token" | "label"> | Pick<QrCode, "token" | "label">[] | null;
+    };
+    const qr = Array.isArray(row.qr_codes) ? row.qr_codes[0] : row.qr_codes;
+    recordActivity({
+      actionKey: "qr.code.unassigned",
+      actorUserId: input.revokedBy,
+      organizationId: orgId,
+      branchId: row.branch_id,
+      entityType: "qr_code",
+      entityId: row.qr_code_id,
+      metadata: {
+        qr_code_id: row.qr_code_id,
+        token_prefix: tokenPrefix(qr?.token),
+        label: qr?.label ?? null,
+        target_type: row.target_type,
+        target_id: row.target_id,
+        revocation_reason: input.reason ?? null,
+      },
+    });
     return { success: true, data: undefined };
   }
 

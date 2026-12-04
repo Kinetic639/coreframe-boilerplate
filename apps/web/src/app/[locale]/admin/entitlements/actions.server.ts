@@ -24,5 +24,5 @@ export async function enforceAdminAccess() {
   await EntitlementsAdminService.assertDevModeEnabled(supabase);
   await EntitlementsAdminService.assertOrgOwner(supabase, appContext.activeOrgId);
 
-  return { supabase, orgId: appContext.activeOrgId };
+  return { supabase, orgId: appContext.activeOrgId, userId: user.id };
 }

@@ -48,6 +48,7 @@ import {
 } from "@/lib/validations/crm";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import { getAuthUser } from "@/server/auth/get-auth-user";
+import { withActivity, type ActivityInput } from "@/server/audit/record-activity";
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -84,6 +85,65 @@ async function getAuthedContext() {
     orgId: context.app.activeOrgId,
     activeBranchId: context.app.activeBranchId,
   };
+}
+
+type CrmCtx = NonNullable<Awaited<ReturnType<typeof getAuthedContext>>>;
+
+function crmActivity(
+  ctx: CrmCtx,
+  actionKey: string,
+  entity: { type: "crm_party" | "crm_contact"; id: string; name: string; branchId?: string | null },
+  extra: Record<string, unknown> = {}
+): ActivityInput {
+  return {
+    actionKey,
+    actorUserId: ctx.userId,
+    organizationId: ctx.orgId,
+    branchId: entity.branchId ?? null,
+    entityType: entity.type,
+    entityId: entity.id,
+    metadata: { name: entity.name, ...extra },
+  };
+}
+
+/** Fields an update changed (the keys sent besides the id). */
+function changedFields(input: Record<string, unknown>): string[] {
+  return Object.keys(input).filter((k) => k !== "id" && input[k] !== undefined);
+}
+
+/** Display name of a CRM row for the activity log; "" when it cannot be read. */
+async function displayName(
+  ctx: CrmCtx,
+  table: "crm_parties" | "crm_contacts",
+  id: string
+): Promise<string> {
+  try {
+    const { data } = await ctx.supabase
+      .from(table)
+      .select("display_name")
+      .eq("id", id)
+      .maybeSingle();
+    return (data as { display_name?: string } | null)?.display_name ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const partyName = (ctx: CrmCtx, id: string) => displayName(ctx, "crm_parties", id);
+const contactName = (ctx: CrmCtx, id: string) => displayName(ctx, "crm_contacts", id);
+
+/** The contact a party link points to, read before the link is removed. */
+async function linkedContactOf(ctx: CrmCtx, linkId: string): Promise<string | null> {
+  try {
+    const { data } = await ctx.supabase
+      .from("crm_party_contacts")
+      .select("contact_id")
+      .eq("id", linkId)
+      .maybeSingle();
+    return (data as { contact_id?: string } | null)?.contact_id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function permissionDenied(): ActionResult<never> {
@@ -219,7 +279,15 @@ export async function createCrmPartyAction(
       return permissionDenied();
     const parsed = createCrmPartySchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmPartiesService.create(ctx.supabase, ctx.orgId, ctx.userId, parsed.data);
+    return withActivity(
+      CrmPartiesService.create(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+      ({ data }) =>
+        crmActivity(ctx, "crm.party.created", {
+          type: "crm_party",
+          id: data.id,
+          name: data.display_name,
+        })
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -235,7 +303,18 @@ export async function updateCrmPartyAction(
       return permissionDenied();
     const parsed = updateCrmPartySchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmPartiesService.update(ctx.supabase, ctx.orgId, ctx.userId, parsed.data);
+    return withActivity(
+      CrmPartiesService.update(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.party.updated",
+          { type: "crm_party", id: data.id, name: data.display_name },
+          {
+            updated_fields: changedFields(parsed.data),
+          }
+        )
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -247,7 +326,11 @@ export async function deleteCrmPartyAction(partyId: string): Promise<ActionResul
     if (!ctx) return { success: false, error: "Unauthorized" };
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_DELETE))
       return permissionDenied();
-    return CrmPartiesService.softDelete(ctx.supabase, ctx.orgId, ctx.userId, partyId);
+    const name = await partyName(ctx, partyId);
+    return withActivity(
+      CrmPartiesService.softDelete(ctx.supabase, ctx.orgId, ctx.userId, partyId),
+      () => crmActivity(ctx, "crm.party.deleted", { type: "crm_party", id: partyId, name })
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -283,10 +366,19 @@ export async function uploadCrmPartyLogoAction(
       });
     if (uploadError) return { success: false, error: uploadError.message };
 
-    const updated = await CrmPartiesService.update(ctx.supabase, ctx.orgId, ctx.userId, {
-      id: parsedId.data.id,
-      logo_storage_path: path,
-    });
+    const updated = await withActivity(
+      CrmPartiesService.update(ctx.supabase, ctx.orgId, ctx.userId, {
+        id: parsedId.data.id,
+        logo_storage_path: path,
+      }),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.party.updated",
+          { type: "crm_party", id: data.id, name: data.display_name },
+          { updated_fields: ["logo"] }
+        )
+    );
     if (updated.success === false) {
       await ctx.supabase.storage.from(CRM_PARTY_LOGOS_BUCKET).remove([path]);
       return { success: false, error: updated.error };
@@ -341,7 +433,21 @@ export async function linkCrmPartyContactAction(
       return permissionDenied();
     const parsed = linkCrmPartyContactSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmPartiesService.linkContact(ctx.supabase, ctx.orgId, parsed.data);
+    return withActivity(
+      CrmPartiesService.linkContact(ctx.supabase, ctx.orgId, parsed.data),
+      async ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.party.contact_linked",
+          { type: "crm_party", id: data.id, name: data.display_name },
+          {
+            contact_id: parsed.data.contact_id,
+            contact_name:
+              data.contacts.find((c) => c.contact_id === parsed.data.contact_id)
+                ?.contact_display_name ?? (await contactName(ctx, parsed.data.contact_id)),
+          }
+        )
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -357,7 +463,21 @@ export async function unlinkCrmPartyContactAction(
       return permissionDenied();
     const parsed = unlinkCrmPartyContactSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmPartiesService.unlinkContact(ctx.supabase, ctx.orgId, parsed.data);
+    const linkedContactId = await linkedContactOf(ctx, parsed.data.link_id);
+    const linkedContactName = linkedContactId ? await contactName(ctx, linkedContactId) : "";
+    return withActivity(
+      CrmPartiesService.unlinkContact(ctx.supabase, ctx.orgId, parsed.data),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.party.contact_unlinked",
+          { type: "crm_party", id: data.id, name: data.display_name },
+          {
+            contact_name: linkedContactName,
+            ...(linkedContactId ? { contact_id: linkedContactId } : {}),
+          }
+        )
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -373,7 +493,18 @@ export async function addCrmPartyAddressAction(
       return permissionDenied();
     const parsed = createCrmPartyAddressSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmPartiesService.addAddress(ctx.supabase, ctx.orgId, parsed.data);
+    return withActivity(
+      CrmPartiesService.addAddress(ctx.supabase, ctx.orgId, parsed.data),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.party.address_added",
+          { type: "crm_party", id: data.id, name: data.display_name },
+          {
+            address_type: parsed.data.address_type,
+          }
+        )
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -389,7 +520,15 @@ export async function deleteCrmPartyAddressAction(
       return permissionDenied();
     const parsed = deleteCrmPartyAddressSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmPartiesService.deleteAddress(ctx.supabase, ctx.orgId, parsed.data);
+    return withActivity(
+      CrmPartiesService.deleteAddress(ctx.supabase, ctx.orgId, parsed.data),
+      ({ data }) =>
+        crmActivity(ctx, "crm.party.address_deleted", {
+          type: "crm_party",
+          id: data.id,
+          name: data.display_name,
+        })
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -435,12 +574,23 @@ export async function createCrmContactAction(
       return permissionDenied();
     const parsed = createCrmContactSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmContactsService.create(
-      ctx.supabase,
-      ctx.orgId,
-      ctx.userId,
-      ctx.activeBranchId,
-      parsed.data
+    return withActivity(
+      CrmContactsService.create(
+        ctx.supabase,
+        ctx.orgId,
+        ctx.userId,
+        ctx.activeBranchId,
+        parsed.data
+      ),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.contact.created",
+          { type: "crm_contact", id: data.id, name: data.display_name, branchId: data.branch_id },
+          {
+            visibility_scope: data.visibility_scope,
+          }
+        )
     );
   } catch (error) {
     return mapError(error);
@@ -457,7 +607,18 @@ export async function updateCrmContactAction(
       return permissionDenied();
     const parsed = updateCrmContactSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: validationError(parsed.error) };
-    return CrmContactsService.update(ctx.supabase, ctx.orgId, ctx.userId, parsed.data);
+    return withActivity(
+      CrmContactsService.update(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.contact.updated",
+          { type: "crm_contact", id: data.id, name: data.display_name, branchId: data.branch_id },
+          {
+            updated_fields: changedFields(parsed.data),
+          }
+        )
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -469,7 +630,11 @@ export async function deleteCrmContactAction(contactId: string): Promise<ActionR
     if (!ctx) return { success: false, error: "Unauthorized" };
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_DELETE))
       return permissionDenied();
-    return CrmContactsService.softDelete(ctx.supabase, ctx.orgId, ctx.userId, contactId);
+    const name = await contactName(ctx, contactId);
+    return withActivity(
+      CrmContactsService.softDelete(ctx.supabase, ctx.orgId, ctx.userId, contactId),
+      () => crmActivity(ctx, "crm.contact.deleted", { type: "crm_contact", id: contactId, name })
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -505,10 +670,19 @@ export async function uploadCrmContactAvatarAction(
       });
     if (uploadError) return { success: false, error: uploadError.message };
 
-    const updated = await CrmContactsService.update(ctx.supabase, ctx.orgId, ctx.userId, {
-      id: parsedId.data.id,
-      avatar_storage_path: path,
-    });
+    const updated = await withActivity(
+      CrmContactsService.update(ctx.supabase, ctx.orgId, ctx.userId, {
+        id: parsedId.data.id,
+        avatar_storage_path: path,
+      }),
+      ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.contact.updated",
+          { type: "crm_contact", id: data.id, name: data.display_name, branchId: data.branch_id },
+          { updated_fields: ["avatar"] }
+        )
+    );
     if (updated.success === false) {
       await ctx.supabase.storage.from(CRM_CONTACT_AVATARS_BUCKET).remove([path]);
       return { success: false, error: updated.error };

@@ -1,0 +1,290 @@
+/**
+ * @vitest-environment node
+ *
+ * Stage 4b activity events: the helper that records them after a successful
+ * write, and the sentences the new events render as.
+ */
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+const emit = vi.hoisted(() => vi.fn());
+const afterFn = vi.hoisted(() => vi.fn());
+vi.mock("@/server/services/event.service", () => ({ eventService: { emit } }));
+vi.mock("next/server", () => ({ after: afterFn }));
+vi.mock("@/utils/supabase/request-id", () => ({ getRequestId: () => "req-1" }));
+
+import pl from "../../../../messages/pl.json";
+import { recordActivity, withActivity } from "../record-activity";
+import { EVENT_REGISTRY } from "../event-registry";
+import { buildEventSummary } from "../summary-builder";
+import type { PlatformEventRow } from "../types";
+
+const input = {
+  actionKey: "org.position.created",
+  actorUserId: "user-1",
+  organizationId: "org-1",
+  entityType: "org_position",
+  entityId: "pos-1",
+  metadata: { name: "Magazynier" },
+};
+
+beforeEach(() => {
+  emit.mockReset().mockResolvedValue({ success: true, data: { id: "evt-1" } });
+  afterFn.mockReset().mockImplementation((fn: () => Promise<void>) => void fn());
+});
+
+describe("recordActivity", () => {
+  it("writes after the response, with the request id and the user as actor", async () => {
+    recordActivity(input);
+    await Promise.resolve();
+    expect(afterFn).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionKey: "org.position.created",
+        actorType: "user",
+        actorUserId: "user-1",
+        requestId: "req-1",
+        metadata: { name: "Magazynier" },
+      })
+    );
+  });
+
+  it("records a system action when nobody is signed in", async () => {
+    recordActivity({ ...input, actorUserId: null });
+    await Promise.resolve();
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ actorType: "system" }));
+  });
+
+  it("writes immediately outside a request and never throws", async () => {
+    afterFn.mockImplementation(() => {
+      throw new Error("outside request scope");
+    });
+    expect(() => recordActivity(input)).not.toThrow();
+    await Promise.resolve();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("withActivity", () => {
+  it("passes the result through and records only a success", async () => {
+    const ok = { success: true as const, data: { id: "pos-1" } };
+    await expect(withActivity(ok, () => input)).resolves.toBe(ok);
+    const failed = { success: false as const, error: "nope" };
+    await expect(withActivity(failed, () => input)).resolves.toBe(failed);
+    await Promise.resolve();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips when the builder returns null and survives a failing builder", async () => {
+    const ok = { success: true as const, data: 0 };
+    await withActivity(ok, () => null);
+    await expect(
+      withActivity(ok, () => {
+        throw new Error("boom");
+      })
+    ).resolves.toBe(ok);
+    expect(emit).not.toHaveBeenCalled();
+  });
+});
+
+function row(overrides: Partial<PlatformEventRow>): PlatformEventRow {
+  return {
+    id: "evt-1",
+    created_at: "2026-12-04T10:00:00Z",
+    organization_id: "org-1",
+    branch_id: null,
+    actor_user_id: "user-1",
+    actor_type: "user",
+    module_slug: "qr",
+    action_key: "qr.code.created",
+    entity_type: "qr_code",
+    entity_id: "qr-1",
+    target_type: null,
+    target_id: null,
+    metadata: {},
+    event_tier: "baseline",
+    request_id: null,
+    ip_address: null,
+    user_agent: null,
+    ...overrides,
+  };
+}
+
+// The test setup mocks next-intl; the sentences need the real ICU formatter.
+let createTranslator: (typeof import("next-intl"))["createTranslator"];
+beforeAll(async () => {
+  ({ createTranslator } = await vi.importActual<typeof import("next-intl")>("next-intl"));
+});
+
+function render(event: PlatformEventRow): { text: string; href?: string } {
+  const entry = EVENT_REGISTRY[event.action_key];
+  const built = buildEventSummary({
+    event,
+    entry,
+    viewerUserId: "someone-else",
+    viewerScope: "org",
+    enrichedActorDisplays: new Map([["user-1", "Anna Nowak"]]),
+  });
+  const t = createTranslator({ locale: "pl", messages: pl });
+  const text = (t as unknown as (key: string, values: unknown) => string)(
+    `${entry.i18nKey}.default`,
+    built.summaryParams
+  );
+  return { text, href: built.primaryHref };
+}
+
+describe("stage 4b event sentences (pl)", () => {
+  it("names the QR code by its label, or the token prefix without one", () => {
+    const assigned = render(
+      row({
+        action_key: "qr.code.assigned",
+        metadata: { qr_code_id: "qr-1", target_type: "warehouse.location", label: "Regał A" },
+      })
+    );
+    expect(assigned.text).toContain("przypisał kod QR Regał A");
+    expect(assigned.href).toBe("/dashboard/qr");
+
+    const unassigned = render(
+      row({
+        action_key: "qr.code.unassigned",
+        metadata: { qr_code_id: "qr-1", token_prefix: "x7Kp" },
+      })
+    );
+    expect(unassigned.text).toContain("odpiął kod QR x7Kp");
+  });
+
+  it("counts QR codes with Polish plurals", () => {
+    const batch = (count: number) =>
+      render(
+        row({
+          action_key: "qr.codes.batch_created",
+          entity_type: "qr_batch",
+          metadata: { count },
+        })
+      ).text;
+    expect(batch(1)).toContain("wygenerował 1 kod QR");
+    expect(batch(3)).toContain("wygenerował 3 kody QR");
+    expect(batch(25)).toContain("wygenerował 25 kodów QR");
+  });
+
+  it("names the unit by its name, or its code without one", () => {
+    const named = render(
+      row({
+        action_key: "org.unit.created",
+        module_slug: "organization-management",
+        entity_type: "branch_unit",
+        metadata: { code: "110", name: "Serwis" },
+      })
+    );
+    expect(named.text).toContain("dodał jednostkę Serwis");
+    expect(named.href).toBe("/dashboard/organization/branches");
+
+    const coded = render(
+      row({
+        action_key: "org.unit_warehouse.deleted",
+        module_slug: "organization-management",
+        entity_type: "unit_warehouse",
+        metadata: { code: "116", name: null },
+      })
+    );
+    expect(coded.text).toContain("usunął magazyn 116");
+  });
+
+  it("names the position and the member it was given to", () => {
+    const { text, href } = render(
+      row({
+        action_key: "org.position.assigned",
+        module_slug: "organization-management",
+        entity_type: "org_position",
+        entity_id: "pos-1",
+        target_type: "user",
+        target_id: "user-2",
+        metadata: { name: "Magazynier" },
+      })
+    );
+    expect(text).toMatch(/przypisał stanowisko Magazynier użytkownikowi \S+/);
+    expect(href).toBe("/dashboard/organization/users/positions");
+  });
+});
+
+describe("attachments, CRM and plan sentences (pl)", () => {
+  it("counts repair order attachments and links to the order", () => {
+    const added = (count: number) =>
+      render(
+        row({
+          action_key: "workshop.attachments.added",
+          module_slug: "workshop",
+          entity_type: "repair_order",
+          entity_id: "ro-1",
+          metadata: { count, file_name: "faktura.pdf", zlNumber: "ZL/12/2026/110/BL" },
+        })
+      );
+    expect(added(1).text).toContain("dodał załącznik faktura.pdf do zlecenia ZL/12/2026/110/BL");
+    expect(added(4).text).toContain("dodał 4 załączniki do zlecenia");
+    expect(added(1).href).toBe("/dashboard/workshop/ro-1");
+  });
+
+  it("names the contractor and the linked contact", () => {
+    const { text, href } = render(
+      row({
+        action_key: "crm.party.contact_linked",
+        module_slug: "crm",
+        entity_type: "crm_party",
+        entity_id: "party-1",
+        metadata: { name: "Auto-Serwis Sp. z o.o.", contact_name: "Jan Kowalski" },
+      })
+    );
+    expect(text).toContain(
+      "dodał osobę kontaktową Jan Kowalski do kontrahenta Auto-Serwis Sp. z o.o."
+    );
+    expect(href).toBe("/dashboard/crm/parties?selected=party-1");
+  });
+
+  it("keeps contact events to their author and auditors", () => {
+    expect(EVENT_REGISTRY["crm.contact.created"].visibilityClass).toBe("audit");
+    expect(EVENT_REGISTRY["crm.party.created"].visibilityClass).toBe("org_activity");
+  });
+});
+
+describe("movement events written by the database", () => {
+  const sql = readFileSync(
+    path.resolve(
+      __dirname,
+      "../../../../supabase-target/supabase/migrations/20261214090000_movement_activity_events.sql"
+    ),
+    "utf8"
+  );
+
+  it("writes only registered keys, with metadata the registry accepts", () => {
+    for (const key of [
+      "warehouse.inventory.movement.posted",
+      "warehouse.inventory.movement.reversed",
+    ]) {
+      expect(sql).toContain(`'${key}'`);
+      expect(() =>
+        EVENT_REGISTRY[key].metadataSchema.parse({
+          movement_id: "6f1c1d3e-1b2a-4c3d-8e9f-0a1b2c3d4e5f",
+          movement_number: "PZ/1/2026",
+          status: "posted",
+          movement_type_code: "101",
+        })
+      ).not.toThrow();
+    }
+    for (const field of ["movement_id", "movement_number", "status", "movement_type_code"]) {
+      expect(sql).toContain(`'${field}'`);
+    }
+  });
+
+  it("is the only writer: the application no longer emits these events", () => {
+    const actions = readFileSync(
+      path.resolve(__dirname, "../../../app/actions/warehouse/inventory/index.ts"),
+      "utf8"
+    );
+    expect(actions).not.toContain('"warehouse.inventory.movement.posted"');
+    expect(actions).not.toContain('"warehouse.inventory.movement.reversed"');
+  });
+});
