@@ -11,6 +11,7 @@ import type {
   WarehouseLayoutShape,
   WarehouseLayoutWithShapes,
 } from "@/lib/warehouse/layouts";
+import { recordActivity } from "@/server/audit/record-activity";
 
 type SR<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -151,5 +152,14 @@ export async function setBranchPublicWarehouseMapsAction(
   });
 
   if (error) return { success: false, error: error.message };
+  recordActivity({
+    actionKey: "warehouse.public_maps.updated",
+    actorUserId: context.user.user?.id ?? null,
+    organizationId: context.app.activeOrgId,
+    branchId: parsed.data.branchId,
+    entityType: "branch",
+    entityId: parsed.data.branchId,
+    metadata: { enabled: parsed.data.enabled },
+  });
   return { success: true, data: { enabled: parsed.data.enabled } };
 }

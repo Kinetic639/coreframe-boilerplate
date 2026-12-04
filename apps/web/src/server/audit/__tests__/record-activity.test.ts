@@ -332,3 +332,76 @@ describe("module histories (pl)", () => {
     expect(EVENT_REGISTRY["helpdesk.ticket.activity"].visibilityClass).toBe("org_sensitive");
   });
 });
+
+describe("warehouse configuration sentences (pl)", () => {
+  const wh = (overrides: Partial<PlatformEventRow>) =>
+    render(row({ module_slug: "warehouse", ...overrides }));
+
+  it("names location groups and kinds and links to where they are managed", () => {
+    const group = wh({
+      action_key: "warehouse.location_group.created",
+      entity_type: "warehouse_location_group",
+      metadata: { name: "Strefa A" },
+    });
+    expect(group.text).toContain("dodał grupę lokalizacji Strefa A");
+    expect(group.href).toBe("/dashboard/warehouse/locations");
+
+    const kind = wh({
+      action_key: "warehouse.location_kind.deleted",
+      entity_type: "warehouse_location_kind",
+      metadata: { name: "Regał" },
+    });
+    expect(kind.text).toContain("usunął rodzaj lokalizacji Regał");
+    expect(kind.href).toBe("/dashboard/warehouse/settings?tab=locations");
+  });
+
+  it("counts fixed products with Polish plurals", () => {
+    const assigned = (count: number) =>
+      wh({
+        action_key: "warehouse.location.fixed_products_assigned",
+        entity_type: "warehouse_location",
+        entity_id: "loc-1",
+        metadata: { location_id: "loc-1", location_name: "A-01", count },
+      });
+    expect(assigned(1).text).toContain("przypisał 1 produkt na stałe do lokalizacji A-01");
+    expect(assigned(3).text).toContain("przypisał 3 produkty na stałe");
+    expect(assigned(12).text).toContain("przypisał 12 produktów na stałe");
+  });
+
+  it("names the supplier", () => {
+    const { text } = wh({
+      action_key: "warehouse.inventory.product.supplier_added",
+      entity_type: "inventory_product",
+      entity_id: "prod-1",
+      metadata: { product_id: "prod-1", supplier_name: "Bosch", name: "Filtr oleju" },
+    });
+    expect(text).toContain("dodał dostawcę Bosch do produktu");
+  });
+
+  it("says whether public maps were turned on or off", () => {
+    const maps = (enabled: boolean) =>
+      wh({
+        action_key: "warehouse.public_maps.updated",
+        entity_type: "branch",
+        metadata: { enabled },
+      }).text;
+    expect(maps(true)).toContain("włączył publiczne mapy magazynu");
+    expect(maps(false)).toContain("wyłączył publiczne mapy magazynu");
+  });
+
+  it("names the default counterparty, or says it was cleared", () => {
+    const set = (metadata: Record<string, unknown>) =>
+      wh({
+        action_key: "warehouse.settings.default_counterparty_set",
+        entity_type: "organization",
+        entity_id: "org-1",
+        metadata,
+      }).text;
+    expect(set({ name: "Auto-Serwis", cleared: false })).toContain(
+      "ustawił domyślnego kontrahenta magazynu: Auto-Serwis"
+    );
+    expect(set({ name: null, cleared: true })).toContain(
+      "wyczyścił domyślnego kontrahenta magazynu"
+    );
+  });
+});

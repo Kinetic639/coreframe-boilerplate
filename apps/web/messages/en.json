@@ -7938,6 +7938,16 @@
           "self": "You deleted location {entityLabel}",
           "default": "{actorName} deleted location {entityLabel}",
           "audit": "{actorName} deleted location {entityLabel}"
+        },
+        "fixed_products_assigned": {
+          "self": "You assigned {count, plural, one {# fixed product} other {# fixed products}} to location {entityLabel}",
+          "default": "{actorName} assigned {count, plural, one {# fixed product} other {# fixed products}} to location {entityLabel}",
+          "audit": "{actorName} assigned {count, plural, one {# fixed product} other {# fixed products}} to location {entityLabel}"
+        },
+        "fixed_product_unassigned": {
+          "self": "You removed a fixed product from location {entityLabel}",
+          "default": "{actorName} removed a fixed product from location {entityLabel}",
+          "audit": "{actorName} removed a fixed product from location {entityLabel}"
         }
       },
       "inventory": {
@@ -7992,6 +8002,21 @@
             "self": "You changed the group of {entityLabel}",
             "default": "{actorName} changed the group of {entityLabel}",
             "audit": "{actorName} changed the group of {entityLabel}"
+          },
+          "supplier_added": {
+            "self": "You added supplier {supplier_name} to product {entityLabel}",
+            "default": "{actorName} added supplier {supplier_name} to product {entityLabel}",
+            "audit": "{actorName} added supplier {supplier_name} to product {entityLabel}"
+          },
+          "supplier_updated": {
+            "self": "You changed supplier {supplier_name} terms for product {entityLabel}",
+            "default": "{actorName} changed supplier {supplier_name} terms for product {entityLabel}",
+            "audit": "{actorName} changed supplier {supplier_name} terms for product {entityLabel}"
+          },
+          "supplier_removed": {
+            "self": "You removed supplier {supplier_name} from product {entityLabel}",
+            "default": "{actorName} removed supplier {supplier_name} from product {entityLabel}",
+            "audit": "{actorName} removed supplier {supplier_name} from product {entityLabel}"
           }
         },
         "movement": {
@@ -8180,6 +8205,61 @@
             "default": "{actorName} {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}",
             "audit": "{actorName} {activity, select, created {reserved parts} released {released reserved parts} transferred {transferred reserved parts} allocated {allocated reserved parts} moved {moved reserved parts} issued {issued reserved parts} other {changed a parts reservation}}: {entityLabel}"
           }
+        }
+      },
+      "location_group": {
+        "created": {
+          "self": "You added location group {entityLabel}",
+          "default": "{actorName} added location group {entityLabel}",
+          "audit": "{actorName} added location group {entityLabel}"
+        },
+        "updated": {
+          "self": "You changed location group {entityLabel}",
+          "default": "{actorName} changed location group {entityLabel}",
+          "audit": "{actorName} changed location group {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted location group {entityLabel}",
+          "default": "{actorName} deleted location group {entityLabel}",
+          "audit": "{actorName} deleted location group {entityLabel}"
+        }
+      },
+      "location_kind": {
+        "created": {
+          "self": "You added location kind {entityLabel}",
+          "default": "{actorName} added location kind {entityLabel}",
+          "audit": "{actorName} added location kind {entityLabel}"
+        },
+        "updated": {
+          "self": "You changed location kind {entityLabel}",
+          "default": "{actorName} changed location kind {entityLabel}",
+          "audit": "{actorName} changed location kind {entityLabel}"
+        },
+        "deleted": {
+          "self": "You deleted location kind {entityLabel}",
+          "default": "{actorName} deleted location kind {entityLabel}",
+          "audit": "{actorName} deleted location kind {entityLabel}"
+        }
+      },
+      "location_label_settings": {
+        "updated": {
+          "self": "You changed the location label settings",
+          "default": "{actorName} changed the location label settings",
+          "audit": "{actorName} changed the location label settings"
+        }
+      },
+      "public_maps": {
+        "updated": {
+          "self": "You {enabled, select, true {turned on} other {turned off}} public warehouse maps",
+          "default": "{actorName} {enabled, select, true {turned on} other {turned off}} public warehouse maps",
+          "audit": "{actorName} {enabled, select, true {turned on} other {turned off}} public warehouse maps"
+        }
+      },
+      "settings": {
+        "default_counterparty_set": {
+          "self": "{cleared, select, true {You cleared the default warehouse counterparty} other {You set the default warehouse counterparty: {entityLabel}}}",
+          "default": "{actorName} {cleared, select, true {cleared the default warehouse counterparty} other {set the default warehouse counterparty: {entityLabel}}}",
+          "audit": "{actorName} {cleared, select, true {cleared the default warehouse counterparty} other {set the default warehouse counterparty: {entityLabel}}}"
         }
       }
     },

@@ -8021,6 +8021,16 @@
           "self": "Usunąłeś lokalizację {entityLabel}",
           "default": "{actorName} usunął lokalizację {entityLabel}",
           "audit": "{actorName} usunął lokalizację {entityLabel}"
+        },
+        "fixed_products_assigned": {
+          "self": "Przypisałeś {count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} na stałe do lokalizacji {entityLabel}",
+          "default": "{actorName} przypisał {count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} na stałe do lokalizacji {entityLabel}",
+          "audit": "{actorName} przypisał {count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} na stałe do lokalizacji {entityLabel}"
+        },
+        "fixed_product_unassigned": {
+          "self": "Odpiąłeś stały produkt od lokalizacji {entityLabel}",
+          "default": "{actorName} odpiął stały produkt od lokalizacji {entityLabel}",
+          "audit": "{actorName} odpiął stały produkt od lokalizacji {entityLabel}"
         }
       },
       "inventory": {
@@ -8075,6 +8085,21 @@
             "self": "Zmieniłeś grupę produktu {entityLabel}",
             "default": "{actorName} zmienił grupę produktu {entityLabel}",
             "audit": "{actorName} zmienił grupę produktu {entityLabel}"
+          },
+          "supplier_added": {
+            "self": "Dodałeś dostawcę {supplier_name} do produktu {entityLabel}",
+            "default": "{actorName} dodał dostawcę {supplier_name} do produktu {entityLabel}",
+            "audit": "{actorName} dodał dostawcę {supplier_name} do produktu {entityLabel}"
+          },
+          "supplier_updated": {
+            "self": "Zmieniłeś warunki dostawcy {supplier_name} dla produktu {entityLabel}",
+            "default": "{actorName} zmienił warunki dostawcy {supplier_name} dla produktu {entityLabel}",
+            "audit": "{actorName} zmienił warunki dostawcy {supplier_name} dla produktu {entityLabel}"
+          },
+          "supplier_removed": {
+            "self": "Usunąłeś dostawcę {supplier_name} z produktu {entityLabel}",
+            "default": "{actorName} usunął dostawcę {supplier_name} z produktu {entityLabel}",
+            "audit": "{actorName} usunął dostawcę {supplier_name} z produktu {entityLabel}"
           }
         },
         "movement": {
@@ -8263,6 +8288,61 @@
             "default": "{actorName} {activity, select, created {zarezerwował części} released {zwolnił rezerwację części} transferred {przeniósł rezerwację części} allocated {przydzielił zarezerwowane części} moved {przeniósł zarezerwowane części} issued {wydał zarezerwowane części} other {zmienił rezerwację części}}: {entityLabel}",
             "audit": "{actorName} {activity, select, created {zarezerwował części} released {zwolnił rezerwację części} transferred {przeniósł rezerwację części} allocated {przydzielił zarezerwowane części} moved {przeniósł zarezerwowane części} issued {wydał zarezerwowane części} other {zmienił rezerwację części}}: {entityLabel}"
           }
+        }
+      },
+      "location_group": {
+        "created": {
+          "self": "Dodałeś grupę lokalizacji {entityLabel}",
+          "default": "{actorName} dodał grupę lokalizacji {entityLabel}",
+          "audit": "{actorName} dodał grupę lokalizacji {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś grupę lokalizacji {entityLabel}",
+          "default": "{actorName} zmienił grupę lokalizacji {entityLabel}",
+          "audit": "{actorName} zmienił grupę lokalizacji {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś grupę lokalizacji {entityLabel}",
+          "default": "{actorName} usunął grupę lokalizacji {entityLabel}",
+          "audit": "{actorName} usunął grupę lokalizacji {entityLabel}"
+        }
+      },
+      "location_kind": {
+        "created": {
+          "self": "Dodałeś rodzaj lokalizacji {entityLabel}",
+          "default": "{actorName} dodał rodzaj lokalizacji {entityLabel}",
+          "audit": "{actorName} dodał rodzaj lokalizacji {entityLabel}"
+        },
+        "updated": {
+          "self": "Zmieniłeś rodzaj lokalizacji {entityLabel}",
+          "default": "{actorName} zmienił rodzaj lokalizacji {entityLabel}",
+          "audit": "{actorName} zmienił rodzaj lokalizacji {entityLabel}"
+        },
+        "deleted": {
+          "self": "Usunąłeś rodzaj lokalizacji {entityLabel}",
+          "default": "{actorName} usunął rodzaj lokalizacji {entityLabel}",
+          "audit": "{actorName} usunął rodzaj lokalizacji {entityLabel}"
+        }
+      },
+      "location_label_settings": {
+        "updated": {
+          "self": "Zmieniłeś ustawienia etykiet lokalizacji",
+          "default": "{actorName} zmienił ustawienia etykiet lokalizacji",
+          "audit": "{actorName} zmienił ustawienia etykiet lokalizacji"
+        }
+      },
+      "public_maps": {
+        "updated": {
+          "self": "{enabled, select, true {Włączyłeś} other {Wyłączyłeś}} publiczne mapy magazynu",
+          "default": "{actorName} {enabled, select, true {włączył} other {wyłączył}} publiczne mapy magazynu",
+          "audit": "{actorName} {enabled, select, true {włączył} other {wyłączył}} publiczne mapy magazynu"
+        }
+      },
+      "settings": {
+        "default_counterparty_set": {
+          "self": "{cleared, select, true {Wyczyściłeś domyślnego kontrahenta magazynu} other {Ustawiłeś domyślnego kontrahenta magazynu: {entityLabel}}}",
+          "default": "{actorName} {cleared, select, true {wyczyścił domyślnego kontrahenta magazynu} other {ustawił domyślnego kontrahenta magazynu: {entityLabel}}}",
+          "audit": "{actorName} {cleared, select, true {wyczyścił domyślnego kontrahenta magazynu} other {ustawił domyślnego kontrahenta magazynu: {entityLabel}}}"
         }
       }
     },

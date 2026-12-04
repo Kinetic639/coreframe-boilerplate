@@ -18,6 +18,7 @@ import {
   deleteLocationGroupSchema,
   reorderGroupsSchema,
 } from "./schemas";
+import { withActivity } from "@/server/audit/record-activity";
 
 // ─── Shared auth helper ───────────────────────────────────────────────────────
 
@@ -85,12 +86,25 @@ export async function createLocationGroupAction(rawInput: unknown) {
 
     const supabase = await createClient("locations.groups.create-location-group");
     const { name, description, color, sort_order, parent_location_id } = parsed.data;
-    return WarehouseLocationGroupsService.create(
-      supabase,
-      auth.context.app.activeOrgId,
-      auth.context.app.activeBranchId,
-      { name: name!, description, color, sort_order, parent_location_id },
-      userId
+    const orgId = auth.context.app.activeOrgId;
+    const branchId = auth.context.app.activeBranchId;
+    return withActivity(
+      WarehouseLocationGroupsService.create(
+        supabase,
+        orgId,
+        branchId,
+        { name: name!, description, color, sort_order, parent_location_id },
+        userId
+      ),
+      ({ data }) => ({
+        actionKey: "warehouse.location_group.created",
+        actorUserId: userId,
+        organizationId: orgId,
+        branchId,
+        entityType: "warehouse_location_group",
+        entityId: data.id,
+        metadata: { name: data.name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
@@ -131,11 +145,18 @@ export async function updateLocationGroupAction(rawInput: unknown) {
       return { success: false, error: "Group does not belong to the active branch" };
     }
 
-    return WarehouseLocationGroupsService.update(
-      supabase,
-      auth.context.app.activeOrgId,
-      id,
-      updateInput
+    const orgId = auth.context.app.activeOrgId;
+    return withActivity(
+      WarehouseLocationGroupsService.update(supabase, orgId, id, updateInput),
+      ({ data }) => ({
+        actionKey: "warehouse.location_group.updated",
+        actorUserId: auth.context.user.user?.id ?? null,
+        organizationId: orgId,
+        branchId: auth.context.app.activeBranchId,
+        entityType: "warehouse_location_group",
+        entityId: id,
+        metadata: { name: data.name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
@@ -204,10 +225,22 @@ export async function deleteLocationGroupAction(rawInput: unknown) {
       return { success: false, error: "Group does not belong to the active branch" };
     }
 
-    return WarehouseLocationGroupsService.softDelete(
-      supabase,
-      auth.context.app.activeOrgId,
-      parsed.data.id
+    const deleted = fetchResult.data;
+    return withActivity(
+      WarehouseLocationGroupsService.softDelete(
+        supabase,
+        auth.context.app.activeOrgId,
+        parsed.data.id
+      ),
+      () => ({
+        actionKey: "warehouse.location_group.deleted",
+        actorUserId: auth.context.user.user?.id ?? null,
+        organizationId: auth.context.app.activeOrgId,
+        branchId: auth.context.app.activeBranchId,
+        entityType: "warehouse_location_group",
+        entityId: deleted.id,
+        metadata: { name: deleted.name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);

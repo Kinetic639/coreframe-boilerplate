@@ -481,6 +481,10 @@ export function resolveEntityHref(
   switch (entityType) {
     case "warehouse_location":
       return `/dashboard/warehouse/locations?selected=${entityId}&view=tree`;
+    case "warehouse_location_group":
+      return `/dashboard/warehouse/locations`;
+    case "warehouse_location_kind":
+      return `/dashboard/warehouse/settings?tab=locations`;
     case "inventory_product":
       return `/dashboard/warehouse/items/${entityId}`;
     case "inventory_product_image": {
