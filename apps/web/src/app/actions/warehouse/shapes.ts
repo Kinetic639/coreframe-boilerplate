@@ -19,6 +19,7 @@ import {
   upsertOneShapeSchema,
   deleteShapeSchema,
 } from "./layout-schemas";
+import { withActivity } from "@/server/audit/record-activity";
 
 // ─── Shared auth helper ───────────────────────────────────────────────────────
 
@@ -149,13 +150,32 @@ export async function batchSaveShapesAction(rawInput: unknown) {
     );
     if (!layoutCheck.success) return layoutCheck;
 
-    return WarehouseLayoutShapesService.batchSave(
-      supabase,
-      auth.context.app.activeOrgId,
-      auth.context.app.activeBranchId,
-      parsed.data.layout_id,
-      userId,
-      parsed.data.shapes as import("@/lib/warehouse/layouts").ShapeUpsertInput[]
+    const branchId = auth.context.app.activeBranchId;
+    return withActivity(
+      WarehouseLayoutShapesService.batchSave(
+        supabase,
+        auth.context.app.activeOrgId,
+        branchId,
+        parsed.data.layout_id,
+        userId,
+        parsed.data.shapes as import("@/lib/warehouse/layouts").ShapeUpsertInput[]
+      ),
+      (saved) => {
+        const layout = (layoutCheck as { layout?: { name?: string | null } }).layout;
+        return {
+          actionKey: "warehouse.layout.map_saved",
+          actorUserId: userId,
+          organizationId: auth.context.app.activeOrgId,
+          branchId,
+          entityType: "warehouse_layout",
+          entityId: parsed.data.layout_id,
+          metadata: {
+            layout_id: parsed.data.layout_id,
+            layout_name: layout?.name ?? undefined,
+            count: saved.data.length,
+          },
+        };
+      }
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);

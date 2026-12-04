@@ -15,6 +15,7 @@ import {
   type StockElsewhere,
 } from "@/server/services/internal-orders.service";
 import { InventoryReservationsService } from "@/server/services/inventory-reservations.service";
+import { withActivity } from "@/server/audit/record-activity";
 
 /**
  * Internal orders (ZW, docs/INTERNAL_ORDERS_PLAN.md): create from a repair
@@ -134,11 +135,41 @@ export async function cancelInternalOrderLineAction(rawInput: unknown) {
       .safeParse(rawInput);
     if (!parsed.success) return { success: false, error: "reason_required" } satisfies Fail;
     const supabase = await createClient();
-    return InternalOrderOperationsService.cancelLine(supabase, {
-      actorUserId: scope.userId,
-      internalOrderLineId: parsed.data.internalOrderLineId!,
-      reason: parsed.data.reason!,
-    });
+    return withActivity(
+      InternalOrderOperationsService.cancelLine(supabase, {
+        actorUserId: scope.userId,
+        internalOrderLineId: parsed.data.internalOrderLineId!,
+        reason: parsed.data.reason!,
+      }),
+      async (cancelled) => {
+        const { data: line } = await supabase
+          .from("internal_order_lines")
+          .select("internal_order_id")
+          .eq("id", parsed.data.internalOrderLineId!)
+          .maybeSingle();
+        const orderId = (line as { internal_order_id?: string } | null)?.internal_order_id;
+        if (!orderId) return null;
+        const { data: order } = await supabase
+          .from("internal_orders")
+          .select("order_number, branch_id")
+          .eq("id", orderId)
+          .maybeSingle();
+        const row = order as { order_number?: string; branch_id?: string } | null;
+        return {
+          actionKey: "warehouse.internal_order.line_cancelled",
+          actorUserId: scope.userId,
+          organizationId: scope.orgId,
+          branchId: row?.branch_id ?? scope.branchId,
+          entityType: "internal_order",
+          entityId: orderId,
+          metadata: {
+            internal_order_id: orderId,
+            code: row?.order_number ?? "",
+            released_quantity: cancelled.data.releasedQuantity,
+          },
+        };
+      }
+    );
   } catch {
     return { success: false, error: "unexpected" } satisfies Fail;
   }

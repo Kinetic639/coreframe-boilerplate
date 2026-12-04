@@ -12,6 +12,7 @@ import {
 } from "@/server/services/location-fixed-assignments.service";
 import { entitlements } from "@/server/guards/entitlements-guards";
 import { MODULE_WAREHOUSE } from "@/lib/constants/modules";
+import { recordActivity } from "@/server/audit/record-activity";
 
 async function requireBranchContext(permission: string) {
   // The plan must include the warehouse module, as for every other location action.
@@ -38,6 +39,23 @@ async function locationInBranch(
 ) {
   const result = await WarehouseLocationsService.getById(supabase, orgId, locationId);
   return result.success && result.data?.branch_id === branchId ? result.data : null;
+}
+
+function fixedActivity(
+  auth: { orgId: string; branchId: string; userId: string },
+  actionKey: string,
+  location: { id: string; name: string },
+  count: number
+): void {
+  recordActivity({
+    actionKey,
+    actorUserId: auth.userId,
+    organizationId: auth.orgId,
+    branchId: auth.branchId,
+    entityType: "warehouse_location",
+    entityId: location.id,
+    metadata: { location_id: location.id, location_name: location.name, count },
+  });
 }
 
 type FixedListResult =
@@ -105,6 +123,13 @@ export async function assignFixedProductsAction(rawInput: unknown) {
       parsed.data.productIds,
       auth.userId
     );
+    if (change.success)
+      fixedActivity(
+        auth,
+        "warehouse.location.fixed_products_assigned",
+        location,
+        change.data.added
+      );
     return afterChange(change, supabase, auth.orgId, auth.branchId, parsed.data.locationId);
   } catch {
     return { success: false as const, error: "unexpected" };
@@ -139,6 +164,13 @@ export async function assignFixedGroupsAction(rawInput: unknown) {
       parsed.data.groupIds,
       auth.userId
     );
+    if (change.success)
+      fixedActivity(
+        auth,
+        "warehouse.location.fixed_products_assigned",
+        location,
+        change.data.added
+      );
     return afterChange(change, supabase, auth.orgId, auth.branchId, parsed.data.locationId);
   } catch {
     return { success: false as const, error: "unexpected" };
@@ -162,6 +194,15 @@ export async function unassignFixedProductAction(rawInput: unknown) {
       parsed.data.ruleId,
       auth.userId
     );
+    if (change.success) {
+      const location = await locationInBranch(
+        supabase,
+        auth.orgId,
+        auth.branchId,
+        parsed.data.locationId
+      );
+      if (location) fixedActivity(auth, "warehouse.location.fixed_product_unassigned", location, 1);
+    }
     return afterChange(change, supabase, auth.orgId, auth.branchId, parsed.data.locationId);
   } catch {
     return { success: false as const, error: "unexpected" };

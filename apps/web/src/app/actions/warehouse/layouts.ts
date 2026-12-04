@@ -21,6 +21,7 @@ import {
   updateLayoutSchema,
   layoutIdSchema,
 } from "./layout-schemas";
+import { withActivity } from "@/server/audit/record-activity";
 
 // ─── Shared auth helper ───────────────────────────────────────────────────────
 
@@ -356,12 +357,23 @@ export async function updateLayoutAction(rawInput: unknown) {
       return { success: false, error: "Layout does not belong to the active branch" };
     }
 
-    return WarehouseLayoutsService.update(
-      supabase,
-      auth.context.app.activeOrgId,
-      id,
-      userId,
-      updateInput
+    return withActivity(
+      WarehouseLayoutsService.update(
+        supabase,
+        auth.context.app.activeOrgId,
+        id,
+        userId,
+        updateInput
+      ),
+      (layout) => ({
+        actionKey: "warehouse.layout.updated",
+        actorUserId: userId,
+        organizationId: auth.context.app.activeOrgId,
+        branchId: auth.context.app.activeBranchId,
+        entityType: "warehouse_layout",
+        entityId: layout.data.id,
+        metadata: { layout_id: layout.data.id, layout_name: layout.data.name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);
@@ -475,11 +487,22 @@ export async function unpublishLayoutAction(rawInput: unknown) {
       return { success: false, error: "Layout does not belong to the active branch" };
     }
 
-    return WarehouseLayoutsService.unpublish(
-      supabase,
-      auth.context.app.activeOrgId,
-      parsed.data.id,
-      userId
+    return withActivity(
+      WarehouseLayoutsService.unpublish(
+        supabase,
+        auth.context.app.activeOrgId,
+        parsed.data.id,
+        userId
+      ),
+      (layout) => ({
+        actionKey: "warehouse.layout.unpublished",
+        actorUserId: userId,
+        organizationId: auth.context.app.activeOrgId,
+        branchId: auth.context.app.activeBranchId,
+        entityType: "warehouse_layout",
+        entityId: layout.data.id,
+        metadata: { layout_id: layout.data.id, layout_name: layout.data.name },
+      })
     );
   } catch (error) {
     const mapped = mapEntitlementError(error);

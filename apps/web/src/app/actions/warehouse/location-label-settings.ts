@@ -7,6 +7,7 @@ import { WAREHOUSE_LOCATIONS_MANAGE } from "@/lib/constants/permissions";
 import { WarehouseLocationLabelSettingsService } from "@/server/services/warehouse-location-label-settings.service";
 import { labelConfigSchema } from "@/lib/qr/label-config-schema";
 import type { LabelConfig } from "@/lib/qr/label-config";
+import { recordActivity } from "@/server/audit/record-activity";
 
 export async function saveLocationLabelSettingsAction(rawInput: unknown) {
   try {
@@ -29,6 +30,14 @@ export async function saveLocationLabelSettingsAction(rawInput: unknown) {
       context.user.user?.id ?? null
     );
     if (!result.success) return result;
+    recordActivity({
+      actionKey: "warehouse.location_label_settings.updated",
+      actorUserId: context.user.user?.id ?? null,
+      organizationId: context.app.activeOrgId,
+      entityType: "organization",
+      entityId: context.app.activeOrgId,
+      metadata: {},
+    });
 
     return { success: true as const, data: result.data.label_config };
   } catch {

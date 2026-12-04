@@ -7,6 +7,7 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { WAREHOUSE_LOCATIONS_MANAGE } from "@/lib/constants/permissions";
 import { WarehouseLocationKindsService } from "@/server/services/warehouse-location-kinds.service";
 import { LOCATION_ICON_NAMES } from "@/lib/warehouse/location-kinds";
+import { withActivity } from "@/server/audit/record-activity";
 
 const kindFields = {
   name: z.string().trim().min(1).max(40),
@@ -42,6 +43,21 @@ async function requireManager() {
   return { orgId, userId };
 }
 
+function kindActivity(
+  auth: { orgId: string; userId: string },
+  actionKey: string,
+  kind: { id: string; name: string }
+) {
+  return {
+    actionKey,
+    actorUserId: auth.userId,
+    organizationId: auth.orgId,
+    entityType: "warehouse_location_kind",
+    entityId: kind.id,
+    metadata: { name: kind.name },
+  };
+}
+
 export async function createLocationKindAction(rawInput: unknown) {
   try {
     const auth = await requireManager();
@@ -49,16 +65,19 @@ export async function createLocationKindAction(rawInput: unknown) {
     const parsed = createSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
     const supabase = await createClient("locations.kinds.create-location-kind");
-    return WarehouseLocationKindsService.create(
-      supabase,
-      auth.orgId,
-      {
-        name: parsed.data.name,
-        icon_name: parsed.data.icon_name,
-        color: parsed.data.color,
-        code_prefix: parsed.data.code_prefix,
-      },
-      auth.userId
+    return withActivity(
+      WarehouseLocationKindsService.create(
+        supabase,
+        auth.orgId,
+        {
+          name: parsed.data.name,
+          icon_name: parsed.data.icon_name,
+          color: parsed.data.color,
+          code_prefix: parsed.data.code_prefix,
+        },
+        auth.userId
+      ),
+      ({ data }) => kindActivity(auth, "warehouse.location_kind.created", data)
     );
   } catch {
     return { success: false as const, error: "unexpected" };
@@ -73,7 +92,10 @@ export async function updateLocationKindAction(rawInput: unknown) {
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
     const { id, ...input } = parsed.data;
     const supabase = await createClient("locations.kinds.update-location-kind");
-    return WarehouseLocationKindsService.update(supabase, auth.orgId, id, input, auth.userId);
+    return withActivity(
+      WarehouseLocationKindsService.update(supabase, auth.orgId, id, input, auth.userId),
+      ({ data }) => kindActivity(auth, "warehouse.location_kind.updated", data)
+    );
   } catch {
     return { success: false as const, error: "unexpected" };
   }
@@ -86,7 +108,26 @@ export async function deleteLocationKindAction(rawInput: unknown) {
     const parsed = removeSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false as const, error: "invalid_input" };
     const supabase = await createClient("locations.kinds.delete-location-kind");
-    return WarehouseLocationKindsService.remove(supabase, auth.orgId, parsed.data.id);
+    const { data: kind } = await supabase
+      .from("warehouse_location_kinds")
+      .select("id, name")
+      .eq("id", parsed.data.id)
+      .maybeSingle()
+      .then(
+        (r) => r,
+        () => ({ data: null })
+      );
+    return withActivity(
+      WarehouseLocationKindsService.remove(supabase, auth.orgId, parsed.data.id),
+      () =>
+        kind
+          ? kindActivity(
+              auth,
+              "warehouse.location_kind.deleted",
+              kind as { id: string; name: string }
+            )
+          : null
+    );
   } catch {
     return { success: false as const, error: "unexpected" };
   }
