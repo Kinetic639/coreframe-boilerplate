@@ -11752,7 +11752,10 @@
       "noResults": "Nothing found",
       "loadFailed": "Could not load conversations",
       "soundOn": "Turn on the new message sound",
-      "soundOff": "Turn off the new message sound"
+      "soundOff": "Turn off the new message sound",
+      "collapseAllWindows": "Collapse all chat windows",
+      "expandAllWindows": "Expand all chat windows",
+      "closeAllWindows": "Close all chat windows"
     },
     "window": {
       "emoji": "Emoji",
