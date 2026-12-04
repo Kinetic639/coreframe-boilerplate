@@ -169,7 +169,10 @@ export function AttachmentLightbox({
                     {scale > 1 ? (
                       <button
                         type="button"
-                        className={cn(iconButton, "w-auto gap-1 px-2 text-xs tabular-nums")}
+                        className={cn(
+                          iconButton,
+                          "inline-flex w-auto items-center gap-1 px-2 text-xs tabular-nums"
+                        )}
                         onClick={() => zoom.current?.reset()}
                         aria-label={t("zoomReset")}
                         title={t("zoomReset")}
