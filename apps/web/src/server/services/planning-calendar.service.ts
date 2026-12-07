@@ -38,6 +38,8 @@ interface CalendarDataServiceInput {
   rangeEndIso: string;
   visibleSourceIds?: string[];
   includeUnscheduled: boolean;
+  /** false = only the "Bez terminu" pool; scheduled range queries are skipped. */
+  includeScheduled?: boolean;
   unscheduledLimit: number;
   unscheduledSearch?: string;
 }
@@ -165,9 +167,24 @@ export const PlanningCalendarService = {
     }
 
     const canReadTickets = checkPermission(permissionSnapshot, HELPDESK_TICKETS_READ);
-    const hasHelpdeskModule = canReadTickets
-      ? await EntitlementsService.hasModuleAccess(orgId, MODULE_HELPDESK)
-      : false;
+    const canReadBoards = checkPermission(permissionSnapshot, PLANNING_BOARDS_READ);
+    const canReadNative = checkPermission(permissionSnapshot, PLANNING_READ);
+
+    // Source discovery runs in parallel: these lookups are independent of each other.
+    const [hasHelpdeskModule, boardsResult, nativeCalendarsResult] = await Promise.all([
+      canReadTickets ? EntitlementsService.hasModuleAccess(orgId, MODULE_HELPDESK) : false,
+      canReadBoards
+        ? KanbanBoardsService.listBoards(supabase, orgId, userId)
+        : Promise.resolve({
+            success: true as const,
+            data: [] as Array<{ id: string; title: string; color: string | null }>,
+          }),
+      canReadNative
+        ? AppCalendarService.listNativeCalendars(supabase, orgId)
+        : Promise.resolve({ success: true as const, data: [] }),
+    ]);
+    if (!boardsResult.success) return failureOf(boardsResult);
+    if (!nativeCalendarsResult.success) return failureOf(nativeCalendarsResult);
 
     if (canReadTickets && hasHelpdeskModule) {
       discoveredSources.push(
@@ -182,36 +199,24 @@ export const PlanningCalendarService = {
       );
     }
 
-    let visibleBoards: Array<{ id: string; title: string; color: string | null }> = [];
-    const canReadBoards = checkPermission(permissionSnapshot, PLANNING_BOARDS_READ);
-    if (canReadBoards) {
-      const boardsResult = await KanbanBoardsService.listBoards(supabase, orgId, userId);
-      if (!boardsResult.success) return failureOf(boardsResult);
-      visibleBoards = boardsResult.data;
-
-      visibleBoards.forEach((board, index) => {
-        const sourceId = kanbanCalendarSourceId(board.id);
-        discoveredSources.push(
-          systemSource({
-            id: sourceId,
-            label: board.title,
-            category:
-              CALENDAR_SOURCE_CATEGORY_CYCLE[(index + 2) % CALENDAR_SOURCE_CATEGORY_CYCLE.length],
-            module: "kanban",
-            defaultColor: board.color ?? "#6366f1",
-            sourceType: "kanban_board",
-            sourceId: board.id,
-            boardId: board.id,
-          })
-        );
-      });
-    }
-
-    const nativeCalendarsResult = checkPermission(permissionSnapshot, PLANNING_READ)
-      ? await AppCalendarService.listNativeCalendars(supabase, orgId)
-      : { success: true as const, data: [] };
-    if (!nativeCalendarsResult.success) return failureOf(nativeCalendarsResult);
-
+    const visibleBoards: Array<{ id: string; title: string; color: string | null }> =
+      boardsResult.data;
+    visibleBoards.forEach((board, index) => {
+      const sourceId = kanbanCalendarSourceId(board.id);
+      discoveredSources.push(
+        systemSource({
+          id: sourceId,
+          label: board.title,
+          category:
+            CALENDAR_SOURCE_CATEGORY_CYCLE[(index + 2) % CALENDAR_SOURCE_CATEGORY_CYCLE.length],
+          module: "kanban",
+          defaultColor: board.color ?? "#6366f1",
+          sourceType: "kanban_board",
+          sourceId: board.id,
+          boardId: board.id,
+        })
+      );
+    });
     nativeCalendarsResult.data.forEach((calendar, index) => {
       discoveredSources.push(
         AppCalendarService.nativeCalendarToSource(
@@ -262,7 +267,14 @@ export const PlanningCalendarService = {
             boardIds: requestedBoardIds,
           })
         : Promise.resolve(null),
-      AppCalendarService.listEventsForCalendar(supabase, orgId, requestedNativeCalendarIds, input),
+      input.includeScheduled === false
+        ? Promise.resolve({ success: true as const, data: [] })
+        : AppCalendarService.listEventsForCalendar(
+            supabase,
+            orgId,
+            requestedNativeCalendarIds,
+            input
+          ),
     ]);
 
     if (tasksResult && !tasksResult.success) return failureOf(tasksResult);

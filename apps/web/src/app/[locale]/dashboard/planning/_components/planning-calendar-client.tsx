@@ -1,14 +1,9 @@
 "use client";
 
 import { planningRead } from "@/lib/planning/read";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  keepPreviousData,
-  type QueryKey,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "react-toastify";
 import { addDays, format, differenceInCalendarDays } from "date-fns";
@@ -34,19 +29,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PageLoader } from "@/components/page-loader";
-import {
-  CalendarScheduler,
-  type CalendarEvent,
-  type CalendarSource,
-  type SchedulerSettings,
-  type UnscheduledTask,
+import type {
+  CalendarEvent,
+  CalendarSource,
+  CalendarView,
+  SchedulerSettings,
+  UnscheduledTask,
 } from "@/components/primitives/scheduler";
-import {
-  LABELS_MAP,
-  LOCALE_MAP,
-  getVisibleRange,
-} from "@/components/primitives/scheduler/scheduler-utils";
+import { LABELS_MAP, LOCALE_MAP } from "@/components/primitives/scheduler/scheduler-utils";
 import {
   createNativeCalendarEventAction,
   createNativeCalendarAction,
@@ -72,7 +62,32 @@ import type {
   PlanningCalendarData,
   UnscheduledItemDTO,
 } from "@/lib/types/planning-calendar";
-import type { GetPlanningCalendarDataInput } from "@/lib/validations/planning-calendar";
+import {
+  type CalendarRange,
+  type CalendarUiPrefs,
+  CALENDAR_DATE_PARAM,
+  CALENDAR_VIEW_PARAM,
+  DEFAULT_UNSCHEDULED_LIMIT,
+  type PlanningCalendarView,
+  eventsQueryInput,
+  isPoolQueryKey,
+  parseCalendarView,
+  planningCalendarKeys,
+  poolQueryInput,
+  rangeForView,
+  rangeFromQueryKey,
+  stepCalendarDate,
+  writeCalendarUiPrefs,
+} from "../_lib/calendar-state";
+import { CalendarSkeleton } from "./calendar-skeleton";
+import { usePlanningCalendarRealtime } from "./use-planning-calendar-realtime";
+
+// The scheduler draws days and times in the browser's zone, so it renders in
+// the browser only; the server sends the data and a calendar-shaped skeleton.
+const CalendarScheduler = dynamic(
+  () => import("@/components/primitives/scheduler").then((module) => module.CalendarScheduler),
+  { ssr: false, loading: () => <CalendarSkeleton /> }
+);
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
 
 interface Member {
@@ -95,6 +110,13 @@ interface PlanningCalendarClientProps {
   canCreateTasks: boolean;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
   initialVisibleSources: Record<string, boolean>;
+  /** The view and date to open on (from the address or the cookie). */
+  initialView: PlanningCalendarView;
+  initialDate: string;
+  /** What this browser remembered about the calendar (cookie). */
+  initialPrefs: CalendarUiPrefs;
+  /** The zone the server read the first days in (the browser's, when the cookie knows it). */
+  initialTimeZone: string;
 }
 
 const CATEGORY_DOT_MAP: Record<string, string> = {
@@ -168,41 +190,6 @@ function actionErrorMessage(
   result: { success: false; error: string } | { success: true; data: unknown }
 ): string {
   return (result as { success: false; error: string }).error;
-}
-
-const planningCalendarKeys = {
-  all: ["planning-calendar"] as const,
-  range: (input: GetPlanningCalendarDataInput) =>
-    [
-      ...planningCalendarKeys.all,
-      input.rangeStart,
-      input.rangeEnd,
-      input.includeUnscheduled,
-      input.unscheduledLimit,
-      input.unscheduledSearch ?? "",
-      ...(input.visibleSourceIds ?? []),
-    ] as const,
-};
-
-function planningRangeFromQueryKey(queryKey: QueryKey) {
-  if (
-    !Array.isArray(queryKey) ||
-    queryKey[0] !== planningCalendarKeys.all[0] ||
-    typeof queryKey[1] !== "string" ||
-    typeof queryKey[2] !== "string"
-  ) {
-    return null;
-  }
-  return { rangeStart: queryKey[1], rangeEnd: queryKey[2] };
-}
-
-function makeInitialRange() {
-  // The same days the month view draws first (six weeks from Monday).
-  const range = getVisibleRange("month", new Date());
-  return {
-    rangeStart: dateToDateOnly(range.start),
-    rangeEnd: dateToDateOnly(range.end),
-  };
 }
 
 function toDateInputValue(date: Date) {
@@ -301,6 +288,10 @@ export function PlanningCalendarClient({
   canMoveTasks,
   priorityConfigs,
   initialVisibleSources,
+  initialView,
+  initialDate,
+  initialPrefs,
+  initialTimeZone,
 }: PlanningCalendarClientProps) {
   const locale = useLocale() as "en" | "pl";
   const t = useTranslations("modules.planning");
@@ -317,53 +308,124 @@ export function PlanningCalendarClient({
   const [refreshKey] = useState(0);
   const [visibleSources, setVisibleSources] =
     useState<Record<string, boolean>>(initialVisibleSources);
-  const [visibleRange, setVisibleRange] = useState(makeInitialRange);
+  const [navigation, setNavigation] = useState<{ view: PlanningCalendarView; date: string }>({
+    view: initialView,
+    date: initialDate,
+  });
+  const visibleRange = useMemo<CalendarRange>(
+    () => rangeForView(navigation.view, navigation.date),
+    [navigation]
+  );
   const [knownSources, setKnownSources] = useState<CalendarSource[]>([]);
-  const [unscheduledLimit, setUnscheduledLimit] = useState(50);
+  const [unscheduledLimit, setUnscheduledLimit] = useState(DEFAULT_UNSCHEDULED_LIMIT);
   const [unscheduledSearch, setUnscheduledSearch] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   /** A task (from the task list or a board) open in the task editor. */
   const [editorTaskId, setEditorTaskId] = useState<string | null>(null);
+  /** Whether the open task editor saved anything (the calendar refreshes on close only then). */
+  const editorChangedRef = useRef(false);
   const [nativeEventDraft, setNativeEventDraft] = useState<NativeEventDraft | null>(null);
-  const [schedulerTimezone] = useState(browserTimeZone);
+  // Starts with the server's zone so the first render matches the server's
+  // (and uses its data); switches to the browser's zone right after, if different.
+  const [schedulerTimezone, setSchedulerTimezone] = useState(initialTimeZone);
+  useEffect(() => {
+    setSchedulerTimezone(browserTimeZone());
+  }, []);
+  const prefsRef = useRef<CalendarUiPrefs>(initialPrefs);
 
   const debouncedUnscheduledSearch = useDebounce(unscheduledSearch.trim(), 350);
 
   useEffect(() => {
-    setUnscheduledLimit(50);
+    setUnscheduledLimit(DEFAULT_UNSCHEDULED_LIMIT);
   }, [debouncedUnscheduledSearch]);
 
-  const calendarQueryInput = useMemo<GetPlanningCalendarDataInput>(
-    () => ({
-      rangeStart: visibleRange.rangeStart,
-      rangeEnd: visibleRange.rangeEnd,
-      includeUnscheduled: true,
-      unscheduledLimit,
-      unscheduledSearch: debouncedUnscheduledSearch || undefined,
-      timeZone: schedulerTimezone,
-    }),
-    [visibleRange, unscheduledLimit, debouncedUnscheduledSearch, schedulerTimezone]
-  );
+  const savePrefs = useCallback((patch: Partial<CalendarUiPrefs>) => {
+    const next = { ...prefsRef.current, ...patch };
+    const current = prefsRef.current;
+    if (
+      next.view === current.view &&
+      next.timeZone === current.timeZone &&
+      next.showWeekends === current.showWeekends &&
+      next.showWeekNumbers === current.showWeekNumbers &&
+      next.showTaskPool === current.showTaskPool
+    ) {
+      return;
+    }
+    prefsRef.current = next;
+    writeCalendarUiPrefs(next);
+  }, []);
 
-  const calendarQuery = useQuery({
-    queryKey: planningCalendarKeys.range(calendarQueryInput),
-    queryFn: async () => {
-      const result = await planningRead("calendar", calendarQueryInput);
-      if (!result.success) throw new Error(actionErrorMessage(result));
-      return result.data;
-    },
+  // The server asks for the days in the zone this browser draws them in.
+  useEffect(() => {
+    savePrefs({ timeZone: schedulerTimezone });
+  }, [savePrefs, schedulerTimezone]);
+
+  // The view and date stay in the address (a reload or a shared link opens the
+  // same days) and the view in the cookie (the next visit opens on it).
+  useEffect(() => {
+    savePrefs({ view: navigation.view });
+    const url = new URL(window.location.href);
+    if (
+      url.searchParams.get(CALENDAR_VIEW_PARAM) === navigation.view &&
+      url.searchParams.get(CALENDAR_DATE_PARAM) === navigation.date
+    ) {
+      return;
+    }
+    url.searchParams.set(CALENDAR_VIEW_PARAM, navigation.view);
+    url.searchParams.set(CALENDAR_DATE_PARAM, navigation.date);
+    window.history.replaceState(window.history.state, "", url);
+  }, [navigation, savePrefs]);
+
+  const fetchCalendar = useCallback(async (input: ReturnType<typeof eventsQueryInput>) => {
+    const result = await planningRead("calendar", input);
+    if (!result.success) throw new Error(actionErrorMessage(result));
+    return result.data;
+  }, []);
+
+  const eventsQuery = useQuery({
+    queryKey: planningCalendarKeys.range(visibleRange, schedulerTimezone),
+    queryFn: () => fetchCalendar(eventsQueryInput(visibleRange, schedulerTimezone)),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
   });
 
-  const calendarData = calendarQuery.data ?? null;
+  // Items without a date do not depend on the visible days: moving between
+  // weeks or months does not read them again.
+  const poolQuery = useQuery({
+    queryKey: planningCalendarKeys.poolPage(unscheduledLimit, debouncedUnscheduledSearch),
+    queryFn: () => fetchCalendar(poolQueryInput(unscheduledLimit, debouncedUnscheduledSearch)),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
 
+  // The days one step back and forward are read ahead, so the arrows show them at once.
   useEffect(() => {
-    if (calendarQuery.error) {
-      toast.error(calendarQuery.error.message);
+    if (!eventsQuery.isSuccess || navigation.view === "list") return;
+    for (const step of [-1, 1] as const) {
+      const range = rangeForView(
+        navigation.view,
+        stepCalendarDate(navigation.view, navigation.date, step)
+      );
+      void queryClient.prefetchQuery({
+        queryKey: planningCalendarKeys.range(range, schedulerTimezone),
+        queryFn: () => fetchCalendar(eventsQueryInput(range, schedulerTimezone)),
+        staleTime: 30_000,
+      });
     }
-  }, [calendarQuery.error]);
+  }, [eventsQuery.isSuccess, fetchCalendar, navigation, queryClient, schedulerTimezone]);
+
+  usePlanningCalendarRealtime(orgId, currentUserId);
+
+  const calendarData = eventsQuery.data ?? null;
+
+  const calendarError = eventsQuery.error ?? poolQuery.error;
+  useEffect(() => {
+    if (calendarError) {
+      toast.error(calendarError.message);
+    }
+  }, [calendarError]);
 
   useEffect(() => {
     if (calendarData?.sources) {
@@ -468,7 +530,16 @@ export function PlanningCalendarClient({
 
       for (const [queryKey, data] of snapshots) {
         if (!data) continue;
-        const range = planningRangeFromQueryKey(queryKey);
+        if (isPoolQueryKey(queryKey)) {
+          if (input.dueDate !== null) {
+            queryClient.setQueryData<PlanningCalendarData>(queryKey, {
+              ...data,
+              unscheduled: data.unscheduled.filter((item) => item.id !== input.eventId),
+            });
+          }
+          continue;
+        }
+        const range = rangeFromQueryKey(queryKey);
         const shouldKeepEvent =
           updatedEvent && range
             ? calendarEventDTOIntersectsRange(updatedEvent, range)
@@ -480,10 +551,6 @@ export function PlanningCalendarClient({
             shouldKeepEvent && updatedEvent
               ? [...data.events.filter((event) => event.id !== input.eventId), updatedEvent]
               : data.events.filter((event) => event.id !== input.eventId),
-          unscheduled:
-            input.dueDate === null
-              ? data.unscheduled
-              : data.unscheduled.filter((item) => item.id !== input.eventId),
         });
       }
 
@@ -556,8 +623,8 @@ export function PlanningCalendarClient({
             });
 
       for (const [queryKey, data] of snapshots) {
-        if (!data) continue;
-        const range = planningRangeFromQueryKey(queryKey);
+        if (!data || isPoolQueryKey(queryKey)) continue;
+        const range = rangeFromQueryKey(queryKey);
         const shouldKeepEvent =
           updatedEvent && range
             ? calendarEventDTOIntersectsRange(updatedEvent, range)
@@ -579,10 +646,10 @@ export function PlanningCalendarClient({
         queryClient.setQueryData(queryKey, data);
       }
       toast.error(error.message);
-      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.all });
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.all });
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
   });
 
@@ -632,8 +699,8 @@ export function PlanningCalendarClient({
       const previousEventId = draft.id ? `native_event:${draft.id}` : optimisticEvent.id;
 
       for (const [queryKey, data] of snapshots) {
-        if (!data) continue;
-        const range = planningRangeFromQueryKey(queryKey);
+        if (!data || isPoolQueryKey(queryKey)) continue;
+        const range = rangeFromQueryKey(queryKey);
         const shouldKeepEvent = range
           ? calendarEventDTOIntersectsRange(optimisticEvent, range)
           : true;
@@ -683,7 +750,7 @@ export function PlanningCalendarClient({
           }
         );
       }
-      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.all });
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
     onError: (error, _draft, context) => {
       for (const [queryKey, data] of context?.snapshots ?? []) {
@@ -723,7 +790,7 @@ export function PlanningCalendarClient({
       return { snapshots };
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.all });
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
     onError: (error, _input, context) => {
       for (const [queryKey, data] of context?.snapshots ?? []) {
@@ -756,23 +823,39 @@ export function PlanningCalendarClient({
     [calendarData]
   );
 
+  const poolData = poolQuery.data ?? null;
   const initialUnscheduledTasks = useMemo<UnscheduledTask[]>(
-    () => calendarData?.unscheduled.map(dtoToUnscheduledTask) ?? [],
-    [calendarData]
+    () => poolData?.unscheduled.map(dtoToUnscheduledTask) ?? [],
+    [poolData]
   );
 
   const initialSettings = useMemo<Partial<SchedulerSettings>>(
     // Days, hours and labels all in the browser's zone: the grid is drawn with
     // local dates, so labels must not use another zone.
-    () => ({ visibleCalendarSources: visibleSources, locale, timezone: "Local" as const }),
+    () => ({
+      visibleCalendarSources: visibleSources,
+      locale,
+      timezone: "Local" as const,
+      showWeekends: initialPrefs.showWeekends,
+      showWeekNumbers: initialPrefs.showWeekNumbers,
+      showTaskPool: initialPrefs.showTaskPool,
+    }),
     // Only used as the initializer for the (re)mounted scheduler instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [refreshKey, locale]
   );
 
-  const handleSettingsChange = useCallback((settings: SchedulerSettings) => {
-    setVisibleSources(settings.visibleCalendarSources ?? {});
-  }, []);
+  const handleSettingsChange = useCallback(
+    (settings: SchedulerSettings) => {
+      setVisibleSources(settings.visibleCalendarSources ?? {});
+      savePrefs({
+        showWeekends: settings.showWeekends,
+        showWeekNumbers: settings.showWeekNumbers,
+        showTaskPool: settings.showTaskPool,
+      });
+    },
+    [savePrefs]
+  );
 
   const handleCalendarSourceSettingsChange = useCallback(
     (sourceId: string, settings: { color?: string | null; visible?: boolean | null }) => {
@@ -961,7 +1044,7 @@ export function PlanningCalendarClient({
   );
 
   const handleLoadMoreUnscheduled = useCallback(() => {
-    setUnscheduledLimit((current) => Math.min(current + 50, 200));
+    setUnscheduledLimit((current) => Math.min(current + DEFAULT_UNSCHEDULED_LIMIT, 200));
   }, []);
 
   const openHref = useMemo(() => {
@@ -1006,26 +1089,26 @@ export function PlanningCalendarClient({
         ? capitalize(priority)
         : undefined;
 
-  const handleVisibleRangeChange = useCallback((range: { start: Date; end: Date }) => {
-    const nextRange = {
-      rangeStart: dateToDateOnly(range.start),
-      rangeEnd: dateToDateOnly(range.end),
-    };
-    setVisibleRange((current) =>
-      current.rangeStart === nextRange.rangeStart && current.rangeEnd === nextRange.rangeEnd
-        ? current
-        : nextRange
-    );
-  }, []);
+  const handleVisibleRangeChange = useCallback(
+    (range: { start: Date; end: Date; view: CalendarView; date: Date }) => {
+      const view = parseCalendarView(range.view);
+      if (!view) return;
+      const date = dateToDateOnly(range.date);
+      setNavigation((current) =>
+        current.view === view && current.date === date ? current : { view, date }
+      );
+    },
+    []
+  );
 
-  if (calendarQuery.isLoading && !calendarData) {
-    return <PageLoader />;
+  if (!calendarData) {
+    return <CalendarSkeleton />;
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1">
-        {calendarQuery.isFetching && calendarData && !calendarQuery.isLoading && (
+        {(eventsQuery.isFetching || poolQuery.isFetching) && (
           <div className="bg-background/95 text-muted-foreground pointer-events-none absolute bottom-4 right-4 z-30 flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             {t("calendar.syncing")}
@@ -1034,10 +1117,12 @@ export function PlanningCalendarClient({
         <CalendarScheduler
           key={refreshKey}
           title={t("pages.overview.title")}
+          initialView={initialView}
+          initialDate={dateOnlyToLocalDate(initialDate)}
           calendarSources={calendarSources}
           events={initialEvents}
           unscheduledTasks={initialUnscheduledTasks}
-          hasMoreUnscheduled={calendarData?.hasMoreUnscheduled ?? false}
+          hasMoreUnscheduled={poolData?.hasMoreUnscheduled ?? false}
           initialSettings={initialSettings}
           onSelectRealEvent={handleSelectRealEvent}
           onCreateAt={handleCreateAt}
@@ -1050,7 +1135,7 @@ export function PlanningCalendarClient({
           unscheduledSearch={unscheduledSearch}
           onUnscheduledSearchChange={setUnscheduledSearch}
           onLoadMoreUnscheduled={handleLoadMoreUnscheduled}
-          isLoadingMoreUnscheduled={calendarQuery.isFetching && Boolean(calendarData)}
+          isLoadingMoreUnscheduled={poolQuery.isFetching && Boolean(poolData)}
         />
       </div>
 
@@ -1234,10 +1319,13 @@ export function PlanningCalendarClient({
         canAssign={canAssign}
         canArchive={canArchiveTasks}
         canMove={canMoveTasks}
-        onChanged={refreshCalendar}
+        onChanged={() => {
+          editorChangedRef.current = true;
+        }}
         onClose={() => {
           setEditorTaskId(null);
-          refreshCalendar();
+          if (editorChangedRef.current) refreshCalendar();
+          editorChangedRef.current = false;
         }}
       />
 

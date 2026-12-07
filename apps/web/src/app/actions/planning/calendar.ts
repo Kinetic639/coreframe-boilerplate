@@ -132,6 +132,7 @@ export async function getPlanningCalendarDataAction(
         rangeEnd: parsed.data.rangeEnd,
         visibleSourceIds: parsed.data.visibleSourceIds,
         includeUnscheduled: parsed.data.includeUnscheduled ?? true,
+        includeScheduled: parsed.data.includeScheduled ?? true,
         unscheduledLimit: parsed.data.unscheduledLimit ?? 50,
         unscheduledSearch: parsed.data.unscheduledSearch,
         rangeStartIso: dateOnlyToZonedIso(parsed.data.rangeStart, timeZone, { hour: 0 }),

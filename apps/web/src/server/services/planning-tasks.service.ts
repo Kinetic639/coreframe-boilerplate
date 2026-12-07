@@ -99,6 +99,8 @@ export interface CalendarListParams {
   rangeEnd: string;
   rangeStartIso: string;
   rangeEndIso: string;
+  /** false: only the unscheduled pool (no items in the range). */
+  includeScheduled?: boolean;
   includeUnscheduled: boolean;
   unscheduledLimit: number;
   unscheduledSearch?: string;
@@ -944,7 +946,8 @@ export const PlanningTasksService = {
         )
         .order("due_date", { ascending: true });
 
-      const { data: scheduledData, error: scheduledError } = await scheduledQuery;
+      const { data: scheduledData, error: scheduledError } =
+        params.includeScheduled === false ? { data: [], error: null } : await scheduledQuery;
       if (scheduledError) return { success: false, error: scheduledError.message };
 
       let unscheduled: TaskCalendarRow[] = [];

@@ -25,7 +25,7 @@ import {
   FlatResourceNode,
   LanedEvent,
 } from "./scheduler-resource-utils";
-import { INITIAL_RESOURCES } from "./scheduler-demo-data";
+import { INITIAL_RESOURCES } from "./scheduler-resources";
 import {
   Search,
   ChevronRight,

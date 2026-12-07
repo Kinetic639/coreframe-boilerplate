@@ -212,6 +212,59 @@ describe("PlanningCalendarService", () => {
     expect(HelpdeskTicketsService.listForCalendar).not.toHaveBeenCalled();
   });
 
+  it("skips calendar events when only the pool of undated items is asked for", async () => {
+    await PlanningCalendarService.getCalendarData(
+      {} as never,
+      ORG_ID,
+      USER_ID,
+      snapshot([PLANNING_TASKS_READ]),
+      { ...INPUT, includeScheduled: false, includeUnscheduled: true },
+      "UTC"
+    );
+
+    expect(AppCalendarService.listEventsForCalendar).not.toHaveBeenCalled();
+    expect(PlanningTasksService.listForCalendar).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      expect.objectContaining({ includeScheduled: false })
+    );
+  });
+
+  it("looks up boards, calendars and the helpdesk entitlement at the same time", async () => {
+    const order: string[] = [];
+    const later = <T>(name: string, value: T) =>
+      new Promise<T>((resolve) => {
+        order.push(`start:${name}`);
+        setTimeout(() => {
+          order.push(`end:${name}`);
+          resolve(value);
+        }, 5);
+      });
+    vi.mocked(EntitlementsService.hasModuleAccess).mockImplementation(() =>
+      later("entitlement", true)
+    );
+    vi.mocked(KanbanBoardsService.listBoards).mockImplementation(() =>
+      later("boards", { success: true as const, data: [] })
+    );
+    vi.mocked(AppCalendarService.listNativeCalendars).mockImplementation(() =>
+      later("calendars", { success: true as const, data: [] })
+    );
+
+    await PlanningCalendarService.getCalendarData(
+      {} as never,
+      ORG_ID,
+      USER_ID,
+      snapshot([PLANNING_TASKS_READ, HELPDESK_TICKETS_READ, PLANNING_BOARDS_READ]),
+      INPUT,
+      "UTC"
+    );
+
+    const starts = order.filter((step) => step.startsWith("start:"));
+    expect(starts).toEqual(expect.arrayContaining(["start:entitlement", "start:boards"]));
+    // Every lookup starts before the first one finishes.
+    expect(order.slice(0, starts.length).every((step) => step.startsWith("start:"))).toBe(true);
+  });
+
   it("uses kanban board color as the source default color", async () => {
     vi.mocked(KanbanBoardsService.listBoards).mockResolvedValue({
       success: true,
