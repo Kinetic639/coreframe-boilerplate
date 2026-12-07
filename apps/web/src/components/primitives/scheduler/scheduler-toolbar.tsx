@@ -30,6 +30,8 @@ interface SchedulerToolbarProps {
   onViewChange: (view: CalendarView) => void;
   /** Extra controls from the page (filters), shown before the view switcher. */
   actions?: React.ReactNode;
+  /** Offer the "team" view (the page draws it). */
+  hasTeamView?: boolean;
 }
 
 export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
@@ -50,13 +52,16 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
   onNavigate,
   onViewChange,
   actions,
+  hasTeamView = false,
 }) => {
   const label = LABELS_MAP[locale];
 
   // Format the title correctly depending on active view mode
   const title = formatDateRangeTitle(currentDate, view, locale, timezone);
 
-  const displayCalendarViews: CalendarView[] = ["year", "month", "week", "day", "list"];
+  const displayCalendarViews: CalendarView[] = hasTeamView
+    ? ["year", "month", "week", "day", "list", "team"]
+    : ["year", "month", "week", "day", "list"];
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 

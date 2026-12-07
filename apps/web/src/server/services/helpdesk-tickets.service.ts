@@ -136,6 +136,7 @@ export interface TicketCalendarRow {
   due_date: string | null;
   status: TicketStatus;
   priority: TicketPriority;
+  assigned_to?: string | null;
 }
 
 export interface TicketCalendarListParams {
@@ -1544,7 +1545,7 @@ export class HelpdeskTicketsService {
         ? { data: [], error: null }
         : await supabase
             .from("helpdesk_tickets")
-            .select("id, ticket_number, title, due_date, status, priority")
+            .select("id, ticket_number, title, due_date, status, priority, assigned_to")
             .eq("org_id", orgId)
             .is("deleted_at", null)
             .neq("status", "cancelled")
@@ -1560,7 +1561,7 @@ export class HelpdeskTicketsService {
     if (params.includeUnscheduled && params.unscheduledLimit > 0) {
       let unscheduledQuery = supabase
         .from("helpdesk_tickets")
-        .select("id, ticket_number, title, due_date, status, priority")
+        .select("id, ticket_number, title, due_date, status, priority, assigned_to")
         .eq("org_id", orgId)
         .is("deleted_at", null)
         .is("due_date", null)

@@ -55,6 +55,7 @@ export const LABELS_MAP = {
     week: "Week",
     day: "Day",
     list: "List",
+    team: "Team",
     timeline: "Timeline",
     upcoming: "Upcoming Events",
     weekAbbr: "Wk",
@@ -169,6 +170,7 @@ export const LABELS_MAP = {
     week: "Tydzień",
     day: "Dzień",
     list: "Lista",
+    team: "Zespół",
     timeline: "Oś czasu",
     upcoming: "Nadchodzące wydarzenia",
     weekAbbr: "Tyd",
@@ -283,6 +285,7 @@ export const LABELS_MAP = {
     week: "Woche",
     day: "Tag",
     list: "Liste",
+    team: "Team",
     timeline: "Zeitachse",
     upcoming: "Anstehende Ereignisse",
     weekAbbr: "Wo",
@@ -481,7 +484,8 @@ export function getVisibleRange(view: CalendarView, date: Date): { start: Date; 
       const days = getMonthGridDays(date, true);
       return { start: startOfDay(days[0]), end: endOfDay(days[days.length - 1]) };
     }
-    case "week": {
+    case "week":
+    case "team": {
       const start = startOfWeek(date, { weekStartsOn: WEEK_STARTS_ON });
       return { start, end: endOfDay(addDays(start, 6)) };
     }
@@ -538,7 +542,7 @@ export function formatDateRangeTitle(
     return formatInTimezone(date, "MMMM yyyy", timezone, localeKey);
   }
 
-  if (view === "week") {
+  if (view === "week" || view === "team") {
     const weekStart = startOfWeek(date, { weekStartsOn: WEEK_STARTS_ON });
     const weekEnd = addDays(weekStart, 6);
 

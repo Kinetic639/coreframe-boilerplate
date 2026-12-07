@@ -15,7 +15,7 @@ type ChangedRow = { updated_by?: string | null };
 /**
  * Keeps the open calendar live: when someone else changes a task, a ticket or
  * a calendar event in the organization, the visible days and the pool are
- * read again. Changes arrive through RLS, so only rows the viewer may read
+ * read again (absences too, for the team view). Changes arrive through RLS, so only rows the viewer may read
  * come in. Echoes of this browser's own saves are skipped (the cache already
  * shows them).
  */
@@ -87,6 +87,16 @@ export function usePlanningCalendarRealtime(orgId: string, meId: string | null) 
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "helpdesk_tickets", filter: `org_id=eq.${orgId}` },
+        () => refresh()
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "planning_absences",
+          filter: `organization_id=eq.${orgId}`,
+        },
         () => refresh()
       );
 
