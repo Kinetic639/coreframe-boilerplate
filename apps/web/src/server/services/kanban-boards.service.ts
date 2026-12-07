@@ -80,6 +80,9 @@ export interface CardCalendarRow {
   id: string;
   board_id: string;
   title: string;
+  status: KanbanTaskStatus;
+  due_at: string | null;
+  due_has_time: boolean | null;
   due_date: string | null;
   calendar_all_day: boolean | null;
   calendar_start_date: string | null;
@@ -412,7 +415,7 @@ function mapColumn(row: any): KanbanBoardColumn {
 }
 
 const CALENDAR_CARD_FIELDS =
-  "id, board_id, title, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
+  "id, board_id, title, status, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
 
 const COLUMN_FIELDS =
   "id, board_id, organization_id, title, description, color, status_category, wip_limit, position, archived_at, created_at, updated_at";
@@ -2269,7 +2272,9 @@ export const KanbanBoardsService = {
     cardId: string,
     boardId: string,
     dueAt: string | null,
-    dueDate?: string | null
+    dueDate?: string | null,
+    /** The due moment carries a time of day (otherwise it is a plain day). */
+    dueHasTime = false
   ): Promise<ServiceResult<void>> {
     try {
       const boardResult = await KanbanBoardsService.getBoard(supabase, orgId, boardId, userId);
@@ -2277,7 +2282,12 @@ export const KanbanBoardsService = {
 
       const { error } = await supabase
         .from("planning_tasks")
-        .update({ due_at: dueAt, due_date: dueDate ?? null, updated_by: userId })
+        .update({
+          due_at: dueAt,
+          due_has_time: Boolean(dueAt) && dueHasTime,
+          due_date: dueDate ?? null,
+          updated_by: userId,
+        })
         .eq("organization_id", orgId)
         .eq("board_id", boardId)
         .eq("id", cardId)

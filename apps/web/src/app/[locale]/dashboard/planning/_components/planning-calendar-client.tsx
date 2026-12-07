@@ -11,15 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "react-toastify";
-import {
-  addDays,
-  endOfMonth,
-  format,
-  startOfMonth,
-  startOfWeek,
-  endOfWeek,
-  differenceInCalendarDays,
-} from "date-fns";
+import { addDays, format, differenceInCalendarDays } from "date-fns";
 import { ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +42,11 @@ import {
   type SchedulerSettings,
   type UnscheduledTask,
 } from "@/components/primitives/scheduler";
-import { LABELS_MAP, LOCALE_MAP } from "@/components/primitives/scheduler/scheduler-utils";
+import {
+  LABELS_MAP,
+  LOCALE_MAP,
+  getVisibleRange,
+} from "@/components/primitives/scheduler/scheduler-utils";
 import {
   createNativeCalendarEventAction,
   createNativeCalendarAction,
@@ -125,14 +121,14 @@ function boardIdFromCalendarSource(calendarSourceId?: string): string | undefine
 }
 
 function dtoToCalendarEvent(dto: CalendarEventDTO): CalendarEvent {
+  // Today in the viewer's own zone (toISOString would give the UTC day).
+  const todayDateOnly = dateToDateOnly(new Date());
   const start = dto.startAt
     ? new Date(dto.startAt)
-    : dateOnlyToLocalDate(dto.startDate ?? dto.dueDate ?? new Date().toISOString().slice(0, 10));
+    : dateOnlyToLocalDate(dto.startDate ?? dto.dueDate ?? todayDateOnly);
   const end = dto.endAt
     ? new Date(dto.endAt)
-    : dateOnlyToLocalDate(
-        dto.endDate ?? dto.startDate ?? dto.dueDate ?? new Date().toISOString().slice(0, 10)
-      );
+    : dateOnlyToLocalDate(dto.endDate ?? dto.startDate ?? dto.dueDate ?? todayDateOnly);
   return {
     id: dto.id,
     title: dto.title,
@@ -148,6 +144,7 @@ function dtoToCalendarEvent(dto: CalendarEventDTO): CalendarEvent {
     dueDate: dto.dueDate,
     displayMode: dto.displayMode ?? (dto.startAt || dto.startDate ? "scheduled" : "deadline"),
     metadata: dto.metadata,
+    isCompleted: dto.metadata?.status === "completed",
     isDraggable: true,
     isResizable: false,
   };
@@ -200,10 +197,11 @@ function planningRangeFromQueryKey(queryKey: QueryKey) {
 }
 
 function makeInitialRange() {
-  const today = new Date();
+  // The same days the month view draws first (six weeks from Monday).
+  const range = getVisibleRange("month", new Date());
   return {
-    rangeStart: dateToDateOnly(startOfWeek(startOfMonth(today), { weekStartsOn: 1 })),
-    rangeEnd: dateToDateOnly(endOfWeek(endOfMonth(today), { weekStartsOn: 1 })),
+    rangeStart: dateToDateOnly(range.start),
+    rangeEnd: dateToDateOnly(range.end),
   };
 }
 
@@ -342,8 +340,9 @@ export function PlanningCalendarClient({
       includeUnscheduled: true,
       unscheduledLimit,
       unscheduledSearch: debouncedUnscheduledSearch || undefined,
+      timeZone: schedulerTimezone,
     }),
-    [visibleRange, unscheduledLimit, debouncedUnscheduledSearch]
+    [visibleRange, unscheduledLimit, debouncedUnscheduledSearch, schedulerTimezone]
   );
 
   const calendarQuery = useQuery({
@@ -406,12 +405,14 @@ export function PlanningCalendarClient({
       sourceId: string;
       boardId?: string;
       dueDate: string | null;
+      dueAt?: string;
     }) => {
       const result = await updateCalendarItemDueDateAction({
         sourceType: input.sourceType,
         sourceId: input.sourceId,
         boardId: input.boardId,
         dueDate: input.dueDate,
+        dueAt: input.dueAt,
       });
       if (!result.success) throw new Error(actionErrorMessage(result));
     },
@@ -437,6 +438,16 @@ export function PlanningCalendarClient({
               startDate:
                 sourceEvent.displayMode === "scheduled" ? sourceEvent.startDate : undefined,
               endDate: sourceEvent.displayMode === "scheduled" ? sourceEvent.endDate : undefined,
+              ...(input.dueAt && sourceEvent.startAt && sourceEvent.endAt
+                ? {
+                    startAt: input.dueAt,
+                    endAt: new Date(
+                      new Date(input.dueAt).getTime() +
+                        (new Date(sourceEvent.endAt).getTime() -
+                          new Date(sourceEvent.startAt).getTime())
+                    ).toISOString(),
+                  }
+                : {}),
             }
           : sourceUnscheduled && input.dueDate
             ? {
@@ -751,7 +762,9 @@ export function PlanningCalendarClient({
   );
 
   const initialSettings = useMemo<Partial<SchedulerSettings>>(
-    () => ({ visibleCalendarSources: visibleSources, locale }),
+    // Days, hours and labels all in the browser's zone: the grid is drawn with
+    // local dates, so labels must not use another zone.
+    () => ({ visibleCalendarSources: visibleSources, locale, timezone: "Local" as const }),
     // Only used as the initializer for the (re)mounted scheduler instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [refreshKey, locale]
@@ -882,11 +895,9 @@ export function PlanningCalendarClient({
           ? boardIdFromCalendarSource(event.calendarSourceId)
           : undefined;
 
-      if (
-        event.sourceType === "native_event" ||
-        event.displayMode === "scheduled" ||
-        event.start.getTime() !== event.end.getTime()
-      ) {
+      // A deadline moves its due date (keeping its time when it has one);
+      // events and scheduled work move their whole schedule.
+      if (event.sourceType === "native_event" || event.displayMode === "scheduled") {
         const durationMs = Math.max(event.end.getTime() - event.start.getTime(), 0);
         const calendarId =
           event.sourceType === "native_event" && typeof event.metadata?.calendarId === "string"
@@ -919,12 +930,14 @@ export function PlanningCalendarClient({
         return;
       }
 
+      const keepsTime = event.allDay === false && event.metadata?.dueHasTime === true;
       updateDueDateMutation.mutate({
         eventId: event.id,
         sourceType: event.sourceType as CalendarItemSourceType,
         sourceId: event.sourceId,
         boardId,
         dueDate: dateToDateOnly(newDate),
+        dueAt: keepsTime ? newDate.toISOString() : undefined,
       });
     },
     [schedulerTimezone, updateDueDateMutation, updateScheduleMutation]

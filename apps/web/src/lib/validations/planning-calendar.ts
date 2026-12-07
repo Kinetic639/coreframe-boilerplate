@@ -25,6 +25,8 @@ export const getPlanningCalendarDataSchema = z
     includeUnscheduled: z.boolean().optional().default(true),
     unscheduledLimit: z.number().int().min(0).max(200).optional().default(50),
     unscheduledSearch: z.string().trim().max(120).optional(),
+    /** The zone the calendar draws days in (the viewer's browser); range days are read in it. */
+    timeZone: timezoneSchema.optional(),
   })
   .refine((input) => input.rangeStart <= input.rangeEnd, {
     message: "rangeStart must be before or equal to rangeEnd",
@@ -36,6 +38,8 @@ export const updateCalendarItemDueDateSchema = z.object({
   sourceId: z.string().uuid(),
   boardId: z.string().uuid().optional(),
   dueDate: dateOnlySchema.nullable(),
+  /** A due time kept when a timed deadline is moved; its day must be dueDate. */
+  dueAt: z.string().datetime().optional(),
 });
 
 export const updateCalendarItemScheduleSchema = z.object({

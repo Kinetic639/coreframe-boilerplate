@@ -50,6 +50,7 @@ import {
 } from "@/lib/constants/permissions";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { getOrganizationTimeZone, getTimeZoneSettings } from "@/server/time-zone";
+import { isValidTimeZone } from "@/lib/date-time/time-zone";
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -121,8 +122,11 @@ export async function getPlanningCalendarDataAction(
 
       const parsed = getPlanningCalendarDataSchema.safeParse(input);
       if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
-      // The calendar shows days in the zone the user sees times in.
-      const timeZone = (await getTimeZoneSettings()).effective;
+      // Range days are read in the zone the calendar draws them in (sent by the
+      // client); without one, in the zone the user sees times in.
+      const timeZone = isValidTimeZone(parsed.data.timeZone)
+        ? parsed.data.timeZone
+        : (await getTimeZoneSettings()).effective;
       const boundedInput = {
         rangeStart: parsed.data.rangeStart,
         rangeEnd: parsed.data.rangeEnd,
@@ -181,9 +185,15 @@ export async function updateCalendarItemDueDateAction(
       if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
 
       const { sourceType, sourceId, boardId, dueDate } = parsed.data;
-      // A due date is a business date: end of that day in the organization's zone.
+      // A due date is a business date: noon of that day in the organization's
+      // zone. A timed deadline keeps the exact moment it was moved to.
       const timeZone = await getOrganizationTimeZone(ctx.orgId);
-      const dueAt = dueDate ? dateOnlyToZonedIso(dueDate, timeZone) : null;
+      const dueHasTime = Boolean(dueDate && parsed.data.dueAt);
+      const dueAt = dueDate
+        ? dueHasTime
+          ? new Date(parsed.data.dueAt as string).toISOString()
+          : dateOnlyToZonedIso(dueDate, timeZone)
+        : null;
 
       switch (sourceType) {
         case "planning_task": {
@@ -200,7 +210,8 @@ export async function updateCalendarItemDueDateAction(
             ctx.userId,
             sourceId,
             dueAt,
-            dueDate
+            dueDate,
+            dueHasTime
           );
           serverLogger.timing("planning_calendar.update_due_date.slow", startedAt, {
             orgId: ctx.orgId,
@@ -258,7 +269,8 @@ export async function updateCalendarItemDueDateAction(
             sourceId,
             boardId,
             dueAt,
-            dueDate
+            dueDate,
+            dueHasTime
           );
           serverLogger.timing("planning_calendar.update_due_date.slow", startedAt, {
             orgId: ctx.orgId,

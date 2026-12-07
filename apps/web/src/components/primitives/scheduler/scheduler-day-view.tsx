@@ -18,6 +18,7 @@ import {
   calendarHexStyle,
   eventIntersectsDay,
   eventSpansMultipleDays,
+  eventTitleClass,
 } from "./scheduler-utils";
 
 interface SchedulerDayViewProps {
@@ -484,7 +485,7 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                   style={customStyle}
                 >
                   {continuesBefore ? "← " : ""}
-                  {ev.title}
+                  <span className={eventTitleClass(ev)}>{ev.title}</span>
                   {continuesAfter ? " →" : ""}
                 </div>
               );
@@ -804,7 +805,9 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                 >
                   <div className="space-y-1.5 overflow-hidden h-full flex flex-col justify-start">
                     {/* Event Title */}
-                    <h4 className="font-extrabold text-sm tracking-tight leading-tight line-clamp-2 shrink-0">
+                    <h4
+                      className={`font-extrabold text-sm tracking-tight leading-tight line-clamp-2 shrink-0 ${eventTitleClass(event)}`}
+                    >
                       {event.title}
                     </h4>
 

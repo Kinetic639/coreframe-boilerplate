@@ -264,7 +264,30 @@ describe("updateCalendarItemDueDateAction", () => {
       USER_ID,
       TASK_ID,
       "2026-06-12T10:00:00.000Z",
-      "2026-06-12"
+      "2026-06-12",
+      false
+    );
+  });
+
+  it("keeps the exact moment of a timed deadline", async () => {
+    resetAuthorizedContext([PLANNING_READ, PLANNING_TASKS_UPDATE]);
+
+    const result = await updateCalendarItemDueDateAction({
+      sourceType: "planning_task",
+      sourceId: TASK_ID,
+      dueDate: "2026-06-12",
+      dueAt: "2026-06-12T12:30:00.000Z",
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateTaskDueAt).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      TASK_ID,
+      "2026-06-12T12:30:00.000Z",
+      "2026-06-12",
+      true
     );
   });
 
@@ -283,7 +306,8 @@ describe("updateCalendarItemDueDateAction", () => {
       USER_ID,
       TASK_ID,
       null,
-      null
+      null,
+      false
     );
   });
 
@@ -352,7 +376,8 @@ describe("updateCalendarItemDueDateAction", () => {
       CARD_ID,
       BOARD_ID,
       "2026-06-12T10:00:00.000Z",
-      "2026-06-12"
+      "2026-06-12",
+      false
     );
     // The board caches are updated on the client; no server re-render of the page.
     expect(mockRevalidatePath).not.toHaveBeenCalled();
