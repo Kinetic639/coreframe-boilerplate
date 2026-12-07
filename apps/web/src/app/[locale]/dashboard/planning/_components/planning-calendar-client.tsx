@@ -99,7 +99,6 @@ import { CalendarAbsenceDialog, type AbsenceDraft } from "./calendar-absence-dia
 import {
   approveAbsenceAction,
   deleteAbsenceAction,
-  listAbsencesAction,
   saveAbsenceAction,
 } from "@/app/actions/planning/absences";
 import type { SaveAbsenceInput } from "@/lib/validations/planning-absences";
@@ -480,7 +479,7 @@ export function PlanningCalendarClient({
   const absencesQuery = useQuery({
     queryKey: planningCalendarKeys.absences(visibleRange),
     queryFn: async () => {
-      const result = await listAbsencesAction(visibleRange);
+      const result = await planningRead("absences", visibleRange);
       if (!result.success) throw new Error("error" in result ? result.error : "Unexpected error");
       return result.data;
     },
