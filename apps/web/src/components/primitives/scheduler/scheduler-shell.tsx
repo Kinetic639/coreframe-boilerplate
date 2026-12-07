@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   addMonths,
   subMonths,
@@ -19,18 +20,16 @@ import {
   SchedulerSettings,
   CalendarSource,
 } from "./scheduler-types";
-import { INITIAL_SETTINGS } from "./scheduler-demo-data";
+import { INITIAL_SETTINGS } from "./scheduler-defaults";
 import { useToday } from "./use-today";
 
 // Components
 import { SchedulerToolbar } from "./scheduler-toolbar";
 import { SchedulerSidebar } from "./scheduler-sidebar";
-import { SchedulerYearView } from "./scheduler-year-view";
 import { SchedulerMonthView } from "./scheduler-month-view";
 import { SchedulerWeekView } from "./scheduler-week-view";
 import { SchedulerDayView } from "./scheduler-day-view";
 import { SchedulerListView } from "./scheduler-list-view";
-import { SchedulerTimelineView } from "./scheduler-timeline-view";
 import { SchedulerEventDialog } from "./scheduler-event-dialog";
 import { SchedulerEventPopover } from "./scheduler-event-popover";
 import {
@@ -42,6 +41,20 @@ import {
   getVisibleRange,
 } from "./scheduler-utils";
 import { Menu, X, CalendarRange } from "lucide-react";
+
+// The year view and the resource timeline are rarely opened: they load on first use.
+const SchedulerYearView = dynamic(
+  () => import("./scheduler-year-view").then((module) => module.SchedulerYearView),
+  { ssr: false, loading: () => <SchedulerViewLoading /> }
+);
+const SchedulerTimelineView = dynamic(
+  () => import("./scheduler-timeline-view").then((module) => module.SchedulerTimelineView),
+  { ssr: false, loading: () => <SchedulerViewLoading /> }
+);
+
+function SchedulerViewLoading() {
+  return <div className="bg-muted/40 h-full w-full animate-pulse" aria-busy="true" />;
+}
 
 function areCalendarEventsEqual(current: CalendarEvent[], next: CalendarEvent[]) {
   if (current === next) return true;
@@ -130,7 +143,13 @@ export interface SchedulerWorkspaceProps {
     settings: { color?: string | null; visible?: boolean | null; position?: number | null }
   ) => void;
   onCreateCalendar?: (name: string) => void;
-  onVisibleRangeChange?: (range: { start: Date; end: Date; view: CalendarView }) => void;
+  /** The visible days changed; `date` is the date the view is anchored on. */
+  onVisibleRangeChange?: (range: {
+    start: Date;
+    end: Date;
+    view: CalendarView;
+    date: Date;
+  }) => void;
 }
 
 export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
@@ -225,7 +244,11 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
   useEffect(() => {
     if (!onVisibleRangeChange) return;
-    onVisibleRangeChange({ ...getVisibleRange(activeView, currentDate), view: activeView });
+    onVisibleRangeChange({
+      ...getVisibleRange(activeView, currentDate),
+      view: activeView,
+      date: currentDate,
+    });
   }, [activeView, currentDate, onVisibleRangeChange]);
 
   // Navigate dates step-wise corresponding to active range constraints

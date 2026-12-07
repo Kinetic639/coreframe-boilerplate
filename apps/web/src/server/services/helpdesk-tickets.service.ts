@@ -144,6 +144,7 @@ export interface TicketCalendarListParams {
   rangeStartIso: string;
   rangeEndIso: string;
   includeUnscheduled: boolean;
+  includeScheduled?: boolean;
   unscheduledLimit: number;
   unscheduledSearch?: string;
 }
@@ -1538,16 +1539,19 @@ export class HelpdeskTicketsService {
     orgId: string,
     params: TicketCalendarListParams
   ): Promise<ServiceResult<TicketCalendarListResult>> {
-    const { data: scheduledData, error: scheduledError } = await supabase
-      .from("helpdesk_tickets")
-      .select("id, ticket_number, title, due_date, status, priority")
-      .eq("org_id", orgId)
-      .is("deleted_at", null)
-      .neq("status", "cancelled")
-      .not("due_date", "is", null)
-      .gte("due_date", params.rangeStart)
-      .lte("due_date", params.rangeEnd)
-      .order("due_date", { ascending: true });
+    const { data: scheduledData, error: scheduledError } =
+      params.includeScheduled === false
+        ? { data: [], error: null }
+        : await supabase
+            .from("helpdesk_tickets")
+            .select("id, ticket_number, title, due_date, status, priority")
+            .eq("org_id", orgId)
+            .is("deleted_at", null)
+            .neq("status", "cancelled")
+            .not("due_date", "is", null)
+            .gte("due_date", params.rangeStart)
+            .lte("due_date", params.rangeEnd)
+            .order("due_date", { ascending: true });
 
     if (scheduledError) return { success: false, error: scheduledError.message };
 

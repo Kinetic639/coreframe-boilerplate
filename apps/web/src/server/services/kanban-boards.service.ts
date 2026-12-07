@@ -101,6 +101,7 @@ export interface CardCalendarListParams {
   rangeStartIso: string;
   rangeEndIso: string;
   includeUnscheduled: boolean;
+  includeScheduled?: boolean;
   unscheduledLimit: number;
   unscheduledSearch?: string;
   boardIds?: string[];
@@ -2218,7 +2219,9 @@ export const KanbanBoardsService = {
       };
 
       const { data: scheduledData, error: scheduledError } =
-        await scheduledQuery(CALENDAR_CARD_FIELDS);
+        params.includeScheduled === false
+          ? { data: [], error: null }
+          : await scheduledQuery(CALENDAR_CARD_FIELDS);
       if (scheduledError) return { success: false, error: scheduledError.message };
 
       let unscheduled: CardCalendarRow[] = [];

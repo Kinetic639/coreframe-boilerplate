@@ -23,6 +23,8 @@ export const getPlanningCalendarDataSchema = z
     rangeEnd: dateOnlySchema,
     visibleSourceIds: z.array(z.string().min(1)).max(100).optional(),
     includeUnscheduled: z.boolean().optional().default(true),
+    /** false reads only the pool of items without a date (the range is then ignored). */
+    includeScheduled: z.boolean().optional().default(true),
     unscheduledLimit: z.number().int().min(0).max(200).optional().default(50),
     unscheduledSearch: z.string().trim().max(120).optional(),
     /** The zone the calendar draws days in (the viewer's browser); range days are read in it. */

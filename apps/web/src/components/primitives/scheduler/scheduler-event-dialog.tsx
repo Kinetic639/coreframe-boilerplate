@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Calendar, MapPin, Tag, Users, AlertTriangle, Settings, Sparkles } from "lucide-react";
 import { CalendarEvent, EventCategory, SchedulerLocale } from "./scheduler-types";
 import { LABELS_MAP } from "./scheduler-utils";
-import { INITIAL_RESOURCES } from "./scheduler-demo-data";
+import { INITIAL_RESOURCES } from "./scheduler-resources";
 
 interface SchedulerEventDialogProps {
   isOpen: boolean;
