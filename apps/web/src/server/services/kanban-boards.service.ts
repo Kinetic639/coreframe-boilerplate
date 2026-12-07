@@ -81,6 +81,8 @@ export interface CardCalendarRow {
   board_id: string;
   title: string;
   status: KanbanTaskStatus;
+  priority: string | null;
+  assigned_to: string | null;
   due_at: string | null;
   due_has_time: boolean | null;
   due_date: string | null;
@@ -416,7 +418,7 @@ function mapColumn(row: any): KanbanBoardColumn {
 }
 
 const CALENDAR_CARD_FIELDS =
-  "id, board_id, title, status, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
+  "id, board_id, title, status, priority, assigned_to, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
 
 const COLUMN_FIELDS =
   "id, board_id, organization_id, title, description, color, status_category, wip_limit, position, archived_at, created_at, updated_at";

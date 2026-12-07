@@ -28,6 +28,8 @@ interface SchedulerToolbarProps {
   onUpdateSettings: (settings: Partial<SchedulerSettings>) => void;
   onNavigate: (direction: "prev" | "next" | "today") => void;
   onViewChange: (view: CalendarView) => void;
+  /** Extra controls from the page (filters), shown before the view switcher. */
+  actions?: React.ReactNode;
 }
 
 export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
@@ -47,6 +49,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
   onUpdateSettings,
   onNavigate,
   onViewChange,
+  actions,
 }) => {
   const label = LABELS_MAP[locale];
 
@@ -139,6 +142,8 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
 
         {/* 2. Workspace & Views & Actions */}
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:gap-3">
+          {actions}
+
           {/* View Switcher */}
           {mode === "calendar" && (
             <div className="bg-muted/40 flex shrink-0 rounded-md border p-1 font-sans">

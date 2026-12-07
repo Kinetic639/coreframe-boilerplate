@@ -143,6 +143,8 @@ export interface SchedulerWorkspaceProps {
     settings: { color?: string | null; visible?: boolean | null; position?: number | null }
   ) => void;
   onCreateCalendar?: (name: string) => void;
+  /** Extra toolbar controls from the page (filters). */
+  toolbarActions?: React.ReactNode;
   /** The visible days changed; `date` is the date the view is anchored on. */
   onVisibleRangeChange?: (range: {
     start: Date;
@@ -178,6 +180,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
   onCalendarSourceSettingsChange,
   onCreateCalendar,
   onVisibleRangeChange,
+  toolbarActions,
 }) => {
   const today = useToday();
   const mergedInitialSettings = useMemo<SchedulerSettings>(
@@ -614,6 +617,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
               setCalendarView(v as Exclude<CalendarView, "timeline">);
             }
           }}
+          actions={toolbarActions}
         />
 
         {/* Dynamic active calendar views mapping */}

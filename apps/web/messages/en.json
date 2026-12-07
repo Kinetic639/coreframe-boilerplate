@@ -5070,7 +5070,12 @@
         "atTime": "At a specific time",
         "moreOptions": "More options",
         "createTask": "Create task",
-        "when": "When"
+        "when": "When",
+        "filters": "Filters",
+        "filterMine": "Only my tasks",
+        "filterEveryone": "Everyone",
+        "filterHideCompleted": "Hide completed",
+        "filterClear": "Clear filters"
       },
       "tasks": {
         "createTask": "Create task",

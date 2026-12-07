@@ -67,7 +67,9 @@ import type {
   UnscheduledItemDTO,
 } from "@/lib/types/planning-calendar";
 import {
+  type CalendarFilters,
   type CalendarRange,
+  matchesCalendarFilters,
   type CalendarUiPrefs,
   CALENDAR_DATE_PARAM,
   CALENDAR_VIEW_PARAM,
@@ -84,6 +86,7 @@ import {
   writeCalendarUiPrefs,
 } from "../_lib/calendar-state";
 import { CalendarSkeleton } from "./calendar-skeleton";
+import { CalendarFiltersButton } from "./calendar-filters";
 import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-task-dialog";
 import { changeTaskStatusAction, createTaskAction } from "@/app/actions/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
@@ -349,6 +352,12 @@ export function PlanningCalendarClient({
     setSchedulerTimezone(browserTimeZone());
   }, []);
   const prefsRef = useRef<CalendarUiPrefs>(initialPrefs);
+  const [filters, setFilters] = useState<CalendarFilters>({
+    mineOnly: initialPrefs.mineOnly,
+    assignee: null,
+    priorities: [],
+    hideCompleted: initialPrefs.hideCompleted,
+  });
 
   const debouncedUnscheduledSearch = useDebounce(unscheduledSearch.trim(), 350);
 
@@ -364,7 +373,9 @@ export function PlanningCalendarClient({
       next.timeZone === current.timeZone &&
       next.showWeekends === current.showWeekends &&
       next.showWeekNumbers === current.showWeekNumbers &&
-      next.showTaskPool === current.showTaskPool
+      next.showTaskPool === current.showTaskPool &&
+      next.mineOnly === current.mineOnly &&
+      next.hideCompleted === current.hideCompleted
     ) {
       return;
     }
@@ -836,14 +847,20 @@ export function PlanningCalendarClient({
   );
 
   const initialEvents = useMemo<CalendarEvent[]>(
-    () => calendarData?.events.map(dtoToCalendarEvent) ?? [],
-    [calendarData]
+    () =>
+      calendarData?.events
+        .filter((event) => matchesCalendarFilters(event, filters, currentUserId))
+        .map(dtoToCalendarEvent) ?? [],
+    [calendarData, filters, currentUserId]
   );
 
   const poolData = poolQuery.data ?? null;
   const initialUnscheduledTasks = useMemo<UnscheduledTask[]>(
-    () => poolData?.unscheduled.map(dtoToUnscheduledTask) ?? [],
-    [poolData]
+    () =>
+      poolData?.unscheduled
+        .filter((item) => matchesCalendarFilters(item, filters, currentUserId))
+        .map(dtoToUnscheduledTask) ?? [],
+    [poolData, filters, currentUserId]
   );
 
   const initialSettings = useMemo<Partial<SchedulerSettings>>(
@@ -1172,6 +1189,21 @@ export function PlanningCalendarClient({
     setSelectedEvent(null);
   };
 
+  const handleFiltersChange = useCallback(
+    (next: CalendarFilters) => {
+      setFilters(next);
+      savePrefs({ mineOnly: next.mineOnly, hideCompleted: next.hideCompleted });
+    },
+    [savePrefs]
+  );
+
+  const toolbarActions = useMemo(
+    () => (
+      <CalendarFiltersButton filters={filters} members={members} onChange={handleFiltersChange} />
+    ),
+    [filters, members, handleFiltersChange]
+  );
+
   const handleVisibleRangeChange = useCallback(
     (range: { start: Date; end: Date; view: CalendarView; date: Date }) => {
       const view = parseCalendarView(range.view);
@@ -1201,6 +1233,7 @@ export function PlanningCalendarClient({
           key={refreshKey}
           title={t("pages.overview.title")}
           initialView={initialView}
+          toolbarActions={toolbarActions}
           initialDate={dateOnlyToLocalDate(initialDate)}
           calendarSources={calendarSources}
           events={initialEvents}
