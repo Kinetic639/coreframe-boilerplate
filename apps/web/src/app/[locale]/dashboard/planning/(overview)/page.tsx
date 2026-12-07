@@ -26,6 +26,7 @@ import {
   CALENDAR_VIEW_PARAM,
   DEFAULT_UNSCHEDULED_LIMIT,
   parseCalendarUiPrefs,
+  parseCalendarView,
   planningCalendarKeys,
   rangeForView,
   resolveInitialCalendarState,
@@ -141,6 +142,10 @@ export default async function PlanningOverviewPage({ searchParams }: PlanningOve
         initialDate={initial.date}
         initialPrefs={prefs}
         initialTimeZone={timeZone}
+        initialViewChosen={
+          Boolean(parseCalendarView(firstParam(params?.[CALENDAR_VIEW_PARAM]))) ||
+          Boolean(prefs.viewRemembered)
+        }
       />
     </HydrationBoundary>
   );

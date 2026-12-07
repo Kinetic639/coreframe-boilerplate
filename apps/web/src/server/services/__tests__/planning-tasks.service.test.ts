@@ -408,6 +408,47 @@ describe("PlanningTasksService", () => {
       expect(supabase._chain.insert).toHaveBeenCalledTimes(2);
     });
 
+    it("keeps the day and the time of a task created from the calendar", async () => {
+      const supabase = makeSupabaseMock();
+      supabase._chain.single.mockResolvedValueOnce({
+        data: { ...makeTaskDetail({}), assignee: null, creator: null },
+        error: null,
+      });
+
+      await PlanningTasksService.create(supabase as any, ORG_ID, USER_ID, {
+        title: "Late call",
+        priority: "normal",
+        // 00:30 in Warsaw is still the previous day in UTC.
+        due_at: "2026-12-08T23:30:00.000Z",
+        due_date: "2026-12-09",
+        due_has_time: true,
+      });
+
+      expect(supabase._chain.insert.mock.calls[0][0]).toMatchObject({
+        due_at: "2026-12-08T23:30:00.000Z",
+        due_date: "2026-12-09",
+        due_has_time: true,
+      });
+    });
+
+    it("leaves the day to the database when only a moment is given", async () => {
+      const supabase = makeSupabaseMock();
+      supabase._chain.single.mockResolvedValueOnce({
+        data: { ...makeTaskDetail({}), assignee: null, creator: null },
+        error: null,
+      });
+
+      await PlanningTasksService.create(supabase as any, ORG_ID, USER_ID, {
+        title: "Plain",
+        priority: "normal",
+        due_at: "2026-12-09T12:00:00.000Z",
+      });
+
+      const row = supabase._chain.insert.mock.calls[0][0];
+      expect(row).not.toHaveProperty("due_date");
+      expect(row).not.toHaveProperty("due_has_time");
+    });
+
     it("persists an explicitly selected branch scope", async () => {
       const supabase = makeSupabaseMock();
       const branchId = "11111111-1111-4111-8111-111111111111";

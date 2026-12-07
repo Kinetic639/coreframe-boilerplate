@@ -13,6 +13,9 @@ import {
   splitCalendarData,
   stepCalendarDate,
   todayInTimeZone,
+  matchesCalendarFilters,
+  NO_CALENDAR_FILTERS,
+  activeCalendarFilterCount,
 } from "../calendar-state";
 import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 
@@ -29,13 +32,22 @@ describe("calendar UI prefs", () => {
       showWeekends: false,
       showWeekNumbers: false,
       showTaskPool: true,
+      mineOnly: true,
+      hideCompleted: true,
     };
-    expect(parseCalendarUiPrefs(serializeCalendarUiPrefs(prefs))).toEqual(prefs);
+    expect(parseCalendarUiPrefs(serializeCalendarUiPrefs(prefs))).toEqual({
+      ...prefs,
+      viewRemembered: true,
+    });
   });
 
   it("drops an unknown view and an invalid zone", () => {
     const raw = encodeURIComponent(JSON.stringify({ v: "timeline", z: "Mars/Base" }));
-    expect(parseCalendarUiPrefs(raw)).toMatchObject({ view: "month", timeZone: null });
+    expect(parseCalendarUiPrefs(raw)).toMatchObject({
+      view: "month",
+      timeZone: null,
+      viewRemembered: false,
+    });
   });
 });
 
@@ -117,5 +129,51 @@ describe("query keys and inputs", () => {
     expect(pool.events).toEqual([]);
     expect(pool.unscheduled).toHaveLength(1);
     expect(pool.hasMoreUnscheduled).toBe(true);
+  });
+});
+
+describe("filters", () => {
+  const ME = "me";
+  const task = (metadata: Record<string, unknown>) => ({ sourceType: "planning_task", metadata });
+
+  it("shows everything without filters", () => {
+    expect(matchesCalendarFilters(task({ status: "completed" }), NO_CALENDAR_FILTERS, ME)).toBe(
+      true
+    );
+    expect(activeCalendarFilterCount(NO_CALENDAR_FILTERS)).toBe(0);
+  });
+
+  it("keeps only the viewer's tasks, but never hides calendar events", () => {
+    const filters = { ...NO_CALENDAR_FILTERS, mineOnly: true };
+    expect(matchesCalendarFilters(task({ assignedTo: ME }), filters, ME)).toBe(true);
+    expect(matchesCalendarFilters(task({ assignedTo: "other" }), filters, ME)).toBe(false);
+    expect(matchesCalendarFilters(task({ assignedTo: null }), filters, ME)).toBe(false);
+    expect(matchesCalendarFilters({ sourceType: "native_event" }, filters, ME)).toBe(true);
+    expect(
+      matchesCalendarFilters({ sourceType: "helpdesk_ticket", metadata: {} }, filters, ME)
+    ).toBe(true);
+  });
+
+  it("filters by person, priority and completion", () => {
+    expect(
+      matchesCalendarFilters(
+        task({ assignedTo: "anna" }),
+        { ...NO_CALENDAR_FILTERS, assignee: "anna" },
+        ME
+      )
+    ).toBe(true);
+    const urgent = { ...NO_CALENDAR_FILTERS, priorities: ["urgent"] };
+    expect(matchesCalendarFilters(task({ priority: "urgent" }), urgent, ME)).toBe(true);
+    expect(matchesCalendarFilters(task({ priority: "low" }), urgent, ME)).toBe(false);
+    const hide = { ...NO_CALENDAR_FILTERS, hideCompleted: true };
+    expect(matchesCalendarFilters(task({ status: "completed" }), hide, ME)).toBe(false);
+    expect(
+      matchesCalendarFilters(
+        { sourceType: "helpdesk_ticket", metadata: { status: "resolved" } },
+        hide,
+        ME
+      )
+    ).toBe(false);
+    expect(activeCalendarFilterCount({ ...urgent, hideCompleted: true, mineOnly: true })).toBe(3);
   });
 });

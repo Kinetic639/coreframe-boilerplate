@@ -306,6 +306,7 @@ export const PlanningCalendarService = {
             ...schedule.metadata,
             status: row.status,
             priority: row.priority,
+            assignedTo: row.assigned_to,
             taskNumber: row.task_number,
           },
         });
@@ -319,7 +320,12 @@ export const PlanningCalendarService = {
           sourceModule: "planning",
           sourceType: "planning_task",
           sourceId: row.id,
-          metadata: { status: row.status, priority: row.priority, taskNumber: row.task_number },
+          metadata: {
+            status: row.status,
+            priority: row.priority,
+            assignedTo: row.assigned_to,
+            taskNumber: row.task_number,
+          },
         });
       }
     }
@@ -405,6 +411,8 @@ export const PlanningCalendarService = {
                 ...schedule.metadata,
                 boardId: board.id,
                 status: card.status,
+                priority: card.priority,
+                assignedTo: card.assigned_to,
                 label: card.label,
                 labelColor: card.label_color,
               },
@@ -418,7 +426,14 @@ export const PlanningCalendarService = {
               sourceModule: "kanban",
               sourceType: "kanban_card",
               sourceId: card.id,
-              metadata: { boardId: board.id, label: card.label, labelColor: card.label_color },
+              metadata: {
+                boardId: board.id,
+                status: card.status,
+                priority: card.priority,
+                assignedTo: card.assigned_to,
+                label: card.label,
+                labelColor: card.label_color,
+              },
             });
           }
         }

@@ -631,6 +631,9 @@ export const PlanningTasksService = {
           ...(!input.column_id && input.is_inbox ? { is_inbox: true } : {}),
           assigned_to: input.assigned_to ?? null,
           due_at: input.due_at ?? null,
+          // Sent only when given, so the database trigger still derives the day otherwise.
+          ...(input.due_at && input.due_date ? { due_date: input.due_date } : {}),
+          ...(input.due_at && input.due_has_time ? { due_has_time: true } : {}),
         })
         .select(
           `id, organization_id, task_number, title, description_plain, description_rich,

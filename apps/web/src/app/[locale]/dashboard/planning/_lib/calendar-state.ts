@@ -37,6 +37,11 @@ export interface CalendarUiPrefs {
   showWeekends: boolean;
   showWeekNumbers: boolean;
   showTaskPool: boolean;
+  /** Filters kept between visits. */
+  mineOnly: boolean;
+  hideCompleted: boolean;
+  /** The cookie names a view (someone chose one); not written back. */
+  viewRemembered?: boolean;
 }
 
 export const DEFAULT_CALENDAR_UI_PREFS: CalendarUiPrefs = {
@@ -45,6 +50,8 @@ export const DEFAULT_CALENDAR_UI_PREFS: CalendarUiPrefs = {
   showWeekends: true,
   showWeekNumbers: true,
   showTaskPool: true,
+  mineOnly: false,
+  hideCompleted: false,
 };
 
 export function parseCalendarUiPrefs(raw: string | undefined | null): CalendarUiPrefs {
@@ -53,10 +60,13 @@ export function parseCalendarUiPrefs(raw: string | undefined | null): CalendarUi
     const value = JSON.parse(decodeURIComponent(raw)) as Record<string, unknown>;
     return {
       view: parseCalendarView(value.v) ?? DEFAULT_CALENDAR_UI_PREFS.view,
+      viewRemembered: parseCalendarView(value.v) !== null,
       timeZone: typeof value.z === "string" && isValidTimeZone(value.z) ? value.z : null,
       showWeekends: value.w !== 0,
       showWeekNumbers: value.n !== 0,
       showTaskPool: value.p !== 0,
+      mineOnly: value.m === 1,
+      hideCompleted: value.h === 1,
     };
   } catch {
     return DEFAULT_CALENDAR_UI_PREFS;
@@ -71,6 +81,8 @@ export function serializeCalendarUiPrefs(prefs: CalendarUiPrefs): string {
       w: prefs.showWeekends ? 1 : 0,
       n: prefs.showWeekNumbers ? 1 : 0,
       p: prefs.showTaskPool ? 1 : 0,
+      m: prefs.mineOnly ? 1 : undefined,
+      h: prefs.hideCompleted ? 1 : undefined,
     })
   );
 }
@@ -194,4 +206,59 @@ export function splitCalendarData(data: PlanningCalendarData): {
     events: { ...data, unscheduled: [], hasMoreUnscheduled: false },
     pool: { ...data, events: [] },
   };
+}
+
+export interface CalendarFilters {
+  /** Only tasks assigned to the viewer. */
+  mineOnly: boolean;
+  /** Only tasks assigned to this person (ignored with mineOnly). */
+  assignee: string | null;
+  /** Only these priorities; empty = all. */
+  priorities: string[];
+  hideCompleted: boolean;
+}
+
+export const NO_CALENDAR_FILTERS: CalendarFilters = {
+  mineOnly: false,
+  assignee: null,
+  priorities: [],
+  hideCompleted: false,
+};
+
+const DONE_STATUSES = new Set(["completed", "cancelled", "closed", "resolved"]);
+const TASK_SOURCE_TYPES = new Set(["planning_task", "kanban_card"]);
+
+export function activeCalendarFilterCount(filters: CalendarFilters): number {
+  return (
+    (filters.mineOnly || filters.assignee ? 1 : 0) +
+    (filters.priorities.length ? 1 : 0) +
+    (filters.hideCompleted ? 1 : 0)
+  );
+}
+
+/**
+ * Whether an item shows under the filters. A person filter applies to tasks
+ * and board cards (the items with an assignee); a priority filter to items
+ * that have a priority; calendar events always show.
+ */
+export function matchesCalendarFilters(
+  item: { sourceType?: string; metadata?: Record<string, unknown> | null },
+  filters: CalendarFilters,
+  viewerId: string
+): boolean {
+  const metadata = item.metadata ?? {};
+  if (item.sourceType === "native_event") return true;
+  if (filters.hideCompleted && DONE_STATUSES.has(String(metadata.status ?? ""))) return false;
+  const person = filters.mineOnly ? viewerId : filters.assignee;
+  if (person && TASK_SOURCE_TYPES.has(item.sourceType ?? "") && metadata.assignedTo !== person) {
+    return false;
+  }
+  if (
+    filters.priorities.length &&
+    typeof metadata.priority === "string" &&
+    !filters.priorities.includes(metadata.priority)
+  ) {
+    return false;
+  }
+  return true;
 }
