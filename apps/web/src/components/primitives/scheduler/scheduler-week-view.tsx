@@ -21,6 +21,7 @@ import {
   eventSpansMultipleDays,
   getTimedEventSegmentForDay,
   isHexColor,
+  eventTitleClass,
 } from "./scheduler-utils";
 
 interface SchedulerWeekViewProps {
@@ -682,7 +683,7 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                         ...shapeStyle,
                       }}
                     >
-                      <span className="block truncate">{ev.title}</span>
+                      <span className={`block truncate ${eventTitleClass(ev)}`}>{ev.title}</span>
                     </motion.div>
                   );
                 })}
@@ -1115,7 +1116,9 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                         <div className="space-y-1 overflow-hidden h-full flex flex-col justify-start">
                           {/* Heading summary */}
                           <div className="flex items-start gap-1 justify-between shrink-0">
-                            <span className="font-extrabold text-xs tracking-tight line-clamp-1 leading-none">
+                            <span
+                              className={`font-extrabold text-xs tracking-tight line-clamp-1 leading-none ${eventTitleClass(event)}`}
+                            >
                               {event.title}
                             </span>
                           </div>

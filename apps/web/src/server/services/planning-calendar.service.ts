@@ -75,7 +75,12 @@ function systemSource(input: {
   };
 }
 
-function taskOrCardScheduleFields(row: {
+/** How long a due time is drawn in the time grid (it is a moment, not a block of work). */
+const TIMED_DEADLINE_MINUTES = 30;
+
+export function taskOrCardScheduleFields(row: {
+  due_at?: string | null;
+  due_has_time?: boolean | null;
   due_date: string | null;
   calendar_all_day: boolean | null;
   calendar_start_date: string | null;
@@ -107,6 +112,19 @@ function taskOrCardScheduleFields(row: {
         dueDate: row.due_date,
         timezone: row.calendar_timezone,
       },
+    };
+  }
+
+  // A due date with a time: shown at that time, still as a deadline.
+  if (row.due_has_time && row.due_at) {
+    const end = new Date(new Date(row.due_at).getTime() + TIMED_DEADLINE_MINUTES * 60_000);
+    return {
+      dueDate: row.due_date ?? undefined,
+      startAt: row.due_at,
+      endAt: end.toISOString(),
+      allDay: false,
+      displayMode: "deadline" as const,
+      metadata: { dueAt: row.due_at, dueHasTime: true },
     };
   }
 
@@ -374,6 +392,7 @@ export const PlanningCalendarService = {
               metadata: {
                 ...schedule.metadata,
                 boardId: board.id,
+                status: card.status,
                 label: card.label,
                 labelColor: card.label_color,
               },

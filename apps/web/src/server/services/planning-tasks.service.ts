@@ -79,6 +79,8 @@ export interface TaskCalendarRow {
   id: string;
   task_number: string;
   title: string;
+  due_at: string | null;
+  due_has_time: boolean | null;
   due_date: string | null;
   calendar_all_day: boolean | null;
   calendar_start_date: string | null;
@@ -926,7 +928,7 @@ export const PlanningTasksService = {
       const scheduledQuery = supabase
         .from("planning_tasks")
         .select(
-          "id, task_number, title, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
+          "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
         )
         .eq("organization_id", orgId)
         .is("deleted_at", null)
@@ -951,7 +953,7 @@ export const PlanningTasksService = {
         let unscheduledQuery = supabase
           .from("planning_tasks")
           .select(
-            "id, task_number, title, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
+            "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
           )
           .eq("organization_id", orgId)
           .is("deleted_at", null)
@@ -993,7 +995,9 @@ export const PlanningTasksService = {
     userId: string,
     taskId: string,
     dueAt: string | null,
-    dueDate?: string | null
+    dueDate?: string | null,
+    /** The due moment carries a time of day (otherwise it is a plain day). */
+    dueHasTime = false
   ): Promise<ServiceResult<void>> {
     try {
       const { data: previous, error: fetchError } = await supabase
@@ -1009,7 +1013,12 @@ export const PlanningTasksService = {
 
       const { error } = await supabase
         .from("planning_tasks")
-        .update({ due_at: dueAt, due_date: dueDate ?? null, updated_by: userId })
+        .update({
+          due_at: dueAt,
+          due_has_time: Boolean(dueAt) && dueHasTime,
+          due_date: dueDate ?? null,
+          updated_by: userId,
+        })
         .eq("id", taskId)
         .eq("organization_id", orgId)
         .is("deleted_at", null);

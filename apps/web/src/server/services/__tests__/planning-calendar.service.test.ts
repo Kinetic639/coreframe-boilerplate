@@ -12,7 +12,7 @@ import {
   HELPDESK_TICKETS_SOURCE_ID,
   PLANNING_TASKS_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
-import { PlanningCalendarService } from "../planning-calendar.service";
+import { PlanningCalendarService, taskOrCardScheduleFields } from "../planning-calendar.service";
 import { PlanningTasksService } from "../planning-tasks.service";
 import { HelpdeskTicketsService } from "../helpdesk-tickets.service";
 import { KanbanBoardsService } from "../kanban-boards.service";
@@ -293,6 +293,8 @@ describe("PlanningCalendarService", () => {
             id: "task-1",
             task_number: "PT-000001",
             title: "Scheduled task",
+            due_at: null,
+            due_has_time: false,
             due_date: "2026-06-12",
             calendar_all_day: null,
             calendar_start_date: null,
@@ -321,5 +323,36 @@ describe("PlanningCalendarService", () => {
 
     expect(result.success).toBe(true);
     expect(result.success ? result.data.events[0]?.dueDate : null).toBe("2026-06-12");
+  });
+});
+
+describe("taskOrCardScheduleFields", () => {
+  const base = {
+    due_date: "2026-12-09",
+    calendar_all_day: null,
+    calendar_start_date: null,
+    calendar_end_date: null,
+    calendar_start_at: null,
+    calendar_end_at: null,
+    calendar_timezone: null,
+  };
+
+  it("shows a plain due date as an all-day deadline", () => {
+    const fields = taskOrCardScheduleFields({ ...base, due_at: "2026-12-09T11:00:00.000Z" });
+    expect(fields).toMatchObject({ dueDate: "2026-12-09", allDay: true, displayMode: "deadline" });
+  });
+
+  it("shows a due date with a time at that time, still as a deadline", () => {
+    const fields = taskOrCardScheduleFields({
+      ...base,
+      due_at: "2026-12-09T13:00:00.000Z",
+      due_has_time: true,
+    });
+    expect(fields).toMatchObject({
+      allDay: false,
+      displayMode: "deadline",
+      startAt: "2026-12-09T13:00:00.000Z",
+      endAt: "2026-12-09T13:30:00.000Z",
+    });
   });
 });

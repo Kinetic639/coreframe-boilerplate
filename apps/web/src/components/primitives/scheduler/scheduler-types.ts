@@ -26,6 +26,8 @@ export interface CalendarEvent {
   resourceId?: string;
   metadata?: Record<string, unknown>;
   calendarSourceId?: string;
+  /** A finished task: drawn struck through and faded. */
+  isCompleted?: boolean;
 }
 
 export interface BackgroundEvent {

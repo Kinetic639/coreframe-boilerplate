@@ -2,13 +2,16 @@ import {
   startOfMonth,
   endOfMonth,
   startOfWeek,
-  endOfWeek,
   eachDayOfInterval,
   addDays,
   format,
   differenceInMinutes,
   addMinutes,
   startOfDay,
+  endOfDay,
+  startOfYear,
+  endOfYear,
+  getISOWeek,
 } from "date-fns";
 import { enUS, pl, de } from "date-fns/locale";
 import type { CSSProperties } from "react";
@@ -68,6 +71,7 @@ export const LABELS_MAP = {
     description: "Description",
     titlePlaceholder: "Event title...",
     allDay: "All Day",
+    weekShort: "Wk",
     taskPool: "Task Pool",
     dragTaskHelp: "Drag tasks onto the calendar to schedule them",
     settings: "Settings",
@@ -181,6 +185,7 @@ export const LABELS_MAP = {
     description: "Opis",
     titlePlaceholder: "Tytuł wydarzenia...",
     allDay: "Cały dzień",
+    weekShort: "Tydz.",
     taskPool: "Lista zadań",
     dragTaskHelp: "Przeciągnij zadania na kalendarz",
     settings: "Ustawienia",
@@ -294,6 +299,7 @@ export const LABELS_MAP = {
     description: "Beschreibung",
     titlePlaceholder: "Ereignistitel...",
     allDay: "Ganztägig",
+    weekShort: "KW",
     taskPool: "Aufgaben-Pool",
     dragTaskHelp: "Ziehen Sie Aufgaben auf den Kalender",
     settings: "Einstellungen",
@@ -434,38 +440,65 @@ export function formatInTimezone(
   }
 }
 
+/** Weeks start on Monday (ISO 8601, Polish convention). One constant for every view. */
+export const WEEK_STARTS_ON = 1 as const;
+
+/** Number of days in a month grid: always six full weeks, so the layout never jumps. */
+export const MONTH_GRID_DAY_COUNT = 42;
+
 /**
- * Returns month grid days, padding with trailing days from adjacent months to build 42-day calendar.
+ * Returns the days of a month grid: six full weeks starting on the Monday on or
+ * before the 1st. The same days are fetched (getVisibleRange), so the headings,
+ * the cells and the data always agree.
  */
 export function getMonthGridDays(date: Date, showWeekends: boolean = true) {
-  const monthStart = startOfMonth(date);
-  const monthEnd = endOfMonth(date);
-
-  // Starting on Sunday by standard or custom
-  const gridStart = startOfWeek(monthStart, { weekStartsOn: 0 });
-  const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
-
-  let days = eachDayOfInterval({ start: gridStart, end: gridEnd });
-
-  // If calendar doesn't span full 6 rows (42 days), pad to ensure layout grid is consistently sized
-  while (days.length < 42) {
-    const lastDay = days[days.length - 1];
-    days.push(addDays(lastDay, 1));
-  }
+  const gridStart = startOfWeek(startOfMonth(date), { weekStartsOn: WEEK_STARTS_ON });
+  let days = Array.from({ length: MONTH_GRID_DAY_COUNT }, (_, i) => addDays(gridStart, i));
 
   if (!showWeekends) {
-    // Filter out saturdays (6) and sundays (0)
     days = days.filter((d) => d.getDay() !== 0 && d.getDay() !== 6);
   }
 
   return days;
 }
 
+/** One date per weekday column, in grid order (Monday first). */
+export function getWeekdayHeadings(showWeekends: boolean = true) {
+  // 2024-01-01 is a Monday.
+  const headings = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));
+  return showWeekends ? headings : headings.filter((d) => d.getDay() !== 0 && d.getDay() !== 6);
+}
+
+/**
+ * The days a view shows, as local start of the first day and end of the last.
+ * Used both for drawing and for the data request.
+ */
+export function getVisibleRange(view: CalendarView, date: Date): { start: Date; end: Date } {
+  switch (view) {
+    case "year":
+      return { start: startOfYear(date), end: endOfYear(date) };
+    case "month": {
+      const days = getMonthGridDays(date, true);
+      return { start: startOfDay(days[0]), end: endOfDay(days[days.length - 1]) };
+    }
+    case "week": {
+      const start = startOfWeek(date, { weekStartsOn: WEEK_STARTS_ON });
+      return { start, end: endOfDay(addDays(start, 6)) };
+    }
+    case "list":
+      return { start: startOfMonth(date), end: endOfMonth(date) };
+    case "day":
+    case "timeline":
+    default:
+      return { start: startOfDay(date), end: endOfDay(date) };
+  }
+}
+
 /**
  * Returns 7 days of the active week.
  */
 export function getWeekDays(date: Date, showWeekends: boolean = true) {
-  const weekStart = startOfWeek(date, { weekStartsOn: 1 }); // Start on Monday
+  const weekStart = startOfWeek(date, { weekStartsOn: WEEK_STARTS_ON });
   const days = eachDayOfInterval({
     start: weekStart,
     end: addDays(weekStart, 6),
@@ -506,7 +539,7 @@ export function formatDateRangeTitle(
   }
 
   if (view === "week") {
-    const weekStart = startOfWeek(date, { weekStartsOn: 1 });
+    const weekStart = startOfWeek(date, { weekStartsOn: WEEK_STARTS_ON });
     const weekEnd = addDays(weekStart, 6);
 
     const startMonth = formatInTimezone(weekStart, "MMM", timezone, localeKey);
@@ -517,14 +550,16 @@ export function formatDateRangeTitle(
 
     if (weekStart.getFullYear() !== weekEnd.getFullYear()) {
       const startYear = formatInTimezone(weekStart, "yyyy", timezone, localeKey);
-      return `${startMonth} ${startDay}, ${startYear} – ${endMonth} ${endDay}, ${year}`;
+      return `${startMonth} ${startDay}, ${startYear} – ${endMonth} ${endDay}, ${year} · ${LABELS_MAP[localeKey].weekShort} ${getISOWeek(weekStart)}`;
     }
+
+    const week = `${LABELS_MAP[localeKey].weekShort} ${getISOWeek(weekStart)}`;
 
     if (startMonth === endMonth) {
-      return `${startMonth} ${startDay} – ${endDay}, ${year}`;
+      return `${startMonth} ${startDay} – ${endDay}, ${year} · ${week}`;
     }
 
-    return `${startMonth} ${startDay} – ${endMonth} ${endDay}, ${year}`;
+    return `${startMonth} ${startDay} – ${endMonth} ${endDay}, ${year} · ${week}`;
   }
 
   if (view === "day" || view === "timeline") {
@@ -1113,4 +1148,18 @@ export function getLocalizedEvent<
   }
 
   return item;
+}
+
+/** Extra classes for an event's title: finished tasks are struck through and faded. */
+export function eventTitleClass(event: { isCompleted?: boolean }): string {
+  return event.isCompleted ? "line-through opacity-60" : "";
+}
+
+/** The given day at the event's own time of day (all-day events stay at midnight). */
+export function withTimeOfDay(day: Date, event: Pick<CalendarEvent, "start" | "allDay">): Date {
+  const result = startOfDay(day);
+  if (event.allDay) return result;
+  const start = new Date(event.start);
+  result.setHours(start.getHours(), start.getMinutes(), 0, 0);
+  return result;
 }

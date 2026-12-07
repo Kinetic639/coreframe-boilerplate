@@ -2,7 +2,13 @@
 
 import React from "react";
 import { CalendarEvent, SchedulerLocale } from "./scheduler-types";
-import { formatInTimezone, formatEventTime, LABELS_MAP, isHexColor } from "./scheduler-utils";
+import {
+  formatInTimezone,
+  formatEventTime,
+  LABELS_MAP,
+  isHexColor,
+  eventTitleClass,
+} from "./scheduler-utils";
 import { Calendar, MapPin, Clock } from "lucide-react";
 
 interface SchedulerListViewProps {
@@ -155,7 +161,9 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
                           />
 
                           <div className="space-y-1">
-                            <h5 className="font-sans font-bold text-sm text-foreground leading-tight group-hover:text-primary transition-colors">
+                            <h5
+                              className={`font-sans font-bold text-sm text-foreground leading-tight group-hover:text-primary transition-colors ${eventTitleClass(event)}`}
+                            >
                               {event.title}
                             </h5>
 

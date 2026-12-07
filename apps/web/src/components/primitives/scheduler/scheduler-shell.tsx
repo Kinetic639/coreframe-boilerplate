@@ -10,15 +10,6 @@ import {
   subDays,
   addYears,
   subYears,
-  startOfDay,
-  endOfDay,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  startOfYear,
-  endOfYear,
-  isSameDay,
 } from "date-fns";
 import {
   CalendarEvent,
@@ -29,6 +20,7 @@ import {
   CalendarSource,
 } from "./scheduler-types";
 import { INITIAL_SETTINGS } from "./scheduler-demo-data";
+import { useToday } from "./use-today";
 
 // Components
 import { SchedulerToolbar } from "./scheduler-toolbar";
@@ -47,6 +39,7 @@ import {
   moveEventToDate,
   getLocalizedEvent,
   getWeekDays,
+  getVisibleRange,
 } from "./scheduler-utils";
 import { Menu, X, CalendarRange } from "lucide-react";
 
@@ -167,7 +160,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
   onCreateCalendar,
   onVisibleRangeChange,
 }) => {
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const today = useToday();
   const mergedInitialSettings = useMemo<SchedulerSettings>(
     () => ({ ...INITIAL_SETTINGS, ...initialSettings }),
     [initialSettings]
@@ -232,45 +225,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
   useEffect(() => {
     if (!onVisibleRangeChange) return;
-
-    switch (activeView) {
-      case "year":
-        onVisibleRangeChange({
-          start: startOfYear(currentDate),
-          end: endOfYear(currentDate),
-          view: activeView,
-        });
-        break;
-      case "month":
-        onVisibleRangeChange({
-          start: startOfWeek(startOfMonth(currentDate), { weekStartsOn: 1 }),
-          end: endOfWeek(endOfMonth(currentDate), { weekStartsOn: 1 }),
-          view: activeView,
-        });
-        break;
-      case "week":
-        onVisibleRangeChange({
-          start: startOfWeek(currentDate, { weekStartsOn: 1 }),
-          end: endOfWeek(currentDate, { weekStartsOn: 1 }),
-          view: activeView,
-        });
-        break;
-      case "day":
-      case "timeline":
-        onVisibleRangeChange({
-          start: startOfDay(currentDate),
-          end: endOfDay(currentDate),
-          view: activeView,
-        });
-        break;
-      case "list":
-        onVisibleRangeChange({
-          start: startOfMonth(currentDate),
-          end: endOfMonth(currentDate),
-          view: activeView,
-        });
-        break;
-    }
+    onVisibleRangeChange({ ...getVisibleRange(activeView, currentDate), view: activeView });
   }, [activeView, currentDate, onVisibleRangeChange]);
 
   // Navigate dates step-wise corresponding to active range constraints
@@ -673,6 +628,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
               backgroundEvents={localizedBackgroundEvents}
               showWeekends={settings.showWeekends}
               showBackgroundEvents={settings.showBackgroundEvents}
+              showWeekNumbers={settings.showWeekNumbers}
               locale={settings.locale}
               timezone={settings.timezone}
               timeFormat={settings.timeFormat}

@@ -65,9 +65,9 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
     onUpdateSettings({ locale: e.target.value as SchedulerLocale });
   };
 
-  const handleTimezoneChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onUpdateSettings({ timezone: e.target.value as SchedulerTimezone });
-  };
+  // Days and hours are drawn in one zone; the footer names it.
+  const displayZone =
+    timezone === "Local" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "Local" : timezone;
 
   return (
     <header className="bg-card border-border flex shrink-0 flex-col border-b transition-colors duration-200">
@@ -222,7 +222,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
                     </div>
 
                     {/* Timezone & Clock format Row */}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2">
                       <div className="flex flex-col gap-1 select-none">
                         <span className="text-[10px] text-muted-foreground font-medium">
                           {label.timeFormatLabel || "Time Format"}
@@ -239,31 +239,13 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
                           <option value="24h">24-hour (24h)</option>
                         </select>
                       </div>
-
-                      <div className="flex flex-col gap-1 select-none">
-                        <span className="text-[10px] text-muted-foreground font-medium">
-                          {label.timeZoneLabel || "Time Zone"}
-                        </span>
-                        <select
-                          value={settings.timezone}
-                          onChange={handleTimezoneChange}
-                          className="w-full text-[10px] bg-background cursor-pointer text-foreground border border-border rounded-md p-1.5 outline-none font-semibold truncate"
-                          id="select-timezone"
-                        >
-                          <option value="Local">Local</option>
-                          <option value="UTC">UTC</option>
-                          <option value="Europe/Warsaw">Warsaw</option>
-                          <option value="Europe/Berlin">Berlin</option>
-                          <option value="America/New_York">New York</option>
-                        </select>
-                      </div>
                     </div>
                   </div>
 
                   {/* Global info and timezone footer details */}
                   <div className="flex items-center justify-between text-[9px] text-muted-foreground font-mono pt-2">
-                    <span className="truncate max-w-[150px]" title={settings.timezone}>
-                      {settings.timezone}
+                    <span className="truncate max-w-[150px]" title={displayZone}>
+                      {displayZone}
                     </span>
                     <span className="font-extrabold uppercase">
                       {settings.locale} / {settings.timeFormat}
