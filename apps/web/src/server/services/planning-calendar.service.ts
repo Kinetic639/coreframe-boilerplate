@@ -14,6 +14,14 @@ import { HelpdeskTicketsService } from "./helpdesk-tickets.service";
 import { KanbanBoardsService } from "./kanban-boards.service";
 import { AppCalendarService } from "./app-calendar.service";
 import { CALENDAR_SOURCE_CATEGORY_CYCLE } from "@/components/primitives/scheduler/scheduler-utils";
+import type { KanbanRecurrence } from "@/lib/types/kanban";
+import {
+  addDaysToDateOnly,
+  daysBetween,
+  isoDayInTimeZone,
+  occurrenceDays,
+  shiftIsoByDays,
+} from "@/lib/planning/recurrence-occurrences";
 import type {
   CalendarEventDTO,
   PlanningCalendarData,
@@ -138,6 +146,61 @@ export function taskOrCardScheduleFields(row: {
   };
 }
 
+type ScheduleFields = ReturnType<typeof taskOrCardScheduleFields>;
+
+/**
+ * The schedule of each later occurrence of a repeating task that falls in the
+ * range: the current schedule moved by whole days (times keep their wall
+ * clock in the task's zone). Nothing for a task without a day.
+ */
+export function recurringOccurrenceSchedules(
+  row: Parameters<typeof taskOrCardScheduleFields>[0] & {
+    recurrence?: KanbanRecurrence | null;
+  },
+  range: { rangeStart: string; rangeEnd: string },
+  timeZone: string,
+  now: Date = new Date()
+): Array<{ day: string; schedule: ScheduleFields }> {
+  if (!row.recurrence) return [];
+  const zone = row.calendar_timezone || timeZone;
+  const base = taskOrCardScheduleFields(row);
+  const anchor =
+    base.displayMode === "deadline"
+      ? (base.dueDate ?? (base.startAt ? isoDayInTimeZone(base.startAt, zone) : null))
+      : (base.startDate ?? (base.startAt ? isoDayInTimeZone(base.startAt, zone) : null));
+  if (!anchor) return [];
+  const today = isoDayInTimeZone(now.toISOString(), zone);
+  const after = today > anchor ? today : anchor;
+
+  return occurrenceDays(row.recurrence, anchor, after, range.rangeStart, range.rangeEnd).map(
+    (day) => {
+      const shift = daysBetween(anchor, day);
+      const moveDay = (value?: string | null) =>
+        value ? addDaysToDateOnly(value, shift) : undefined;
+      const moveIso = (value?: string | null) =>
+        value ? shiftIsoByDays(value, shift, zone) : undefined;
+      const schedule = {
+        ...base,
+        ...("dueDate" in base ? { dueDate: moveDay(base.dueDate) } : {}),
+        ...("startDate" in base ? { startDate: moveDay(base.startDate) } : {}),
+        ...("endDate" in base ? { endDate: moveDay(base.endDate) } : {}),
+        ...("startAt" in base ? { startAt: moveIso(base.startAt) } : {}),
+        ...("endAt" in base ? { endAt: moveIso(base.endAt) } : {}),
+        metadata: {
+          ...base.metadata,
+          ...("dueDate" in base.metadata && base.metadata.dueDate
+            ? { dueDate: moveDay(base.metadata.dueDate) }
+            : {}),
+          ...("dueAt" in base.metadata && base.metadata.dueAt
+            ? { dueAt: moveIso(base.metadata.dueAt) }
+            : {}),
+        },
+      } as ScheduleFields;
+      return { day, schedule };
+    }
+  );
+}
+
 export const PlanningCalendarService = {
   async getCalendarData(
     supabase: SupabaseClient,
@@ -145,7 +208,7 @@ export const PlanningCalendarService = {
     userId: string,
     permissionSnapshot: PermissionSnapshot,
     input: CalendarDataServiceInput,
-    _timeZone: string
+    timeZone: string
   ): Promise<ServiceResult<PlanningCalendarData>> {
     const discoveredSources: PlanningCalendarSource[] = [];
     const events: CalendarEventDTO[] = [];
@@ -284,32 +347,45 @@ export const PlanningCalendarService = {
 
     if (tasksResult && tasksSource) {
       hasMoreUnscheduled = hasMoreUnscheduled || tasksResult.data.hasMoreUnscheduled;
+      const recurringTasks = tasksResult.data.recurring ?? [];
+      const recurringTaskIds = new Set(recurringTasks.map((row) => row.id));
+      const taskEvent = (
+        row: (typeof tasksResult.data.scheduled)[number],
+        schedule: ScheduleFields,
+        occurrenceDay?: string
+      ): CalendarEventDTO => ({
+        id: occurrenceDay ? `planning_task:${row.id}@${occurrenceDay}` : `planning_task:${row.id}`,
+        title: row.title,
+        dueDate: schedule.dueDate,
+        startDate: schedule.startDate,
+        endDate: schedule.endDate,
+        startAt: schedule.startAt,
+        endAt: schedule.endAt,
+        allDay: schedule.allDay,
+        displayMode: schedule.displayMode,
+        color: tasksSource.color,
+        category: tasksSource.category,
+        calendarSourceId: PLANNING_TASKS_SOURCE_ID,
+        sourceModule: "planning",
+        sourceType: "planning_task",
+        sourceId: row.id,
+        metadata: {
+          ...schedule.metadata,
+          status: occurrenceDay ? "open" : row.status,
+          priority: row.priority,
+          assignedTo: row.assigned_to,
+          taskNumber: row.task_number,
+          ...(recurringTaskIds.has(row.id) ? { recurring: true } : {}),
+          ...(occurrenceDay ? { occurrence: true, occurrenceDay } : {}),
+        },
+      });
+      for (const row of recurringTasks) {
+        for (const occurrence of recurringOccurrenceSchedules(row, input, timeZone)) {
+          events.push(taskEvent(row, occurrence.schedule, occurrence.day));
+        }
+      }
       for (const row of tasksResult.data.scheduled) {
-        const schedule = taskOrCardScheduleFields(row);
-        events.push({
-          id: `planning_task:${row.id}`,
-          title: row.title,
-          dueDate: schedule.dueDate,
-          startDate: schedule.startDate,
-          endDate: schedule.endDate,
-          startAt: schedule.startAt,
-          endAt: schedule.endAt,
-          allDay: schedule.allDay,
-          displayMode: schedule.displayMode,
-          color: tasksSource.color,
-          category: tasksSource.category,
-          calendarSourceId: PLANNING_TASKS_SOURCE_ID,
-          sourceModule: "planning",
-          sourceType: "planning_task",
-          sourceId: row.id,
-          metadata: {
-            ...schedule.metadata,
-            status: row.status,
-            priority: row.priority,
-            assignedTo: row.assigned_to,
-            taskNumber: row.task_number,
-          },
-        });
+        events.push(taskEvent(row, taskOrCardScheduleFields(row)));
       }
       for (const row of tasksResult.data.unscheduled) {
         unscheduled.push({
@@ -383,40 +459,60 @@ export const PlanningCalendarService = {
         }
       }
 
+      const recurringCards = cardsResult.data.recurring ?? [];
+      const recurringCardIds = new Set(recurringCards.map((card) => card.id));
+      const recurringByBoard = new Map<string, typeof recurringCards>();
+      for (const card of recurringCards) {
+        recurringByBoard.set(card.board_id, [...(recurringByBoard.get(card.board_id) ?? []), card]);
+      }
+
       for (const board of visibleBoards) {
         const sourceId = kanbanCalendarSourceId(board.id);
         const source = sourceById.get(sourceId);
         if (!source || !shouldLoadSource(sourceId)) continue;
 
+        const cardEvent = (
+          card: (typeof cardsResult.data.scheduled)[number],
+          schedule: ScheduleFields,
+          occurrenceDay?: string
+        ): CalendarEventDTO => ({
+          id: occurrenceDay ? `kanban_card:${card.id}@${occurrenceDay}` : `kanban_card:${card.id}`,
+          title: card.title,
+          dueDate: schedule.dueDate,
+          startDate: schedule.startDate,
+          endDate: schedule.endDate,
+          startAt: schedule.startAt,
+          endAt: schedule.endAt,
+          allDay: schedule.allDay,
+          displayMode: schedule.displayMode,
+          color: source.color,
+          category: source.category,
+          calendarSourceId: sourceId,
+          sourceModule: "kanban",
+          sourceType: "kanban_card",
+          sourceId: card.id,
+          metadata: {
+            ...schedule.metadata,
+            boardId: board.id,
+            status: occurrenceDay ? "open" : card.status,
+            priority: card.priority,
+            assignedTo: card.assigned_to,
+            label: card.label,
+            labelColor: card.label_color,
+            ...(recurringCardIds.has(card.id) ? { recurring: true } : {}),
+            ...(occurrenceDay ? { occurrence: true, occurrenceDay } : {}),
+          },
+        });
+
+        for (const card of recurringByBoard.get(board.id) ?? []) {
+          for (const occurrence of recurringOccurrenceSchedules(card, input, timeZone)) {
+            events.push(cardEvent(card, occurrence.schedule, occurrence.day));
+          }
+        }
+
         for (const card of cardsByBoard.get(board.id) ?? []) {
           if (card.calendar_all_day !== null || card.due_date) {
-            const schedule = taskOrCardScheduleFields(card);
-            events.push({
-              id: `kanban_card:${card.id}`,
-              title: card.title,
-              dueDate: schedule.dueDate,
-              startDate: schedule.startDate,
-              endDate: schedule.endDate,
-              startAt: schedule.startAt,
-              endAt: schedule.endAt,
-              allDay: schedule.allDay,
-              displayMode: schedule.displayMode,
-              color: source.color,
-              category: source.category,
-              calendarSourceId: sourceId,
-              sourceModule: "kanban",
-              sourceType: "kanban_card",
-              sourceId: card.id,
-              metadata: {
-                ...schedule.metadata,
-                boardId: board.id,
-                status: card.status,
-                priority: card.priority,
-                assignedTo: card.assigned_to,
-                label: card.label,
-                labelColor: card.label_color,
-              },
-            });
+            events.push(cardEvent(card, taskOrCardScheduleFields(card)));
           } else {
             unscheduled.push({
               id: `kanban_card:${card.id}`,

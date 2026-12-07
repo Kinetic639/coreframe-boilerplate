@@ -49,6 +49,7 @@ import {
   updateCalendarSourceSettingsAction,
   updateCalendarItemDueDateAction,
   updateCalendarItemScheduleAction,
+  rescheduleOccurrenceAction,
   updateNativeCalendarEventAction,
 } from "@/app/actions/planning/calendar";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -91,6 +92,7 @@ import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-t
 import { changeTaskStatusAction, createTaskAction } from "@/app/actions/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { usePlanningCalendarRealtime } from "./use-planning-calendar-realtime";
 
 // The scheduler draws days and times in the browser's zone, so it renders in
@@ -166,7 +168,8 @@ function dtoToCalendarEvent(dto: CalendarEventDTO): CalendarEvent {
     : dateOnlyToLocalDate(dto.endDate ?? dto.startDate ?? dto.dueDate ?? todayDateOnly);
   return {
     id: dto.id,
-    title: dto.title,
+    // A repeating task (and each of its later occurrences) shows the repeat mark.
+    title: dto.metadata?.recurring ? `↻ ${dto.title}` : dto.title,
     start,
     end,
     allDay: dto.allDay ?? true,
@@ -348,6 +351,12 @@ export function PlanningCalendarClient({
   const editorChangedRef = useRef(false);
   const [nativeEventDraft, setNativeEventDraft] = useState<NativeEventDraft | null>(null);
   const [quickTaskDraft, setQuickTaskDraft] = useState<QuickTaskDraft | null>(null);
+  /** A later occurrence dropped on another day, waiting for "only this" or "this and following". */
+  const [occurrenceMove, setOccurrenceMove] = useState<{
+    event: CalendarEvent;
+    newDay: string;
+  } | null>(null);
+  const [occurrenceScope, setOccurrenceScope] = useState<"this" | "following">("this");
   // Starts with the server's zone so the first render matches the server's
   // (and uses its data); switches to the browser's zone right after, if different.
   const [schedulerTimezone, setSchedulerTimezone] = useState(initialTimeZone);
@@ -1037,6 +1046,33 @@ export function PlanningCalendarClient({
     onError: (error) => toast.error(error.message),
   });
 
+  const rescheduleOccurrenceMutation = useMutation({
+    mutationFn: async (input: {
+      event: CalendarEvent;
+      newDay: string;
+      scope: "this" | "following";
+    }) => {
+      const { event } = input;
+      const result = await rescheduleOccurrenceAction({
+        sourceType: event.sourceType as "planning_task" | "kanban_card",
+        sourceId: event.sourceId as string,
+        boardId:
+          event.sourceType === "kanban_card"
+            ? boardIdFromCalendarSource(event.calendarSourceId)
+            : undefined,
+        occurrenceDay: event.metadata?.occurrenceDay as string,
+        newDay: input.newDay,
+        scope: input.scope,
+      });
+      if (!result.success) throw new Error(actionErrorMessage(result));
+    },
+    onSuccess: () => {
+      setOccurrenceMove(null);
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   const completeTaskMutation = useMutation({
     mutationFn: async (taskId: string) => {
       const result = await changeTaskStatusAction(taskId, "completed");
@@ -1052,6 +1088,12 @@ export function PlanningCalendarClient({
   const handleMoveRealEvent = useCallback(
     async (event: CalendarEvent, newDate: Date) => {
       if (!event.sourceType || !event.sourceId) return;
+      // A later occurrence does not exist yet: ask whether to move only it or
+      // the series from it on.
+      if (event.metadata?.occurrence && typeof event.metadata.occurrenceDay === "string") {
+        setOccurrenceMove({ event, newDay: dateToDateOnly(newDate) });
+        return;
+      }
       const boardId =
         event.sourceType === "kanban_card"
           ? boardIdFromCalendarSource(event.calendarSourceId)
@@ -1168,6 +1210,7 @@ export function PlanningCalendarClient({
         ? capitalize(priority)
         : undefined;
 
+  const selectedIsOccurrence = Boolean(selectedEvent?.metadata?.occurrence);
   const selectedIsTask =
     (selectedEvent?.sourceType === "planning_task" ||
       selectedEvent?.sourceType === "kanban_card") &&
@@ -1458,6 +1501,84 @@ export function PlanningCalendarClient({
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={Boolean(occurrenceMove)}
+        onOpenChange={(open) => {
+          if (!open) setOccurrenceMove(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>{t("calendar.moveOccurrenceTitle")}</DialogTitle>
+          </DialogHeader>
+          {occurrenceMove && (
+            <p className="text-muted-foreground text-sm">
+              {t("calendar.moveOccurrenceBody", {
+                from: format(
+                  dateOnlyToLocalDate(occurrenceMove.event.metadata?.occurrenceDay as string),
+                  "EEEE, d MMMM",
+                  { locale: LOCALE_MAP[locale] }
+                ),
+                to: format(dateOnlyToLocalDate(occurrenceMove.newDay), "EEEE, d MMMM", {
+                  locale: LOCALE_MAP[locale],
+                }),
+              })}
+            </p>
+          )}
+          <RadioGroup
+            value={occurrenceScope}
+            onValueChange={(value) => setOccurrenceScope(value as "this" | "following")}
+            className="grid gap-3"
+          >
+            <Label
+              htmlFor="occurrence-scope-this"
+              className="border-border has-[:checked]:border-primary flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal"
+            >
+              <RadioGroupItem id="occurrence-scope-this" value="this" className="mt-0.5" />
+              <span className="grid gap-0.5">
+                <span className="font-medium">{t("calendar.scopeThis")}</span>
+                <span className="text-muted-foreground text-xs">{t("calendar.scopeThisHint")}</span>
+              </span>
+            </Label>
+            <Label
+              htmlFor="occurrence-scope-following"
+              className="border-border has-[:checked]:border-primary flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal"
+            >
+              <RadioGroupItem
+                id="occurrence-scope-following"
+                value="following"
+                className="mt-0.5"
+              />
+              <span className="grid gap-0.5">
+                <span className="font-medium">{t("calendar.scopeFollowing")}</span>
+                <span className="text-muted-foreground text-xs">
+                  {t("calendar.scopeFollowingHint")}
+                </span>
+              </span>
+            </Label>
+          </RadioGroup>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOccurrenceMove(null)}>
+              {t("calendar.cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={rescheduleOccurrenceMutation.isPending}
+              onClick={() =>
+                occurrenceMove &&
+                rescheduleOccurrenceMutation.mutate({
+                  event: occurrenceMove.event,
+                  newDay: occurrenceMove.newDay,
+                  scope: occurrenceScope,
+                })
+              }
+            >
+              {t("calendar.moveOccurrence")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <CalendarQuickTaskDialog
         draft={quickTaskDraft}
         members={members}
@@ -1513,6 +1634,12 @@ export function PlanningCalendarClient({
               </div>
             )}
 
+            {selectedEvent?.metadata?.recurring ? (
+              <div className="text-muted-foreground text-sm">
+                {selectedIsOccurrence ? t("calendar.occurrenceNote") : t("calendar.recurringNote")}
+              </div>
+            ) : null}
+
             {selectedEvent && selectedEvent.displayMode === "scheduled" && (
               <div className="text-sm">
                 <span className="text-muted-foreground">{t("calendar.when")}: </span>
@@ -1551,6 +1678,7 @@ export function PlanningCalendarClient({
               <>
                 {selectedEvent.sourceType === "planning_task" &&
                   canUpdateTasks &&
+                  !selectedIsOccurrence &&
                   status !== "completed" && (
                     <Button
                       type="button"
@@ -1565,24 +1693,26 @@ export function PlanningCalendarClient({
                       {tTasks("complete")}
                     </Button>
                   )}
-                {selectedEvent.displayMode === "deadline" && canUpdateTasks && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => moveSelectedDeadline(addDays(new Date(), 1))}
-                    >
-                      {tTasks("dueTomorrow")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => moveSelectedDeadline(addDays(new Date(), 7))}
-                    >
-                      {tTasks("dueNextWeek")}
-                    </Button>
-                  </>
-                )}
+                {selectedEvent.displayMode === "deadline" &&
+                  canUpdateTasks &&
+                  !selectedIsOccurrence && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => moveSelectedDeadline(addDays(new Date(), 1))}
+                      >
+                        {tTasks("dueTomorrow")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => moveSelectedDeadline(addDays(new Date(), 7))}
+                      >
+                        {tTasks("dueNextWeek")}
+                      </Button>
+                    </>
+                  )}
                 <Button
                   type="button"
                   className="sm:ml-auto"

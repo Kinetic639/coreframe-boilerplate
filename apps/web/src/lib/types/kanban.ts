@@ -140,6 +140,8 @@ export interface KanbanRecurrence {
   monthday?: number;
   /** No copies after this day (YYYY-MM-DD). */
   until?: string;
+  /** Days the series leaves out (an occurrence moved on its own), YYYY-MM-DD. */
+  skip?: string[];
 }
 
 export const KANBAN_CUSTOM_FIELD_TYPES = ["text", "number", "date", "select", "checkbox"] as const;

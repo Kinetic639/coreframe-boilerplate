@@ -12,7 +12,11 @@ import {
   HELPDESK_TICKETS_SOURCE_ID,
   PLANNING_TASKS_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
-import { PlanningCalendarService, taskOrCardScheduleFields } from "../planning-calendar.service";
+import {
+  PlanningCalendarService,
+  recurringOccurrenceSchedules,
+  taskOrCardScheduleFields,
+} from "../planning-calendar.service";
 import { PlanningTasksService } from "../planning-tasks.service";
 import { HelpdeskTicketsService } from "../helpdesk-tickets.service";
 import { KanbanBoardsService } from "../kanban-boards.service";
@@ -407,5 +411,87 @@ describe("taskOrCardScheduleFields", () => {
       startAt: "2026-12-09T13:00:00.000Z",
       endAt: "2026-12-09T13:30:00.000Z",
     });
+  });
+});
+
+describe("recurringOccurrenceSchedules", () => {
+  const base = {
+    due_at: null,
+    due_has_time: false,
+    due_date: "2026-12-07",
+    calendar_all_day: null,
+    calendar_start_date: null,
+    calendar_end_date: null,
+    calendar_start_at: null,
+    calendar_end_at: null,
+    calendar_timezone: "Europe/Warsaw",
+  };
+  const range = { rangeStart: "2026-11-30", rangeEnd: "2027-01-10" };
+  const now = new Date("2026-12-07T10:00:00Z");
+
+  it("draws the later weekly deadlines of a repeating task in the range", () => {
+    const days = recurringOccurrenceSchedules(
+      { ...base, recurrence: { freq: "weekly" } },
+      range,
+      "UTC",
+      now
+    ).map((occurrence) => occurrence.schedule.dueDate);
+    expect(days).toEqual(["2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04"]);
+  });
+
+  it("keeps the time of a timed deadline and of scheduled work", () => {
+    const [first] = recurringOccurrenceSchedules(
+      {
+        ...base,
+        due_at: "2026-12-07T08:00:00.000Z",
+        due_has_time: true,
+        recurrence: { freq: "daily" },
+      },
+      range,
+      "UTC",
+      now
+    );
+    expect(first.schedule.startAt).toBe("2026-12-08T08:00:00.000Z");
+
+    const [block] = recurringOccurrenceSchedules(
+      {
+        ...base,
+        calendar_all_day: false,
+        calendar_start_at: "2026-12-07T09:00:00.000Z",
+        calendar_end_at: "2026-12-07T10:30:00.000Z",
+        recurrence: { freq: "weekly" },
+      },
+      range,
+      "UTC",
+      now
+    );
+    expect([block.schedule.startAt, block.schedule.endAt]).toEqual([
+      "2026-12-14T09:00:00.000Z",
+      "2026-12-14T10:30:00.000Z",
+    ]);
+  });
+
+  it("draws nothing for a task without a rule or a day", () => {
+    expect(recurringOccurrenceSchedules({ ...base, recurrence: null }, range, "UTC", now)).toEqual(
+      []
+    );
+    expect(
+      recurringOccurrenceSchedules(
+        { ...base, due_date: null, recurrence: { freq: "daily" } },
+        range,
+        "UTC",
+        now
+      )
+    ).toEqual([]);
+  });
+
+  it("starts after today for an overdue series", () => {
+    const days = recurringOccurrenceSchedules(
+      { ...base, due_date: "2026-12-01", recurrence: { freq: "daily", until: "2026-12-10" } },
+      range,
+      "UTC",
+      now
+    ).map((occurrence) => occurrence.day);
+    expect(days).toEqual(["2026-12-08", "2026-12-09", "2026-12-10"]);
   });
 });

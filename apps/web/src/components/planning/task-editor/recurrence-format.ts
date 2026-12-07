@@ -39,6 +39,8 @@ export function buildRecurrence(input: {
   weekdays: number[];
   monthday: number | null;
   until: string | null;
+  /** Days already left out of the series; kept so a moved occurrence does not come back. */
+  skip?: string[];
 }): KanbanRecurrence {
   const interval = Math.min(365, Math.max(1, Math.round(input.interval) || 1));
   const rule: KanbanRecurrence = { freq: input.freq };
@@ -52,6 +54,7 @@ export function buildRecurrence(input: {
     rule.monthday = Math.min(31, Math.max(1, input.monthday));
   }
   if (input.until) rule.until = input.until;
+  if (input.skip?.length) rule.skip = input.skip;
   return rule;
 }
 

@@ -5155,7 +5155,16 @@
         "filterMine": "Tylko moje zadania",
         "filterEveryone": "Wszyscy",
         "filterHideCompleted": "Ukryj ukończone",
-        "filterClear": "Wyczyść filtry"
+        "filterClear": "Wyczyść filtry",
+        "occurrenceNote": "↻ Kolejne wystąpienie zadania powtarzalnego. Przeciągnij, aby przesunąć je lub serię; otwórz, aby zmienić serię.",
+        "recurringNote": "↻ Zadanie powtarzalne: po ukończeniu pojawi się następne.",
+        "moveOccurrenceTitle": "Przesunąć zadanie powtarzalne?",
+        "moveOccurrenceBody": "Przenosisz wystąpienie z {from} na {to}.",
+        "scopeThis": "Tylko to wystąpienie",
+        "scopeThisHint": "Powstanie osobne zadanie na nowy dzień; reszta serii zostaje bez zmian.",
+        "scopeFollowing": "To i następne",
+        "scopeFollowingHint": "Seria kończy się przed tym dniem, a nowa zaczyna się od nowego dnia z tą samą regułą.",
+        "moveOccurrence": "Przesuń"
       },
       "tasks": {
         "createTask": "Utwórz zadanie",

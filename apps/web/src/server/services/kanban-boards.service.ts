@@ -83,6 +83,8 @@ export interface CardCalendarRow {
   status: KanbanTaskStatus;
   priority: string | null;
   assigned_to: string | null;
+  /** Read only for repeating cards. */
+  recurrence?: KanbanRecurrence | null;
   due_at: string | null;
   due_has_time: boolean | null;
   due_date: string | null;
@@ -113,7 +115,12 @@ export interface CardCalendarListResult {
   scheduled: CardCalendarRow[];
   unscheduled: CardCalendarRow[];
   hasMoreUnscheduled: boolean;
+  /** Repeating cards whose current occurrence is on or before the range end. */
+  recurring?: CardCalendarRow[];
 }
+
+/** Repeating cards read for one calendar range, at most. */
+const CALENDAR_RECURRING_LIMIT = 200;
 
 function displayName(
   firstName: string | null,
@@ -2220,11 +2227,38 @@ export const KanbanBoardsService = {
         return query;
       };
 
-      const { data: scheduledData, error: scheduledError } =
+      let recurringQuery = supabase
+        .from("planning_tasks")
+        .select(`${CALENDAR_CARD_FIELDS}, recurrence`)
+        .eq("organization_id", orgId)
+        .not("board_id", "is", null)
+        .not("recurrence", "is", null)
+        .neq("status", "cancelled")
+        .neq("status", "completed")
+        .is("deleted_at", null)
+        .eq("is_template", false)
+        .or(
+          [
+            `due_date.lte.${params.rangeEnd}`,
+            `calendar_start_date.lte.${params.rangeEnd}`,
+            `calendar_start_at.lte.${params.rangeEndIso}`,
+          ].join(",")
+        )
+        .limit(CALENDAR_RECURRING_LIMIT);
+      if (params.boardIds) recurringQuery = recurringQuery.in("board_id", params.boardIds);
+
+      const [
+        { data: scheduledData, error: scheduledError },
+        { data: recurringData, error: recurringError },
+      ] =
         params.includeScheduled === false
-          ? { data: [], error: null }
-          : await scheduledQuery(CALENDAR_CARD_FIELDS);
+          ? [
+              { data: [], error: null },
+              { data: [], error: null },
+            ]
+          : await Promise.all([scheduledQuery(CALENDAR_CARD_FIELDS), recurringQuery]);
       if (scheduledError) return { success: false, error: scheduledError.message };
+      if (recurringError) return { success: false, error: recurringError.message };
 
       let unscheduled: CardCalendarRow[] = [];
       let hasMoreUnscheduled = false;
@@ -2263,6 +2297,7 @@ export const KanbanBoardsService = {
           scheduled: (scheduledData ?? []) as unknown as CardCalendarRow[],
           unscheduled,
           hasMoreUnscheduled,
+          recurring: (recurringData ?? []) as unknown as CardCalendarRow[],
         },
       };
     } catch (e) {

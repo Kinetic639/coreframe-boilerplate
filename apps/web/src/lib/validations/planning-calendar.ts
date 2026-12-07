@@ -35,6 +35,19 @@ export const getPlanningCalendarDataSchema = z
     path: ["rangeEnd"],
   });
 
+/** Moving one later occurrence of a repeating task or card. */
+export const rescheduleOccurrenceSchema = z.object({
+  sourceType: z.enum(["planning_task", "kanban_card"]),
+  sourceId: z.string().uuid(),
+  boardId: z.string().uuid().optional(),
+  occurrenceDay: dateOnlySchema,
+  newDay: dateOnlySchema,
+  /** this = only this occurrence; following = this one and the ones after it. */
+  scope: z.enum(["this", "following"]),
+});
+
+export type RescheduleOccurrenceInput = z.infer<typeof rescheduleOccurrenceSchema>;
+
 export const updateCalendarItemDueDateSchema = z.object({
   sourceType: z.enum(["planning_task", "helpdesk_ticket", "kanban_card", "native_event"]),
   sourceId: z.string().uuid(),

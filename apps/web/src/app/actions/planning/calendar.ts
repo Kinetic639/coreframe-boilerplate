@@ -28,6 +28,8 @@ import {
   updateCalendarSourceSettingsSchema,
   updateCalendarItemDueDateSchema,
   updateCalendarItemScheduleSchema,
+  rescheduleOccurrenceSchema,
+  type RescheduleOccurrenceInput,
   type CreateNativeCalendarInput,
   type DeleteNativeCalendarEventInput,
   type GetPlanningCalendarDataInput,
@@ -39,6 +41,7 @@ import {
 import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  KANBAN_CALENDAR_KEY_PREFIX,
   NATIVE_CALENDAR_KEY_PREFIX,
   PLANNING_TASKS_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
@@ -289,6 +292,41 @@ export async function updateCalendarItemDueDateAction(
     });
   } catch (error) {
     serverLogger.error("planning_calendar.update_due_date.failed", error);
+    return { success: false, error: "Unexpected error" };
+  }
+}
+
+/** Moves one later occurrence of a repeating task or card (see rescheduleOccurrence). */
+export async function rescheduleOccurrenceAction(
+  input: RescheduleOccurrenceInput
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    return await withServerSpan("planning.calendar.reschedule_occurrence", {}, async () => {
+      const ctx = await getAuthedContext();
+      if (!ctx) return { success: false, error: "Unauthorized" };
+      const parsed = rescheduleOccurrenceSchema.safeParse(input);
+      if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
+      const { sourceType, sourceId, boardId, occurrenceDay, newDay, scope } = parsed.data;
+      if (
+        !checkPermission(
+          ctx.context.user.permissionSnapshot,
+          PLANNING_CALENDAR_SOURCE_REGISTRY[sourceType].updatePermission
+        )
+      )
+        return { success: false, error: "Insufficient permissions" };
+      if (sourceType === "kanban_card") {
+        if (!boardId) return { success: false, error: "boardId is required for kanban cards" };
+        if (!(await canAccessCalendarKey(ctx, `${KANBAN_CALENDAR_KEY_PREFIX}${boardId}`)))
+          return { success: false, error: "Board is not available" };
+      }
+      return PlanningTasksService.rescheduleOccurrence(ctx.supabase, ctx.orgId, {
+        taskId: sourceId,
+        occurrenceDay,
+        newDay,
+        scope,
+      });
+    });
+  } catch {
     return { success: false, error: "Unexpected error" };
   }
 }
