@@ -166,7 +166,8 @@ function dtoToCalendarEvent(dto: CalendarEventDTO): CalendarEvent {
     : dateOnlyToLocalDate(dto.endDate ?? dto.startDate ?? dto.dueDate ?? todayDateOnly);
   return {
     id: dto.id,
-    title: dto.title,
+    // A repeating task (and each of its later occurrences) shows the repeat mark.
+    title: dto.metadata?.recurring ? `↻ ${dto.title}` : dto.title,
     start,
     end,
     allDay: dto.allDay ?? true,
@@ -1052,6 +1053,11 @@ export function PlanningCalendarClient({
   const handleMoveRealEvent = useCallback(
     async (event: CalendarEvent, newDate: Date) => {
       if (!event.sourceType || !event.sourceId) return;
+      // A later occurrence does not exist yet: it follows the series.
+      if (event.metadata?.occurrence) {
+        toast.info(t("calendar.occurrenceLocked"));
+        return;
+      }
       const boardId =
         event.sourceType === "kanban_card"
           ? boardIdFromCalendarSource(event.calendarSourceId)
@@ -1102,7 +1108,7 @@ export function PlanningCalendarClient({
         dueAt: keepsTime ? newDate.toISOString() : undefined,
       });
     },
-    [schedulerTimezone, updateDueDateMutation, updateScheduleMutation]
+    [schedulerTimezone, t, updateDueDateMutation, updateScheduleMutation]
   );
 
   const handleScheduleRealTask = useCallback(
@@ -1168,6 +1174,7 @@ export function PlanningCalendarClient({
         ? capitalize(priority)
         : undefined;
 
+  const selectedIsOccurrence = Boolean(selectedEvent?.metadata?.occurrence);
   const selectedIsTask =
     (selectedEvent?.sourceType === "planning_task" ||
       selectedEvent?.sourceType === "kanban_card") &&
@@ -1513,6 +1520,12 @@ export function PlanningCalendarClient({
               </div>
             )}
 
+            {selectedEvent?.metadata?.recurring ? (
+              <div className="text-muted-foreground text-sm">
+                {selectedIsOccurrence ? t("calendar.occurrenceNote") : t("calendar.recurringNote")}
+              </div>
+            ) : null}
+
             {selectedEvent && selectedEvent.displayMode === "scheduled" && (
               <div className="text-sm">
                 <span className="text-muted-foreground">{t("calendar.when")}: </span>
@@ -1551,6 +1564,7 @@ export function PlanningCalendarClient({
               <>
                 {selectedEvent.sourceType === "planning_task" &&
                   canUpdateTasks &&
+                  !selectedIsOccurrence &&
                   status !== "completed" && (
                     <Button
                       type="button"
@@ -1565,24 +1579,26 @@ export function PlanningCalendarClient({
                       {tTasks("complete")}
                     </Button>
                   )}
-                {selectedEvent.displayMode === "deadline" && canUpdateTasks && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => moveSelectedDeadline(addDays(new Date(), 1))}
-                    >
-                      {tTasks("dueTomorrow")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => moveSelectedDeadline(addDays(new Date(), 7))}
-                    >
-                      {tTasks("dueNextWeek")}
-                    </Button>
-                  </>
-                )}
+                {selectedEvent.displayMode === "deadline" &&
+                  canUpdateTasks &&
+                  !selectedIsOccurrence && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => moveSelectedDeadline(addDays(new Date(), 1))}
+                      >
+                        {tTasks("dueTomorrow")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => moveSelectedDeadline(addDays(new Date(), 7))}
+                      >
+                        {tTasks("dueNextWeek")}
+                      </Button>
+                    </>
+                  )}
                 <Button
                   type="button"
                   className="sm:ml-auto"

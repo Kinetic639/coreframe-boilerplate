@@ -5075,7 +5075,10 @@
         "filterMine": "Only my tasks",
         "filterEveryone": "Everyone",
         "filterHideCompleted": "Hide completed",
-        "filterClear": "Clear filters"
+        "filterClear": "Clear filters",
+        "occurrenceLocked": "This is a later occurrence of a repeating task. It becomes a task once the current one is completed; you can move it then.",
+        "occurrenceNote": "↻ A later occurrence of a repeating task. Open it to change the whole series.",
+        "recurringNote": "↻ Repeating task: the next one appears once this one is completed."
       },
       "tasks": {
         "createTask": "Create task",

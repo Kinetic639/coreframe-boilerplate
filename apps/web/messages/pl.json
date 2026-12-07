@@ -5155,7 +5155,10 @@
         "filterMine": "Tylko moje zadania",
         "filterEveryone": "Wszyscy",
         "filterHideCompleted": "Ukryj ukończone",
-        "filterClear": "Wyczyść filtry"
+        "filterClear": "Wyczyść filtry",
+        "occurrenceLocked": "To kolejne wystąpienie zadania powtarzalnego. Pojawi się jako zadanie po ukończeniu bieżącego, wtedy możesz je przesunąć.",
+        "occurrenceNote": "↻ Kolejne wystąpienie zadania powtarzalnego. Otwórz, aby zmienić całą serię.",
+        "recurringNote": "↻ Zadanie powtarzalne: po ukończeniu pojawi się następne."
       },
       "tasks": {
         "createTask": "Utwórz zadanie",
