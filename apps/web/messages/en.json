@@ -5137,6 +5137,35 @@
           "approveDone": "Absence approved",
           "deleteDone": "Absence deleted",
           "saveFailed": "The absence could not be saved. Try again."
+        },
+        "feed": {
+          "calendarName": "Ambra – my tasks",
+          "button": "Subscribe",
+          "title": "Subscribe in Google, Outlook or Apple",
+          "description": "A read-only calendar with your tasks, cards and absences. Your calendar app refreshes it every few hours. The link is personal; do not share it.",
+          "disabled": "Calendar subscriptions are turned off in this organization. Whoever manages planning settings can turn them on.",
+          "create": "Create link",
+          "recreate": "Create a new link",
+          "address": "Address",
+          "copy": "Copy",
+          "copied": "Link copied",
+          "openApple": "Open in Apple or Outlook",
+          "addGoogle": "Add to Google Calendar",
+          "showOnce": "Save this address now: it cannot be shown again. If you lose it, create a new one (the old one stops working).",
+          "activeSince": "Link active since {date}.",
+          "lastUsed": "Last read: {date}.",
+          "neverUsed": "Not read yet.",
+          "revoke": "Revoke link",
+          "revoked": "Link revoked",
+          "failed": "That did not work. Try again.",
+          "done": "Done"
+        },
+        "feedSettings": {
+          "feedsTitle": "Calendar subscriptions (ICS)",
+          "feedsDescription": "Let people add their plan to Google, Outlook or Apple with a personal link. The data then leaves Ambra. Turning this off stops every link at once.",
+          "feedsToggle": "Turn on subscriptions",
+          "feedsOn": "Subscriptions turned on",
+          "feedsOff": "Subscriptions turned off"
         }
       },
       "tasks": {

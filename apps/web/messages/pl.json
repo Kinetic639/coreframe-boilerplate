@@ -5217,6 +5217,35 @@
           "approveDone": "Zatwierdzono nieobecność",
           "deleteDone": "Usunięto nieobecność",
           "saveFailed": "Nie udało się zapisać nieobecności. Spróbuj ponownie."
+        },
+        "feed": {
+          "calendarName": "Ambra – moje zadania",
+          "button": "Subskrybuj",
+          "title": "Subskrybuj w Google, Outlook lub Apple",
+          "description": "Kalendarz tylko do odczytu z Twoimi zadaniami, kartami i nieobecnościami. Aplikacja kalendarza odświeża go co kilka godzin. Link jest osobisty, nie udostępniaj go.",
+          "disabled": "Subskrypcje kalendarza są wyłączone w tej organizacji. Może je włączyć osoba zarządzająca ustawieniami planowania.",
+          "create": "Utwórz link",
+          "recreate": "Utwórz nowy link",
+          "address": "Adres",
+          "copy": "Kopiuj",
+          "copied": "Skopiowano link",
+          "openApple": "Otwórz w Apple lub Outlook",
+          "addGoogle": "Dodaj w Google Calendar",
+          "showOnce": "Zapisz ten adres teraz: nie da się go pokazać ponownie. Gdy go zgubisz, utwórz nowy (stary przestanie działać).",
+          "activeSince": "Link aktywny od {date}.",
+          "lastUsed": "Ostatnio pobrany: {date}.",
+          "neverUsed": "Jeszcze nie pobrany.",
+          "revoke": "Unieważnij link",
+          "revoked": "Link unieważniony",
+          "failed": "Nie udało się. Spróbuj ponownie.",
+          "done": "Gotowe"
+        },
+        "feedSettings": {
+          "feedsTitle": "Subskrypcje kalendarza (ICS)",
+          "feedsDescription": "Pozwól osobom dodać swój plan do Google, Outlook lub Apple przez osobisty link. Dane wychodzą wtedy poza Ambrę. Wyłączenie od razu zatrzymuje wszystkie linki.",
+          "feedsToggle": "Włącz subskrypcje",
+          "feedsOn": "Subskrypcje włączone",
+          "feedsOff": "Subskrypcje wyłączone"
         }
       },
       "tasks": {
