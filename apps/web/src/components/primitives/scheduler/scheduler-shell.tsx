@@ -717,6 +717,8 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
           {activeView === "list" && (
             <SchedulerListView
               events={activeEvents}
+              backgroundEvents={localizedBackgroundEvents}
+              showBackgroundEvents={settings.showBackgroundEvents}
               locale={settings.locale}
               timezone={settings.timezone}
               timeFormat={settings.timeFormat}

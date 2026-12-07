@@ -94,6 +94,8 @@ import type { CreateTaskInput } from "@/lib/validations/planning";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { usePlanningCalendarRealtime } from "./use-planning-calendar-realtime";
+import { publicHolidaysBetween } from "@/lib/planning/public-holidays";
+import type { BackgroundEvent } from "@/components/primitives/scheduler";
 
 // The scheduler draws days and times in the browser's zone, so it renders in
 // the browser only; the server sends the data and a calendar-shaped skeleton.
@@ -340,6 +342,23 @@ export function PlanningCalendarClient({
   const visibleRange = useMemo<CalendarRange>(
     () => rangeForView(navigation.view, navigation.date),
     [navigation]
+  );
+  const tHolidays = useTranslations("modules.planning.calendar.holidays");
+  // Public holidays in the shown days: computed here, no request.
+  const holidayEvents = useMemo<BackgroundEvent[]>(
+    () =>
+      publicHolidaysBetween(visibleRange.rangeStart, visibleRange.rangeEnd).map((holiday) => {
+        const start = dateOnlyToLocalDate(holiday.date);
+        return {
+          id: `holiday-${holiday.date}`,
+          title: tHolidays(holiday.key),
+          start,
+          end: addDays(start, 1),
+          color: "#f43f5e",
+          type: "holiday",
+        };
+      }),
+    [visibleRange, tHolidays]
   );
   const [knownSources, setKnownSources] = useState<CalendarSource[]>([]);
   const [unscheduledLimit, setUnscheduledLimit] = useState(DEFAULT_UNSCHEDULED_LIMIT);
@@ -1293,6 +1312,7 @@ export function PlanningCalendarClient({
           calendarSources={calendarSources}
           events={initialEvents}
           unscheduledTasks={initialUnscheduledTasks}
+          backgroundEvents={holidayEvents}
           hasMoreUnscheduled={poolData?.hasMoreUnscheduled ?? false}
           initialSettings={initialSettings}
           onSelectRealEvent={handleSelectRealEvent}

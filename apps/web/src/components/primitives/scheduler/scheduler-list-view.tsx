@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { format } from "date-fns";
-import { CalendarEvent, SchedulerLocale } from "./scheduler-types";
+import { BackgroundEvent, CalendarEvent, SchedulerLocale } from "./scheduler-types";
 import {
   formatInTimezone,
   formatEventTime,
@@ -18,6 +18,9 @@ interface SchedulerListViewProps {
   timezone: string;
   timeFormat: "12h" | "24h";
   onSelectEvent: (event: CalendarEvent) => void;
+  /** Holidays are named next to their day, and listed even when the day has nothing else. */
+  backgroundEvents?: BackgroundEvent[];
+  showBackgroundEvents?: boolean;
 }
 
 export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
@@ -26,6 +29,8 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
   timezone,
   timeFormat,
   onSelectEvent,
+  backgroundEvents = [],
+  showBackgroundEvents = true,
 }) => {
   const label = LABELS_MAP[locale];
   const todayKey = format(new Date(), "yyyy-MM-dd");
@@ -49,6 +54,21 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
     }
     groupedEvents[formattedDate].push(ev);
   });
+
+  // Holidays, by day (local midnight dates, so the local calendar day is the key).
+  const holidayByDay = new Map<string, string>();
+  if (showBackgroundEvents) {
+    for (const bg of backgroundEvents) {
+      if (bg.type !== "holiday") continue;
+      const key = format(new Date(bg.start), "yyyy-MM-dd");
+      holidayByDay.set(key, bg.title);
+      if (!groupedEvents[key]) {
+        groupedEvents[key] = [];
+        datesInsideAgenda.push(key);
+      }
+    }
+    datesInsideAgenda.sort();
+  }
 
   const categoryStyles: Record<
     string,
@@ -149,6 +169,14 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
                   {isToday && (
                     <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-[10px] font-semibold">
                       {label.today}
+                    </span>
+                  )}
+                  {holidayByDay.has(dateStr) && (
+                    <span
+                      className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:bg-rose-950/30 dark:text-rose-400"
+                      data-holiday="true"
+                    >
+                      {holidayByDay.get(dateStr)}
                     </span>
                   )}
                 </h4>

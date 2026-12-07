@@ -5164,7 +5164,23 @@
         "scopeThisHint": "Powstanie osobne zadanie na nowy dzień; reszta serii zostaje bez zmian.",
         "scopeFollowing": "To i następne",
         "scopeFollowingHint": "Seria kończy się przed tym dniem, a nowa zaczyna się od nowego dnia z tą samą regułą.",
-        "moveOccurrence": "Przesuń"
+        "moveOccurrence": "Przesuń",
+        "holidays": {
+          "newYear": "Nowy Rok",
+          "epiphany": "Trzech Króli",
+          "easter": "Wielkanoc",
+          "easterMonday": "Poniedziałek Wielkanocny",
+          "labourDay": "Święto Pracy",
+          "constitutionDay": "Święto Konstytucji 3 Maja",
+          "pentecost": "Zielone Świątki",
+          "corpusChristi": "Boże Ciało",
+          "assumption": "Wniebowzięcie NMP",
+          "allSaints": "Wszystkich Świętych",
+          "independenceDay": "Święto Niepodległości",
+          "christmasEve": "Wigilia",
+          "christmas": "Boże Narodzenie",
+          "boxingDay": "Drugi dzień świąt"
+        }
       },
       "tasks": {
         "createTask": "Utwórz zadanie",

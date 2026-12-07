@@ -5084,7 +5084,23 @@
         "scopeThisHint": "A separate task is made on the new day; the rest of the series stays as it is.",
         "scopeFollowing": "This and following",
         "scopeFollowingHint": "The series ends before this day and a new one starts on the new day with the same rule.",
-        "moveOccurrence": "Move"
+        "moveOccurrence": "Move",
+        "holidays": {
+          "newYear": "New Year's Day",
+          "epiphany": "Epiphany",
+          "easter": "Easter Sunday",
+          "easterMonday": "Easter Monday",
+          "labourDay": "Labour Day",
+          "constitutionDay": "Constitution Day",
+          "pentecost": "Pentecost",
+          "corpusChristi": "Corpus Christi",
+          "assumption": "Assumption Day",
+          "allSaints": "All Saints' Day",
+          "independenceDay": "Independence Day",
+          "christmasEve": "Christmas Eve",
+          "christmas": "Christmas Day",
+          "boxingDay": "Second Day of Christmas"
+        }
       },
       "tasks": {
         "createTask": "Create task",
