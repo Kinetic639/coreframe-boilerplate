@@ -23,6 +23,7 @@ const {
   mockLoadDashboardContextV2,
   mockGetCalendarData,
   mockUpdateTaskDueAt,
+  mockRescheduleOccurrence,
   mockUpdateTicketDueAt,
   mockUpdateCardDueAt,
   mockGetBoard,
@@ -40,6 +41,7 @@ const {
   mockLoadDashboardContextV2: vi.fn(),
   mockGetCalendarData: vi.fn(),
   mockUpdateTaskDueAt: vi.fn(),
+  mockRescheduleOccurrence: vi.fn(),
   mockUpdateTicketDueAt: vi.fn(),
   mockUpdateCardDueAt: vi.fn(),
   mockGetBoard: vi.fn(),
@@ -70,6 +72,7 @@ vi.mock("@/server/services/planning-calendar.service", () => ({
 vi.mock("@/server/services/planning-tasks.service", () => ({
   PlanningTasksService: {
     updateDueAt: mockUpdateTaskDueAt,
+    rescheduleOccurrence: mockRescheduleOccurrence,
   },
 }));
 
@@ -120,6 +123,7 @@ import {
   getPlanningCalendarDataAction,
   resetCalendarSourceColorAction,
   updateCalendarItemDueDateAction,
+  rescheduleOccurrenceAction,
   updateCalendarSourceSettingsAction,
 } from "../calendar";
 
@@ -497,3 +501,49 @@ async function claimsFromGetUser() {
     error: null,
   };
 }
+
+describe("rescheduleOccurrenceAction", () => {
+  it("requires task update permission", async () => {
+    mockLoadDashboardContextV2.mockResolvedValue(makeContext([PLANNING_READ]));
+    const result = await rescheduleOccurrenceAction({
+      sourceType: "planning_task",
+      sourceId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "this",
+    });
+    expect(result.success).toBe(false);
+    expect(mockRescheduleOccurrence).not.toHaveBeenCalled();
+  });
+
+  it("moves one occurrence of a repeating task", async () => {
+    resetAuthorizedContext([PLANNING_READ, PLANNING_TASKS_UPDATE]);
+    mockRescheduleOccurrence.mockResolvedValue({ success: true, data: { id: TASK_ID } });
+    const result = await rescheduleOccurrenceAction({
+      sourceType: "planning_task",
+      sourceId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "following",
+    });
+    expect(result.success).toBe(true);
+    expect(mockRescheduleOccurrence).toHaveBeenCalledWith(expect.anything(), expect.any(String), {
+      taskId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "following",
+    });
+  });
+
+  it("needs the board for a card", async () => {
+    resetAuthorizedContext([PLANNING_READ, PLANNING_BOARDS_UPDATE]);
+    const result = await rescheduleOccurrenceAction({
+      sourceType: "kanban_card",
+      sourceId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "this",
+    });
+    expect(result.success).toBe(false);
+  });
+});

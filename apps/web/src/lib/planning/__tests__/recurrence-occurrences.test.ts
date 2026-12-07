@@ -61,6 +61,20 @@ describe("occurrenceDays", () => {
   });
 });
 
+describe("skipped days", () => {
+  it("leaves out days the series skips", () => {
+    expect(
+      occurrenceDays(
+        { freq: "weekly", skip: ["2026-12-21"] },
+        "2026-12-07",
+        "2026-12-07",
+        "2026-12-01",
+        "2026-12-31"
+      )
+    ).toEqual(["2026-12-14", "2026-12-28"]);
+  });
+});
+
 describe("shiftIsoByDays", () => {
   it("keeps the wall-clock time across a DST change", () => {
     // 9:00 in Warsaw on 20 March (UTC+1) → 9:00 on 3 April (UTC+2).

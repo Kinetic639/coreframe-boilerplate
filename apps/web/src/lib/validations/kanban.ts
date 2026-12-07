@@ -203,6 +203,11 @@ export const kanbanRecurrenceSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional(),
+    /** Days the series leaves out (an occurrence moved on its own). */
+    skip: z
+      .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+      .max(100)
+      .optional(),
   })
   .strict();
 

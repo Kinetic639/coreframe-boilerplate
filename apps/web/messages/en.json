@@ -5076,9 +5076,15 @@
         "filterEveryone": "Everyone",
         "filterHideCompleted": "Hide completed",
         "filterClear": "Clear filters",
-        "occurrenceLocked": "This is a later occurrence of a repeating task. It becomes a task once the current one is completed; you can move it then.",
-        "occurrenceNote": "↻ A later occurrence of a repeating task. Open it to change the whole series.",
-        "recurringNote": "↻ Repeating task: the next one appears once this one is completed."
+        "occurrenceNote": "↻ A later occurrence of a repeating task. Drag it to move it or the series; open it to change the series.",
+        "recurringNote": "↻ Repeating task: the next one appears once this one is completed.",
+        "moveOccurrenceTitle": "Move a repeating task?",
+        "moveOccurrenceBody": "You are moving the occurrence from {from} to {to}.",
+        "scopeThis": "Only this occurrence",
+        "scopeThisHint": "A separate task is made on the new day; the rest of the series stays as it is.",
+        "scopeFollowing": "This and following",
+        "scopeFollowingHint": "The series ends before this day and a new one starts on the new day with the same rule.",
+        "moveOccurrence": "Move"
       },
       "tasks": {
         "createTask": "Create task",

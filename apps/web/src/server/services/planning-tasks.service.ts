@@ -1036,6 +1036,41 @@ export const PlanningTasksService = {
     }
   },
 
+  /**
+   * Moves one later occurrence of a repeating task (or card) to another day:
+   * only that occurrence (a separate task; the series skips the day) or that
+   * one and the ones after it (the series ends; a new one starts). Runs as
+   * the caller, so RLS decides. Returns the new task's id.
+   */
+  async rescheduleOccurrence(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: { taskId: string; occurrenceDay: string; newDay: string; scope: "this" | "following" }
+  ): Promise<ServiceResult<{ id: string }>> {
+    try {
+      const { data: task, error: taskError } = await supabase
+        .from("planning_tasks")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("id", input.taskId)
+        .is("deleted_at", null)
+        .maybeSingle();
+      if (taskError) return { success: false, error: taskError.message };
+      if (!task) return { success: false, error: "Task not found" };
+
+      const { data, error } = await supabase.rpc("planning_reschedule_occurrence", {
+        p_task_id: input.taskId,
+        p_occurrence: input.occurrenceDay,
+        p_new_day: input.newDay,
+        p_scope: input.scope,
+      });
+      if (error) return { success: false, error: error.message };
+      return { success: true, data: { id: data as string } };
+    } catch (e) {
+      return { success: false, error: e instanceof Error ? e.message : "Unexpected error" };
+    }
+  },
+
   async updateDueAt(
     supabase: SupabaseClient,
     orgId: string,

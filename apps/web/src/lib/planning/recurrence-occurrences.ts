@@ -97,7 +97,7 @@ export function occurrenceDays(
     const next = nextOccurrence(rule, current);
     if (!next || next <= current) break;
     if (next > rangeEnd || (rule.until && next > rule.until)) break;
-    if (next > after && next >= rangeStart) days.push(next);
+    if (next > after && next >= rangeStart && !rule.skip?.includes(next)) days.push(next);
     current = next;
   }
   return days;
