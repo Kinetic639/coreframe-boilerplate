@@ -40,6 +40,8 @@ export interface CalendarUiPrefs {
   /** Filters kept between visits. */
   mineOnly: boolean;
   hideCompleted: boolean;
+  /** The cookie names a view (someone chose one); not written back. */
+  viewRemembered?: boolean;
 }
 
 export const DEFAULT_CALENDAR_UI_PREFS: CalendarUiPrefs = {
@@ -58,6 +60,7 @@ export function parseCalendarUiPrefs(raw: string | undefined | null): CalendarUi
     const value = JSON.parse(decodeURIComponent(raw)) as Record<string, unknown>;
     return {
       view: parseCalendarView(value.v) ?? DEFAULT_CALENDAR_UI_PREFS.view,
+      viewRemembered: parseCalendarView(value.v) !== null,
       timeZone: typeof value.z === "string" && isValidTimeZone(value.z) ? value.z : null,
       showWeekends: value.w !== 0,
       showWeekNumbers: value.n !== 0,

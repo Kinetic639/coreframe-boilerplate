@@ -128,6 +128,8 @@ interface PlanningCalendarClientProps {
   initialPrefs: CalendarUiPrefs;
   /** The zone the server read the first days in (the browser's, when the cookie knows it). */
   initialTimeZone: string;
+  /** The view came from the address or was chosen before; otherwise a phone opens the agenda. */
+  initialViewChosen: boolean;
 }
 
 const CATEGORY_DOT_MAP: Record<string, string> = {
@@ -311,6 +313,7 @@ export function PlanningCalendarClient({
   initialDate,
   initialPrefs,
   initialTimeZone,
+  initialViewChosen,
 }: PlanningCalendarClientProps) {
   const locale = useLocale() as "en" | "pl";
   const t = useTranslations("modules.planning");
@@ -352,6 +355,15 @@ export function PlanningCalendarClient({
     setSchedulerTimezone(browserTimeZone());
   }, []);
   const prefsRef = useRef<CalendarUiPrefs>(initialPrefs);
+  // A phone opens on the agenda (list) unless a view was asked for or chosen before.
+  // The scheduler renders in the browser only, so this does not affect hydration.
+  const [schedulerInitialView] = useState<PlanningCalendarView>(() =>
+    !initialViewChosen &&
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 639px)").matches
+      ? "list"
+      : initialView
+  );
   const [filters, setFilters] = useState<CalendarFilters>({
     mineOnly: initialPrefs.mineOnly,
     assignee: null,
@@ -1232,7 +1244,7 @@ export function PlanningCalendarClient({
         <CalendarScheduler
           key={refreshKey}
           title={t("pages.overview.title")}
-          initialView={initialView}
+          initialView={schedulerInitialView}
           toolbarActions={toolbarActions}
           initialDate={dateOnlyToLocalDate(initialDate)}
           calendarSources={calendarSources}

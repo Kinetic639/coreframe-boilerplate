@@ -35,12 +35,19 @@ describe("calendar UI prefs", () => {
       mineOnly: true,
       hideCompleted: true,
     };
-    expect(parseCalendarUiPrefs(serializeCalendarUiPrefs(prefs))).toEqual(prefs);
+    expect(parseCalendarUiPrefs(serializeCalendarUiPrefs(prefs))).toEqual({
+      ...prefs,
+      viewRemembered: true,
+    });
   });
 
   it("drops an unknown view and an invalid zone", () => {
     const raw = encodeURIComponent(JSON.stringify({ v: "timeline", z: "Mars/Base" }));
-    expect(parseCalendarUiPrefs(raw)).toMatchObject({ view: "month", timeZone: null });
+    expect(parseCalendarUiPrefs(raw)).toMatchObject({
+      view: "month",
+      timeZone: null,
+      viewRemembered: false,
+    });
   });
 });
 

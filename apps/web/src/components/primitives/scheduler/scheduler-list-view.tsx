@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { format } from "date-fns";
 import { CalendarEvent, SchedulerLocale } from "./scheduler-types";
 import {
   formatInTimezone,
@@ -27,6 +28,8 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
   onSelectEvent,
 }) => {
   const label = LABELS_MAP[locale];
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const scrollerRef = useRef<HTMLDivElement>(null);
 
   // Group events by date.
   // 1. Sort events chronologically
@@ -96,8 +99,21 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
     high: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/40",
   };
 
+  // Opens at today (or the next day that has something), not at the start of the month.
+  const firstUpcoming = datesInsideAgenda.find((dateStr) => dateStr >= todayKey) ?? null;
+  useEffect(() => {
+    if (!firstUpcoming) return;
+    const target = scrollerRef.current?.querySelector(`[data-agenda-day="${firstUpcoming}"]`);
+    target?.scrollIntoView({ block: "start" });
+    // Only when the agenda first shows or moves to another range.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datesInsideAgenda[0]]);
+
   return (
-    <div className="flex flex-col h-full bg-background p-6 space-y-6 overflow-y-auto scrollbar-thin select-none">
+    <div
+      ref={scrollerRef}
+      className="flex flex-col h-full bg-background p-4 sm:p-6 space-y-6 overflow-y-auto scrollbar-thin select-none"
+    >
       <div className="flex items-center gap-2 pb-2 border-b border-border">
         <Calendar className="text-muted-foreground" size={18} />
         <h3 className="font-sans font-bold text-base text-foreground uppercase tracking-wider">
@@ -114,14 +130,27 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
         <div className="space-y-6 font-sans">
           {datesInsideAgenda.map((dateStr) => {
             const dayEvents = groupedEvents[dateStr];
-            const dateObj = new Date(dateStr);
+            // A yyyy-MM-dd string parses as UTC midnight; build the local day instead.
+            const [year, month, day] = dateStr.split("-").map(Number);
+            const dateObj = new Date(year, month - 1, day);
+            const isToday = dateStr === todayKey;
 
             return (
-              <div key={dateStr} className="space-y-3" id={`agenda-date-group-${dateStr}`}>
+              <div
+                key={dateStr}
+                className="space-y-3"
+                id={`agenda-date-group-${dateStr}`}
+                data-agenda-day={dateStr}
+              >
                 {/* Date header label bubble banner */}
                 <h4 className="font-sans font-bold text-xs text-primary flex items-center gap-2 pl-1 select-none">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full" />
                   <span>{formatInTimezone(dateObj, "EEEE, MMMM d, yyyy", timezone, locale)}</span>
+                  {isToday && (
+                    <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                      {label.today}
+                    </span>
+                  )}
                 </h4>
 
                 {/* List items representation */}
