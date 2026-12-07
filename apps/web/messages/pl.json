@@ -5142,7 +5142,15 @@
         "saving": "Zapisywanie...",
         "syncing": "Synchronizacja...",
         "cancel": "Anuluj",
-        "deleteEvent": "Usuń"
+        "deleteEvent": "Usuń",
+        "newTask": "Nowe zadanie",
+        "kindTask": "Zadanie",
+        "kindEvent": "Wydarzenie",
+        "time": "Godzina",
+        "atTime": "O konkretnej godzinie",
+        "moreOptions": "Więcej opcji",
+        "createTask": "Utwórz zadanie",
+        "when": "Kiedy"
       },
       "tasks": {
         "createTask": "Utwórz zadanie",

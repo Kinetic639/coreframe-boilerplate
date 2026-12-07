@@ -22,6 +22,17 @@ export const createTaskSchema = z.object({
   branch_id: z.string().uuid().nullable().optional(),
   assigned_to: z.string().uuid().nullable().optional(),
   due_at: z.string().datetime().nullable().optional(),
+  /**
+   * The due day as the person sees it (yyyy-MM-dd). Sent with due_at when the
+   * day must not be derived from the UTC moment (a task created from the calendar).
+   */
+  due_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  /** The deadline is at the time in due_at, not just on its day. */
+  due_has_time: z.boolean().optional(),
   /** Board column to put the task in; the column decides the board and the status. */
   column_id: z.string().uuid().nullable().optional(),
   /** Keep the task in the author's private inbox (ignored when column_id is set). */

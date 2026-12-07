@@ -5062,7 +5062,15 @@
         "saving": "Saving...",
         "syncing": "Syncing...",
         "cancel": "Cancel",
-        "deleteEvent": "Delete"
+        "deleteEvent": "Delete",
+        "newTask": "New task",
+        "kindTask": "Task",
+        "kindEvent": "Event",
+        "time": "Time",
+        "atTime": "At a specific time",
+        "moreOptions": "More options",
+        "createTask": "Create task",
+        "when": "When"
       },
       "tasks": {
         "createTask": "Create task",

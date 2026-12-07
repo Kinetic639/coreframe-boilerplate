@@ -6,8 +6,8 @@ import dynamic from "next/dynamic";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "react-toastify";
-import { addDays, format, differenceInCalendarDays } from "date-fns";
-import { ExternalLink, Loader2, Trash2 } from "lucide-react";
+import { addDays, format, differenceInCalendarDays, startOfDay } from "date-fns";
+import { CheckCircle2, ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,11 @@ import type {
   SchedulerSettings,
   UnscheduledTask,
 } from "@/components/primitives/scheduler";
-import { LABELS_MAP, LOCALE_MAP } from "@/components/primitives/scheduler/scheduler-utils";
+import {
+  LABELS_MAP,
+  LOCALE_MAP,
+  withTimeOfDay,
+} from "@/components/primitives/scheduler/scheduler-utils";
 import {
   createNativeCalendarEventAction,
   createNativeCalendarAction,
@@ -80,6 +84,10 @@ import {
   writeCalendarUiPrefs,
 } from "../_lib/calendar-state";
 import { CalendarSkeleton } from "./calendar-skeleton";
+import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-task-dialog";
+import { changeTaskStatusAction, createTaskAction } from "@/app/actions/planning";
+import type { CreateTaskInput } from "@/lib/validations/planning";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePlanningCalendarRealtime } from "./use-planning-calendar-realtime";
 
 // The scheduler draws days and times in the browser's zone, so it renders in
@@ -181,6 +189,13 @@ function dtoToUnscheduledTask(dto: UnscheduledItemDTO): UnscheduledTask {
     estimatedDurationMinutes: 60,
   };
 }
+
+const STATUS_LABEL_KEYS: Record<string, string> = {
+  open: "open",
+  in_progress: "inProgress",
+  completed: "completed",
+  cancelled: "cancelled",
+};
 
 function capitalize(value: string): string {
   return value.length ? value[0].toUpperCase() + value.slice(1) : value;
@@ -286,6 +301,7 @@ export function PlanningCalendarClient({
   canUpdateTasks,
   canArchiveTasks,
   canMoveTasks,
+  canCreateTasks,
   priorityConfigs,
   initialVisibleSources,
   initialView,
@@ -325,6 +341,7 @@ export function PlanningCalendarClient({
   /** Whether the open task editor saved anything (the calendar refreshes on close only then). */
   const editorChangedRef = useRef(false);
   const [nativeEventDraft, setNativeEventDraft] = useState<NativeEventDraft | null>(null);
+  const [quickTaskDraft, setQuickTaskDraft] = useState<QuickTaskDraft | null>(null);
   // Starts with the server's zone so the first render matches the server's
   // (and uses its data); switches to the browser's zone right after, if different.
   const [schedulerTimezone, setSchedulerTimezone] = useState(initialTimeZone);
@@ -938,19 +955,12 @@ export function PlanningCalendarClient({
       return;
     }
 
-    // Tasks open in the same editor as on the boards and the task list.
-    if (
-      (event.sourceType === "planning_task" || event.sourceType === "kanban_card") &&
-      event.sourceId
-    ) {
-      setEditorTaskId(event.sourceId);
-      return;
-    }
-
+    // Tasks open a short preview first (quick actions); "Open" goes to the
+    // same editor as on the boards and the task list.
     setSelectedEvent(event);
   }, []);
 
-  const handleCreateAt = useCallback(
+  const openNativeEventDraft = useCallback(
     (date: Date, endDate?: Date, allDay = true) => {
       const calendar = nativeCalendarSources[0];
       if (!calendar?.sourceId) {
@@ -969,6 +979,46 @@ export function PlanningCalendarClient({
     },
     [nativeCalendarSources, t]
   );
+
+  // A click on a day or a time slot creates a task (where allowed); the dialog
+  // can switch to a calendar event.
+  const handleCreateAt = useCallback(
+    (date: Date, endDate?: Date, allDay = true) => {
+      if (canCreateTasks) {
+        setQuickTaskDraft({ start: date, allDay });
+        return;
+      }
+      openNativeEventDraft(date, endDate, allDay);
+    },
+    [canCreateTasks, openNativeEventDraft]
+  );
+
+  const createTaskMutation = useMutation({
+    mutationFn: async (input: { task: CreateTaskInput; openEditor: boolean }) => {
+      const result = await createTaskAction(input.task);
+      if (!result.success) throw new Error(actionErrorMessage(result));
+      return result.data;
+    },
+    onSuccess: (task, input) => {
+      setQuickTaskDraft(null);
+      toast.success(tTasks("taskCreated"));
+      if (input.openEditor) setEditorTaskId(task.id);
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const completeTaskMutation = useMutation({
+    mutationFn: async (taskId: string) => {
+      const result = await changeTaskStatusAction(taskId, "completed");
+      if (!result.success) throw new Error(actionErrorMessage(result));
+    },
+    onSuccess: () => {
+      setSelectedEvent(null);
+      void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.all });
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const handleMoveRealEvent = useCallback(
     async (event: CalendarEvent, newDate: Date) => {
@@ -1089,6 +1139,39 @@ export function PlanningCalendarClient({
         ? capitalize(priority)
         : undefined;
 
+  const selectedIsTask =
+    (selectedEvent?.sourceType === "planning_task" ||
+      selectedEvent?.sourceType === "kanban_card") &&
+    Boolean(selectedEvent?.sourceId);
+  const dateFnsLocale = LOCALE_MAP[locale];
+  const formatMoment = (date: Date, allDay: boolean) =>
+    format(date, allDay ? "EEE, d MMMM" : "EEE, d MMMM · HH:mm", { locale: dateFnsLocale });
+  const selectedWhen = selectedEvent
+    ? selectedEvent.allDay
+      ? differenceInCalendarDays(selectedEvent.end, selectedEvent.start) > 0
+        ? `${formatMoment(selectedEvent.start, true)} – ${formatMoment(selectedEvent.end, true)}`
+        : formatMoment(selectedEvent.start, true)
+      : `${formatMoment(selectedEvent.start, false)}–${format(selectedEvent.end, "HH:mm")}`
+    : null;
+  const selectedDueDate =
+    selectedEvent?.displayMode === "deadline"
+      ? selectedEvent.start
+      : typeof selectedEvent?.metadata?.dueDate === "string"
+        ? dateOnlyToLocalDate(selectedEvent.metadata.dueDate)
+        : null;
+  const selectedDue = selectedDueDate
+    ? formatMoment(
+        selectedDueDate,
+        !(selectedEvent?.displayMode === "deadline" && selectedEvent.allDay === false)
+      )
+    : null;
+
+  const moveSelectedDeadline = (day: Date) => {
+    if (!selectedEvent) return;
+    void handleMoveRealEvent(selectedEvent, withTimeOfDay(startOfDay(day), selectedEvent));
+    setSelectedEvent(null);
+  };
+
   const handleVisibleRangeChange = useCallback(
     (range: { start: Date; end: Date; view: CalendarView; date: Date }) => {
       const view = parseCalendarView(range.view);
@@ -1145,9 +1228,29 @@ export function PlanningCalendarClient({
       >
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle
+              className={nativeEventDraft?.id || !canCreateTasks ? undefined : "sr-only"}
+            >
               {nativeEventDraft?.id ? t("calendar.editEvent") : t("calendar.createEvent")}
             </DialogTitle>
+            {!nativeEventDraft?.id && canCreateTasks && (
+              <Tabs
+                value="event"
+                onValueChange={(value) => {
+                  if (value !== "task" || !nativeEventDraft) return;
+                  setQuickTaskDraft({
+                    start: nativeEventDraft.start,
+                    allDay: nativeEventDraft.allDay,
+                  });
+                  setNativeEventDraft(null);
+                }}
+              >
+                <TabsList>
+                  <TabsTrigger value="task">{t("calendar.kindTask")}</TabsTrigger>
+                  <TabsTrigger value="event">{t("calendar.kindEvent")}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
           </DialogHeader>
 
           {nativeEventDraft && (
@@ -1310,6 +1413,23 @@ export function PlanningCalendarClient({
         </DialogContent>
       </Dialog>
 
+      <CalendarQuickTaskDialog
+        draft={quickTaskDraft}
+        members={members}
+        currentUserId={currentUserId}
+        canAssign={canAssign}
+        canCreateEvent={nativeCalendarSources.length > 0}
+        isSaving={createTaskMutation.isPending}
+        onClose={() => setQuickTaskDraft(null)}
+        onSwitchToEvent={(draft) => {
+          setQuickTaskDraft(null);
+          openNativeEventDraft(draft.start, undefined, draft.allDay);
+        }}
+        onCreate={(task, options) =>
+          createTaskMutation.mutate({ task, openEditor: options.openEditor })
+        }
+      />
+
       <TaskEditorDialog
         orgId={orgId}
         taskRef={editorTaskId}
@@ -1348,10 +1468,17 @@ export function PlanningCalendarClient({
               </div>
             )}
 
-            {selectedEvent && (
+            {selectedEvent && selectedEvent.displayMode === "scheduled" && (
+              <div className="text-sm">
+                <span className="text-muted-foreground">{t("calendar.when")}: </span>
+                {selectedWhen}
+              </div>
+            )}
+
+            {selectedEvent && selectedDue && (
               <div className="text-sm">
                 <span className="text-muted-foreground">{tTasks("dueDate")}: </span>
-                {format(selectedEvent.start, "PPP", { locale: LOCALE_MAP[locale] })}
+                {selectedDue}
               </div>
             )}
 
@@ -1359,7 +1486,10 @@ export function PlanningCalendarClient({
               <div className="flex flex-wrap items-center gap-2">
                 {status && (
                   <Badge variant="secondary">
-                    {tTasks("status")}: {capitalize(status)}
+                    {tTasks("status")}:{" "}
+                    {STATUS_LABEL_KEYS[status]
+                      ? tTasks(STATUS_LABEL_KEYS[status])
+                      : capitalize(status)}
                   </Badge>
                 )}
                 {priorityLabel && (
@@ -1371,15 +1501,62 @@ export function PlanningCalendarClient({
             )}
           </div>
 
-          <DialogFooter>
-            {openHref && (
+          <DialogFooter className="gap-2 sm:justify-start">
+            {selectedIsTask && selectedEvent ? (
+              <>
+                {selectedEvent.sourceType === "planning_task" &&
+                  canUpdateTasks &&
+                  status !== "completed" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={completeTaskMutation.isPending}
+                      onClick={() =>
+                        selectedEvent.sourceId &&
+                        completeTaskMutation.mutate(selectedEvent.sourceId)
+                      }
+                    >
+                      <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                      {tTasks("complete")}
+                    </Button>
+                  )}
+                {selectedEvent.displayMode === "deadline" && canUpdateTasks && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => moveSelectedDeadline(addDays(new Date(), 1))}
+                    >
+                      {tTasks("dueTomorrow")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => moveSelectedDeadline(addDays(new Date(), 7))}
+                    >
+                      {tTasks("dueNextWeek")}
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  className="sm:ml-auto"
+                  onClick={() => {
+                    setEditorTaskId(selectedEvent.sourceId ?? null);
+                    setSelectedEvent(null);
+                  }}
+                >
+                  {labels.openItem}
+                </Button>
+              </>
+            ) : openHref ? (
               <Button asChild>
                 <Link href={openHref}>
                   <ExternalLink className="mr-1.5 h-4 w-4" />
                   {labels.openItem}
                 </Link>
               </Button>
-            )}
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>
