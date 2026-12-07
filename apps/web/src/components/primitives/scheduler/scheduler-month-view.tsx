@@ -698,8 +698,12 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               })
             : [];
 
+          // Holidays are named in the day's header row; other blocks keep the tag below it.
+          const cellHoliday = cellBackgroundEvents.find((bg) => bg.type === "holiday");
+          const cellBlockingEvents = cellBackgroundEvents.filter((bg) => bg.type !== "holiday");
           const hasBackgroundBlocked = cellBackgroundEvents.length > 0;
-          const bgBlockLabel = cellBackgroundEvents[0]?.title || "";
+          const hasBlockingTag = cellBlockingEvents.length > 0;
+          const bgBlockLabel = cellBlockingEvents[0]?.title || "";
 
           // Determine if this cell is part of the current click & drag selection
           const sTime = selectionStart ? startOfDay(selectionStart).getTime() : null;
@@ -792,9 +796,18 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
                   >
                     {LABELS_MAP[locale]?.weekShort ?? "Wk"} {getISOWeek(day)}
                   </span>
-                ) : (
+                ) : cellHoliday ? null : (
                   <span className="opacity-0 group-hover:opacity-100 text-[10px] font-bold text-primary font-semibold tracking-wider transition-opacity duration-100 pointer-events-none pl-1">
                     {LABELS_MAP[locale]?.hoverAddAt || "+ Add"}
+                  </span>
+                )}
+                {cellHoliday && (
+                  <span
+                    className="pointer-events-none min-w-0 flex-1 truncate px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400"
+                    title={cellHoliday.title}
+                    data-holiday="true"
+                  >
+                    {cellHoliday.title}
                   </span>
                 )}
                 <span
@@ -819,13 +832,13 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               </div>
 
               {/* Background block thin tag indicator */}
-              {showBackgroundEvents && hasBackgroundBlocked && (
+              {showBackgroundEvents && hasBlockingTag && (
                 <div
                   className="mb-1 px-1.5 py-0.5 rounded bg-rose-100/40 dark:bg-rose-900/10 border border-rose-100/30 dark:border-rose-900/20 text-[9px] font-mono text-rose-500 font-bold truncate leading-none cursor-pointer hover:brightness-95 hover:shadow-xs transition"
                   title={bgBlockLabel}
                   onClick={(e) => {
                     e.stopPropagation();
-                    const bg = cellBackgroundEvents[0];
+                    const bg = cellBlockingEvents[0];
                     if (bg) {
                       onSelectEvent({
                         id: bg.id,

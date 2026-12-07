@@ -235,8 +235,16 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
   const overlapLayoutMap = detectAndLayoutGridEvents(displayedDayEvents);
 
   const dayBackgroundEvents = showBackgroundEvents
-    ? backgroundEvents.filter((bg) => isSameDay(currentDate, new Date(bg.start)))
+    ? backgroundEvents.filter(
+        // Holidays are named in the day header, not drawn as a block over the hours.
+        (bg) => bg.type !== "holiday" && isSameDay(currentDate, new Date(bg.start))
+      )
     : [];
+  const dayHoliday = showBackgroundEvents
+    ? backgroundEvents.find(
+        (bg) => bg.type === "holiday" && isSameDay(currentDate, new Date(bg.start))
+      )
+    : undefined;
 
   const categoryStyles: Record<
     string,
@@ -452,8 +460,16 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
             {formatInTimezone(currentDate, "EEEE", timezone, locale)}
           </span>
           <h3 className="font-extrabold text-xl text-foreground mt-1">
-            {format(currentDate, "MMMM d, yyyy")}
+            {formatInTimezone(currentDate, "d MMMM yyyy", timezone, locale)}
           </h3>
+          {dayHoliday && (
+            <span
+              className="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400"
+              data-holiday="true"
+            >
+              {dayHoliday.title}
+            </span>
+          )}
         </div>
       </div>
 

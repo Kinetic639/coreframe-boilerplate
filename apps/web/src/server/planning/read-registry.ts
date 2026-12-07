@@ -18,6 +18,7 @@ import {
   listTasksForDataViewAction,
 } from "@/app/actions/planning";
 import { getPlanningCalendarDataAction } from "@/app/actions/planning/calendar";
+import { listAbsencesAction } from "@/app/actions/planning/absences";
 
 /**
  * Planning reads served over GET (/api/planning/read/<name>).
@@ -44,6 +45,7 @@ export const planningReads = {
   taskDetail: getTaskDetailAction,
   taskQrAssignment: getQrAssignmentForTaskAction,
   calendar: getPlanningCalendarDataAction,
+  absences: listAbsencesAction,
 } as const;
 
 export type PlanningReads = typeof planningReads;

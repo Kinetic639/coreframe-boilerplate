@@ -145,6 +145,11 @@ export interface SchedulerWorkspaceProps {
   onCreateCalendar?: (name: string) => void;
   /** Extra toolbar controls from the page (filters). */
   toolbarActions?: React.ReactNode;
+  /**
+   * Draws the "team" view (people × days of a week). The view is offered only
+   * when this is given.
+   */
+  renderTeamView?: (context: SchedulerTeamViewContext) => React.ReactNode;
   /** The visible days changed; `date` is the date the view is anchored on. */
   onVisibleRangeChange?: (range: {
     start: Date;
@@ -152,6 +157,17 @@ export interface SchedulerWorkspaceProps {
     view: CalendarView;
     date: Date;
   }) => void;
+}
+
+export interface SchedulerTeamViewContext {
+  /** The days shown (a week, without weekends when they are hidden). */
+  days: Date[];
+  /** Events of the visible calendars. */
+  events: CalendarEvent[];
+  backgroundEvents: BackgroundEvent[];
+  showBackgroundEvents: boolean;
+  onSelectEvent: (event: CalendarEvent) => void;
+  onCellClick: (date: Date) => void;
 }
 
 export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
@@ -181,6 +197,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
   onCreateCalendar,
   onVisibleRangeChange,
   toolbarActions,
+  renderTeamView,
 }) => {
   const today = useToday();
   const mergedInitialSettings = useMemo<SchedulerSettings>(
@@ -271,6 +288,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
         setCurrentDate((curr) => (value === 1 ? addMonths(curr, 1) : subMonths(curr, 1)));
         break;
       case "week":
+      case "team":
         setCurrentDate((curr) => (value === 1 ? addWeeks(curr, 1) : subWeeks(curr, 1)));
         break;
       case "day":
@@ -618,6 +636,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
             }
           }}
           actions={toolbarActions}
+          hasTeamView={Boolean(renderTeamView)}
         />
 
         {/* Dynamic active calendar views mapping */}
@@ -714,9 +733,21 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
             />
           )}
 
+          {activeView === "team" &&
+            renderTeamView?.({
+              days: getWeekDays(currentDate, settings.showWeekends),
+              events: activeEvents,
+              backgroundEvents: localizedBackgroundEvents,
+              showBackgroundEvents: settings.showBackgroundEvents,
+              onSelectEvent: handleSelectEvent,
+              onCellClick: (date) => handleCellClick(date),
+            })}
+
           {activeView === "list" && (
             <SchedulerListView
               events={activeEvents}
+              backgroundEvents={localizedBackgroundEvents}
+              showBackgroundEvents={settings.showBackgroundEvents}
               locale={settings.locale}
               timezone={settings.timezone}
               timeFormat={settings.timeFormat}

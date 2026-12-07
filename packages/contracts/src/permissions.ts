@@ -248,6 +248,11 @@ export const PLANNING_BOARDS_CREATE = "planning.boards.create" as const;
 export const PLANNING_BOARDS_UPDATE = "planning.boards.update" as const;
 export const PLANNING_BOARDS_DELETE = "planning.boards.delete" as const;
 export const PLANNING_SETTINGS_MANAGE = "planning.settings.manage" as const;
+// planning.team.read        — see other people's plan and absences (calendar team view)
+// planning.absences.manage  — add, change and approve anyone's absences
+// Seeded in migration 20261217090000_planning_absences_team.sql.
+export const PLANNING_TEAM_READ = "planning.team.read" as const;
+export const PLANNING_ABSENCES_MANAGE = "planning.absences.manage" as const;
 
 // Messages (chat between employees) — every member (org_member + org_owner basic roles)
 // Seeded in migration 20261009193050_chat_foundation.sql.
@@ -436,6 +441,8 @@ export type PermissionSlug =
   | typeof PLANNING_BOARDS_UPDATE
   | typeof PLANNING_BOARDS_DELETE
   | typeof PLANNING_SETTINGS_MANAGE
+  | typeof PLANNING_TEAM_READ
+  | typeof PLANNING_ABSENCES_MANAGE
   | typeof MESSAGES_USE
   | typeof MODULE_CRM_ACCESS
   | typeof CRM_WILDCARD
@@ -580,6 +587,8 @@ export const ALL_PERMISSION_SLUGS: PermissionSlug[] = [
   PLANNING_BOARDS_UPDATE,
   PLANNING_BOARDS_DELETE,
   PLANNING_SETTINGS_MANAGE,
+  PLANNING_TEAM_READ,
+  PLANNING_ABSENCES_MANAGE,
   MODULE_CRM_ACCESS,
   CRM_WILDCARD,
   CRM_READ,

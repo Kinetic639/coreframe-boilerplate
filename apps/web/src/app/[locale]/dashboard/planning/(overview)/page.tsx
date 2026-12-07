@@ -5,6 +5,7 @@ import { getLocale } from "next-intl/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import {
+  PLANNING_ABSENCES_MANAGE,
   PLANNING_BOARDS_DELETE,
   PLANNING_BOARDS_UPDATE,
   PLANNING_READ,
@@ -12,6 +13,7 @@ import {
   PLANNING_TASKS_CREATE,
   PLANNING_TASKS_DELETE,
   PLANNING_TASKS_UPDATE,
+  PLANNING_TEAM_READ,
 } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
 import { OrgMembersService } from "@/server/services/organization.service";
@@ -142,6 +144,8 @@ export default async function PlanningOverviewPage({ searchParams }: PlanningOve
         initialDate={initial.date}
         initialPrefs={prefs}
         initialTimeZone={timeZone}
+        canSeeTeam={checkPermission(snap, PLANNING_TEAM_READ)}
+        canManageAbsences={checkPermission(snap, PLANNING_ABSENCES_MANAGE)}
         initialViewChosen={
           Boolean(parseCalendarView(firstParam(params?.[CALENDAR_VIEW_PARAM]))) ||
           Boolean(prefs.viewRemembered)

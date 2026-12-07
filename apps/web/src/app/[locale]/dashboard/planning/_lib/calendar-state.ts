@@ -17,7 +17,7 @@ const MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 export const CALENDAR_VIEW_PARAM = "widok";
 export const CALENDAR_DATE_PARAM = "data";
 
-export const CALENDAR_VIEWS = ["year", "month", "week", "day", "list"] as const;
+export const CALENDAR_VIEWS = ["year", "month", "week", "day", "list", "team"] as const;
 export type PlanningCalendarView = (typeof CALENDAR_VIEWS)[number];
 
 export const DEFAULT_UNSCHEDULED_LIMIT = 50;
@@ -134,6 +134,7 @@ export function stepCalendarDate(view: PlanningCalendarView, date: string, step:
     case "year":
       return dateToDateOnly(addYears(day, step));
     case "week":
+    case "team":
       return dateToDateOnly(addWeeks(day, step));
     case "day":
       return dateToDateOnly(addDays(day, step));
@@ -148,6 +149,8 @@ export const planningCalendarKeys = {
   range: (range: CalendarRange, timeZone: string) =>
     [...planningCalendarKeys.events(), range.rangeStart, range.rangeEnd, timeZone] as const,
   pool: () => [...planningCalendarKeys.all, "pool"] as const,
+  absences: (range: CalendarRange) =>
+    [...planningCalendarKeys.all, "absences", range.rangeStart, range.rangeEnd] as const,
   poolPage: (limit: number, search: string) =>
     [...planningCalendarKeys.pool(), limit, search] as const,
 };

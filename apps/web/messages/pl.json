@@ -5164,7 +5164,60 @@
         "scopeThisHint": "Powstanie osobne zadanie na nowy dzień; reszta serii zostaje bez zmian.",
         "scopeFollowing": "To i następne",
         "scopeFollowingHint": "Seria kończy się przed tym dniem, a nowa zaczyna się od nowego dnia z tą samą regułą.",
-        "moveOccurrence": "Przesuń"
+        "moveOccurrence": "Przesuń",
+        "holidays": {
+          "newYear": "Nowy Rok",
+          "epiphany": "Trzech Króli",
+          "easter": "Wielkanoc",
+          "easterMonday": "Poniedziałek Wielkanocny",
+          "labourDay": "Święto Pracy",
+          "constitutionDay": "Święto Konstytucji 3 Maja",
+          "pentecost": "Zielone Świątki",
+          "corpusChristi": "Boże Ciało",
+          "assumption": "Wniebowzięcie NMP",
+          "allSaints": "Wszystkich Świętych",
+          "independenceDay": "Święto Niepodległości",
+          "christmasEve": "Wigilia",
+          "christmas": "Boże Narodzenie",
+          "boxingDay": "Drugi dzień świąt"
+        },
+        "team": {
+          "person": "Osoba",
+          "unassigned": "Bez osoby",
+          "weekLoad": "{hours} / {capacity} h w tygodniu",
+          "more": "+{count} więcej",
+          "empty": "Brak osób w organizacji."
+        },
+        "absences": {
+          "add": "Nieobecność",
+          "addFor": "Dodaj nieobecność: {name}",
+          "newTitle": "Nowa nieobecność",
+          "editTitle": "Nieobecność",
+          "newHint": "Zostanie zapisana jako wniosek do zatwierdzenia.",
+          "newHintManager": "Dodana przez Ciebie jest od razu zatwierdzona.",
+          "statusApproved": "Zatwierdzona.",
+          "statusRequested": "Wniosek czeka na zatwierdzenie.",
+          "person": "Osoba",
+          "kind": "Rodzaj",
+          "from": "Od",
+          "to": "Do",
+          "note": "Notatka",
+          "delete": "Usuń",
+          "approve": "Zatwierdź",
+          "save": "Zapisz",
+          "approved": "zatwierdzony",
+          "requested": "wniosek",
+          "kinds": {
+            "vacation": "Urlop",
+            "sick": "L4",
+            "business_trip": "Delegacja",
+            "other": "Nieobecność"
+          },
+          "saveDone": "Zapisano nieobecność",
+          "approveDone": "Zatwierdzono nieobecność",
+          "deleteDone": "Usunięto nieobecność",
+          "saveFailed": "Nie udało się zapisać nieobecności. Spróbuj ponownie."
+        }
       },
       "tasks": {
         "createTask": "Utwórz zadanie",

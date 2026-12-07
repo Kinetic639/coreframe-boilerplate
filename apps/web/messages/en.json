@@ -5084,7 +5084,60 @@
         "scopeThisHint": "A separate task is made on the new day; the rest of the series stays as it is.",
         "scopeFollowing": "This and following",
         "scopeFollowingHint": "The series ends before this day and a new one starts on the new day with the same rule.",
-        "moveOccurrence": "Move"
+        "moveOccurrence": "Move",
+        "holidays": {
+          "newYear": "New Year's Day",
+          "epiphany": "Epiphany",
+          "easter": "Easter Sunday",
+          "easterMonday": "Easter Monday",
+          "labourDay": "Labour Day",
+          "constitutionDay": "Constitution Day",
+          "pentecost": "Pentecost",
+          "corpusChristi": "Corpus Christi",
+          "assumption": "Assumption Day",
+          "allSaints": "All Saints' Day",
+          "independenceDay": "Independence Day",
+          "christmasEve": "Christmas Eve",
+          "christmas": "Christmas Day",
+          "boxingDay": "Second Day of Christmas"
+        },
+        "team": {
+          "person": "Person",
+          "unassigned": "Unassigned",
+          "weekLoad": "{hours} / {capacity} h this week",
+          "more": "+{count} more",
+          "empty": "No people in the organization."
+        },
+        "absences": {
+          "add": "Absence",
+          "addFor": "Add absence: {name}",
+          "newTitle": "New absence",
+          "editTitle": "Absence",
+          "newHint": "It is saved as a request to approve.",
+          "newHintManager": "Absences you add are approved at once.",
+          "statusApproved": "Approved.",
+          "statusRequested": "The request is waiting for approval.",
+          "person": "Person",
+          "kind": "Type",
+          "from": "From",
+          "to": "To",
+          "note": "Note",
+          "delete": "Delete",
+          "approve": "Approve",
+          "save": "Save",
+          "approved": "approved",
+          "requested": "requested",
+          "kinds": {
+            "vacation": "Vacation",
+            "sick": "Sick leave",
+            "business_trip": "Business trip",
+            "other": "Absence"
+          },
+          "saveDone": "Absence saved",
+          "approveDone": "Absence approved",
+          "deleteDone": "Absence deleted",
+          "saveFailed": "The absence could not be saved. Try again."
+        }
       },
       "tasks": {
         "createTask": "Create task",

@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "react-toastify";
 import { addDays, format, differenceInCalendarDays, startOfDay } from "date-fns";
-import { CheckCircle2, ExternalLink, Loader2, Trash2 } from "lucide-react";
+import { CalendarOff, CheckCircle2, ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,6 +94,17 @@ import type { CreateTaskInput } from "@/lib/validations/planning";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { usePlanningCalendarRealtime } from "./use-planning-calendar-realtime";
+import { CalendarTeamView } from "./calendar-team-view";
+import { CalendarAbsenceDialog, type AbsenceDraft } from "./calendar-absence-dialog";
+import {
+  approveAbsenceAction,
+  deleteAbsenceAction,
+  saveAbsenceAction,
+} from "@/app/actions/planning/absences";
+import type { SaveAbsenceInput } from "@/lib/validations/planning-absences";
+import type { SchedulerTeamViewContext } from "@/components/primitives/scheduler";
+import { publicHolidaysBetween } from "@/lib/planning/public-holidays";
+import type { BackgroundEvent } from "@/components/primitives/scheduler";
 
 // The scheduler draws days and times in the browser's zone, so it renders in
 // the browser only; the server sends the data and a calendar-shaped skeleton.
@@ -132,6 +143,10 @@ interface PlanningCalendarClientProps {
   initialTimeZone: string;
   /** The view came from the address or was chosen before; otherwise a phone opens the agenda. */
   initialViewChosen: boolean;
+  /** planning.team.read: the team view (people × days) is offered. */
+  canSeeTeam?: boolean;
+  /** planning.absences.manage: adds, changes and approves anyone's absences. */
+  canManageAbsences?: boolean;
 }
 
 const CATEGORY_DOT_MAP: Record<string, string> = {
@@ -317,6 +332,8 @@ export function PlanningCalendarClient({
   initialPrefs,
   initialTimeZone,
   initialViewChosen,
+  canSeeTeam = false,
+  canManageAbsences = false,
 }: PlanningCalendarClientProps) {
   const locale = useLocale() as "en" | "pl";
   const t = useTranslations("modules.planning");
@@ -333,13 +350,32 @@ export function PlanningCalendarClient({
   const [refreshKey] = useState(0);
   const [visibleSources, setVisibleSources] =
     useState<Record<string, boolean>>(initialVisibleSources);
+  const startView: PlanningCalendarView =
+    initialView === "team" && !canSeeTeam ? "week" : initialView;
   const [navigation, setNavigation] = useState<{ view: PlanningCalendarView; date: string }>({
-    view: initialView,
+    view: startView,
     date: initialDate,
   });
   const visibleRange = useMemo<CalendarRange>(
     () => rangeForView(navigation.view, navigation.date),
     [navigation]
+  );
+  const tHolidays = useTranslations("modules.planning.calendar.holidays");
+  // Public holidays in the shown days: computed here, no request.
+  const holidayEvents = useMemo<BackgroundEvent[]>(
+    () =>
+      publicHolidaysBetween(visibleRange.rangeStart, visibleRange.rangeEnd).map((holiday) => {
+        const start = dateOnlyToLocalDate(holiday.date);
+        return {
+          id: `holiday-${holiday.date}`,
+          title: tHolidays(holiday.key),
+          start,
+          end: addDays(start, 1),
+          color: "#f43f5e",
+          type: "holiday",
+        };
+      }),
+    [visibleRange, tHolidays]
   );
   const [knownSources, setKnownSources] = useState<CalendarSource[]>([]);
   const [unscheduledLimit, setUnscheduledLimit] = useState(DEFAULT_UNSCHEDULED_LIMIT);
@@ -371,7 +407,7 @@ export function PlanningCalendarClient({
     typeof window !== "undefined" &&
     window.matchMedia("(max-width: 639px)").matches
       ? "list"
-      : initialView
+      : startView
   );
   const [filters, setFilters] = useState<CalendarFilters>({
     mineOnly: initialPrefs.mineOnly,
@@ -437,6 +473,54 @@ export function PlanningCalendarClient({
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
+  });
+
+  // Absences: read only while the team view is open.
+  const absencesQuery = useQuery({
+    queryKey: planningCalendarKeys.absences(visibleRange),
+    queryFn: async () => {
+      const result = await planningRead("absences", visibleRange);
+      if (!result.success) throw new Error("error" in result ? result.error : "Unexpected error");
+      return result.data;
+    },
+    enabled: canSeeTeam && navigation.view === "team",
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  const [absenceDraft, setAbsenceDraft] = useState<AbsenceDraft | null>(null);
+  const refreshAbsences = useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: [...planningCalendarKeys.all, "absences"],
+      }),
+    [queryClient]
+  );
+  const absenceMutation = useMutation({
+    mutationFn: async (
+      change:
+        | { type: "save"; input: SaveAbsenceInput }
+        | { type: "approve"; id: string }
+        | { type: "delete"; id: string }
+    ) => {
+      const result =
+        change.type === "save"
+          ? await saveAbsenceAction(change.input)
+          : change.type === "approve"
+            ? await approveAbsenceAction({ id: change.id })
+            : await deleteAbsenceAction({ id: change.id });
+      if (!result.success) throw new Error("error" in result ? result.error : "Unexpected error");
+      return change.type;
+    },
+    onSuccess: (type) => {
+      setAbsenceDraft(null);
+      toast.success(t(`calendar.absences.${type}Done`));
+    },
+    onError: () => {
+      toast.error(t("calendar.absences.saveFailed"));
+    },
+    onSettled: () => {
+      void refreshAbsences();
+    },
   });
 
   // Items without a date do not depend on the visible days: moving between
@@ -1252,11 +1336,48 @@ export function PlanningCalendarClient({
     [savePrefs]
   );
 
+  const absences = absencesQuery.data;
+  const renderTeamView = useCallback(
+    (context: SchedulerTeamViewContext) => (
+      <CalendarTeamView
+        context={context}
+        members={members}
+        absences={absences ?? []}
+        currentUserId={currentUserId}
+        canManageAbsences={canManageAbsences}
+        onAddAbsence={(userId, day) => setAbsenceDraft({ mode: "new", userId, startDate: day })}
+        onOpenAbsence={(absence) => setAbsenceDraft({ mode: "edit", absence })}
+      />
+    ),
+    [absences, canManageAbsences, currentUserId, members]
+  );
+
+  const isTeamView = navigation.view === "team";
   const toolbarActions = useMemo(
     () => (
-      <CalendarFiltersButton filters={filters} members={members} onChange={handleFiltersChange} />
+      <>
+        {isTeamView && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={() =>
+              setAbsenceDraft({
+                mode: "new",
+                userId: currentUserId,
+                startDate: dateToDateOnly(new Date()),
+              })
+            }
+          >
+            <CalendarOff className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{t("calendar.absences.add")}</span>
+          </Button>
+        )}
+        <CalendarFiltersButton filters={filters} members={members} onChange={handleFiltersChange} />
+      </>
     ),
-    [filters, members, handleFiltersChange]
+    [filters, members, handleFiltersChange, isTeamView, currentUserId, t]
   );
 
   const handleVisibleRangeChange = useCallback(
@@ -1289,10 +1410,12 @@ export function PlanningCalendarClient({
           title={t("pages.overview.title")}
           initialView={schedulerInitialView}
           toolbarActions={toolbarActions}
+          renderTeamView={canSeeTeam ? renderTeamView : undefined}
           initialDate={dateOnlyToLocalDate(initialDate)}
           calendarSources={calendarSources}
           events={initialEvents}
           unscheduledTasks={initialUnscheduledTasks}
+          backgroundEvents={holidayEvents}
           hasMoreUnscheduled={poolData?.hasMoreUnscheduled ?? false}
           initialSettings={initialSettings}
           onSelectRealEvent={handleSelectRealEvent}
@@ -1309,6 +1432,18 @@ export function PlanningCalendarClient({
           isLoadingMoreUnscheduled={poolQuery.isFetching && Boolean(poolData)}
         />
       </div>
+
+      <CalendarAbsenceDialog
+        draft={absenceDraft}
+        members={members}
+        currentUserId={currentUserId}
+        canManage={canManageAbsences}
+        pending={absenceMutation.isPending}
+        onOpenChange={(open) => !open && setAbsenceDraft(null)}
+        onSave={(input) => absenceMutation.mutate({ type: "save", input })}
+        onApprove={(id) => absenceMutation.mutate({ type: "approve", id })}
+        onDelete={(id) => absenceMutation.mutate({ type: "delete", id })}
+      />
 
       <Dialog
         open={Boolean(nativeEventDraft)}

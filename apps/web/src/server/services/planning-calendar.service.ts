@@ -425,6 +425,7 @@ export const PlanningCalendarService = {
             status: row.status,
             priority: row.priority,
             ticketNumber: row.ticket_number,
+            assignedTo: row.assigned_to ?? null,
           },
         });
       }
@@ -441,6 +442,7 @@ export const PlanningCalendarService = {
             status: row.status,
             priority: row.priority,
             ticketNumber: row.ticket_number,
+            assignedTo: row.assigned_to ?? null,
           },
         });
       }

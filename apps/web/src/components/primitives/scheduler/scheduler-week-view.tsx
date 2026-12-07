@@ -605,11 +605,20 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
             <div /> {/* Corner spacer for hours axis */}
             {weekDays.map((day) => {
               const isTodayDate = isToday(day);
+              const holiday = showBackgroundEvents
+                ? backgroundEvents.find(
+                    (bg) => bg.type === "holiday" && isSameDay(day, new Date(bg.start))
+                  )
+                : undefined;
               return (
                 <div
                   key={day.toString()}
                   onClick={() => onCellClick(day)}
-                  className="py-3 px-1 border-l border-border text-center flex flex-col items-center cursor-pointer hover:bg-muted/40 transition"
+                  title={holiday?.title}
+                  data-holiday={holiday ? "true" : undefined}
+                  className={`py-3 px-1 border-l border-border text-center flex flex-col items-center cursor-pointer hover:bg-muted/40 transition ${
+                    holiday ? "bg-rose-50/60 dark:bg-rose-950/20" : ""
+                  }`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
                     {formatInTimezone(day, "EEE", timezone, locale)}
@@ -623,6 +632,11 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                   >
                     {format(day, "d")}
                   </span>
+                  {holiday && (
+                    <span className="mt-1 max-w-full truncate px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                      {holiday.title}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -842,7 +856,10 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
 
               // Background event slots on this day
               const dayBackgroundEvents = showBackgroundEvents
-                ? backgroundEvents.filter((bg) => isSameDay(day, new Date(bg.start)))
+                ? backgroundEvents.filter(
+                    // Holidays are named in the day header, not drawn as a block over the hours.
+                    (bg) => bg.type !== "holiday" && isSameDay(day, new Date(bg.start))
+                  )
                 : [];
 
               return (

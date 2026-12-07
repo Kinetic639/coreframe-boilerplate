@@ -1,4 +1,5 @@
-export type CalendarView = "month" | "week" | "day" | "list" | "timeline" | "year";
+/** "team" is drawn by the page (renderTeamView): one row per person over a week. */
+export type CalendarView = "month" | "week" | "day" | "list" | "timeline" | "year" | "team";
 
 export type EventCategory = "meeting" | "task" | "workshop" | "warehouse" | "reminder" | "personal";
 
