@@ -245,3 +245,13 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.planning_calendar_feed(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.planning_calendar_feed(text) TO anon, authenticated;
+
+-- Absences (added in 20261217090000) join the change trail: who changed or
+-- approved whose leave is worth keeping.
+DO $$
+BEGIN
+  IF to_regclass('public.planning_absences') IS NOT NULL THEN
+    PERFORM audit.enable_tracking('public.planning_absences'::regclass);
+  END IF;
+END
+$$;
