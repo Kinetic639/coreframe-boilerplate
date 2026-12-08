@@ -102,6 +102,7 @@ export const TRACKED_TABLES = [
   "crm_party_roles",
   "crm_party_addresses",
   "crm_party_contacts",
+  "crm_party_bank_accounts",
   "crm_contacts",
   // planning and calendar
   "planning_tasks",
@@ -163,6 +164,8 @@ const PLATFORM = "platform-wide catalogue or setting, not organisation data";
 const LINK = "link rows written by stock postings (the postings are tracked)";
 
 export const UNTRACKED_TABLES: Record<string, string> = {
+  crm_registry_cache: "copies of public registry answers, refetched after a day",
+  crm_registry_quota: "a daily request counter",
   platform_events: OWN_LOG,
   inventory_reservation_events: OWN_LOG,
   inventory_stock_block_events: OWN_LOG,

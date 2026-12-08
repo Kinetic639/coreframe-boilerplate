@@ -6232,7 +6232,11 @@
           "crm_duplicate": "Taki wpis już istnieje.",
           "crm_in_use": "Ten rekord jest używany w innym miejscu i nie można go zmienić w ten sposób.",
           "crm_invalid": "Niektóre dane są niepoprawne. Sprawdź formularz i spróbuj ponownie.",
-          "crm_not_member": "Wybrana osoba nie jest aktywnym pracownikiem tej organizacji."
+          "crm_not_member": "Wybrana osoba nie jest aktywnym pracownikiem tej organizacji.",
+          "crm_invalid_tax_id": "Ten NIP ma błędną cyfrę kontrolną. Sprawdź, czy nie ma literówki.",
+          "crm_merge_invalid": "Tych kontrahentów nie można scalić: wybierz dwa różne, jeszcze nie scalone rekordy.",
+          "crm_registry_limit": "Dzisiejszy limit zapytań do Białej listy VAT się wyczerpał. Spróbuj jutro albo wpisz dane ręcznie.",
+          "crm_registry_unavailable": "Rejestr nie odpowiada. Spróbuj za chwilę albo wpisz dane ręcznie."
         }
       },
       "directory": {
@@ -8885,6 +8889,11 @@
           "self": "Zmieniłeś adres kontrahenta {entityLabel}",
           "default": "{actorName} zmienił adres kontrahenta {entityLabel}",
           "audit": "{actorName} zmienił adres kontrahenta {entityLabel}"
+        },
+        "merged": {
+          "self": "Scaliłeś kontrahenta {merged_party_name} z kontrahentem {entityLabel}",
+          "default": "{actorName} scalił kontrahenta {merged_party_name} z kontrahentem {entityLabel}",
+          "audit": "{actorName} scalił kontrahenta {merged_party_name} z kontrahentem {entityLabel}"
         }
       },
       "contact": {

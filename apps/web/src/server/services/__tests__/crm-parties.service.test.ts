@@ -634,6 +634,51 @@ describe("CrmPartiesService", () => {
     });
   });
 
+  it("finds duplicates, merges and saves bank accounts through database functions", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: [{ id: PARTY_ID, reason: "tax_id", similarity: 0.9 }],
+      error: null,
+    });
+
+    const duplicates = await CrmPartiesService.findDuplicates(supabase.client as never, ORG_ID, {
+      tax_id: "PL 526-104-08-28",
+      name: "Hurtownia",
+    });
+    await CrmPartiesService.merge(supabase.client as never, ORG_ID, {
+      target_id: PARTY_ID,
+      source_id: CONTACT_ID,
+    });
+    await CrmPartiesService.saveBankAccount(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      account_number: "61109010140000071219812874",
+      is_default: true,
+    });
+
+    expect(duplicates.success && duplicates.data[0].reason).toBe("tax_id");
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_find_party_duplicates", {
+      p_org: ORG_ID,
+      p_tax_id: "PL 526-104-08-28",
+      p_name: "Hurtownia",
+      p_exclude: null,
+    });
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_merge_parties", {
+      p_org: ORG_ID,
+      p_target: PARTY_ID,
+      p_source: CONTACT_ID,
+    });
+    expect(supabase.client.rpc).toHaveBeenCalledWith(
+      "crm_save_party_bank_account",
+      expect.objectContaining({
+        p_id: null,
+        p_account: expect.objectContaining({
+          account_number: "61109010140000071219812874",
+          is_default: true,
+        }),
+      })
+    );
+  });
+
   it("unlinks party contacts through a scoped soft delete", async () => {
     const supabase = createSupabaseMock();
 

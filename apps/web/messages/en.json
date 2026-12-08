@@ -6152,7 +6152,11 @@
           "crm_duplicate": "This entry already exists.",
           "crm_in_use": "This record is used elsewhere and can't be changed this way.",
           "crm_invalid": "Some details are not valid. Check the form and try again.",
-          "crm_not_member": "The selected person is not an active member of this organization."
+          "crm_not_member": "The selected person is not an active member of this organization.",
+          "crm_invalid_tax_id": "This NIP has a wrong check digit. Check it for a typo.",
+          "crm_merge_invalid": "These contractors cannot be merged: pick two different records that are not merged yet.",
+          "crm_registry_limit": "Today's limit of VAT white list lookups is used up. Try tomorrow or enter the data by hand.",
+          "crm_registry_unavailable": "The registry is not responding. Try again in a moment or enter the data by hand."
         }
       },
       "directory": {
@@ -8802,6 +8806,11 @@
           "self": "You changed an address of the contractor {entityLabel}",
           "default": "{actorName} changed an address of the contractor {entityLabel}",
           "audit": "{actorName} changed an address of the contractor {entityLabel}"
+        },
+        "merged": {
+          "self": "You merged the contractor {merged_party_name} into {entityLabel}",
+          "default": "{actorName} merged the contractor {merged_party_name} into {entityLabel}",
+          "audit": "{actorName} merged the contractor {merged_party_name} into {entityLabel}"
         }
       },
       "contact": {

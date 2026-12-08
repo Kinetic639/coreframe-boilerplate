@@ -3,6 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import type {
   CreateCrmPartyAddressInput,
+  CreateCrmPartyBankAccountInput,
+  DeleteCrmPartyBankAccountInput,
+  FindCrmPartyDuplicatesInput,
+  MergeCrmPartiesInput,
+  UpdateCrmPartyBankAccountInput,
   CreateCrmPartyContactInput,
   CreateCrmPartyInput,
   LinkCrmPartyMemberInput,
@@ -49,6 +54,34 @@ export interface CrmPartyContactLink {
   contact_job_title: string | null;
   /** Set when the person is an employee of the organization. */
   contact_linked_user_id: string | null;
+}
+
+export interface CrmPartyBankAccount {
+  id: string;
+  account_number: string;
+  bank_name: string | null;
+  currency: string | null;
+  is_default: boolean;
+  whitelist_verified_at: string | null;
+  notes: string | null;
+}
+
+export interface CrmPartyMergedFrom {
+  id: string;
+  counterparty_number: number;
+  display_name: string;
+}
+
+/** A possible duplicate: the same NIP, or a very similar name. */
+export interface CrmPartyDuplicate {
+  id: string;
+  counterparty_number: number;
+  display_name: string;
+  legal_name: string | null;
+  tax_id: string | null;
+  status: string;
+  reason: "tax_id" | "name";
+  similarity: number;
 }
 
 export interface CrmPartyAccountManager {
@@ -131,6 +164,17 @@ export interface CrmPartyDetail extends CrmPartyListRow {
   notes: string | null;
   account_manager_user_id: string | null;
   account_manager: CrmPartyAccountManager | null;
+  country_code: string;
+  default_payment_days: number | null;
+  default_currency: string | null;
+  tags: string[];
+  vat_status: "active" | "exempt" | "not_registered" | "invalid" | null;
+  vat_status_checked_at: string | null;
+  /** Set on a duplicate merged into another counterparty. */
+  merged_into_party_id: string | null;
+  /** Duplicates merged into this counterparty. */
+  merged_from: CrmPartyMergedFrom[];
+  bank_accounts: CrmPartyBankAccount[];
   contacts: CrmPartyContactLink[];
   addresses: CrmPartyAddress[];
   supplied_items: CrmPartySuppliedItem[];
@@ -184,6 +228,9 @@ type PartyRow = Omit<
   | "contacts"
   | "addresses"
   | "account_manager"
+  | "merged_from"
+  | "bank_accounts"
+  | "tags"
   | "supplied_items"
   | "recent_documents"
   | "counts"
@@ -246,6 +293,15 @@ function mapCard(row: CardRow): CrmPartyDetail {
     notes: row.notes ?? null,
     account_manager_user_id: row.account_manager_user_id ?? null,
     account_manager: row.account_manager ?? null,
+    country_code: row.country_code ?? "PL",
+    default_payment_days: row.default_payment_days ?? null,
+    default_currency: row.default_currency ?? null,
+    tags: row.tags ?? [],
+    vat_status: row.vat_status ?? null,
+    vat_status_checked_at: row.vat_status_checked_at ?? null,
+    merged_into_party_id: row.merged_into_party_id ?? null,
+    merged_from: row.merged_from ?? [],
+    bank_accounts: row.bank_accounts ?? [],
     contacts: (row.contacts ?? []).map((link) => ({
       id: link.id,
       party_id: link.party_id,
@@ -510,12 +566,17 @@ export const CrmPartiesService = {
         status: input.status,
         notes: input.notes ?? null,
         account_manager_user_id: input.account_manager_user_id ?? null,
+        country_code: input.country_code ?? "PL",
+        default_payment_days: input.default_payment_days ?? null,
+        default_currency: input.default_currency ?? null,
+        tags: input.tags ?? [],
       },
       p_roles: Array.from(new Set(input.roles)),
       // Addresses and people (existing contacts, employees, new people) are
       // saved in the same transaction as the party.
       p_addresses: input.addresses ?? [],
       p_contacts: input.contacts ?? [],
+      p_bank_accounts: input.bank_accounts ?? [],
     });
 
     if (error) return { success: false, error: error.message };
@@ -785,6 +846,84 @@ export const CrmPartiesService = {
         contact_id: row.contact_id ?? null,
       })),
     };
+  },
+
+  async saveBankAccount(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: CreateCrmPartyBankAccountInput | UpdateCrmPartyBankAccountInput
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    // One default account per party, in the same transaction.
+    const { error } = await supabase.rpc("crm_save_party_bank_account", {
+      p_org: orgId,
+      p_party: input.party_id,
+      p_id: "bank_account_id" in input ? input.bank_account_id : null,
+      p_account: {
+        account_number: input.account_number,
+        bank_name: input.bank_name ?? null,
+        currency: input.currency ?? null,
+        is_default: input.is_default,
+        notes: input.notes ?? null,
+        whitelist_verified_at: input.whitelist_verified_at ?? null,
+      },
+    });
+
+    if (error) return { success: false, error: error.message };
+    return CrmPartiesService.getDetail(supabase, orgId, input.party_id);
+  },
+
+  async deleteBankAccount(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: DeleteCrmPartyBankAccountInput
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    const { error } = await supabase
+      .from("crm_party_bank_accounts")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("organization_id", orgId)
+      .eq("party_id", input.party_id)
+      .eq("id", input.bank_account_id)
+      .is("deleted_at", null);
+
+    if (error) return { success: false, error: error.message };
+    return CrmPartiesService.getDetail(supabase, orgId, input.party_id);
+  },
+
+  /** Counterparties with the same NIP or a very similar name (not merged ones). */
+  async findDuplicates(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: FindCrmPartyDuplicatesInput
+  ): Promise<ServiceResult<CrmPartyDuplicate[]>> {
+    const { data, error } = await supabase.rpc("crm_find_party_duplicates", {
+      p_org: orgId,
+      p_tax_id: input.tax_id ?? null,
+      p_name: input.name ?? null,
+      p_exclude: input.exclude_id ?? null,
+    });
+
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: (data ?? []) as CrmPartyDuplicate[] };
+  },
+
+  /**
+   * Merges a duplicate into the target: roles, people, addresses, bank
+   * accounts and supplied products move over; the duplicate is archived and
+   * its documents show on the target's card.
+   */
+  async merge(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: MergeCrmPartiesInput
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    const { error } = await supabase.rpc("crm_merge_parties", {
+      p_org: orgId,
+      p_target: input.target_id,
+      p_source: input.source_id,
+    });
+
+    if (error) return { success: false, error: error.message };
+    return CrmPartiesService.getDetail(supabase, orgId, input.target_id);
   },
 
   async deleteAddress(
