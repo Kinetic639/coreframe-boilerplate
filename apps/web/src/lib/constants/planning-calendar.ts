@@ -15,3 +15,6 @@ export const NATIVE_CALENDAR_DEFAULT_COLOR = "#14b8a6";
 
 export const NATIVE_CALENDAR_KEY_PREFIX = "native:";
 export const KANBAN_CALENDAR_KEY_PREFIX = "source:kanban-board:";
+
+/** How long a deadline with a time is drawn in the calendar (minutes). */
+export const TIMED_DEADLINE_MINUTES = 30;

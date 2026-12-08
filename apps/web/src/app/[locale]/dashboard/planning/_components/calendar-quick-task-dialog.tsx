@@ -24,6 +24,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TASK_PRIORITIES } from "@/lib/validations/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
+import { taskDueFields } from "@/lib/planning/task-due";
 
 export interface QuickTaskDraft {
   /** The day (and, unless allDay, the time) that was clicked. */
@@ -39,27 +40,8 @@ interface Member {
 
 type Priority = (typeof TASK_PRIORITIES)[number];
 
-/** What a task created from the calendar sends: the day as seen here, plus the moment. */
-export function quickTaskDueFields(
-  date: string,
-  time: string | null
-): Pick<CreateTaskInput, "due_at" | "due_date" | "due_has_time"> {
-  const [year, month, day] = date.split("-").map(Number);
-  if (time) {
-    const [hour, minute] = time.split(":").map(Number);
-    return {
-      due_at: new Date(year, month - 1, day, hour, minute).toISOString(),
-      due_date: date,
-      due_has_time: true,
-    };
-  }
-  // A plain deadline is stored at noon of that day, like the calendar's other date writes.
-  return {
-    due_at: new Date(year, month - 1, day, 12, 0).toISOString(),
-    due_date: date,
-    due_has_time: false,
-  };
-}
+/** What a task created from the calendar sends (shared with the full task form). */
+export const quickTaskDueFields = taskDueFields;
 
 interface CalendarQuickTaskDialogProps {
   draft: QuickTaskDraft | null;
@@ -71,13 +53,24 @@ interface CalendarQuickTaskDialogProps {
   isSaving: boolean;
   onClose: () => void;
   onSwitchToEvent: (draft: QuickTaskDraft) => void;
-  onCreate: (input: CreateTaskInput, options: { openEditor: boolean }) => void;
+  onCreate: (input: CreateTaskInput) => void;
+  /** Opens the full task form with what was typed here; nothing is saved yet. */
+  onMoreOptions: (prefill: QuickTaskPrefill) => void;
+}
+
+/** What the quick window hands to the full task form. */
+export interface QuickTaskPrefill {
+  title: string;
+  date: string;
+  time: string | null;
+  assignee: string | null;
+  priority: Priority;
 }
 
 /**
  * Creating a task straight from a day or a time slot in the calendar: a title,
- * the day (and time), who does it and the priority. "More options" creates it
- * and opens the full task editor.
+ * the day (and time), who does it and the priority. "More options" opens the
+ * same full form as the task list, filled in with what was typed here.
  */
 export function CalendarQuickTaskDialog({
   draft,
@@ -89,6 +82,7 @@ export function CalendarQuickTaskDialog({
   onClose,
   onSwitchToEvent,
   onCreate,
+  onMoreOptions,
 }: CalendarQuickTaskDialogProps) {
   const t = useTranslations("modules.planning.calendar");
   const tTasks = useTranslations("modules.planning.tasks");
@@ -111,17 +105,14 @@ export function CalendarQuickTaskDialog({
 
   const canSubmit = Boolean(title.trim() && date) && !isSaving;
 
-  const submit = (openEditor: boolean) => {
+  const submit = () => {
     if (!canSubmit) return;
-    onCreate(
-      {
-        title: title.trim(),
-        priority,
-        assigned_to: assignee === "none" ? null : assignee,
-        ...quickTaskDueFields(date, hasTime ? time : null),
-      },
-      { openEditor }
-    );
+    onCreate({
+      title: title.trim(),
+      priority,
+      assigned_to: assignee === "none" ? null : assignee,
+      ...quickTaskDueFields(date, hasTime ? time : null),
+    });
   };
 
   const people = canAssign ? members : members.filter((m) => m.user_id === currentUserId);
@@ -146,7 +137,7 @@ export function CalendarQuickTaskDialog({
           className="grid gap-4 py-1"
           onSubmit={(event) => {
             event.preventDefault();
-            submit(false);
+            submit();
           }}
         >
           <div className="grid gap-2">
@@ -228,8 +219,16 @@ export function CalendarQuickTaskDialog({
             <Button
               type="button"
               variant="ghost"
-              disabled={!canSubmit}
-              onClick={() => submit(true)}
+              disabled={isSaving}
+              onClick={() =>
+                onMoreOptions({
+                  title: title.trim(),
+                  date,
+                  time: date && hasTime ? time : null,
+                  assignee: assignee === "none" ? null : assignee,
+                  priority,
+                })
+              }
             >
               {t("moreOptions")}
             </Button>

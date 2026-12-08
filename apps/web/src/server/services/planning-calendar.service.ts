@@ -42,6 +42,7 @@ import {
   INVITATIONS_SOURCE_ID,
   PURCHASE_DELIVERIES_DEFAULT_COLOR,
   PURCHASE_DELIVERIES_SOURCE_ID,
+  TIMED_DEADLINE_MINUTES,
 } from "@/lib/constants/planning-calendar";
 import {
   kanbanCalendarSourceId,
@@ -95,7 +96,6 @@ function systemSource(input: {
 }
 
 /** How long a due time is drawn in the time grid (it is a moment, not a block of work). */
-const TIMED_DEADLINE_MINUTES = 30;
 
 export function taskOrCardScheduleFields(row: {
   due_at?: string | null;

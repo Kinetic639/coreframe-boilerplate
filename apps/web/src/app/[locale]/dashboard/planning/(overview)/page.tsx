@@ -121,6 +121,11 @@ export default async function PlanningOverviewPage({ searchParams }: PlanningOve
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <PlanningCalendarClient
+        branches={context.app.accessibleBranches.map((branch) => ({
+          id: branch.id,
+          name: branch.name,
+        }))}
+        activeBranchId={context.app.activeBranchId}
         orgId={orgId}
         members={members}
         currentUserId={userId}

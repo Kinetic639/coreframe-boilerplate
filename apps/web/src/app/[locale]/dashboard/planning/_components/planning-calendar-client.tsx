@@ -82,6 +82,7 @@ import {
   type PlanningCalendarView,
   eventsQueryInput,
   isPoolQueryKey,
+  calendarDataQueries,
   parseCalendarView,
   planningCalendarKeys,
   poolQueryInput,
@@ -102,7 +103,13 @@ import { formatConflictTime } from "../_lib/resource-conflicts";
 import { RESOURCE_CONFLICT_ERROR, type ResourceConflict } from "@/lib/types/planning-resources";
 import { CalendarSkeleton } from "./calendar-skeleton";
 import { CalendarFiltersButton } from "./calendar-filters";
-import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-task-dialog";
+import {
+  CalendarQuickTaskDialog,
+  type QuickTaskDraft,
+  type QuickTaskPrefill,
+} from "./calendar-quick-task-dialog";
+import { PlanningTaskCreateDialog } from "../tasks/_components/planning-task-create-dialog";
+import { newTaskCalendarEvent } from "../_lib/new-task-event";
 import { changeTaskStatusAction, createTaskAction } from "@/app/actions/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -147,6 +154,9 @@ interface PlanningCalendarClientProps {
   /** Can move a board task between its columns. */
   canMoveTasks: boolean;
   canCreateTasks: boolean;
+  /** Branches a new task can belong to (the full task form's scope field). */
+  branches: { id: string; name: string }[];
+  activeBranchId: string | null;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
   initialVisibleSources: Record<string, boolean>;
   /** The view and date to open on (from the address or the cookie). */
@@ -396,6 +406,8 @@ export function PlanningCalendarClient({
   canArchiveTasks,
   canMoveTasks,
   canCreateTasks,
+  branches,
+  activeBranchId,
   priorityConfigs,
   initialVisibleSources,
   initialView,
@@ -459,6 +471,8 @@ export function PlanningCalendarClient({
   const editorChangedRef = useRef(false);
   const [nativeEventDraft, setNativeEventDraft] = useState<NativeEventDraft | null>(null);
   const [quickTaskDraft, setQuickTaskDraft] = useState<QuickTaskDraft | null>(null);
+  /** The full task form, opened from the quick window with what was typed there. */
+  const [fullTaskPrefill, setFullTaskPrefill] = useState<QuickTaskPrefill | null>(null);
   /** A later occurrence dropped on another day, waiting for "only this" or "this and following". */
   const [occurrenceMove, setOccurrenceMove] = useState<{
     event: CalendarEvent;
@@ -730,10 +744,8 @@ export function PlanningCalendarClient({
       if (!result.success) throw new Error(actionErrorMessage(result));
     },
     onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: planningCalendarKeys.all });
-      const snapshots = queryClient.getQueriesData<PlanningCalendarData>({
-        queryKey: planningCalendarKeys.all,
-      });
+      await queryClient.cancelQueries(calendarDataQueries);
+      const snapshots = queryClient.getQueriesData<PlanningCalendarData>(calendarDataQueries);
       const sourceEvent = snapshots
         .flatMap(([, data]) => data?.events ?? [])
         .find((event) => event.id === input.eventId);
@@ -840,10 +852,8 @@ export function PlanningCalendarClient({
       if (!result.success) throw actionError(result);
     },
     onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: planningCalendarKeys.all });
-      const snapshots = queryClient.getQueriesData<PlanningCalendarData>({
-        queryKey: planningCalendarKeys.all,
-      });
+      await queryClient.cancelQueries(calendarDataQueries);
+      const snapshots = queryClient.getQueriesData<PlanningCalendarData>(calendarDataQueries);
       const sourceEvent = snapshots
         .flatMap(([, data]) => data?.events ?? [])
         .find((event) => event.id === input.eventId);
@@ -933,10 +943,8 @@ export function PlanningCalendarClient({
       return result.data;
     },
     onMutate: async (draft) => {
-      await queryClient.cancelQueries({ queryKey: planningCalendarKeys.all });
-      const snapshots = queryClient.getQueriesData<PlanningCalendarData>({
-        queryKey: planningCalendarKeys.all,
-      });
+      await queryClient.cancelQueries(calendarDataQueries);
+      const snapshots = queryClient.getQueriesData<PlanningCalendarData>(calendarDataQueries);
       const source = calendarSources.find(
         (calendarSource) =>
           calendarSource.sourceType === "native_calendar" &&
@@ -994,18 +1002,15 @@ export function PlanningCalendarClient({
           },
         };
 
-        queryClient.setQueriesData<PlanningCalendarData>(
-          { queryKey: planningCalendarKeys.all },
-          (current) => {
-            if (!current) return current;
-            return {
-              ...current,
-              events: current.events.map((event) =>
-                event.id === context.optimisticEvent?.id ? realEvent : event
-              ),
-            };
-          }
-        );
+        queryClient.setQueriesData<PlanningCalendarData>(calendarDataQueries, (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            events: current.events.map((event) =>
+              event.id === context.optimisticEvent?.id ? realEvent : event
+            ),
+          };
+        });
       }
       void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
@@ -1029,22 +1034,17 @@ export function PlanningCalendarClient({
       if (!result.success) throw new Error(actionErrorMessage(result));
     },
     onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: planningCalendarKeys.all });
-      const snapshots = queryClient.getQueriesData<PlanningCalendarData>({
-        queryKey: planningCalendarKeys.all,
-      });
+      await queryClient.cancelQueries(calendarDataQueries);
+      const snapshots = queryClient.getQueriesData<PlanningCalendarData>(calendarDataQueries);
       const eventId = `native_event:${input.id}`;
 
-      queryClient.setQueriesData<PlanningCalendarData>(
-        { queryKey: planningCalendarKeys.all },
-        (current) => {
-          if (!current) return current;
-          return {
-            ...current,
-            events: current.events.filter((event) => event.id !== eventId),
-          };
-        }
-      );
+      queryClient.setQueriesData<PlanningCalendarData>(calendarDataQueries, (current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          events: current.events.filter((event) => event.id !== eventId),
+        };
+      });
 
       setNativeEventDraft(null);
       setSelectedEvent(null);
@@ -1146,23 +1146,20 @@ export function PlanningCalendarClient({
         const defaultColor =
           knownSources.find((source) => source.id === sourceId)?.defaultColor ?? "#6366f1";
         const nextColor = settings.color ?? defaultColor;
-        queryClient.setQueriesData<PlanningCalendarData>(
-          { queryKey: planningCalendarKeys.all },
-          (current) => {
-            if (!current) return current;
-            return {
-              ...current,
-              sources: current.sources.map((source) =>
-                source.id === sourceId
-                  ? { ...source, color: settings.color ?? source.defaultColor }
-                  : source
-              ),
-              events: current.events.map((event) =>
-                event.calendarSourceId === sourceId ? { ...event, color: nextColor } : event
-              ),
-            };
-          }
-        );
+        queryClient.setQueriesData<PlanningCalendarData>(calendarDataQueries, (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            sources: current.sources.map((source) =>
+              source.id === sourceId
+                ? { ...source, color: settings.color ?? source.defaultColor }
+                : source
+            ),
+            events: current.events.map((event) =>
+              event.calendarSourceId === sourceId ? { ...event, color: nextColor } : event
+            ),
+          };
+        });
       }
 
       const action =
@@ -1264,19 +1261,75 @@ export function PlanningCalendarClient({
     [canCreateTasks, openNativeEventDraft]
   );
 
+  /**
+   * Puts a task event into every cached range it falls in (replacing `replaceId`
+   * if given), so a new task shows at once instead of after the next load.
+   */
+  const putTaskEvent = useCallback(
+    (event: CalendarEventDTO, replaceId?: string) => {
+      for (const [queryKey, data] of queryClient.getQueriesData<PlanningCalendarData>(
+        calendarDataQueries
+      )) {
+        if (!data || isPoolQueryKey(queryKey)) continue;
+        const range = rangeFromQueryKey(queryKey);
+        const others = data.events.filter(
+          (current) => current.id !== event.id && current.id !== replaceId
+        );
+        const keep = range ? calendarEventDTOIntersectsRange(event, range) : true;
+        queryClient.setQueryData<PlanningCalendarData>(queryKey, {
+          ...data,
+          events: keep ? [...others, event] : others,
+        });
+      }
+    },
+    [queryClient]
+  );
+
+  const tasksSource = useMemo(
+    () => calendarSources.find((source) => source.id === PLANNING_TASKS_SOURCE_ID) ?? null,
+    [calendarSources]
+  );
+
   const createTaskMutation = useMutation({
-    mutationFn: async (input: { task: CreateTaskInput; openEditor: boolean }) => {
-      const result = await createTaskAction(input.task);
+    mutationFn: async (task: CreateTaskInput) => {
+      const result = await createTaskAction(task);
       if (!result.success) throw new Error(actionErrorMessage(result));
       return result.data;
     },
-    onSuccess: (task, input) => {
+    onMutate: async (input) => {
+      await queryClient.cancelQueries(calendarDataQueries);
+      const snapshots = queryClient.getQueriesData<PlanningCalendarData>(calendarDataQueries);
+      const optimisticId = `optimistic-${crypto.randomUUID()}`;
+      const event = tasksSource
+        ? newTaskCalendarEvent(
+            { ...input, title: input.title ?? "", id: optimisticId },
+            tasksSource,
+            true
+          )
+        : null;
+      if (event) putTaskEvent(event);
+      // The window closes at once: the task is already on the calendar.
       setQuickTaskDraft(null);
+      return { snapshots, optimisticEventId: event?.id };
+    },
+    onSuccess: (task, input, context) => {
       toast.success(tTasks("taskCreated"));
-      if (input.openEditor) setEditorTaskId(task.id);
+      const event = tasksSource
+        ? newTaskCalendarEvent(
+            { ...input, title: task.title, id: task.id, task_number: task.task_number },
+            tasksSource,
+            false
+          )
+        : null;
+      if (event) putTaskEvent(event, context?.optimisticEventId);
       void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, _input, context) => {
+      for (const [queryKey, data] of context?.snapshots ?? []) {
+        queryClient.setQueryData(queryKey, data);
+      }
+      toast.error(error.message);
+    },
   });
 
   const rescheduleOccurrenceMutation = useMutation({
@@ -2008,10 +2061,49 @@ export function PlanningCalendarClient({
           setQuickTaskDraft(null);
           openNativeEventDraft(draft.start, undefined, draft.allDay);
         }}
-        onCreate={(task, options) =>
-          createTaskMutation.mutate({ task, openEditor: options.openEditor })
-        }
+        onCreate={(task) => createTaskMutation.mutate(task)}
+        onMoreOptions={(prefill) => {
+          setQuickTaskDraft(null);
+          setFullTaskPrefill(prefill);
+        }}
       />
+
+      {canCreateTasks && (
+        <PlanningTaskCreateDialog
+          open={fullTaskPrefill !== null}
+          onOpenChange={(open) => !open && setFullTaskPrefill(null)}
+          members={members}
+          branches={branches}
+          activeBranchId={activeBranchId}
+          currentUserId={currentUserId}
+          canAssign={canAssign}
+          priorityConfigs={priorityConfigs}
+          initialDueAt={fullTaskPrefill?.date}
+          initialDueTime={fullTaskPrefill?.time}
+          initialTitle={fullTaskPrefill?.title}
+          initialAssignee={fullTaskPrefill?.assignee}
+          initialPriority={fullTaskPrefill?.priority}
+          onCreated={(task, due) => {
+            const event = tasksSource
+              ? newTaskCalendarEvent(
+                  {
+                    id: task.id,
+                    title: task.title,
+                    priority: task.priority,
+                    assigned_to: task.assigned_to,
+                    task_number: task.task_number,
+                    due_at: task.due_at,
+                    ...due,
+                  },
+                  tasksSource,
+                  false
+                )
+              : null;
+            if (event) putTaskEvent(event);
+            void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
+          }}
+        />
+      )}
 
       <TaskEditorDialog
         orgId={orgId}

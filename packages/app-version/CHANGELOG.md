@@ -1,5 +1,17 @@
 # @repo/app-version
 
+## 1.13.1 (2026-12-08)
+
+### Poprawki
+
+- Kalendarz: dodawanie, zmiana i usuwanie wydarzeń nie pokazuje już błędu „Cannot read properties of undefined”. Nowe zadanie pojawia się w kalendarzu od razu po kliknięciu „Utwórz”, zarówno z szybkiego okna, jak i z pełnego formularza, bez czekania na ponowne wczytanie.
+
+## 1.13.0 (2026-12-08)
+
+### Nowe funkcje
+
+- Jeden formularz nowego zadania w całej aplikacji. W kalendarzu „Więcej opcji” otwiera pełny formularz z wpisanym tytułem, dniem, godziną, osobą i priorytetem, a zadanie nie zapisuje się już przed otwarciem formularza. Menu „+” w nagłówku (Zadanie i Karta na tablicy) używa tego samego pełnego formularza, z opisem, załącznikami, zakresem i wyborem tablicy oraz kolumny. Na tablicy szybkie dodawanie karty ma przycisk „Więcej opcji”, który otwiera pełny formularz z wybraną tablicą i kolumną. Pełny formularz pozwala też ustawić termin o konkretnej godzinie, a termin bez godziny nie przesuwa się na inny dzień w innej strefie czasowej.
+
 ## 1.12.0 (2026-12-08)
 
 ### Nowe funkcje
