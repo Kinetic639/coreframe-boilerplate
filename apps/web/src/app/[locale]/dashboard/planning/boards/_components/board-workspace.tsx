@@ -26,6 +26,7 @@ import { boardBackground } from "./board-colors";
 import { InboxColorPicker } from "./board-color-picker";
 import "./board-on-color.css";
 import { usePermissions } from "@/hooks/v2/use-permissions";
+import { TaskAudienceLine } from "@/components/planning/task-destination/task-destination-field";
 import { PLANNING_TASKS_CREATE } from "@/lib/constants/permissions";
 import {
   TaskCreateLauncher,
@@ -125,7 +126,7 @@ export function BoardWorkspace({
   const t = useTranslations("modules.planning");
   const queryClient = useQueryClient();
   const actions = useBoardActions(orgId, board?.id ?? null);
-  const { people, currentUserId, canAssign } = useBoardSharing();
+  const { people, currentUserId, canAssign, branches } = useBoardSharing();
   const [archiveOpen, setArchiveOpen] = useState(false);
   /** The column where a card is being added, and whether at its top. */
   const [composer, setComposer] = useState<{ columnId: string; atTop: boolean } | null>(null);
@@ -290,11 +291,25 @@ export function BoardWorkspace({
   const [fullTaskRequest, setFullTaskRequest] = useState<TaskCreateRequest | null>(null);
   const closeFullTask = useCallback(() => setFullTaskRequest(null), []);
   const { can } = usePermissions();
+  // Who sees a card added here: the board's own visibility.
+  const cardAudience = board ? (
+    <TaskAudienceLine
+      state={{
+        destination: { kind: "board", boardId: board.id, columnId: null },
+        board,
+      }}
+      branches={branches}
+      activeBranchId={null}
+    />
+  ) : null;
   const canCreateTasks = can(PLANNING_TASKS_CREATE);
   const openFullTask = useCallback(
     (columnId: string, title: string) => {
       setComposer(null);
-      setFullTaskRequest({ placement: "board", boardId, columnId, title });
+      setFullTaskRequest({
+        destination: boardId ? { kind: "board", boardId, columnId } : null,
+        title,
+      });
     },
     [boardId]
   );
@@ -611,6 +626,7 @@ export function BoardWorkspace({
               actions={actions}
               onClose={closeComposer}
               onMoreOptions={canCreateTasks ? (title) => openFullTask(column.id, title) : undefined}
+              audience={cardAudience}
             />
           ) : null
         }
@@ -623,6 +639,7 @@ export function BoardWorkspace({
               actions={actions}
               onClose={closeComposer}
               onMoreOptions={canCreateTasks ? (title) => openFullTask(column.id, title) : undefined}
+              audience={cardAudience}
             />
           ) : (
             <AddCardButton onClick={() => setComposer({ columnId: column.id, atTop: false })} />

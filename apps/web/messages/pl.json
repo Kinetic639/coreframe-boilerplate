@@ -5353,9 +5353,7 @@
         "dueDate": "Termin",
         "dueAtTime": "O konkretnej godzinie",
         "dueTime": "Godzina terminu",
-        "scope": "Zakres zadania",
         "organizationScope": "Cała organizacja",
-        "scopeHelp": "Zadania organizacji są wspólne dla wszystkich oddziałów. Zadania oddziału są widoczne tylko wtedy, gdy ten oddział jest aktywny.",
         "due": "Termin",
         "updated": "Zaktualizowano",
         "id": "ID",
@@ -5442,12 +5440,9 @@
         "waitingForFiles": "{count, plural, =0 {Tworzenie…} one {Kończę wysyłanie zdjęcia…} other {Kończę wysyłanie zdjęć (#)…}}",
         "attachmentsUploadFailed": "Zadanie utworzone, ale części plików nie udało się dodać.",
         "placement": {
-          "label": "Gdzie dodać zadanie",
           "list": "Lista zadań",
           "inbox": "Skrzynka",
           "board": "Tablica",
-          "listHelp": "Zadanie będzie tylko na liście zadań, bez miejsca na tablicy.",
-          "inboxHelp": "Zadanie trafi do Twojej skrzynki odbiorczej na tablicach. Widzisz je tylko Ty, dopóki nie przeniesiesz go na tablicę.",
           "column": "Kolumna",
           "chooseBoard": "Wybierz tablicę",
           "chooseColumn": "Wybierz tablicę i kolumnę",
@@ -5455,7 +5450,35 @@
           "noBoards": "Brak tablic, do których możesz dodawać"
         },
         "uploadingFiles": "{count, plural, one {Wysyłanie # pliku…} other {Wysyłanie # plików…}}",
-        "filesUploaded": "{count, plural, one {Plik dodany do zadania.} few {Pliki dodane do zadania.} other {Pliki dodane do zadania.}}"
+        "filesUploaded": "{count, plural, one {Plik dodany do zadania.} few {Pliki dodane do zadania.} other {Pliki dodane do zadania.}}",
+        "destination": {
+          "label": "Dodaj do",
+          "groupMe": "Tylko dla mnie",
+          "groupList": "Lista zadań",
+          "groupBoards": "Tablice",
+          "inbox": "Moja skrzynka",
+          "listBranch": "Oddział {branch}",
+          "listOrganization": "Cała organizacja",
+          "column": "Kolumna",
+          "loadingBoards": "Wczytywanie tablic…",
+          "loadingColumns": "Wczytywanie…",
+          "noBoards": "Brak tablic, do których możesz dodawać",
+          "chooseColumn": "Wybierz kolumnę",
+          "boardVisibility": {
+            "private": "prywatna",
+            "branch": "oddział",
+            "organization": "organizacja"
+          },
+          "audience": {
+            "inbox": "Widzisz tylko Ty",
+            "branch": "Widzą osoby z dostępem do zadań w oddziale {branch}",
+            "organization": "Widzą wszyscy w organizacji z dostępem do zadań",
+            "boardPrivate": "Widzisz Ty i osoby dodane do tablicy „{board}”",
+            "boardBranch": "Widzą osoby z oddziału {branch} i osoby dodane do tablicy „{board}”",
+            "boardOrganization": "Widzą wszyscy w organizacji z dostępem do tablicy „{board}”"
+          },
+          "inboxAssigneeWarning": "{name} nie zobaczy zadania w Twojej skrzynce. Wybierz listę lub tablicę."
+        }
       },
       "boards": {
         "newBoard": "Nowa tablica",

@@ -5273,9 +5273,7 @@
         "dueDate": "Due date",
         "dueAtTime": "At a specific time",
         "dueTime": "Due time",
-        "scope": "Task scope",
         "organizationScope": "Entire organization",
-        "scopeHelp": "Organization tasks are shared across all branches. Branch tasks are visible only while that branch is active.",
         "due": "Due",
         "updated": "Updated",
         "id": "ID",
@@ -5362,12 +5360,9 @@
         "waitingForFiles": "{count, plural, =0 {Creating…} one {Finishing photo upload…} other {Finishing photo uploads (#)…}}",
         "attachmentsUploadFailed": "The task was created, but some files could not be added.",
         "placement": {
-          "label": "Where to add the task",
           "list": "Task list",
           "inbox": "Inbox",
           "board": "Board",
-          "listHelp": "The task is only in the task list, with no place on a board.",
-          "inboxHelp": "The task goes to your inbox on the boards. Only you see it until you move it onto a board.",
           "column": "Column",
           "chooseBoard": "Choose a board",
           "chooseColumn": "Choose a board and a column",
@@ -5375,7 +5370,35 @@
           "noBoards": "No boards you can add to"
         },
         "uploadingFiles": "{count, plural, one {Uploading # file…} other {Uploading # files…}}",
-        "filesUploaded": "{count, plural, one {File added to the task.} other {Files added to the task.}}"
+        "filesUploaded": "{count, plural, one {File added to the task.} other {Files added to the task.}}",
+        "destination": {
+          "label": "Add to",
+          "groupMe": "Only me",
+          "groupList": "Task list",
+          "groupBoards": "Boards",
+          "inbox": "My inbox",
+          "listBranch": "Branch {branch}",
+          "listOrganization": "Whole organization",
+          "column": "Column",
+          "loadingBoards": "Loading boards…",
+          "loadingColumns": "Loading…",
+          "noBoards": "No boards you can add to",
+          "chooseColumn": "Choose a column",
+          "boardVisibility": {
+            "private": "private",
+            "branch": "branch",
+            "organization": "organization"
+          },
+          "audience": {
+            "inbox": "Only you can see it",
+            "branch": "Visible to people with task access in branch {branch}",
+            "organization": "Visible to everyone in the organization with task access",
+            "boardPrivate": "Visible to you and people added to the board “{board}”",
+            "boardBranch": "Visible to people in branch {branch} and people added to the board “{board}”",
+            "boardOrganization": "Visible to everyone in the organization with access to the board “{board}”"
+          },
+          "inboxAssigneeWarning": "{name} won't see a task in your inbox. Choose a list or a board."
+        }
       },
       "boards": {
         "newBoard": "New board",
