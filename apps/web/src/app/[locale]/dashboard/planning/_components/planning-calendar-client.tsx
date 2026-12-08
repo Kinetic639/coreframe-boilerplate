@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "react-toastify";
 import { addDays, format, differenceInCalendarDays, startOfDay } from "date-fns";
-import { CalendarOff, CheckCircle2, ExternalLink, Loader2, Trash2 } from "lucide-react";
+import { CalendarOff, CheckCircle2, ExternalLink, Loader2, Rss, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,6 +95,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { usePlanningCalendarRealtime } from "./use-planning-calendar-realtime";
 import { CalendarTeamView } from "./calendar-team-view";
+import { CalendarFeedDialog } from "./calendar-feed-dialog";
 import { CalendarAbsenceDialog, type AbsenceDraft } from "./calendar-absence-dialog";
 import {
   approveAbsenceAction,
@@ -488,6 +489,7 @@ export function PlanningCalendarClient({
     staleTime: 30_000,
   });
   const [absenceDraft, setAbsenceDraft] = useState<AbsenceDraft | null>(null);
+  const [feedOpen, setFeedOpen] = useState(false);
   const refreshAbsences = useCallback(
     () =>
       queryClient.invalidateQueries({
@@ -1375,6 +1377,17 @@ export function PlanningCalendarClient({
           </Button>
         )}
         <CalendarFiltersButton filters={filters} members={members} onChange={handleFiltersChange} />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="h-8 w-8"
+          title={t("calendar.feed.button")}
+          aria-label={t("calendar.feed.button")}
+          onClick={() => setFeedOpen(true)}
+        >
+          <Rss className="h-4 w-4" />
+        </Button>
       </>
     ),
     [filters, members, handleFiltersChange, isTeamView, currentUserId, t]
@@ -1432,6 +1445,8 @@ export function PlanningCalendarClient({
           isLoadingMoreUnscheduled={poolQuery.isFetching && Boolean(poolData)}
         />
       </div>
+
+      <CalendarFeedDialog open={feedOpen} onOpenChange={setFeedOpen} />
 
       <CalendarAbsenceDialog
         draft={absenceDraft}

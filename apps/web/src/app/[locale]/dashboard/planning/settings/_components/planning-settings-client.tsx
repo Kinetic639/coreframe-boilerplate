@@ -11,6 +11,8 @@ import { Separator } from "@/components/ui/separator";
 import { PlanningTaskStatusBadge } from "@/components/planning/planning-task-status-badge";
 import { PlanningTaskPriorityBadge } from "@/components/planning/planning-task-priority-badge";
 import { savePlanningSettingsAction } from "@/app/actions/planning";
+import { setCalendarFeedsEnabledAction } from "@/app/actions/planning/calendar-feed";
+import { Switch } from "@/components/ui/switch";
 import { TASK_STATUSES, TASK_PRIORITIES } from "@/lib/validations/planning";
 import type { TaskStatus, TaskPriority } from "@/lib/validations/planning";
 import {
@@ -38,6 +40,8 @@ const DEFAULT_PRIORITY_COLORS: Record<TaskPriority, string> = {
 
 interface PlanningSettingsClientProps {
   settings: PlanningSettingsRow | null;
+  /** Personal ICS links are allowed in the organization. */
+  calendarFeedsEnabled?: boolean;
   orgId: string;
   currentUserId: string;
   members: ChecklistTemplatePerson[];
@@ -48,8 +52,25 @@ export function PlanningSettingsClient({
   orgId,
   currentUserId,
   members,
+  calendarFeedsEnabled = false,
 }: PlanningSettingsClientProps) {
   const t = useTranslations("modules.planning");
+  const [feedsEnabled, setFeedsEnabled] = useState(calendarFeedsEnabled);
+  const [feedsPending, setFeedsPending] = useState(false);
+  const toggleFeeds = async (enabled: boolean) => {
+    setFeedsPending(true);
+    setFeedsEnabled(enabled);
+    const result = await setCalendarFeedsEnabledAction({ enabled });
+    setFeedsPending(false);
+    if (!result.success) {
+      setFeedsEnabled(!enabled);
+      toast.error(t("calendar.feed.failed"));
+      return;
+    }
+    toast.success(
+      enabled ? t("calendar.feedSettings.feedsOn") : t("calendar.feedSettings.feedsOff")
+    );
+  };
   const [isPending, startTransition] = useTransition();
 
   const [statusConfigs, setStatusConfigs] = useState<Record<string, PlanningBadgeConfig>>(() => {
@@ -217,6 +238,27 @@ export function PlanningSettingsClient({
             </div>
           );
         })}
+      </div>
+
+      <Separator />
+
+      {/* Calendar subscriptions (saved at once, not by the button above) */}
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold">{t("calendar.feedSettings.feedsTitle")}</h2>
+          <p className="text-muted-foreground text-sm">
+            {t("calendar.feedSettings.feedsDescription")}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch
+            id="planning-calendar-feeds"
+            checked={feedsEnabled}
+            disabled={feedsPending}
+            onCheckedChange={toggleFeeds}
+          />
+          <Label htmlFor="planning-calendar-feeds">{t("calendar.feedSettings.feedsToggle")}</Label>
+        </div>
       </div>
 
       <Separator />

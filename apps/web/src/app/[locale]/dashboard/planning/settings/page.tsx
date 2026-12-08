@@ -5,6 +5,7 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { PLANNING_SETTINGS_MANAGE } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
 import { PlanningSettingsService } from "@/server/services/planning-settings.service";
+import { PlanningCalendarFeedsService } from "@/server/services/planning-calendar-feeds.service";
 import { OrgMembersService } from "@/server/services/organization.service";
 import { PlanningSettingsClient } from "./_components/planning-settings-client";
 
@@ -26,9 +27,10 @@ export default async function PlanningSettingsPage() {
 
   const supabase = await createClient();
   const orgId = context.app.activeOrgId;
-  const [settingsResult, membersResult] = await Promise.all([
+  const [settingsResult, membersResult, calendarFeedsEnabled] = await Promise.all([
     PlanningSettingsService.getSettings(supabase, orgId),
     OrgMembersService.listMembers(supabase, orgId),
+    PlanningCalendarFeedsService.isEnabled(supabase, orgId),
   ]);
   const settings = settingsResult.success ? settingsResult.data : null;
   const members = membersResult.success
@@ -45,6 +47,7 @@ export default async function PlanningSettingsPage() {
       orgId={orgId}
       currentUserId={context.user.user?.id ?? ""}
       members={members}
+      calendarFeedsEnabled={calendarFeedsEnabled}
     />
   );
 }
