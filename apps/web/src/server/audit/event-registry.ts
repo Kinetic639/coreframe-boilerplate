@@ -2292,6 +2292,41 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
     description: "An address was removed from a contractor",
     metadataSchema: named.extend({ address_type: z.string().optional() }),
   }),
+  "crm.party.archived": activity({
+    actionKey: "crm.party.archived",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A contractor was archived",
+    metadataSchema: named,
+  }),
+  "crm.party.restored": activity({
+    actionKey: "crm.party.restored",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A contractor was restored from the archive",
+    metadataSchema: named,
+  }),
+  "crm.party.contact_updated": activity({
+    actionKey: "crm.party.contact_updated",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A contact person's role on a contractor was changed",
+    metadataSchema: named.extend({
+      contact_name: z.string(),
+      contact_id: z.string().uuid().optional(),
+    }),
+  }),
+  "crm.party.address_updated": activity({
+    actionKey: "crm.party.address_updated",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A contractor's address was changed",
+    metadataSchema: named.extend({ address_type: z.string().optional() }),
+  }),
   // Contacts can be private: only their author and auditors see these.
   "crm.contact.created": activity({
     actionKey: "crm.contact.created",

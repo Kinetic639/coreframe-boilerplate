@@ -32,7 +32,8 @@ vi.mock("@/server/services/crm-parties.service", () => ({
     getDetail: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    softDelete: vi.fn(),
+    archive: vi.fn(),
+    restore: vi.fn(),
     linkContact: vi.fn(),
     unlinkContact: vi.fn(),
     addAddress: vi.fn(),
@@ -61,7 +62,7 @@ import {
   createCrmPartyAction,
   deleteCrmContactAction,
   deleteCrmPartyAddressAction,
-  deleteCrmPartyAction,
+  archiveCrmPartyAction,
   getCrmOverviewAction,
   getCrmContactAvatarSignedUrlAction,
   getCrmPartyLogoSignedUrlAction,
@@ -255,24 +256,35 @@ describe("CRM server actions", () => {
     );
   });
 
-  it("soft-deletes parties through the service", async () => {
+  it("archives parties through the service", async () => {
     vi.mocked(loadDashboardContextV2).mockResolvedValue(
       makeContext(["crm.parties.delete"]) as never
     );
-    vi.mocked(CrmPartiesService.softDelete).mockResolvedValue({
+    vi.mocked(CrmPartiesService.archive).mockResolvedValue({
       success: true,
-      data: undefined,
-    });
+      data: { id: PARTY_ID, display_name: "Supplier" },
+    } as never);
 
-    const result = await deleteCrmPartyAction(PARTY_ID);
+    const result = await archiveCrmPartyAction(PARTY_ID);
 
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(CrmPartiesService.softDelete).toHaveBeenCalledWith(
+    expect(result.success).toBe(true);
+    expect(CrmPartiesService.archive).toHaveBeenCalledWith(
       expect.anything(),
       ORG_ID,
       USER_ID,
       PARTY_ID
     );
+  });
+
+  it("refuses to archive without the delete permission", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.parties.update"]) as never
+    );
+
+    const result = await archiveCrmPartyAction(PARTY_ID);
+
+    expect(result).toEqual({ success: false, error: "Insufficient permissions" });
+    expect(CrmPartiesService.archive).not.toHaveBeenCalled();
   });
 
   it("links contacts to parties through the service after validation", async () => {

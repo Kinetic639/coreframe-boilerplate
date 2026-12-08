@@ -37,6 +37,46 @@ const optionalTrimmed = z
   .nullable()
   .optional();
 
+const crmPartyAddressFieldsSchema = z.object({
+  address_type: crmPartyAddressTypeSchema.default("registered"),
+  is_default: z.boolean().default(false),
+  country: optionalTrimmed,
+  city: optionalTrimmed,
+  postal_code: optionalTrimmed,
+  street: optionalTrimmed,
+  building_number: optionalTrimmed,
+  unit_number: optionalTrimmed,
+  region: optionalTrimmed,
+});
+
+/** A new person's fields, when they are added straight on a counterparty. */
+export const crmNewPartyContactSchema = z
+  .object({
+    first_name: optionalTrimmed,
+    last_name: optionalTrimmed,
+    display_name: optionalTrimmed,
+    email: optionalTrimmed,
+    phone: optionalTrimmed,
+    mobile: optionalTrimmed,
+    job_title: optionalTrimmed,
+    notes: optionalTrimmed,
+  })
+  .refine((value) => Boolean(value.display_name || value.first_name || value.last_name), {
+    message: "Name is required",
+  });
+
+const linkFields = {
+  relationship_type: crmPartyContactRelationshipSchema.default("primary"),
+  is_primary: z.boolean().default(false),
+};
+
+/** A person on a new counterparty: an existing contact, an employee or a new person. */
+export const crmPartyContactEntrySchema = z.union([
+  z.object({ contact_id: z.string().uuid(), ...linkFields, notes: optionalTrimmed }),
+  z.object({ user_id: z.string().uuid(), ...linkFields }),
+  z.object({ contact: crmNewPartyContactSchema, ...linkFields }),
+]);
+
 export const createCrmPartySchema = z.object({
   party_kind: crmPartyKindSchema.default("organization"),
   display_name: z.string().trim().min(1).max(300),
@@ -51,11 +91,14 @@ export const createCrmPartySchema = z.object({
   logo_storage_path: optionalTrimmed,
   status: crmPartyStatusSchema.default("active"),
   notes: optionalTrimmed,
+  account_manager_user_id: z.string().uuid().nullable().optional(),
   roles: z.array(crmPartyRoleSchema).min(1).default(["client"]),
+  addresses: z.array(crmPartyAddressFieldsSchema).max(20).default([]),
+  contacts: z.array(crmPartyContactEntrySchema).max(50).default([]),
 });
 
 export const updateCrmPartySchema = createCrmPartySchema
-  .omit({ roles: true })
+  .omit({ roles: true, addresses: true, contacts: true })
   .partial()
   .extend({
     id: z.string().uuid(),
@@ -95,17 +138,37 @@ export const unlinkCrmPartyContactSchema = z.object({
   link_id: z.string().uuid(),
 });
 
-export const createCrmPartyAddressSchema = z.object({
+export const createCrmPartyAddressSchema = crmPartyAddressFieldsSchema.extend({
   party_id: z.string().uuid(),
-  address_type: crmPartyAddressTypeSchema.default("registered"),
-  is_default: z.boolean().default(false),
-  country: optionalTrimmed,
-  city: optionalTrimmed,
-  postal_code: optionalTrimmed,
-  street: optionalTrimmed,
-  building_number: optionalTrimmed,
-  unit_number: optionalTrimmed,
-  region: optionalTrimmed,
+});
+
+export const updateCrmPartyAddressSchema = createCrmPartyAddressSchema.extend({
+  address_id: z.string().uuid(),
+});
+
+export const updateCrmPartyContactLinkSchema = z.object({
+  party_id: z.string().uuid(),
+  link_id: z.string().uuid(),
+  relationship_type: crmPartyContactRelationshipSchema.optional(),
+  is_primary: z.boolean().optional(),
+  notes: optionalTrimmed,
+});
+
+export const createCrmPartyContactSchema = z.object({
+  party_id: z.string().uuid(),
+  contact: crmNewPartyContactSchema,
+  ...linkFields,
+});
+
+export const linkCrmPartyMemberSchema = z.object({
+  party_id: z.string().uuid(),
+  user_id: z.string().uuid(),
+  ...linkFields,
+});
+
+export const crmMemberSearchSchema = z.object({
+  query: z.string().trim().max(100).nullable().optional(),
+  limit: z.number().int().min(1).max(50).optional(),
 });
 
 export const deleteCrmPartyAddressSchema = z.object({
@@ -139,6 +202,11 @@ export type UpdateCrmContactInput = z.infer<typeof updateCrmContactSchema>;
 export type LinkCrmPartyContactInput = z.infer<typeof linkCrmPartyContactSchema>;
 export type UnlinkCrmPartyContactInput = z.infer<typeof unlinkCrmPartyContactSchema>;
 export type CreateCrmPartyAddressInput = z.infer<typeof createCrmPartyAddressSchema>;
+export type UpdateCrmPartyAddressInput = z.infer<typeof updateCrmPartyAddressSchema>;
+export type UpdateCrmPartyContactLinkInput = z.infer<typeof updateCrmPartyContactLinkSchema>;
+export type CreateCrmPartyContactInput = z.infer<typeof createCrmPartyContactSchema>;
+export type LinkCrmPartyMemberInput = z.infer<typeof linkCrmPartyMemberSchema>;
+export type CrmMemberSearchInput = z.infer<typeof crmMemberSearchSchema>;
 export type DeleteCrmPartyAddressInput = z.infer<typeof deleteCrmPartyAddressSchema>;
 export type CreateWarehouseItemSupplierInput = z.infer<typeof createWarehouseItemSupplierSchema>;
 export type UpdateWarehouseItemSupplierInput = z.infer<typeof updateWarehouseItemSupplierSchema>;

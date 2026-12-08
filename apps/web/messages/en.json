@@ -6149,7 +6149,8 @@
           "crm_forbidden": "You don't have permission to make this change.",
           "crm_duplicate": "This entry already exists.",
           "crm_in_use": "This record is used elsewhere and can't be changed this way.",
-          "crm_invalid": "Some details are not valid. Check the form and try again."
+          "crm_invalid": "Some details are not valid. Check the form and try again.",
+          "crm_not_member": "The selected person is not an active member of this organization."
         }
       },
       "directory": {
@@ -8779,6 +8780,26 @@
           "self": "You removed an address from the contractor {entityLabel}",
           "default": "{actorName} removed an address from the contractor {entityLabel}",
           "audit": "{actorName} removed an address from the contractor {entityLabel}"
+        },
+        "archived": {
+          "self": "You archived the contractor {entityLabel}",
+          "default": "{actorName} archived the contractor {entityLabel}",
+          "audit": "{actorName} archived the contractor {entityLabel}"
+        },
+        "restored": {
+          "self": "You restored the contractor {entityLabel} from the archive",
+          "default": "{actorName} restored the contractor {entityLabel} from the archive",
+          "audit": "{actorName} restored the contractor {entityLabel} from the archive"
+        },
+        "contact_updated": {
+          "self": "You changed the role of {contact_name} at the contractor {entityLabel}",
+          "default": "{actorName} changed the role of {contact_name} at the contractor {entityLabel}",
+          "audit": "{actorName} changed the role of {contact_name} at the contractor {entityLabel}"
+        },
+        "address_updated": {
+          "self": "You changed an address of the contractor {entityLabel}",
+          "default": "{actorName} changed an address of the contractor {entityLabel}",
+          "audit": "{actorName} changed an address of the contractor {entityLabel}"
         }
       },
       "contact": {

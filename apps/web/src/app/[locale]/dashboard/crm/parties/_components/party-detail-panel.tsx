@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   addCrmPartyAddressAction,
   createCrmPartyAction,
-  deleteCrmPartyAction,
+  archiveCrmPartyAction,
   deleteCrmPartyAddressAction,
   getCrmPartyLogoSignedUrlAction,
   linkCrmPartyContactAction,
@@ -274,13 +274,13 @@ export function CrmPartyDetailPanel({
 
   const archiveParty = async () => {
     setArchiving(true);
-    const result = await deleteCrmPartyAction(current.id);
+    const result = await archiveCrmPartyAction(current.id);
     setArchiving(false);
     if ("error" in result) {
       toast.error(result.error);
       return;
     }
-    setCurrent((value) => ({ ...value, status: "archived" }));
+    setCurrent(result.data);
     onChanged();
     toast.success(t("messages.partyArchived"));
   };

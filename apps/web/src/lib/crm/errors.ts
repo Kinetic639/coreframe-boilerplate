@@ -1,6 +1,6 @@
 /**
  * Stable codes for database errors of CRM writes. The database raises the
- * crm_* codes itself (migration 20261221090000_crm_integrity_and_search.sql);
+ * crm_* codes itself (migrations 20261221090000 and 20261222090000);
  * the rest are recognised from Postgres messages. Anything else stays as is.
  */
 export const CRM_ERROR_CODES = [
@@ -9,6 +9,7 @@ export const CRM_ERROR_CODES = [
   "crm_roles_required",
   "crm_item_supplier_exists",
   "crm_not_found",
+  "crm_not_member",
   "crm_forbidden",
   "crm_duplicate",
   "crm_in_use",
