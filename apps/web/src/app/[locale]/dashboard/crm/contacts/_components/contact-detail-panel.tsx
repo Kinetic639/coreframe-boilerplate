@@ -24,12 +24,21 @@ import { AvatarCropDialog } from "@/components/v2/media/avatar-crop-dialog";
 import { useOptionalChat } from "@/components/v2/messages/chat-provider";
 import { useCanMessage, useStartDirectChat } from "@/components/v2/messages/use-start-direct-chat";
 import { memberInitials } from "@/lib/messages/display";
+import { PersonField, type PersonOption } from "@/components/people";
 import type { CrmContactVisibility } from "@/lib/validations/crm";
 
 export interface ContactOrgMemberOption {
   userId: string;
   label: string;
   email: string | null;
+}
+
+function toPeople(options: ContactOrgMemberOption[]): PersonOption[] {
+  return options.map((option) => ({
+    user_id: option.userId,
+    name: option.label,
+    email: option.email,
+  }));
 }
 
 /** Detail of a row: an employee (read-only, from their profile) or an external contact */
@@ -387,18 +396,14 @@ export function CrmContactDetailPanel({
               {memberOptions.length ? (
                 <div className="grid gap-2">
                   <Label>{t("fields.linkedUser")}</Label>
-                  <select
-                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                    value={form.linked_user_id}
-                    onChange={(event) => updateForm("linked_user_id", event.target.value)}
-                  >
-                    <option value="">{t("fields.noLinkedUser")}</option>
-                    {memberOptions.map((member) => (
-                      <option key={member.userId} value={member.userId}>
-                        {member.email ? `${member.label} (${member.email})` : member.label}
-                      </option>
-                    ))}
-                  </select>
+                  <PersonField
+                    people={toPeople(memberOptions)}
+                    value={form.linked_user_id || null}
+                    onChange={(userId) => updateForm("linked_user_id", userId ?? "")}
+                    placeholder={t("fields.noLinkedUser")}
+                    noneLabel={t("fields.noLinkedUser")}
+                    title={t("fields.linkedUser")}
+                  />
                 </div>
               ) : null}
               <div className="grid gap-2">
@@ -606,24 +611,19 @@ export function CreateContactDialog({
           {memberOptions.length ? (
             <div className="grid gap-2">
               <Label>{t("fields.linkedUser")}</Label>
-              <select
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                value={linkedUserId}
-                onChange={(event) => {
-                  const nextUserId = event.target.value;
-                  setLinkedUserId(nextUserId);
+              <PersonField
+                people={toPeople(memberOptions)}
+                value={linkedUserId || null}
+                onChange={(nextUserId) => {
+                  setLinkedUserId(nextUserId ?? "");
                   const member = memberOptions.find((item) => item.userId === nextUserId);
                   if (member && !displayName.trim()) setDisplayName(member.label);
                   if (member?.email && !email.trim()) setEmail(member.email);
                 }}
-              >
-                <option value="">{t("fields.noLinkedUser")}</option>
-                {memberOptions.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.email ? `${member.label} (${member.email})` : member.label}
-                  </option>
-                ))}
-              </select>
+                placeholder={t("fields.noLinkedUser")}
+                noneLabel={t("fields.noLinkedUser")}
+                title={t("fields.linkedUser")}
+              />
             </div>
           ) : null}
           <div className="grid gap-2">

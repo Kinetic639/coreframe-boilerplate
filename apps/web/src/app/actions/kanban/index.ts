@@ -435,9 +435,22 @@ export async function reorderKanbanColumnsAction(
 export async function createKanbanCardAction(
   input: CreateKanbanCardInput
 ): Promise<ActionResult<KanbanBoardCard>> {
-  return guarded(PLANNING_BOARDS_UPDATE, createKanbanCardSchema, input, (ctx, data) =>
-    KanbanBoardsService.createCard(ctx.supabase, ctx.orgId, ctx.userId, data)
-  );
+  return guarded(PLANNING_BOARDS_UPDATE, createKanbanCardSchema, input, (ctx, data) => {
+    // A new card goes to its author, as every other way of creating a task
+    // does. Taking it yourself is always allowed; giving it to someone else
+    // needs the assign permission.
+    if (
+      data.assigned_to &&
+      data.assigned_to !== ctx.userId &&
+      !checkPermission(ctx.context.user.permissionSnapshot, PLANNING_TASKS_ASSIGN)
+    ) {
+      return Promise.resolve({ success: false as const, error: "Insufficient permissions" });
+    }
+    return KanbanBoardsService.createCard(ctx.supabase, ctx.orgId, ctx.userId, {
+      ...data,
+      assigned_to: data.assigned_to === undefined ? ctx.userId : data.assigned_to,
+    });
+  });
 }
 
 export async function updateKanbanCardAction(

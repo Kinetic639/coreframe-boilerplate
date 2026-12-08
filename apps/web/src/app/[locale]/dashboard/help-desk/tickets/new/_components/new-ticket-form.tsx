@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { MemberSelector, type MemberOption } from "@/components/help-desk/member-selector";
+import { PeopleField, type PersonOption as MemberOption } from "@/components/people";
 import type { HelpdeskTicketType } from "@/server/services/helpdesk-ticket-types.service";
 import { TICKET_PRIORITIES, type TicketPriority } from "@/lib/validations/helpdesk";
 import { RichTextEditorField } from "@/components/primitives/rich-text/rich-text-editor-field";
@@ -370,9 +370,9 @@ export function NewTicketForm({
           <Label>
             {t("tickets.fields.responders")} <span className="text-destructive">*</span>
           </Label>
-          <MemberSelector
-            members={members}
-            selectedIds={assigneeIds}
+          <PeopleField
+            people={members}
+            value={assigneeIds}
             onChange={(ids) => {
               setAssigneeIds(ids);
               if (ids.length) clearError("assignees");
@@ -430,9 +430,9 @@ export function NewTicketForm({
           </div>
           {requiresAcceptance && (
             <>
-              <MemberSelector
-                members={members}
-                selectedIds={acceptorIds}
+              <PeopleField
+                people={members}
+                value={acceptorIds}
                 onChange={(ids) => {
                   setAcceptorIds(ids);
                   if (ids.length) clearError("acceptors");

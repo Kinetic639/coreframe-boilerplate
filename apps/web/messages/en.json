@@ -294,12 +294,24 @@
         "redo": "Redo"
       }
     },
-    "memberSelector": {
-      "selected": "{count, plural, one {# person selected} other {# people selected}}",
+    "people": {
+      "you": "you",
       "search": "Search people…",
       "empty": "No people found",
-      "remove": "Remove {name}",
-      "placeholder": "Choose people…"
+      "formerMember": "Former member",
+      "recent": "Recently picked",
+      "everyone": "Everyone",
+      "selected": "{count, plural, =0 {Nobody selected} one {# person selected} other {# people selected}}",
+      "clear": "Clear",
+      "assignTo": "Assign to",
+      "assignToMe": "Assign to me",
+      "unassigned": "Unassigned",
+      "nobody": "Nobody",
+      "choosePeople": "Choose people…",
+      "andMore": "and {count} more",
+      "person": "Person",
+      "showAll": "{count, plural, one {Show # person} other {Show # people}}",
+      "onlyYou": "Without permission to assign, you can only pick yourself."
     }
   },
   "admin": {
@@ -5073,7 +5085,6 @@
         "when": "When",
         "filters": "Filters",
         "filterMine": "Only my tasks",
-        "filterEveryone": "Everyone",
         "filterHideCompleted": "Hide completed",
         "filterClear": "Clear filters",
         "occurrenceNote": "↻ A later occurrence of a repeating task. Drag it to move it or the series; open it to change the series.",
@@ -5237,11 +5248,7 @@
         },
         "attendees": {
           "label": "Attendees",
-          "none": "No attendees",
-          "search": "Search people",
-          "empty": "No people found.",
-          "clear": "Clear ({count})",
-          "more": "and {count} more"
+          "none": "No attendees"
         }
       },
       "tasks": {
@@ -5341,9 +5348,6 @@
           "card_archived": "Archived on a board"
         },
         "taskArchived": "Task archived",
-        "assignMe": "Me",
-        "assignNobody": "Nobody",
-        "assignOther": "Someone else…",
         "dueToday": "Today",
         "dueTomorrow": "Tomorrow",
         "dueNextWeek": "In a week",
@@ -5694,8 +5698,6 @@
         "itemPlaceholder": "What needs doing",
         "removeItem": "Remove item",
         "assignee": "Person",
-        "nobody": "No one",
-        "formerMember": "Someone outside the organization",
         "dueIn": "Due in",
         "days": "days",
         "moveUp": "Move up",
@@ -12459,6 +12461,7 @@
       "is": "is",
       "more": "{first} and {count} more",
       "values": "Values: {label}",
+      "searchValues": "Search {label}",
       "from": "From",
       "to": "To",
       "show": "Show",

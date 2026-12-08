@@ -17,13 +17,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { RichTextEditorField } from "@/components/primitives/rich-text/rich-text-editor-field";
 import { ENTITY_MENTIONS } from "@/components/v2/mentions/mention-suggestion-list";
 import type { RichTextValue } from "@/components/primitives/rich-text/rich-text-types";
@@ -54,7 +47,8 @@ import { QrCodeStagingField, type StagedQrCode } from "@/components/features/qr"
 import { usePermissions } from "@/hooks/v2/use-permissions";
 import { registerUploadedAttachments } from "@/hooks/queries/attachments/direct-upload";
 import { useStagedAttachmentUploads } from "@/hooks/queries/attachments/use-staged-attachment-uploads";
-import { MemberAvatar, MemberProfilesProvider } from "@/components/planning/member-avatar";
+import { MemberProfilesProvider } from "@/components/planning/member-avatar";
+import { PersonField } from "@/components/people";
 import { formatFileSize } from "@/components/primitives/attachments";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { ATTACHMENT_INPUT_ACCEPT } from "@/lib/validations/attachments";
@@ -176,6 +170,7 @@ export function PlanningTaskCreateForm({
 }: PlanningTaskCreateFormProps) {
   const t = useTranslations("modules.planning.tasks");
   const tFiles = useTranslations("components.attachments");
+  const tPeople = useTranslations("components.people");
   const { can } = usePermissions();
   const orgId = useAppStoreV2((state) => state.activeOrgId);
   const startAssignee =
@@ -211,9 +206,10 @@ export function PlanningTaskCreateForm({
       : null
   );
   const isPage = variant === "page";
-  const others = members.filter(
-    (member) => member.user_id !== currentUserId && (canAssign || member.user_id === currentUserId)
-  );
+  // Someone who cannot assign may only take the task.
+  const assignable = canAssign
+    ? members
+    : members.filter((member) => member.user_id === currentUserId);
   const assignedOther = assignedTo !== UNASSIGNED && assignedTo !== currentUserId;
 
   useEffect(() => {
@@ -415,51 +411,17 @@ export function PlanningTaskCreateForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label>{t("assignTo")}</Label>
-        <div className="flex flex-wrap gap-2">
-          <Choice
-            selected={assignedTo === currentUserId}
-            onClick={() => setAssignedTo(currentUserId)}
-            disabled={submitting}
-          >
-            <MemberAvatar userId={currentUserId} className="h-5 w-5" disabledPopover />
-            {t("assignMe")}
-          </Choice>
-          <Choice
-            selected={assignedTo === UNASSIGNED}
-            onClick={() => setAssignedTo(UNASSIGNED)}
-            disabled={submitting}
-          >
-            {t("assignNobody")}
-          </Choice>
-        </div>
-        {canAssign && others.length > 0 ? (
-          <Select
-            value={assignedOther ? assignedTo : ""}
-            onValueChange={setAssignedTo}
-            disabled={submitting}
-          >
-            <SelectTrigger className={cn("h-10", assignedOther && "border-primary bg-primary/10")}>
-              <SelectValue placeholder={t("assignOther")} />
-            </SelectTrigger>
-            <SelectContent>
-              {others.map((m) => (
-                <SelectItem key={m.user_id} value={m.user_id}>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <MemberAvatar
-                      userId={m.user_id}
-                      name={m.name}
-                      email={m.email}
-                      className="h-5 w-5"
-                      disabledPopover
-                    />
-                    <span className="truncate">{m.name ?? m.email ?? m.user_id}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
+        <Label htmlFor="task-assignee">{t("assignTo")}</Label>
+        <PersonField
+          id="task-assignee"
+          people={assignable}
+          value={assignedTo === UNASSIGNED ? null : assignedTo}
+          onChange={(userId) => setAssignedTo(userId ?? UNASSIGNED)}
+          currentUserId={currentUserId}
+          disabled={submitting}
+          note={canAssign ? null : tPeople("onlyYou")}
+          title={t("assignTo")}
+        />
       </div>
 
       <div className="flex flex-col gap-2">

@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { MemberOption } from "@/components/help-desk/member-selector";
+import type { PersonOption as MemberOption } from "@/components/people";
 import type { PriorityBadgeConfig } from "@/components/help-desk/ticket-priority-badge";
 import type { HelpdeskTicketType } from "@/server/services/helpdesk-ticket-types.service";
 import { ticketKeys } from "@/lib/help-desk/ticket-queries";

@@ -1470,6 +1470,7 @@ export const KanbanBoardsService = {
           due_at: input.due_at || null,
           label: input.label || null,
           label_color: input.label_color || null,
+          assigned_to: input.assigned_to ?? null,
           created_by: userId,
           updated_by: userId,
         })

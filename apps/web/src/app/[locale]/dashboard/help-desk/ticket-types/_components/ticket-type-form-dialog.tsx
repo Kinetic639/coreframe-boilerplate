@@ -22,8 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MemberSelector } from "@/components/help-desk/member-selector";
-import type { MemberOption } from "@/components/help-desk/member-selector";
+import { PeopleField } from "@/components/people";
+import type { PersonOption as MemberOption } from "@/components/people";
 import type { PriorityBadgeConfig } from "@/components/help-desk/ticket-priority-badge";
 import {
   createTicketTypeWithRespondersAction,
@@ -315,9 +315,9 @@ export function TicketTypeFormDialog({
           {/* Default assignees */}
           <div className="space-y-1.5">
             <Label>{t("ticketTypes.defaultAssignees")}</Label>
-            <MemberSelector
-              members={members}
-              selectedIds={responderIds}
+            <PeopleField
+              people={members}
+              value={responderIds}
               onChange={setResponderIds}
               placeholder={t("ticketTypes.defaultAssigneesPlaceholder")}
               disabled={isSaving}
@@ -349,9 +349,9 @@ export function TicketTypeFormDialog({
                 {t("ticketTypes.defaultAcceptors")}
                 <span className="text-destructive ml-1">*</span>
               </Label>
-              <MemberSelector
-                members={members}
-                selectedIds={acceptorIds}
+              <PeopleField
+                people={members}
+                value={acceptorIds}
                 onChange={setAcceptorIds}
                 placeholder={t("ticketTypes.defaultAcceptorsPlaceholder")}
                 disabled={isSaving}

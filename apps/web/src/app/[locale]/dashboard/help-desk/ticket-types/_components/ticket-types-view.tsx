@@ -22,7 +22,7 @@ import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-ta
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
 import { deleteTicketTypeAction } from "@/app/actions/help-desk";
 import type { HelpdeskTicketTypeWithDetails } from "@/server/services/helpdesk-ticket-types.service";
-import type { MemberOption } from "@/components/help-desk/member-selector";
+import type { PersonOption as MemberOption } from "@/components/people";
 import type { PriorityBadgeConfig } from "@/components/help-desk/ticket-priority-badge";
 import { TICKET_PRIORITIES } from "@/lib/validations/helpdesk";
 import { TicketTypeFormDialog } from "./ticket-type-form-dialog";
