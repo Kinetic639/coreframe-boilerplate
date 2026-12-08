@@ -5271,6 +5271,8 @@
         "status": "Status",
         "priority": "Priority",
         "dueDate": "Due date",
+        "dueAtTime": "At a specific time",
+        "dueTime": "Due time",
         "scope": "Task scope",
         "organizationScope": "Entire organization",
         "scopeHelp": "Organization tasks are shared across all branches. Branch tasks are visible only while that branch is active.",

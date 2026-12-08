@@ -5351,6 +5351,8 @@
         "status": "Status",
         "priority": "Priorytet",
         "dueDate": "Termin",
+        "dueAtTime": "O konkretnej godzinie",
+        "dueTime": "Godzina terminu",
         "scope": "Zakres zadania",
         "organizationScope": "Cała organizacja",
         "scopeHelp": "Zadania organizacji są wspólne dla wszystkich oddziałów. Zadania oddziału są widoczne tylko wtedy, gdy ten oddział jest aktywny.",

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
+import type { TaskPriority } from "@/lib/validations/planning";
 import { PlanningTaskCreateForm } from "./planning-task-create-form";
 
 interface Member {
@@ -29,6 +30,10 @@ interface PlanningTaskCreateDialogProps {
   onCreated: (task: PlanningTaskDetail) => void;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
   initialDueAt?: string;
+  initialDueTime?: string | null;
+  initialTitle?: string;
+  initialAssignee?: string | null;
+  initialPriority?: TaskPriority;
 }
 
 export function PlanningTaskCreateDialog({
@@ -42,6 +47,10 @@ export function PlanningTaskCreateDialog({
   onCreated,
   priorityConfigs,
   initialDueAt,
+  initialDueTime,
+  initialTitle,
+  initialAssignee,
+  initialPriority,
 }: PlanningTaskCreateDialogProps) {
   const t = useTranslations("modules.planning.tasks");
   const [submitting, setSubmitting] = useState(false);
@@ -68,6 +77,10 @@ export function PlanningTaskCreateDialog({
           canAssign={canAssign}
           priorityConfigs={priorityConfigs}
           initialDueAt={initialDueAt}
+          initialDueTime={initialDueTime}
+          initialTitle={initialTitle}
+          initialAssignee={initialAssignee}
+          initialPriority={initialPriority}
           onSubmittingChange={setSubmitting}
           onCancel={() => {
             if (!submitting) onOpenChange(false);

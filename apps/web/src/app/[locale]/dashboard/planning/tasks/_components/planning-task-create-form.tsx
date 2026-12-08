@@ -19,6 +19,7 @@ import { toast } from "react-toastify";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -39,6 +40,7 @@ import {
   createAndAssignQrToPlanningTaskAction,
 } from "@/app/actions/planning";
 import { TASK_PRIORITIES, type TaskPriority } from "@/lib/validations/planning";
+import { taskDueFields } from "@/lib/planning/task-due";
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
 import { QrCodeStagingField, type StagedQrCode } from "@/components/features/qr";
@@ -78,7 +80,14 @@ interface PlanningTaskCreateFormProps {
   onCancel: () => void;
   onSubmittingChange?: (submitting: boolean) => void;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
+  /** The due day (yyyy-MM-dd) to start with, e.g. the day clicked in the calendar. */
   initialDueAt?: string;
+  /** The due time (HH:mm) to start with; none starts with a whole-day deadline. */
+  initialDueTime?: string | null;
+  initialTitle?: string;
+  /** The assignee to start with (a user id, or null for nobody); overrides defaultAssignToMe. */
+  initialAssignee?: string | null;
+  initialPriority?: TaskPriority;
   initialQrCodeId?: string;
   initialToken?: string;
   initialLabel?: string | null;
@@ -149,6 +158,10 @@ export function PlanningTaskCreateForm({
   onSubmittingChange,
   priorityConfigs,
   initialDueAt,
+  initialDueTime,
+  initialTitle,
+  initialAssignee,
+  initialPriority,
   initialQrCodeId,
   initialToken,
   initialLabel,
@@ -159,17 +172,24 @@ export function PlanningTaskCreateForm({
   const tFiles = useTranslations("components.attachments");
   const { can } = usePermissions();
   const orgId = useAppStoreV2((state) => state.activeOrgId);
-  const initialAssignee = defaultAssignToMe ? currentUserId : UNASSIGNED;
+  const startAssignee =
+    initialAssignee !== undefined
+      ? (initialAssignee ?? UNASSIGNED)
+      : defaultAssignToMe
+        ? currentUserId
+        : UNASSIGNED;
   // A branch task is visible only in the active branch, so it can be created
   // only there: the scope is the organization or the active branch.
   const scopeBranches = branches.filter((branch) => branch.id === activeBranchId);
   const defaultScope = scopeBranches[0]?.id ?? "__organization__";
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle ?? "");
   const [descriptionRich, setDescriptionRich] = useState<RichTextValue>(createEmptyRichText);
-  const [priority, setPriority] = useState<TaskPriority>("normal");
-  const [assignedTo, setAssignedTo] = useState<string>(initialAssignee);
+  const [priority, setPriority] = useState<TaskPriority>(initialPriority ?? "normal");
+  const [assignedTo, setAssignedTo] = useState<string>(startAssignee);
   const [taskScope, setTaskScope] = useState<string>(defaultScope);
   const [dueAt, setDueAt] = useState<string>(initialDueAt ?? "");
+  const [hasDueTime, setHasDueTime] = useState(Boolean(initialDueTime));
+  const [dueTime, setDueTime] = useState(initialDueTime ?? "09:00");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const staged = useStagedAttachmentUploads(orgId);
@@ -196,7 +216,9 @@ export function PlanningTaskCreateForm({
 
   useEffect(() => {
     setDueAt(initialDueAt ?? "");
-  }, [initialDueAt]);
+    setHasDueTime(Boolean(initialDueTime));
+    setDueTime(initialDueTime ?? "09:00");
+  }, [initialDueAt, initialDueTime]);
 
   // A board starts on its first column.
   useEffect(() => {
@@ -208,12 +230,14 @@ export function PlanningTaskCreateForm({
   }, [columns.data]);
 
   function reset() {
-    setTitle("");
+    setTitle(initialTitle ?? "");
     setDescriptionRich(createEmptyRichText);
-    setPriority("normal");
-    setAssignedTo(initialAssignee);
+    setPriority(initialPriority ?? "normal");
+    setAssignedTo(startAssignee);
     setTaskScope(defaultScope);
     setDueAt(initialDueAt ?? "");
+    setHasDueTime(Boolean(initialDueTime));
+    setDueTime(initialDueTime ?? "09:00");
     setTitleError(null);
     staged.reset();
     setFileError(null);
@@ -279,7 +303,9 @@ export function PlanningTaskCreateForm({
         priority,
         branch_id: taskScope === "__organization__" ? null : taskScope,
         assigned_to: assignedTo === UNASSIGNED ? null : assignedTo || null,
-        due_at: dueAt ? new Date(dueAt).toISOString() : null,
+        ...(dueAt
+          ? taskDueFields(dueAt, hasDueTime && dueTime ? dueTime : null)
+          : { due_at: null }),
         column_id: placement === "board" ? columnId : null,
         is_inbox: placement === "inbox",
       });
@@ -548,6 +574,32 @@ export function PlanningTaskCreateForm({
           disabled={submitting}
           className="h-10 w-full sm:w-56"
         />
+        {dueAt ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Switch
+                id="task-due-has-time"
+                checked={hasDueTime}
+                onCheckedChange={setHasDueTime}
+                disabled={submitting}
+              />
+              <Label htmlFor="task-due-has-time" className="font-normal">
+                {t("dueAtTime")}
+              </Label>
+            </div>
+            {hasDueTime ? (
+              <Input
+                id="task-due-time"
+                type="time"
+                aria-label={t("dueTime")}
+                value={dueTime}
+                onChange={(e) => setDueTime(e.target.value)}
+                disabled={submitting}
+                className="h-10 w-32"
+              />
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-2">
