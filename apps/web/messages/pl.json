@@ -5255,7 +5255,9 @@
           "submitted": "Do zatwierdzenia",
           "approved": "Zatwierdzona"
         },
-        "warehouseNote": "Daty zmienia się w module Magazyn."
+        "warehouseNote": "Daty zmienia się w module Magazyn.",
+        "search": "Szukaj w kalendarzu",
+        "searchClear": "Wyczyść wyszukiwanie"
       },
       "tasks": {
         "createTask": "Utwórz zadanie",

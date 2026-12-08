@@ -265,3 +265,44 @@ export function matchesCalendarFilters(
   }
   return true;
 }
+
+/** Lower case without Polish (and other) diacritics, for forgiving search. */
+function foldForSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .toLowerCase();
+}
+
+const SEARCHABLE_METADATA_KEYS = [
+  "taskNumber",
+  "ticketNumber",
+  "poNumber",
+  "countNumber",
+  "supplierName",
+  "label",
+] as const;
+
+/**
+ * Whether an item matches the calendar search: every word of the query must
+ * appear in its title or its number (task, ticket, order, count) or supplier.
+ */
+export function matchesCalendarSearch(
+  item: { title: string; metadata?: Record<string, unknown> | null },
+  query: string
+): boolean {
+  const words = foldForSearch(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const metadata = item.metadata ?? {};
+  const haystack = foldForSearch(
+    [
+      item.title,
+      ...SEARCHABLE_METADATA_KEYS.map((key) => metadata[key]).filter(
+        (value) => typeof value === "string" || typeof value === "number"
+      ),
+    ].join(" ")
+  );
+  return words.every((word) => haystack.includes(word));
+}

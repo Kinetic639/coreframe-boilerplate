@@ -1,7 +1,7 @@
 "use client";
 
 import { planningRead } from "@/lib/planning/read";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
@@ -73,6 +73,7 @@ import {
   type CalendarFilters,
   type CalendarRange,
   matchesCalendarFilters,
+  matchesCalendarSearch,
   type CalendarUiPrefs,
   CALENDAR_DATE_PARAM,
   CALENDAR_VIEW_PARAM,
@@ -88,6 +89,7 @@ import {
   stepCalendarDate,
   writeCalendarUiPrefs,
 } from "../_lib/calendar-state";
+import { CalendarSearch } from "./calendar-search";
 import { CalendarSkeleton } from "./calendar-skeleton";
 import { CalendarFiltersButton } from "./calendar-filters";
 import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-task-dialog";
@@ -440,6 +442,8 @@ export function PlanningCalendarClient({
   });
 
   const debouncedUnscheduledSearch = useDebounce(unscheduledSearch.trim(), 350);
+  const [calendarSearch, setCalendarSearch] = useState("");
+  const deferredCalendarSearch = useDeferredValue(calendarSearch);
 
   useEffect(() => {
     setUnscheduledLimit(DEFAULT_UNSCHEDULED_LIMIT);
@@ -982,9 +986,13 @@ export function PlanningCalendarClient({
   const initialEvents = useMemo<CalendarEvent[]>(
     () =>
       calendarData?.events
-        .filter((event) => matchesCalendarFilters(event, filters, currentUserId))
+        .filter(
+          (event) =>
+            matchesCalendarFilters(event, filters, currentUserId) &&
+            matchesCalendarSearch(event, deferredCalendarSearch)
+        )
         .map(dtoToCalendarEvent) ?? [],
-    [calendarData, filters, currentUserId]
+    [calendarData, filters, currentUserId, deferredCalendarSearch]
   );
 
   const poolData = poolQuery.data ?? null;
@@ -1414,6 +1422,12 @@ export function PlanningCalendarClient({
             <span className="hidden sm:inline">{t("calendar.absences.add")}</span>
           </Button>
         )}
+        <CalendarSearch
+          value={calendarSearch}
+          onChange={setCalendarSearch}
+          label={t("calendar.search")}
+          clearLabel={t("calendar.searchClear")}
+        />
         <CalendarFiltersButton filters={filters} members={members} onChange={handleFiltersChange} />
         <Button
           type="button"
@@ -1428,7 +1442,7 @@ export function PlanningCalendarClient({
         </Button>
       </>
     ),
-    [filters, members, handleFiltersChange, isTeamView, currentUserId, t]
+    [filters, members, handleFiltersChange, isTeamView, currentUserId, t, calendarSearch]
   );
 
   const handleVisibleRangeChange = useCallback(

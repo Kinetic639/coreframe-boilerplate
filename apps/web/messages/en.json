@@ -5175,7 +5175,9 @@
           "submitted": "Awaiting approval",
           "approved": "Approved"
         },
-        "warehouseNote": "Change these dates in the Warehouse module."
+        "warehouseNote": "Change these dates in the Warehouse module.",
+        "search": "Search calendar",
+        "searchClear": "Clear search"
       },
       "tasks": {
         "createTask": "Create task",

@@ -21,6 +21,7 @@ import {
   CalendarSource,
 } from "./scheduler-types";
 import { INITIAL_SETTINGS } from "./scheduler-defaults";
+import { shortcutForKey } from "./scheduler-shortcuts";
 import { useToday } from "./use-today";
 
 // Components
@@ -301,6 +302,23 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
         break;
     }
   };
+
+  // Keyboard shortcuts (T, J/K, arrows, a letter per view). A ref keeps the
+  // listener stable while the handlers change every render.
+  const shortcutHandlerRef = React.useRef<(event: KeyboardEvent) => void>(() => {});
+  shortcutHandlerRef.current = (event: KeyboardEvent) => {
+    if (mode !== "calendar" || isDialogModelOpen) return;
+    const action = shortcutForKey(event, { hasTeamView: Boolean(renderTeamView) });
+    if (!action) return;
+    event.preventDefault();
+    if (action.type === "navigate") handleNavigate(action.direction);
+    else setCalendarView(action.view);
+  };
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => shortcutHandlerRef.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   // Safe category/source filtering for showing calendar items and translating on-the-fly
   const activeEvents = events

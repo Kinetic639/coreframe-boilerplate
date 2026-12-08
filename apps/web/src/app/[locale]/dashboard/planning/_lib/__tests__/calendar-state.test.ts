@@ -16,6 +16,7 @@ import {
   matchesCalendarFilters,
   NO_CALENDAR_FILTERS,
   activeCalendarFilterCount,
+  matchesCalendarSearch,
 } from "../calendar-state";
 import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 
@@ -175,5 +176,23 @@ describe("filters", () => {
       )
     ).toBe(false);
     expect(activeCalendarFilterCount({ ...urgent, hideCompleted: true, mineOnly: true })).toBe(3);
+  });
+});
+
+describe("matchesCalendarSearch", () => {
+  it("matches every word in the title, without case or Polish letters", () => {
+    expect(matchesCalendarSearch({ title: "Dostawa łożysk" }, "LOZYSK dostawa")).toBe(true);
+    expect(matchesCalendarSearch({ title: "Dostawa łożysk" }, "dostawa śrub")).toBe(false);
+  });
+
+  it("matches numbers and the supplier from the metadata", () => {
+    const item = { title: "Zamówienie", metadata: { poNumber: "PO-104", supplierName: "Acme" } };
+    expect(matchesCalendarSearch(item, "po-104")).toBe(true);
+    expect(matchesCalendarSearch(item, "acme")).toBe(true);
+    expect(matchesCalendarSearch({ title: "X", metadata: { taskNumber: 42 } }, "42")).toBe(true);
+  });
+
+  it("matches everything for an empty query", () => {
+    expect(matchesCalendarSearch({ title: "Cokolwiek" }, "   ")).toBe(true);
   });
 });
