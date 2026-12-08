@@ -1,8 +1,15 @@
 "use client";
 
-import React from "react";
-import { CalendarEvent, SchedulerLocale } from "./scheduler-types";
-import { formatInTimezone, formatEventTime, LABELS_MAP, isHexColor } from "./scheduler-utils";
+import React, { useEffect, useRef } from "react";
+import { format } from "date-fns";
+import { BackgroundEvent, CalendarEvent, SchedulerLocale } from "./scheduler-types";
+import {
+  formatInTimezone,
+  formatEventTime,
+  LABELS_MAP,
+  isHexColor,
+  eventTitleClass,
+} from "./scheduler-utils";
 import { Calendar, MapPin, Clock } from "lucide-react";
 
 interface SchedulerListViewProps {
@@ -11,6 +18,9 @@ interface SchedulerListViewProps {
   timezone: string;
   timeFormat: "12h" | "24h";
   onSelectEvent: (event: CalendarEvent) => void;
+  /** Holidays are named next to their day, and listed even when the day has nothing else. */
+  backgroundEvents?: BackgroundEvent[];
+  showBackgroundEvents?: boolean;
 }
 
 export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
@@ -19,8 +29,12 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
   timezone,
   timeFormat,
   onSelectEvent,
+  backgroundEvents = [],
+  showBackgroundEvents = true,
 }) => {
   const label = LABELS_MAP[locale];
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const scrollerRef = useRef<HTMLDivElement>(null);
 
   // Group events by date.
   // 1. Sort events chronologically
@@ -40,6 +54,21 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
     }
     groupedEvents[formattedDate].push(ev);
   });
+
+  // Holidays, by day (local midnight dates, so the local calendar day is the key).
+  const holidayByDay = new Map<string, string>();
+  if (showBackgroundEvents) {
+    for (const bg of backgroundEvents) {
+      if (bg.type !== "holiday") continue;
+      const key = format(new Date(bg.start), "yyyy-MM-dd");
+      holidayByDay.set(key, bg.title);
+      if (!groupedEvents[key]) {
+        groupedEvents[key] = [];
+        datesInsideAgenda.push(key);
+      }
+    }
+    datesInsideAgenda.sort();
+  }
 
   const categoryStyles: Record<
     string,
@@ -90,8 +119,21 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
     high: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/40",
   };
 
+  // Opens at today (or the next day that has something), not at the start of the month.
+  const firstUpcoming = datesInsideAgenda.find((dateStr) => dateStr >= todayKey) ?? null;
+  useEffect(() => {
+    if (!firstUpcoming) return;
+    const target = scrollerRef.current?.querySelector(`[data-agenda-day="${firstUpcoming}"]`);
+    target?.scrollIntoView({ block: "start" });
+    // Only when the agenda first shows or moves to another range.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datesInsideAgenda[0]]);
+
   return (
-    <div className="flex flex-col h-full bg-background p-6 space-y-6 overflow-y-auto scrollbar-thin select-none">
+    <div
+      ref={scrollerRef}
+      className="flex flex-col h-full bg-background p-4 sm:p-6 space-y-6 overflow-y-auto scrollbar-thin select-none"
+    >
       <div className="flex items-center gap-2 pb-2 border-b border-border">
         <Calendar className="text-muted-foreground" size={18} />
         <h3 className="font-sans font-bold text-base text-foreground uppercase tracking-wider">
@@ -108,14 +150,35 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
         <div className="space-y-6 font-sans">
           {datesInsideAgenda.map((dateStr) => {
             const dayEvents = groupedEvents[dateStr];
-            const dateObj = new Date(dateStr);
+            // A yyyy-MM-dd string parses as UTC midnight; build the local day instead.
+            const [year, month, day] = dateStr.split("-").map(Number);
+            const dateObj = new Date(year, month - 1, day);
+            const isToday = dateStr === todayKey;
 
             return (
-              <div key={dateStr} className="space-y-3" id={`agenda-date-group-${dateStr}`}>
+              <div
+                key={dateStr}
+                className="space-y-3"
+                id={`agenda-date-group-${dateStr}`}
+                data-agenda-day={dateStr}
+              >
                 {/* Date header label bubble banner */}
                 <h4 className="font-sans font-bold text-xs text-primary flex items-center gap-2 pl-1 select-none">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full" />
                   <span>{formatInTimezone(dateObj, "EEEE, MMMM d, yyyy", timezone, locale)}</span>
+                  {isToday && (
+                    <span className="bg-primary text-primary-foreground rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                      {label.today}
+                    </span>
+                  )}
+                  {holidayByDay.has(dateStr) && (
+                    <span
+                      className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:bg-rose-950/30 dark:text-rose-400"
+                      data-holiday="true"
+                    >
+                      {holidayByDay.get(dateStr)}
+                    </span>
+                  )}
                 </h4>
 
                 {/* List items representation */}
@@ -155,7 +218,9 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
                           />
 
                           <div className="space-y-1">
-                            <h5 className="font-sans font-bold text-sm text-foreground leading-tight group-hover:text-primary transition-colors">
+                            <h5
+                              className={`font-sans font-bold text-sm text-foreground leading-tight group-hover:text-primary transition-colors ${eventTitleClass(event)}`}
+                            >
                               {event.title}
                             </h5>
 

@@ -10,6 +10,7 @@ import {
   SchedulerSettings,
 } from "./scheduler-types";
 import { formatDateRangeTitle, LABELS_MAP } from "./scheduler-utils";
+import { VIEW_SHORTCUT_KEYS } from "./scheduler-shortcuts";
 
 interface SchedulerToolbarProps {
   currentDate: Date;
@@ -28,6 +29,10 @@ interface SchedulerToolbarProps {
   onUpdateSettings: (settings: Partial<SchedulerSettings>) => void;
   onNavigate: (direction: "prev" | "next" | "today") => void;
   onViewChange: (view: CalendarView) => void;
+  /** Extra controls from the page (filters), shown before the view switcher. */
+  actions?: React.ReactNode;
+  /** Offer the "team" view (the page draws it). */
+  hasTeamView?: boolean;
 }
 
 export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
@@ -47,13 +52,17 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
   onUpdateSettings,
   onNavigate,
   onViewChange,
+  actions,
+  hasTeamView = false,
 }) => {
   const label = LABELS_MAP[locale];
 
   // Format the title correctly depending on active view mode
   const title = formatDateRangeTitle(currentDate, view, locale, timezone);
 
-  const displayCalendarViews: CalendarView[] = ["year", "month", "week", "day", "list"];
+  const displayCalendarViews: CalendarView[] = hasTeamView
+    ? ["year", "month", "week", "day", "list", "team"]
+    : ["year", "month", "week", "day", "list"];
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -65,9 +74,9 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
     onUpdateSettings({ locale: e.target.value as SchedulerLocale });
   };
 
-  const handleTimezoneChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onUpdateSettings({ timezone: e.target.value as SchedulerTimezone });
-  };
+  // Days and hours are drawn in one zone; the footer names it.
+  const displayZone =
+    timezone === "Local" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "Local" : timezone;
 
   return (
     <header className="bg-card border-border flex shrink-0 flex-col border-b transition-colors duration-200">
@@ -110,6 +119,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
           <div className="bg-muted/40 flex shrink-0 items-center gap-1 rounded-md border p-1">
             <button
               onClick={() => onNavigate("today")}
+              title={`${label.today} (T)`}
               className="text-foreground hover:bg-background cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-all"
               id="btn-today"
             >
@@ -120,12 +130,16 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
 
             <button
               onClick={() => onNavigate("prev")}
+              title={`${label.previousPeriod} (K)`}
+              aria-label={label.previousPeriod}
               className="text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer rounded p-1 transition-all"
             >
               <ChevronLeft size={16} />
             </button>
             <button
               onClick={() => onNavigate("next")}
+              title={`${label.nextPeriod} (J)`}
+              aria-label={label.nextPeriod}
               className="text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer rounded p-1 transition-all"
             >
               <ChevronRight size={16} />
@@ -139,6 +153,8 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
 
         {/* 2. Workspace & Views & Actions */}
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:gap-3">
+          {actions}
+
           {/* View Switcher */}
           {mode === "calendar" && (
             <div className="bg-muted/40 flex shrink-0 rounded-md border p-1 font-sans">
@@ -146,6 +162,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
                 <button
                   key={v}
                   onClick={() => onViewChange(v)}
+                  title={v === "timeline" ? label[v] : `${label[v]} (${VIEW_SHORTCUT_KEYS[v]})`}
                   className={`cursor-pointer rounded px-2 py-1.5 text-[11px] font-semibold transition-all duration-150 sm:px-3 sm:text-xs ${
                     view === v
                       ? "bg-background text-foreground border shadow-xs"
@@ -222,7 +239,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
                     </div>
 
                     {/* Timezone & Clock format Row */}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2">
                       <div className="flex flex-col gap-1 select-none">
                         <span className="text-[10px] text-muted-foreground font-medium">
                           {label.timeFormatLabel || "Time Format"}
@@ -239,31 +256,13 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
                           <option value="24h">24-hour (24h)</option>
                         </select>
                       </div>
-
-                      <div className="flex flex-col gap-1 select-none">
-                        <span className="text-[10px] text-muted-foreground font-medium">
-                          {label.timeZoneLabel || "Time Zone"}
-                        </span>
-                        <select
-                          value={settings.timezone}
-                          onChange={handleTimezoneChange}
-                          className="w-full text-[10px] bg-background cursor-pointer text-foreground border border-border rounded-md p-1.5 outline-none font-semibold truncate"
-                          id="select-timezone"
-                        >
-                          <option value="Local">Local</option>
-                          <option value="UTC">UTC</option>
-                          <option value="Europe/Warsaw">Warsaw</option>
-                          <option value="Europe/Berlin">Berlin</option>
-                          <option value="America/New_York">New York</option>
-                        </select>
-                      </div>
                     </div>
                   </div>
 
                   {/* Global info and timezone footer details */}
                   <div className="flex items-center justify-between text-[9px] text-muted-foreground font-mono pt-2">
-                    <span className="truncate max-w-[150px]" title={settings.timezone}>
-                      {settings.timezone}
+                    <span className="truncate max-w-[150px]" title={displayZone}>
+                      {displayZone}
                     </span>
                     <span className="font-extrabold uppercase">
                       {settings.locale} / {settings.timeFormat}

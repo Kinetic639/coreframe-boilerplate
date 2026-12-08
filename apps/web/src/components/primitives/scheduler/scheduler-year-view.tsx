@@ -12,6 +12,7 @@ import {
 import {
   eventIntersectsDay,
   getMonthGridDays,
+  getWeekdayHeadings,
   formatInTimezone,
   LABELS_MAP,
 } from "./scheduler-utils";
@@ -137,17 +138,8 @@ export const SchedulerYearView: React.FC<SchedulerYearViewProps> = ({
     return active;
   }, [events, targetYear, draggedEventId, activeDragOverDay]);
 
-  // Weekday column headings
-  const baseWeekStartDate = new Date(2024, 0, 1);
-  const weekDayHeadings = Array.from({ length: 7 }).map((_, i) => {
-    const headingDay = new Date(baseWeekStartDate);
-    headingDay.setDate(baseWeekStartDate.getDate() + i);
-    return headingDay;
-  });
-
-  const filteredHeadings = showWeekends
-    ? weekDayHeadings
-    : weekDayHeadings.filter((d) => d.getDay() !== 0 && d.getDay() !== 6);
+  // Weekday column headings, Monday first (the same order as the grid)
+  const filteredHeadings = getWeekdayHeadings(showWeekends);
 
   // Drag and drop handlers
   const handleDragOver = (e: React.DragEvent, cellDate: Date) => {

@@ -119,8 +119,11 @@ export const TRACKED_TABLES = [
   "planning_board_custom_fields",
   "planning_checklist_templates",
   "planning_settings",
+  "planning_absences",
+  "planning_resources",
   "app_calendars",
   "app_calendar_events",
+  "app_calendar_event_attendees",
   // tables without organization_id (organisation read from org_id, a parent
   // row or the role scope; 20261213090000_audit_record_changes_coverage)
   "organizations",
@@ -184,6 +187,7 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   wdd_matcher_session_number_counters: COUNTER,
   user_preferences: PERSONAL,
   app_calendar_user_settings: PERSONAL,
+  planning_calendar_feeds: PERSONAL,
   list_saved_views: PERSONAL,
   inventory_saved_views: PERSONAL,
   planning_kanban_board_stars: PERSONAL,

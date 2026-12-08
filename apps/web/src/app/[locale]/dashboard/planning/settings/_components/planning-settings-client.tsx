@@ -11,6 +11,8 @@ import { Separator } from "@/components/ui/separator";
 import { PlanningTaskStatusBadge } from "@/components/planning/planning-task-status-badge";
 import { PlanningTaskPriorityBadge } from "@/components/planning/planning-task-priority-badge";
 import { savePlanningSettingsAction } from "@/app/actions/planning";
+import { setCalendarFeedsEnabledAction } from "@/app/actions/planning/calendar-feed";
+import { Switch } from "@/components/ui/switch";
 import { TASK_STATUSES, TASK_PRIORITIES } from "@/lib/validations/planning";
 import type { TaskStatus, TaskPriority } from "@/lib/validations/planning";
 import {
@@ -21,6 +23,10 @@ import type {
   PlanningSettingsRow,
   PlanningBadgeConfig,
 } from "@/server/services/planning-settings.service";
+import type { PlanningResource } from "@/lib/types/planning-resources";
+import { PlanningResourcesManager } from "./planning-resources-manager";
+import { PlanningWorkingHoursForm } from "./planning-working-hours";
+import { DEFAULT_WORKING_HOURS } from "@/lib/planning/working-hours";
 
 const DEFAULT_STATUS_COLORS: Record<TaskStatus, string> = {
   open: "#3b82f6",
@@ -38,9 +44,13 @@ const DEFAULT_PRIORITY_COLORS: Record<TaskPriority, string> = {
 
 interface PlanningSettingsClientProps {
   settings: PlanningSettingsRow | null;
+  /** Personal ICS links are allowed in the organization. */
+  calendarFeedsEnabled?: boolean;
   orgId: string;
   currentUserId: string;
   members: ChecklistTemplatePerson[];
+  /** Bookable resources; null when the viewer may not manage them. */
+  resources?: PlanningResource[] | null;
 }
 
 export function PlanningSettingsClient({
@@ -48,8 +58,26 @@ export function PlanningSettingsClient({
   orgId,
   currentUserId,
   members,
+  calendarFeedsEnabled = false,
+  resources = null,
 }: PlanningSettingsClientProps) {
   const t = useTranslations("modules.planning");
+  const [feedsEnabled, setFeedsEnabled] = useState(calendarFeedsEnabled);
+  const [feedsPending, setFeedsPending] = useState(false);
+  const toggleFeeds = async (enabled: boolean) => {
+    setFeedsPending(true);
+    setFeedsEnabled(enabled);
+    const result = await setCalendarFeedsEnabledAction({ enabled });
+    setFeedsPending(false);
+    if (!result.success) {
+      setFeedsEnabled(!enabled);
+      toast.error(t("calendar.feed.failed"));
+      return;
+    }
+    toast.success(
+      enabled ? t("calendar.feedSettings.feedsOn") : t("calendar.feedSettings.feedsOff")
+    );
+  };
   const [isPending, startTransition] = useTransition();
 
   const [statusConfigs, setStatusConfigs] = useState<Record<string, PlanningBadgeConfig>>(() => {
@@ -218,6 +246,53 @@ export function PlanningSettingsClient({
           );
         })}
       </div>
+
+      <Separator />
+
+      {/* Calendar subscriptions (saved at once, not by the button above) */}
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold">{t("calendar.feedSettings.feedsTitle")}</h2>
+          <p className="text-muted-foreground text-sm">
+            {t("calendar.feedSettings.feedsDescription")}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch
+            id="planning-calendar-feeds"
+            checked={feedsEnabled}
+            disabled={feedsPending}
+            onCheckedChange={toggleFeeds}
+          />
+          <Label htmlFor="planning-calendar-feeds">{t("calendar.feedSettings.feedsToggle")}</Label>
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Working hours (saved on their own, not by the button above) */}
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold">{t("calendar.workingHours.title")}</h2>
+          <p className="text-muted-foreground text-sm">{t("calendar.workingHours.description")}</p>
+        </div>
+        <PlanningWorkingHoursForm initial={settings?.working_hours ?? DEFAULT_WORKING_HOURS} />
+      </div>
+
+      {resources && (
+        <>
+          <Separator />
+
+          {/* Bookable resources (saved at once, not by the button above) */}
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-base font-semibold">{t("calendar.resources.title")}</h2>
+              <p className="text-muted-foreground text-sm">{t("calendar.resources.description")}</p>
+            </div>
+            <PlanningResourcesManager initialResources={resources} />
+          </div>
+        </>
+      )}
 
       <Separator />
 

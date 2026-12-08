@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   addMonths,
   subMonths,
@@ -10,15 +11,6 @@ import {
   subDays,
   addYears,
   subYears,
-  startOfDay,
-  endOfDay,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  startOfYear,
-  endOfYear,
-  isSameDay,
 } from "date-fns";
 import {
   CalendarEvent,
@@ -27,18 +19,19 @@ import {
   CalendarView,
   SchedulerSettings,
   CalendarSource,
+  WorkingHours,
 } from "./scheduler-types";
-import { INITIAL_SETTINGS } from "./scheduler-demo-data";
+import { INITIAL_SETTINGS } from "./scheduler-defaults";
+import { shortcutForKey } from "./scheduler-shortcuts";
+import { useToday } from "./use-today";
 
 // Components
 import { SchedulerToolbar } from "./scheduler-toolbar";
 import { SchedulerSidebar } from "./scheduler-sidebar";
-import { SchedulerYearView } from "./scheduler-year-view";
 import { SchedulerMonthView } from "./scheduler-month-view";
 import { SchedulerWeekView } from "./scheduler-week-view";
 import { SchedulerDayView } from "./scheduler-day-view";
 import { SchedulerListView } from "./scheduler-list-view";
-import { SchedulerTimelineView } from "./scheduler-timeline-view";
 import { SchedulerEventDialog } from "./scheduler-event-dialog";
 import { SchedulerEventPopover } from "./scheduler-event-popover";
 import {
@@ -47,8 +40,23 @@ import {
   moveEventToDate,
   getLocalizedEvent,
   getWeekDays,
+  getVisibleRange,
 } from "./scheduler-utils";
 import { Menu, X, CalendarRange } from "lucide-react";
+
+// The year view and the resource timeline are rarely opened: they load on first use.
+const SchedulerYearView = dynamic(
+  () => import("./scheduler-year-view").then((module) => module.SchedulerYearView),
+  { ssr: false, loading: () => <SchedulerViewLoading /> }
+);
+const SchedulerTimelineView = dynamic(
+  () => import("./scheduler-timeline-view").then((module) => module.SchedulerTimelineView),
+  { ssr: false, loading: () => <SchedulerViewLoading /> }
+);
+
+function SchedulerViewLoading() {
+  return <div className="bg-muted/40 h-full w-full animate-pulse" aria-busy="true" />;
+}
 
 function areCalendarEventsEqual(current: CalendarEvent[], next: CalendarEvent[]) {
   if (current === next) return true;
@@ -137,7 +145,33 @@ export interface SchedulerWorkspaceProps {
     settings: { color?: string | null; visible?: boolean | null; position?: number | null }
   ) => void;
   onCreateCalendar?: (name: string) => void;
-  onVisibleRangeChange?: (range: { start: Date; end: Date; view: CalendarView }) => void;
+  /** Extra toolbar controls from the page (filters). */
+  toolbarActions?: React.ReactNode;
+  /**
+   * Draws the "team" view (people × days of a week). The view is offered only
+   * when this is given.
+   */
+  renderTeamView?: (context: SchedulerTeamViewContext) => React.ReactNode;
+  /** The organization's working hours; the time outside them is shaded. */
+  workingHours?: WorkingHours;
+  /** The visible days changed; `date` is the date the view is anchored on. */
+  onVisibleRangeChange?: (range: {
+    start: Date;
+    end: Date;
+    view: CalendarView;
+    date: Date;
+  }) => void;
+}
+
+export interface SchedulerTeamViewContext {
+  /** The days shown (a week, without weekends when they are hidden). */
+  days: Date[];
+  /** Events of the visible calendars. */
+  events: CalendarEvent[];
+  backgroundEvents: BackgroundEvent[];
+  showBackgroundEvents: boolean;
+  onSelectEvent: (event: CalendarEvent) => void;
+  onCellClick: (date: Date) => void;
 }
 
 export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
@@ -166,8 +200,11 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
   onCalendarSourceSettingsChange,
   onCreateCalendar,
   onVisibleRangeChange,
+  toolbarActions,
+  renderTeamView,
+  workingHours,
 }) => {
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const today = useToday();
   const mergedInitialSettings = useMemo<SchedulerSettings>(
     () => ({ ...INITIAL_SETTINGS, ...initialSettings }),
     [initialSettings]
@@ -232,45 +269,11 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
   useEffect(() => {
     if (!onVisibleRangeChange) return;
-
-    switch (activeView) {
-      case "year":
-        onVisibleRangeChange({
-          start: startOfYear(currentDate),
-          end: endOfYear(currentDate),
-          view: activeView,
-        });
-        break;
-      case "month":
-        onVisibleRangeChange({
-          start: startOfWeek(startOfMonth(currentDate), { weekStartsOn: 1 }),
-          end: endOfWeek(endOfMonth(currentDate), { weekStartsOn: 1 }),
-          view: activeView,
-        });
-        break;
-      case "week":
-        onVisibleRangeChange({
-          start: startOfWeek(currentDate, { weekStartsOn: 1 }),
-          end: endOfWeek(currentDate, { weekStartsOn: 1 }),
-          view: activeView,
-        });
-        break;
-      case "day":
-      case "timeline":
-        onVisibleRangeChange({
-          start: startOfDay(currentDate),
-          end: endOfDay(currentDate),
-          view: activeView,
-        });
-        break;
-      case "list":
-        onVisibleRangeChange({
-          start: startOfMonth(currentDate),
-          end: endOfMonth(currentDate),
-          view: activeView,
-        });
-        break;
-    }
+    onVisibleRangeChange({
+      ...getVisibleRange(activeView, currentDate),
+      view: activeView,
+      date: currentDate,
+    });
   }, [activeView, currentDate, onVisibleRangeChange]);
 
   // Navigate dates step-wise corresponding to active range constraints
@@ -290,6 +293,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
         setCurrentDate((curr) => (value === 1 ? addMonths(curr, 1) : subMonths(curr, 1)));
         break;
       case "week":
+      case "team":
         setCurrentDate((curr) => (value === 1 ? addWeeks(curr, 1) : subWeeks(curr, 1)));
         break;
       case "day":
@@ -302,6 +306,23 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
         break;
     }
   };
+
+  // Keyboard shortcuts (T, J/K, arrows, a letter per view). A ref keeps the
+  // listener stable while the handlers change every render.
+  const shortcutHandlerRef = React.useRef<(event: KeyboardEvent) => void>(() => {});
+  shortcutHandlerRef.current = (event: KeyboardEvent) => {
+    if (mode !== "calendar" || isDialogModelOpen) return;
+    const action = shortcutForKey(event, { hasTeamView: Boolean(renderTeamView) });
+    if (!action) return;
+    event.preventDefault();
+    if (action.type === "navigate") handleNavigate(action.direction);
+    else setCalendarView(action.view);
+  };
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => shortcutHandlerRef.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   // Safe category/source filtering for showing calendar items and translating on-the-fly
   const activeEvents = events
@@ -636,6 +657,8 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
               setCalendarView(v as Exclude<CalendarView, "timeline">);
             }
           }}
+          actions={toolbarActions}
+          hasTeamView={Boolean(renderTeamView)}
         />
 
         {/* Dynamic active calendar views mapping */}
@@ -673,6 +696,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
               backgroundEvents={localizedBackgroundEvents}
               showWeekends={settings.showWeekends}
               showBackgroundEvents={settings.showBackgroundEvents}
+              showWeekNumbers={settings.showWeekNumbers}
               locale={settings.locale}
               timezone={settings.timezone}
               timeFormat={settings.timeFormat}
@@ -690,6 +714,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
           {activeView === "week" && (
             <SchedulerWeekView
+              workingHours={workingHours}
               currentDate={currentDate}
               events={activeEvents}
               backgroundEvents={localizedBackgroundEvents}
@@ -712,6 +737,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
           {activeView === "day" && (
             <SchedulerDayView
+              workingHours={workingHours}
               currentDate={currentDate}
               events={activeEvents}
               backgroundEvents={localizedBackgroundEvents}
@@ -731,9 +757,21 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
             />
           )}
 
+          {activeView === "team" &&
+            renderTeamView?.({
+              days: getWeekDays(currentDate, settings.showWeekends),
+              events: activeEvents,
+              backgroundEvents: localizedBackgroundEvents,
+              showBackgroundEvents: settings.showBackgroundEvents,
+              onSelectEvent: handleSelectEvent,
+              onCellClick: (date) => handleCellClick(date),
+            })}
+
           {activeView === "list" && (
             <SchedulerListView
               events={activeEvents}
+              backgroundEvents={localizedBackgroundEvents}
+              showBackgroundEvents={settings.showBackgroundEvents}
               locale={settings.locale}
               timezone={settings.timezone}
               timeFormat={settings.timeFormat}

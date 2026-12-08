@@ -80,6 +80,13 @@ export interface CardCalendarRow {
   id: string;
   board_id: string;
   title: string;
+  status: KanbanTaskStatus;
+  priority: string | null;
+  assigned_to: string | null;
+  /** Read only for repeating cards. */
+  recurrence?: KanbanRecurrence | null;
+  due_at: string | null;
+  due_has_time: boolean | null;
   due_date: string | null;
   calendar_all_day: boolean | null;
   calendar_start_date: string | null;
@@ -98,6 +105,7 @@ export interface CardCalendarListParams {
   rangeStartIso: string;
   rangeEndIso: string;
   includeUnscheduled: boolean;
+  includeScheduled?: boolean;
   unscheduledLimit: number;
   unscheduledSearch?: string;
   boardIds?: string[];
@@ -107,7 +115,12 @@ export interface CardCalendarListResult {
   scheduled: CardCalendarRow[];
   unscheduled: CardCalendarRow[];
   hasMoreUnscheduled: boolean;
+  /** Repeating cards whose current occurrence is on or before the range end. */
+  recurring?: CardCalendarRow[];
 }
+
+/** Repeating cards read for one calendar range, at most. */
+const CALENDAR_RECURRING_LIMIT = 200;
 
 function displayName(
   firstName: string | null,
@@ -412,7 +425,7 @@ function mapColumn(row: any): KanbanBoardColumn {
 }
 
 const CALENDAR_CARD_FIELDS =
-  "id, board_id, title, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
+  "id, board_id, title, status, priority, assigned_to, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
 
 const COLUMN_FIELDS =
   "id, board_id, organization_id, title, description, color, status_category, wip_limit, position, archived_at, created_at, updated_at";
@@ -2214,9 +2227,38 @@ export const KanbanBoardsService = {
         return query;
       };
 
-      const { data: scheduledData, error: scheduledError } =
-        await scheduledQuery(CALENDAR_CARD_FIELDS);
+      let recurringQuery = supabase
+        .from("planning_tasks")
+        .select(`${CALENDAR_CARD_FIELDS}, recurrence`)
+        .eq("organization_id", orgId)
+        .not("board_id", "is", null)
+        .not("recurrence", "is", null)
+        .neq("status", "cancelled")
+        .neq("status", "completed")
+        .is("deleted_at", null)
+        .eq("is_template", false)
+        .or(
+          [
+            `due_date.lte.${params.rangeEnd}`,
+            `calendar_start_date.lte.${params.rangeEnd}`,
+            `calendar_start_at.lte.${params.rangeEndIso}`,
+          ].join(",")
+        )
+        .limit(CALENDAR_RECURRING_LIMIT);
+      if (params.boardIds) recurringQuery = recurringQuery.in("board_id", params.boardIds);
+
+      const [
+        { data: scheduledData, error: scheduledError },
+        { data: recurringData, error: recurringError },
+      ] =
+        params.includeScheduled === false
+          ? [
+              { data: [], error: null },
+              { data: [], error: null },
+            ]
+          : await Promise.all([scheduledQuery(CALENDAR_CARD_FIELDS), recurringQuery]);
       if (scheduledError) return { success: false, error: scheduledError.message };
+      if (recurringError) return { success: false, error: recurringError.message };
 
       let unscheduled: CardCalendarRow[] = [];
       let hasMoreUnscheduled = false;
@@ -2255,6 +2297,7 @@ export const KanbanBoardsService = {
           scheduled: (scheduledData ?? []) as unknown as CardCalendarRow[],
           unscheduled,
           hasMoreUnscheduled,
+          recurring: (recurringData ?? []) as unknown as CardCalendarRow[],
         },
       };
     } catch (e) {
@@ -2269,7 +2312,9 @@ export const KanbanBoardsService = {
     cardId: string,
     boardId: string,
     dueAt: string | null,
-    dueDate?: string | null
+    dueDate?: string | null,
+    /** The due moment carries a time of day (otherwise it is a plain day). */
+    dueHasTime = false
   ): Promise<ServiceResult<void>> {
     try {
       const boardResult = await KanbanBoardsService.getBoard(supabase, orgId, boardId, userId);
@@ -2277,7 +2322,12 @@ export const KanbanBoardsService = {
 
       const { error } = await supabase
         .from("planning_tasks")
-        .update({ due_at: dueAt, due_date: dueDate ?? null, updated_by: userId })
+        .update({
+          due_at: dueAt,
+          due_has_time: Boolean(dueAt) && dueHasTime,
+          due_date: dueDate ?? null,
+          updated_by: userId,
+        })
         .eq("organization_id", orgId)
         .eq("board_id", boardId)
         .eq("id", cardId)

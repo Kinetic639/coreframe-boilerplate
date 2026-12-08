@@ -1,4 +1,5 @@
-export type CalendarView = "month" | "week" | "day" | "list" | "timeline" | "year";
+/** "team" is drawn by the page (renderTeamView): one row per person over a week. */
+export type CalendarView = "month" | "week" | "day" | "list" | "timeline" | "year" | "team";
 
 export type EventCategory = "meeting" | "task" | "workshop" | "warehouse" | "reminder" | "personal";
 
@@ -26,6 +27,8 @@ export interface CalendarEvent {
   resourceId?: string;
   metadata?: Record<string, unknown>;
   calendarSourceId?: string;
+  /** A finished task: drawn struck through and faded. */
+  isCompleted?: boolean;
 }
 
 export interface BackgroundEvent {
@@ -61,6 +64,14 @@ export type SchedulerTimezone =
   | "Europe/Berlin"
   | "America/New_York";
 
+/** The organization's working time: weekdays (0 = Sunday, as Date.getDay) and hours. */
+export interface WorkingHours {
+  days: number[];
+  /** Minutes from midnight. */
+  startMinutes: number;
+  endMinutes: number;
+}
+
 export interface SchedulerSettings {
   showWeekends: boolean;
   showBackgroundEvents: boolean;
@@ -83,13 +94,20 @@ export interface CalendarSource {
   key?: string;
   label: string;
   category: EventCategory;
-  module: "planning" | "helpdesk" | "kanban" | "calendar";
+  module: "planning" | "helpdesk" | "kanban" | "calendar" | "warehouse";
   kind?: "source" | "native";
   color?: string;
   defaultColor?: string;
   visible?: boolean;
   position?: number | null;
-  sourceType?: "planning_tasks" | "helpdesk_tickets" | "kanban_board" | "native_calendar";
+  sourceType?:
+    | "planning_tasks"
+    | "helpdesk_tickets"
+    | "kanban_board"
+    | "native_calendar"
+    | "purchase_deliveries"
+    | "inventory_counts"
+    | "invitations";
   sourceId?: string;
   boardId?: string;
 }

@@ -23,19 +23,38 @@ export const getPlanningCalendarDataSchema = z
     rangeEnd: dateOnlySchema,
     visibleSourceIds: z.array(z.string().min(1)).max(100).optional(),
     includeUnscheduled: z.boolean().optional().default(true),
+    /** false reads only the pool of items without a date (the range is then ignored). */
+    includeScheduled: z.boolean().optional().default(true),
     unscheduledLimit: z.number().int().min(0).max(200).optional().default(50),
     unscheduledSearch: z.string().trim().max(120).optional(),
+    /** The zone the calendar draws days in (the viewer's browser); range days are read in it. */
+    timeZone: timezoneSchema.optional(),
   })
   .refine((input) => input.rangeStart <= input.rangeEnd, {
     message: "rangeStart must be before or equal to rangeEnd",
     path: ["rangeEnd"],
   });
 
+/** Moving one later occurrence of a repeating task or card. */
+export const rescheduleOccurrenceSchema = z.object({
+  sourceType: z.enum(["planning_task", "kanban_card"]),
+  sourceId: z.string().uuid(),
+  boardId: z.string().uuid().optional(),
+  occurrenceDay: dateOnlySchema,
+  newDay: dateOnlySchema,
+  /** this = only this occurrence; following = this one and the ones after it. */
+  scope: z.enum(["this", "following"]),
+});
+
+export type RescheduleOccurrenceInput = z.infer<typeof rescheduleOccurrenceSchema>;
+
 export const updateCalendarItemDueDateSchema = z.object({
   sourceType: z.enum(["planning_task", "helpdesk_ticket", "kanban_card", "native_event"]),
   sourceId: z.string().uuid(),
   boardId: z.string().uuid().optional(),
   dueDate: dateOnlySchema.nullable(),
+  /** A due time kept when a timed deadline is moved; its day must be dueDate. */
+  dueAt: z.string().datetime().optional(),
 });
 
 export const updateCalendarItemScheduleSchema = z.object({
@@ -51,7 +70,7 @@ const calendarKeySchema = z
   .min(1)
   .max(220)
   .regex(
-    /^(source:(planning_tasks|helpdesk_tickets|kanban-board:[0-9a-fA-F-]{36})|native:[0-9a-fA-F-]{36})$/
+    /^(source:(planning_tasks|helpdesk_tickets|purchase_deliveries|inventory_counts|invitations|kanban-board:[0-9a-fA-F-]{36})|native:[0-9a-fA-F-]{36})$/
   );
 
 const colorSchema = z
@@ -86,6 +105,12 @@ export const nativeCalendarEventSchema = z.object({
   title: z.string().trim().min(1).max(300),
   description: z.string().trim().max(4000).nullable().optional(),
   schedule: calendarScheduleSchema,
+  /** The booked resource; null frees it, left out keeps it as it is. */
+  resourceId: z.string().uuid().nullable().optional(),
+  /** Save even when the resource is already booked at that time. */
+  allowConflict: z.boolean().optional(),
+  /** The people taking part; left out keeps them as they are. */
+  attendeeIds: z.array(z.string().uuid()).max(100).optional(),
 });
 
 export const deleteNativeCalendarEventSchema = z.object({
@@ -113,5 +138,8 @@ export type NativeCalendarEventInput = {
   title: string;
   description?: string | null;
   schedule: CalendarScheduleInput;
+  resourceId?: string | null;
+  allowConflict?: boolean;
+  attendeeIds?: string[];
 };
 export type DeleteNativeCalendarEventInput = z.infer<typeof deleteNativeCalendarEventSchema>;

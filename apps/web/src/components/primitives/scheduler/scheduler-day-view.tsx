@@ -7,6 +7,7 @@ import {
   BackgroundEvent,
   UnscheduledTask,
   SchedulerLocale,
+  WorkingHours,
 } from "./scheduler-types";
 import {
   calculateEventPositionInTimeGrid,
@@ -18,6 +19,8 @@ import {
   calendarHexStyle,
   eventIntersectsDay,
   eventSpansMultipleDays,
+  eventTitleClass,
+  offHoursRanges,
 } from "./scheduler-utils";
 
 interface SchedulerDayViewProps {
@@ -26,6 +29,8 @@ interface SchedulerDayViewProps {
   backgroundEvents: BackgroundEvent[];
   showBackgroundEvents: boolean;
   showCurrentTimeIndicator: boolean;
+  /** Shades the time outside these hours. */
+  workingHours?: WorkingHours;
   dayStartHour: number;
   dayEndHour: number;
   locale: SchedulerLocale;
@@ -47,6 +52,7 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
   backgroundEvents,
   showBackgroundEvents,
   showCurrentTimeIndicator,
+  workingHours,
   dayStartHour,
   dayEndHour,
   locale,
@@ -234,8 +240,16 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
   const overlapLayoutMap = detectAndLayoutGridEvents(displayedDayEvents);
 
   const dayBackgroundEvents = showBackgroundEvents
-    ? backgroundEvents.filter((bg) => isSameDay(currentDate, new Date(bg.start)))
+    ? backgroundEvents.filter(
+        // Holidays are named in the day header, not drawn as a block over the hours.
+        (bg) => bg.type !== "holiday" && isSameDay(currentDate, new Date(bg.start))
+      )
     : [];
+  const dayHoliday = showBackgroundEvents
+    ? backgroundEvents.find(
+        (bg) => bg.type === "holiday" && isSameDay(currentDate, new Date(bg.start))
+      )
+    : undefined;
 
   const categoryStyles: Record<
     string,
@@ -451,8 +465,16 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
             {formatInTimezone(currentDate, "EEEE", timezone, locale)}
           </span>
           <h3 className="font-extrabold text-xl text-foreground mt-1">
-            {format(currentDate, "MMMM d, yyyy")}
+            {formatInTimezone(currentDate, "d MMMM yyyy", timezone, locale)}
           </h3>
+          {dayHoliday && (
+            <span
+              className="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400"
+              data-holiday="true"
+            >
+              {dayHoliday.title}
+            </span>
+          )}
         </div>
       </div>
 
@@ -484,7 +506,7 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                   style={customStyle}
                 >
                   {continuesBefore ? "← " : ""}
-                  {ev.title}
+                  <span className={eventTitleClass(ev)}>{ev.title}</span>
                   {continuesAfter ? " →" : ""}
                 </div>
               );
@@ -622,6 +644,27 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                 </div>
               );
             })()}
+
+            {/* Time outside working hours (shade only; clicks pass through) */}
+            {workingHours &&
+              offHoursRanges(currentDate, workingHours).map((range, index) => {
+                const pos = calculateEventPositionInTimeGrid(
+                  { start: range.start, end: range.end } as CalendarEvent,
+                  currentDate,
+                  dayStartHour,
+                  dayEndHour
+                );
+                if (pos.isFullyOutside) return null;
+                return (
+                  <div
+                    key={`off-hours-${index}`}
+                    aria-hidden="true"
+                    data-testid="off-hours"
+                    className="bg-muted/60 pointer-events-none absolute inset-x-0 z-0"
+                    style={{ top: pos.top, height: pos.height }}
+                  />
+                );
+              })}
 
             {/* Hourly hover/click cell interactive segments */}
             <div
@@ -804,7 +847,9 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                 >
                   <div className="space-y-1.5 overflow-hidden h-full flex flex-col justify-start">
                     {/* Event Title */}
-                    <h4 className="font-extrabold text-sm tracking-tight leading-tight line-clamp-2 shrink-0">
+                    <h4
+                      className={`font-extrabold text-sm tracking-tight leading-tight line-clamp-2 shrink-0 ${eventTitleClass(event)}`}
+                    >
                       {event.title}
                     </h4>
 

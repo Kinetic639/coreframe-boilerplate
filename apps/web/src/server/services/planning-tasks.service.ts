@@ -1,6 +1,7 @@
 import "server-only";
 import { compactRichInput } from "@repo/rich-text/rich-text-utils";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { KanbanRecurrence } from "@/lib/types/kanban";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import type {
   TaskStatus,
@@ -79,6 +80,8 @@ export interface TaskCalendarRow {
   id: string;
   task_number: string;
   title: string;
+  due_at: string | null;
+  due_has_time: boolean | null;
   due_date: string | null;
   calendar_all_day: boolean | null;
   calendar_start_date: string | null;
@@ -89,6 +92,8 @@ export interface TaskCalendarRow {
   status: TaskStatus;
   priority: TaskPriority;
   assigned_to: string | null;
+  /** Read only for repeating tasks (the calendar draws their next occurrences). */
+  recurrence?: KanbanRecurrence | null;
 }
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
@@ -97,6 +102,8 @@ export interface CalendarListParams {
   rangeEnd: string;
   rangeStartIso: string;
   rangeEndIso: string;
+  /** false: only the unscheduled pool (no items in the range). */
+  includeScheduled?: boolean;
   includeUnscheduled: boolean;
   unscheduledLimit: number;
   unscheduledSearch?: string;
@@ -105,7 +112,15 @@ export interface CalendarListResult<T> {
   scheduled: T[];
   unscheduled: T[];
   hasMoreUnscheduled: boolean;
+  /** Repeating tasks whose current occurrence is on or before the range end. */
+  recurring?: T[];
 }
+
+const TASK_CALENDAR_FIELDS =
+  "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to";
+
+/** Repeating series read for one calendar range, at most. */
+export const CALENDAR_RECURRING_LIMIT = 200;
 type DataViewFilterValue = string | string[] | boolean | null | undefined;
 
 const SORTABLE_TASK_FIELDS = new Set([
@@ -627,6 +642,9 @@ export const PlanningTasksService = {
           ...(!input.column_id && input.is_inbox ? { is_inbox: true } : {}),
           assigned_to: input.assigned_to ?? null,
           due_at: input.due_at ?? null,
+          // Sent only when given, so the database trigger still derives the day otherwise.
+          ...(input.due_at && input.due_date ? { due_date: input.due_date } : {}),
+          ...(input.due_at && input.due_has_time ? { due_has_time: true } : {}),
         })
         .select(
           `id, organization_id, task_number, title, description_plain, description_rich,
@@ -926,7 +944,7 @@ export const PlanningTasksService = {
       const scheduledQuery = supabase
         .from("planning_tasks")
         .select(
-          "id, task_number, title, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
+          "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
         )
         .eq("organization_id", orgId)
         .is("deleted_at", null)
@@ -942,8 +960,38 @@ export const PlanningTasksService = {
         )
         .order("due_date", { ascending: true });
 
-      const { data: scheduledData, error: scheduledError } = await scheduledQuery;
+      // Repeating tasks whose current occurrence is on or before the range end:
+      // their later occurrences may fall inside the range.
+      const recurringQuery = supabase
+        .from("planning_tasks")
+        .select(`${TASK_CALENDAR_FIELDS}, recurrence`)
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .is("board_id", null)
+        .not("recurrence", "is", null)
+        .neq("status", "cancelled")
+        .neq("status", "completed")
+        .or(
+          [
+            `due_date.lte.${params.rangeEnd}`,
+            `calendar_start_date.lte.${params.rangeEnd}`,
+            `calendar_start_at.lte.${params.rangeEndIso}`,
+          ].join(",")
+        )
+        .limit(CALENDAR_RECURRING_LIMIT);
+
+      const [
+        { data: scheduledData, error: scheduledError },
+        { data: recurringData, error: recurringError },
+      ] =
+        params.includeScheduled === false
+          ? [
+              { data: [], error: null },
+              { data: [], error: null },
+            ]
+          : await Promise.all([scheduledQuery, recurringQuery]);
       if (scheduledError) return { success: false, error: scheduledError.message };
+      if (recurringError) return { success: false, error: recurringError.message };
 
       let unscheduled: TaskCalendarRow[] = [];
       let hasMoreUnscheduled = false;
@@ -951,7 +999,7 @@ export const PlanningTasksService = {
         let unscheduledQuery = supabase
           .from("planning_tasks")
           .select(
-            "id, task_number, title, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
+            "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to"
           )
           .eq("organization_id", orgId)
           .is("deleted_at", null)
@@ -980,8 +1028,44 @@ export const PlanningTasksService = {
           scheduled: (scheduledData ?? []) as TaskCalendarRow[],
           unscheduled,
           hasMoreUnscheduled,
+          recurring: (recurringData ?? []) as unknown as TaskCalendarRow[],
         },
       };
+    } catch (e) {
+      return { success: false, error: e instanceof Error ? e.message : "Unexpected error" };
+    }
+  },
+
+  /**
+   * Moves one later occurrence of a repeating task (or card) to another day:
+   * only that occurrence (a separate task; the series skips the day) or that
+   * one and the ones after it (the series ends; a new one starts). Runs as
+   * the caller, so RLS decides. Returns the new task's id.
+   */
+  async rescheduleOccurrence(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: { taskId: string; occurrenceDay: string; newDay: string; scope: "this" | "following" }
+  ): Promise<ServiceResult<{ id: string }>> {
+    try {
+      const { data: task, error: taskError } = await supabase
+        .from("planning_tasks")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("id", input.taskId)
+        .is("deleted_at", null)
+        .maybeSingle();
+      if (taskError) return { success: false, error: taskError.message };
+      if (!task) return { success: false, error: "Task not found" };
+
+      const { data, error } = await supabase.rpc("planning_reschedule_occurrence", {
+        p_task_id: input.taskId,
+        p_occurrence: input.occurrenceDay,
+        p_new_day: input.newDay,
+        p_scope: input.scope,
+      });
+      if (error) return { success: false, error: error.message };
+      return { success: true, data: { id: data as string } };
     } catch (e) {
       return { success: false, error: e instanceof Error ? e.message : "Unexpected error" };
     }
@@ -993,7 +1077,9 @@ export const PlanningTasksService = {
     userId: string,
     taskId: string,
     dueAt: string | null,
-    dueDate?: string | null
+    dueDate?: string | null,
+    /** The due moment carries a time of day (otherwise it is a plain day). */
+    dueHasTime = false
   ): Promise<ServiceResult<void>> {
     try {
       const { data: previous, error: fetchError } = await supabase
@@ -1009,7 +1095,12 @@ export const PlanningTasksService = {
 
       const { error } = await supabase
         .from("planning_tasks")
-        .update({ due_at: dueAt, due_date: dueDate ?? null, updated_by: userId })
+        .update({
+          due_at: dueAt,
+          due_has_time: Boolean(dueAt) && dueHasTime,
+          due_date: dueDate ?? null,
+          updated_by: userId,
+        })
         .eq("id", taskId)
         .eq("organization_id", orgId)
         .is("deleted_at", null);

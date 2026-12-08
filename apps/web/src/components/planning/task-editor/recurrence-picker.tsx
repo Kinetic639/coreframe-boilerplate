@@ -89,6 +89,7 @@ export function RecurrencePicker({
         weekdays,
         monthday: monthday ? Number(monthday) : null,
         until: until || null,
+        skip: rule?.skip,
       })
     );
     setOpen(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { isSameMonth, isToday, isSameDay, format, startOfDay } from "date-fns";
+import { isSameMonth, isToday, isSameDay, format, startOfDay, getISOWeek } from "date-fns";
 import {
   CalendarEvent,
   BackgroundEvent,
@@ -12,10 +12,13 @@ import {
   eventIntersectsDay,
   eventSpansMultipleDays,
   getMonthGridDays,
+  getWeekdayHeadings,
   formatInTimezone,
   isHexColor,
   LABELS_MAP,
   moveEventToDate,
+  eventTitleClass,
+  withTimeOfDay,
 } from "./scheduler-utils";
 
 interface SchedulerMonthViewProps {
@@ -24,6 +27,8 @@ interface SchedulerMonthViewProps {
   backgroundEvents: BackgroundEvent[];
   showWeekends: boolean;
   showBackgroundEvents: boolean;
+  /** Show the ISO week number in the first cell of each row. */
+  showWeekNumbers?: boolean;
   locale: SchedulerLocale;
   timezone: string;
   timeFormat: "12h" | "24h";
@@ -167,6 +172,7 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
   backgroundEvents,
   showWeekends,
   showBackgroundEvents,
+  showWeekNumbers = false,
   locale,
   timezone,
   timeFormat,
@@ -312,17 +318,8 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
     return () => window.clearTimeout(timeout);
   }, [committedDragPreview]);
 
-  // Weekday column headings
-  const baseWeekStartDate = new Date(2024, 0, 1);
-  const weekDayHeadings = Array.from({ length: 7 }).map((_, i) => {
-    const headingDay = new Date(baseWeekStartDate);
-    headingDay.setDate(baseWeekStartDate.getDate() + i);
-    return headingDay;
-  });
-
-  const filteredHeadings = showWeekends
-    ? weekDayHeadings
-    : weekDayHeadings.filter((d) => d.getDay() !== 0 && d.getDay() !== 6);
+  // Weekday column headings, Monday first (the same order as the grid)
+  const filteredHeadings = getWeekdayHeadings(showWeekends);
   const monthColumnCount = filteredHeadings.length;
   const monthRowCount = Math.ceil(days.length / monthColumnCount);
 
@@ -500,7 +497,8 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
 
       const data = JSON.parse(rawData);
       if (data.type === "event" && data.id) {
-        onMoveEvent(data.id, cellDate);
+        const moved = events.find((event) => event.id === data.id);
+        onMoveEvent(data.id, moved ? withTimeOfDay(cellDate, moved) : cellDate);
       } else if (data.type === "task" && data.id) {
         onScheduleTask(data.id, cellDate);
       }
@@ -628,7 +626,8 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
             originEvent: drag.originEvent,
             originSegments: drag.originSegments,
           });
-          onMoveEvent(drag.eventId, targetDay);
+          // A timed event keeps its time of day on the new day.
+          onMoveEvent(drag.eventId, withTimeOfDay(targetDay, drag.originEvent));
         }
       }
 
@@ -699,8 +698,12 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               })
             : [];
 
+          // Holidays are named in the day's header row; other blocks keep the tag below it.
+          const cellHoliday = cellBackgroundEvents.find((bg) => bg.type === "holiday");
+          const cellBlockingEvents = cellBackgroundEvents.filter((bg) => bg.type !== "holiday");
           const hasBackgroundBlocked = cellBackgroundEvents.length > 0;
-          const bgBlockLabel = cellBackgroundEvents[0]?.title || "";
+          const hasBlockingTag = cellBlockingEvents.length > 0;
+          const bgBlockLabel = cellBlockingEvents[0]?.title || "";
 
           // Determine if this cell is part of the current click & drag selection
           const sTime = selectionStart ? startOfDay(selectionStart).getTime() : null;
@@ -786,9 +789,27 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
             >
               {/* Day Badge Number */}
               <div className="flex items-center justify-between mb-1">
-                <span className="opacity-0 group-hover:opacity-100 text-[10px] font-bold text-primary font-semibold tracking-wider transition-opacity duration-100 pointer-events-none pl-1">
-                  {LABELS_MAP[locale]?.hoverAddAt || "+ Add"}
-                </span>
+                {showWeekNumbers && columnIndex === 0 ? (
+                  <span
+                    className="text-muted-foreground pointer-events-none pl-1 text-[10px] font-medium tabular-nums"
+                    title={`${LABELS_MAP[locale]?.weekShort ?? "Wk"} ${getISOWeek(day)}`}
+                  >
+                    {LABELS_MAP[locale]?.weekShort ?? "Wk"} {getISOWeek(day)}
+                  </span>
+                ) : cellHoliday ? null : (
+                  <span className="opacity-0 group-hover:opacity-100 text-[10px] font-bold text-primary font-semibold tracking-wider transition-opacity duration-100 pointer-events-none pl-1">
+                    {LABELS_MAP[locale]?.hoverAddAt || "+ Add"}
+                  </span>
+                )}
+                {cellHoliday && (
+                  <span
+                    className="pointer-events-none min-w-0 flex-1 truncate px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400"
+                    title={cellHoliday.title}
+                    data-holiday="true"
+                  >
+                    {cellHoliday.title}
+                  </span>
+                )}
                 <span
                   onClick={(e) => {
                     e.stopPropagation();
@@ -811,13 +832,13 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               </div>
 
               {/* Background block thin tag indicator */}
-              {showBackgroundEvents && hasBackgroundBlocked && (
+              {showBackgroundEvents && hasBlockingTag && (
                 <div
                   className="mb-1 px-1.5 py-0.5 rounded bg-rose-100/40 dark:bg-rose-900/10 border border-rose-100/30 dark:border-rose-900/20 text-[9px] font-mono text-rose-500 font-bold truncate leading-none cursor-pointer hover:brightness-95 hover:shadow-xs transition"
                   title={bgBlockLabel}
                   onClick={(e) => {
                     e.stopPropagation();
-                    const bg = cellBackgroundEvents[0];
+                    const bg = cellBlockingEvents[0];
                     if (bg) {
                       onSelectEvent({
                         id: bg.id,
@@ -911,7 +932,9 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
                                   ...shapeStyle,
                                 }}
                               >
-                                <span className="block truncate">{ev.title}</span>
+                                <span className={`block truncate ${eventTitleClass(ev)}`}>
+                                  {ev.title}
+                                </span>
                               </div>
                             );
                           })}
@@ -954,7 +977,9 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               }}
               aria-hidden="true"
             >
-              <span className="truncate">{segment.event.title}</span>
+              <span className={`truncate ${eventTitleClass(segment.event)}`}>
+                {segment.event.title}
+              </span>
             </div>
           );
         })}
@@ -1016,7 +1041,9 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               id={`month-event-card-${segment.event.id}`}
               title={segment.event.title}
             >
-              <span className="truncate">{segment.event.title}</span>
+              <span className={`truncate ${eventTitleClass(segment.event)}`}>
+                {segment.event.title}
+              </span>
             </div>
           );
         })}

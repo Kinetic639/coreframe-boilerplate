@@ -8,6 +8,7 @@ import {
   BackgroundEvent,
   UnscheduledTask,
   SchedulerLocale,
+  WorkingHours,
 } from "./scheduler-types";
 import {
   getWeekDays,
@@ -21,6 +22,8 @@ import {
   eventSpansMultipleDays,
   getTimedEventSegmentForDay,
   isHexColor,
+  eventTitleClass,
+  offHoursRanges,
 } from "./scheduler-utils";
 
 interface SchedulerWeekViewProps {
@@ -30,6 +33,8 @@ interface SchedulerWeekViewProps {
   showWeekends: boolean;
   showBackgroundEvents: boolean;
   showCurrentTimeIndicator: boolean;
+  /** Shades the time outside these hours. */
+  workingHours?: WorkingHours;
   dayStartHour: number;
   dayEndHour: number;
   locale: SchedulerLocale;
@@ -103,6 +108,7 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
   showWeekends,
   showBackgroundEvents,
   showCurrentTimeIndicator,
+  workingHours,
   dayStartHour,
   dayEndHour,
   locale,
@@ -604,11 +610,20 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
             <div /> {/* Corner spacer for hours axis */}
             {weekDays.map((day) => {
               const isTodayDate = isToday(day);
+              const holiday = showBackgroundEvents
+                ? backgroundEvents.find(
+                    (bg) => bg.type === "holiday" && isSameDay(day, new Date(bg.start))
+                  )
+                : undefined;
               return (
                 <div
                   key={day.toString()}
                   onClick={() => onCellClick(day)}
-                  className="py-3 px-1 border-l border-border text-center flex flex-col items-center cursor-pointer hover:bg-muted/40 transition"
+                  title={holiday?.title}
+                  data-holiday={holiday ? "true" : undefined}
+                  className={`py-3 px-1 border-l border-border text-center flex flex-col items-center cursor-pointer hover:bg-muted/40 transition ${
+                    holiday ? "bg-rose-50/60 dark:bg-rose-950/20" : ""
+                  }`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
                     {formatInTimezone(day, "EEE", timezone, locale)}
@@ -622,6 +637,11 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                   >
                     {format(day, "d")}
                   </span>
+                  {holiday && (
+                    <span className="mt-1 max-w-full truncate px-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                      {holiday.title}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -682,7 +702,7 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                         ...shapeStyle,
                       }}
                     >
-                      <span className="block truncate">{ev.title}</span>
+                      <span className={`block truncate ${eventTitleClass(ev)}`}>{ev.title}</span>
                     </motion.div>
                   );
                 })}
@@ -841,7 +861,10 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
 
               // Background event slots on this day
               const dayBackgroundEvents = showBackgroundEvents
-                ? backgroundEvents.filter((bg) => isSameDay(day, new Date(bg.start)))
+                ? backgroundEvents.filter(
+                    // Holidays are named in the day header, not drawn as a block over the hours.
+                    (bg) => bg.type !== "holiday" && isSameDay(day, new Date(bg.start))
+                  )
                 : [];
 
               return (
@@ -917,6 +940,27 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                       </div>
                     );
                   })()}
+
+                  {/* Time outside working hours (shade only; clicks pass through) */}
+                  {workingHours &&
+                    offHoursRanges(day, workingHours).map((range, index) => {
+                      const pos = calculateEventPositionInTimeGrid(
+                        { start: range.start, end: range.end } as CalendarEvent,
+                        day,
+                        dayStartHour,
+                        dayEndHour
+                      );
+                      if (pos.isFullyOutside) return null;
+                      return (
+                        <div
+                          key={`off-hours-${index}`}
+                          aria-hidden="true"
+                          data-testid="off-hours"
+                          className="bg-muted/60 pointer-events-none absolute inset-x-0 z-0"
+                          style={{ top: pos.top, height: pos.height }}
+                        />
+                      );
+                    })}
 
                   {/* Hourly hover/click cell interactive segments */}
                   <div
@@ -1115,7 +1159,9 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                         <div className="space-y-1 overflow-hidden h-full flex flex-col justify-start">
                           {/* Heading summary */}
                           <div className="flex items-start gap-1 justify-between shrink-0">
-                            <span className="font-extrabold text-xs tracking-tight line-clamp-1 leading-none">
+                            <span
+                              className={`font-extrabold text-xs tracking-tight line-clamp-1 leading-none ${eventTitleClass(event)}`}
+                            >
                               {event.title}
                             </span>
                           </div>

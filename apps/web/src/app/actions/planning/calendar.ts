@@ -3,13 +3,15 @@
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
-import { MODULE_HELPDESK } from "@/lib/constants/modules";
+import { MODULE_HELPDESK, MODULE_WAREHOUSE } from "@/lib/constants/modules";
 import { PlanningCalendarService } from "@/server/services/planning-calendar.service";
 import { PlanningTasksService } from "@/server/services/planning-tasks.service";
 import { HelpdeskTicketsService } from "@/server/services/helpdesk-tickets.service";
 import { KanbanBoardsService } from "@/server/services/kanban-boards.service";
 import { EntitlementsService } from "@/server/services/entitlements-service";
 import { AppCalendarService } from "@/server/services/app-calendar.service";
+import { PlanningResourcesService } from "@/server/services/planning-resources.service";
+import { RESOURCE_CONFLICT_ERROR, type ResourceConflict } from "@/lib/types/planning-resources";
 import { dateOnlyToZonedIso } from "@/lib/planning/calendar-dates";
 import {
   PLANNING_CALENDAR_SOURCE_REGISTRY,
@@ -17,6 +19,7 @@ import {
   sourceIdToNativeCalendarId,
 } from "@/server/planning/calendar-source-registry";
 import { serverLogger } from "@/server/observability/logger";
+import { countingClient, jsonByteSize } from "@/server/observability/counting-client";
 import { withServerSpan } from "@/server/observability/tracing";
 import {
   createNativeCalendarSchema,
@@ -28,6 +31,8 @@ import {
   updateCalendarSourceSettingsSchema,
   updateCalendarItemDueDateSchema,
   updateCalendarItemScheduleSchema,
+  rescheduleOccurrenceSchema,
+  type RescheduleOccurrenceInput,
   type CreateNativeCalendarInput,
   type DeleteNativeCalendarEventInput,
   type GetPlanningCalendarDataInput,
@@ -39,6 +44,10 @@ import {
 import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
+  INVITATIONS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
+  KANBAN_CALENDAR_KEY_PREFIX,
   NATIVE_CALENDAR_KEY_PREFIX,
   PLANNING_TASKS_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
@@ -47,9 +56,12 @@ import {
   PLANNING_BOARDS_READ,
   PLANNING_READ,
   PLANNING_TASKS_READ,
+  WAREHOUSE_AUDITS_READ,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { getOrganizationTimeZone, getTimeZoneSettings } from "@/server/time-zone";
+import { isValidTimeZone } from "@/lib/date-time/time-zone";
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -62,6 +74,37 @@ async function getAuthedContext() {
   } = await getAuthUser();
   if (!user) return null;
   return { supabase, context, userId: user.id, orgId: context.app.activeOrgId };
+}
+
+/** A save refused because its resource is booked; the app asks before saving anyway. */
+export type ResourceConflictResult = {
+  success: false;
+  error: typeof RESOURCE_CONFLICT_ERROR;
+  conflicts: ResourceConflict[];
+};
+
+/**
+ * Other bookings of the resource at that time, unless the caller already
+ * agreed to double-book. null when the save may go ahead.
+ */
+async function resourceConflictsFor(
+  ctx: NonNullable<Awaited<ReturnType<typeof getAuthedContext>>>,
+  resourceId: string | null | undefined,
+  schedule: NativeCalendarEventInput["schedule"],
+  excludeEventId: string | undefined,
+  allowConflict: boolean | undefined
+): Promise<ResourceConflictResult | { success: false; error: string } | null> {
+  if (!resourceId || allowConflict) return null;
+  const conflicts = await PlanningResourcesService.findConflicts(
+    ctx.supabase,
+    ctx.orgId,
+    resourceId,
+    schedule,
+    excludeEventId
+  );
+  if ("error" in conflicts) return { success: false, error: conflicts.error };
+  if (conflicts.data.length === 0) return null;
+  return { success: false, error: RESOURCE_CONFLICT_ERROR, conflicts: conflicts.data };
 }
 
 function firstZodError(error: unknown) {
@@ -81,6 +124,21 @@ async function canAccessCalendarKey(
     return (
       checkPermission(ctx.context.user.permissionSnapshot, HELPDESK_TICKETS_READ) &&
       (await EntitlementsService.hasModuleAccess(ctx.orgId, MODULE_HELPDESK))
+    );
+  }
+
+  if (calendarKey === INVITATIONS_SOURCE_ID) {
+    return checkPermission(ctx.context.user.permissionSnapshot, PLANNING_READ);
+  }
+
+  if (calendarKey === PURCHASE_DELIVERIES_SOURCE_ID || calendarKey === INVENTORY_COUNTS_SOURCE_ID) {
+    const permission =
+      calendarKey === PURCHASE_DELIVERIES_SOURCE_ID
+        ? WAREHOUSE_PROCUREMENT_READ
+        : WAREHOUSE_AUDITS_READ;
+    return (
+      checkPermission(ctx.context.user.permissionSnapshot, permission) &&
+      (await EntitlementsService.hasModuleAccess(ctx.orgId, MODULE_WAREHOUSE))
     );
   }
 
@@ -108,6 +166,9 @@ async function canAccessCalendarKey(
   return false;
 }
 
+/** The plan's target is p95 under 300 ms: slower loads are logged with their cost. */
+const SLOW_LOAD_MS = 300;
+
 export async function getPlanningCalendarDataAction(
   input: GetPlanningCalendarDataInput
 ): Promise<ActionResult<PlanningCalendarData>> {
@@ -121,13 +182,17 @@ export async function getPlanningCalendarDataAction(
 
       const parsed = getPlanningCalendarDataSchema.safeParse(input);
       if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
-      // The calendar shows days in the zone the user sees times in.
-      const timeZone = (await getTimeZoneSettings()).effective;
+      // Range days are read in the zone the calendar draws them in (sent by the
+      // client); without one, in the zone the user sees times in.
+      const timeZone = isValidTimeZone(parsed.data.timeZone)
+        ? parsed.data.timeZone
+        : (await getTimeZoneSettings()).effective;
       const boundedInput = {
         rangeStart: parsed.data.rangeStart,
         rangeEnd: parsed.data.rangeEnd,
         visibleSourceIds: parsed.data.visibleSourceIds,
         includeUnscheduled: parsed.data.includeUnscheduled ?? true,
+        includeScheduled: parsed.data.includeScheduled ?? true,
         unscheduledLimit: parsed.data.unscheduledLimit ?? 50,
         unscheduledSearch: parsed.data.unscheduledSearch,
         rangeStartIso: dateOnlyToZonedIso(parsed.data.rangeStart, timeZone, { hour: 0 }),
@@ -139,27 +204,40 @@ export async function getPlanningCalendarDataAction(
         }),
       };
 
+      // Counts the database requests of this read for the slow-load log.
+      const counted = countingClient(ctx.supabase);
       const result = await PlanningCalendarService.getCalendarData(
-        ctx.supabase,
+        counted.client,
         ctx.orgId,
         ctx.userId,
         ctx.context.user.permissionSnapshot,
         boundedInput,
         timeZone
       );
-      serverLogger.timing("planning_calendar.load.slow", startedAt, {
-        orgId: ctx.orgId,
-        userId: ctx.userId,
-        traceId: span.traceId,
-        rangeStart: parsed.data.rangeStart,
-        rangeEnd: parsed.data.rangeEnd,
-        visibleSourceCount: parsed.data.visibleSourceIds?.length,
-        unscheduledLimit: boundedInput.unscheduledLimit,
-        hasUnscheduledSearch: Boolean(boundedInput.unscheduledSearch),
-        success: result.success,
-        eventCount: result.success ? result.data.events.length : undefined,
-        unscheduledCount: result.success ? result.data.unscheduled.length : undefined,
-      });
+      serverLogger.timing(
+        "planning_calendar.load.slow",
+        startedAt,
+        {
+          orgId: ctx.orgId,
+          userId: ctx.userId,
+          traceId: span.traceId,
+          rangeStart: parsed.data.rangeStart,
+          rangeEnd: parsed.data.rangeEnd,
+          visibleSourceCount: parsed.data.visibleSourceIds?.length,
+          unscheduledLimit: boundedInput.unscheduledLimit,
+          hasUnscheduledSearch: Boolean(boundedInput.unscheduledSearch),
+          success: result.success,
+          eventCount: result.success ? result.data.events.length : undefined,
+          unscheduledCount: result.success ? result.data.unscheduled.length : undefined,
+          queryCount: counted.count(),
+          // Serialized only for a slow read (the log is written only then).
+          responseBytes:
+            result.success && Date.now() - startedAt >= SLOW_LOAD_MS
+              ? jsonByteSize(result.data)
+              : undefined,
+        },
+        SLOW_LOAD_MS
+      );
       return result;
     });
   } catch (error) {
@@ -181,9 +259,15 @@ export async function updateCalendarItemDueDateAction(
       if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
 
       const { sourceType, sourceId, boardId, dueDate } = parsed.data;
-      // A due date is a business date: end of that day in the organization's zone.
+      // A due date is a business date: noon of that day in the organization's
+      // zone. A timed deadline keeps the exact moment it was moved to.
       const timeZone = await getOrganizationTimeZone(ctx.orgId);
-      const dueAt = dueDate ? dateOnlyToZonedIso(dueDate, timeZone) : null;
+      const dueHasTime = Boolean(dueDate && parsed.data.dueAt);
+      const dueAt = dueDate
+        ? dueHasTime
+          ? new Date(parsed.data.dueAt as string).toISOString()
+          : dateOnlyToZonedIso(dueDate, timeZone)
+        : null;
 
       switch (sourceType) {
         case "planning_task": {
@@ -200,7 +284,8 @@ export async function updateCalendarItemDueDateAction(
             ctx.userId,
             sourceId,
             dueAt,
-            dueDate
+            dueDate,
+            dueHasTime
           );
           serverLogger.timing("planning_calendar.update_due_date.slow", startedAt, {
             orgId: ctx.orgId,
@@ -258,7 +343,8 @@ export async function updateCalendarItemDueDateAction(
             sourceId,
             boardId,
             dueAt,
-            dueDate
+            dueDate,
+            dueHasTime
           );
           serverLogger.timing("planning_calendar.update_due_date.slow", startedAt, {
             orgId: ctx.orgId,
@@ -280,9 +366,44 @@ export async function updateCalendarItemDueDateAction(
   }
 }
 
+/** Moves one later occurrence of a repeating task or card (see rescheduleOccurrence). */
+export async function rescheduleOccurrenceAction(
+  input: RescheduleOccurrenceInput
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    return await withServerSpan("planning.calendar.reschedule_occurrence", {}, async () => {
+      const ctx = await getAuthedContext();
+      if (!ctx) return { success: false, error: "Unauthorized" };
+      const parsed = rescheduleOccurrenceSchema.safeParse(input);
+      if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
+      const { sourceType, sourceId, boardId, occurrenceDay, newDay, scope } = parsed.data;
+      if (
+        !checkPermission(
+          ctx.context.user.permissionSnapshot,
+          PLANNING_CALENDAR_SOURCE_REGISTRY[sourceType].updatePermission
+        )
+      )
+        return { success: false, error: "Insufficient permissions" };
+      if (sourceType === "kanban_card") {
+        if (!boardId) return { success: false, error: "boardId is required for kanban cards" };
+        if (!(await canAccessCalendarKey(ctx, `${KANBAN_CALENDAR_KEY_PREFIX}${boardId}`)))
+          return { success: false, error: "Board is not available" };
+      }
+      return PlanningTasksService.rescheduleOccurrence(ctx.supabase, ctx.orgId, {
+        taskId: sourceId,
+        occurrenceDay,
+        newDay,
+        scope,
+      });
+    });
+  } catch {
+    return { success: false, error: "Unexpected error" };
+  }
+}
+
 export async function updateCalendarItemScheduleAction(
   input: UpdateCalendarItemScheduleInput
-): Promise<ActionResult<void>> {
+): Promise<ActionResult<void> | ResourceConflictResult> {
   try {
     return await withServerSpan("planning.calendar.update_schedule", {}, async () => {
       const ctx = await getAuthedContext();
@@ -336,6 +457,15 @@ export async function updateCalendarItemScheduleAction(
           if (!(await canAccessCalendarKey(ctx, `${NATIVE_CALENDAR_KEY_PREFIX}${calendarId}`))) {
             return { success: false, error: "Calendar is not available" };
           }
+          // A moved booking must not land on another one of the same resource.
+          const booked = await AppCalendarService.getNativeEventResourceId(
+            ctx.supabase,
+            ctx.orgId,
+            sourceId
+          );
+          if ("error" in booked) return { success: false, error: booked.error };
+          const conflict = await resourceConflictsFor(ctx, booked.data, schedule, sourceId, false);
+          if (conflict) return conflict;
           return AppCalendarService.updateNativeEventSchedule(
             ctx.supabase,
             ctx.orgId,
@@ -478,7 +608,7 @@ export async function deleteNativeCalendarAction(input: {
 
 export async function createNativeCalendarEventAction(
   input: NativeCalendarEventInput
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string }> | ResourceConflictResult> {
   try {
     return await withServerSpan("planning.calendar.create_native_event", {}, async () => {
       const ctx = await getAuthedContext();
@@ -496,13 +626,30 @@ export async function createNativeCalendarEventAction(
         return { success: false, error: "Calendar is not available" };
       }
 
+      const conflict = await resourceConflictsFor(
+        ctx,
+        eventInput.resourceId,
+        eventInput.schedule,
+        undefined,
+        eventInput.allowConflict
+      );
+      if (conflict) return conflict;
+
       const result = await AppCalendarService.createNativeEvent(
         ctx.supabase,
         ctx.orgId,
         ctx.userId,
         eventInput
       );
-      if (!result.success) return result;
+      if ("error" in result) return { success: false, error: result.error };
+      if (eventInput.attendeeIds?.length) {
+        const attendees = await AppCalendarService.setAttendees(
+          ctx.supabase,
+          result.data.id,
+          eventInput.attendeeIds
+        );
+        if ("error" in attendees) return { success: false, error: attendees.error };
+      }
       return { success: true, data: { id: result.data.id } };
     });
   } catch (error) {
@@ -513,7 +660,7 @@ export async function createNativeCalendarEventAction(
 
 export async function updateNativeCalendarEventAction(
   input: NativeCalendarEventInput
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string }> | ResourceConflictResult> {
   try {
     return await withServerSpan("planning.calendar.update_native_event", {}, async () => {
       const ctx = await getAuthedContext();
@@ -532,6 +679,26 @@ export async function updateNativeCalendarEventAction(
         return { success: false, error: "Calendar is not available" };
       }
 
+      // Left out, the resource stays: check against the one already booked.
+      let resourceId = eventInput.resourceId;
+      if (resourceId === undefined) {
+        const current = await AppCalendarService.getNativeEventResourceId(
+          ctx.supabase,
+          ctx.orgId,
+          eventInput.id
+        );
+        if ("error" in current) return { success: false, error: current.error };
+        resourceId = current.data;
+      }
+      const conflict = await resourceConflictsFor(
+        ctx,
+        resourceId,
+        eventInput.schedule,
+        eventInput.id,
+        eventInput.allowConflict
+      );
+      if (conflict) return conflict;
+
       const result = await AppCalendarService.updateNativeEvent(
         ctx.supabase,
         ctx.orgId,
@@ -539,7 +706,15 @@ export async function updateNativeCalendarEventAction(
         eventInput.id,
         eventInput
       );
-      if (!result.success) return result;
+      if ("error" in result) return { success: false, error: result.error };
+      if (eventInput.attendeeIds !== undefined) {
+        const attendees = await AppCalendarService.setAttendees(
+          ctx.supabase,
+          eventInput.id,
+          eventInput.attendeeIds
+        );
+        if ("error" in attendees) return { success: false, error: attendees.error };
+      }
       return { success: true, data: { id: result.data.id } };
     });
   } catch (error) {

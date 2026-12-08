@@ -1,5 +1,31 @@
 # @repo/app-version
 
+## 1.12.0 (2026-12-08)
+
+### Nowe funkcje
+
+- Kalendarz planowania: godziny pracy organizacji (ustawiane w Ustawieniach planowania) są zaznaczone w widokach tygodnia i dnia oraz liczone w obciążeniu zespołu. Do wydarzeń można dodawać uczestników, a zaproszone osoby widzą je w nowym źródle „Zaproszenia”.
+
+- Kalendarz planowania pokazuje terminy z magazynu: oczekiwane dostawy z zamówień zakupu (źródło „Dostawy”) i trwające inwentaryzacje (źródło „Inwentaryzacje”). Są tylko do odczytu, a z kalendarza można przejść do zamówienia lub do odpowiedniego etapu inwentaryzacji.
+
+- Kalendarz pokazuje całe serie zadań powtarzalnych: oprócz bieżącego zadania widać jego kolejne wystąpienia w przyszłych dniach (co dzień, co tydzień w wybrane dni, co miesiąc, co rok, do daty końcowej). Zadania powtarzalne mają znak ↻. Przeciągnięcie kolejnego wystąpienia na inny dzień pyta, czy przesunąć tylko to wystąpienie (powstaje osobne zadanie, a seria je pomija), czy to i następne (seria kończy się wcześniej, a nowa zaczyna od nowego dnia).
+
+- Kalendarz planowania ma wyszukiwanie po tytule, numerze zadania, zgłoszenia, zamówienia lub inwentaryzacji (skrót „/”) oraz skróty klawiszowe: T – dziś, J/K lub strzałki – dalej i wstecz, Y/M/W/D/L – widok roku, miesiąca, tygodnia, dnia i listy, Z – widok zespołu.
+
+- Kalendarz planowania: subskrypcja w Google, Outlook lub Apple. Każda osoba tworzy w kalendarzu (przycisk „Subskrybuj”) osobisty link tylko do odczytu ze swoimi zadaniami, kartami i nieobecnościami; zadania powtarzalne przechodzą jako serie. Link można w każdej chwili unieważnić. Subskrypcje są domyślnie wyłączone i włącza je osoba zarządzająca ustawieniami planowania.
+
+- Kalendarz otwiera się od razu z danymi, bez osobnego ładowania po wejściu na stronę. Zapamiętuje widok, datę (także w adresie strony, więc link prowadzi do tych samych dni) oraz ustawienia weekendów, numerów tygodni i listy „Bez terminu”. Przejście do kolejnego tygodnia lub miesiąca jest natychmiastowe, lista „Bez terminu” nie wczytuje się ponownie przy każdej zmianie miesiąca, a zmiany zadań, zgłoszeń i wydarzeń wprowadzone przez inne osoby pojawiają się bez odświeżania strony.
+
+- Kalendarz: kliknięcie w dzień lub godzinę tworzy zadanie z terminem (z godziną albo na cały dzień), osobą i priorytetem, a przełącznik u góry okna pozwala zamiast tego dodać wydarzenie. Kliknięcie w zadanie pokazuje podgląd z terminem i szybkimi akcjami: Zakończ, Jutro, Za tydzień i Otwórz. Nowy przycisk Filtry pokazuje tylko moje zadania lub zadania wybranej osoby, wybrane priorytety i ukrywa ukończone; kalendarz pamięta te ustawienia. Na telefonie kalendarz otwiera się na agendzie przewiniętej do dzisiejszego dnia, a dni w agendzie nie przesuwają się już w strefach na zachód od Greenwich.
+
+- W kalendarzu planowania można rezerwować zasoby: rampy, wózki, sale i pojazdy. Wydarzenie może zająć jeden zasób, a kalendarz ostrzega przed podwójną rezerwacją (także przy przeciąganiu) i pokazuje, co już zajmuje zasób. Listą zasobów zarządza się w ustawieniach planowania (nowe uprawnienie „planning.resources.manage”).
+
+- Kalendarz planowania: święta państwowe są zaznaczone w każdym widoku (miesiąc, tydzień, dzień, lista, rok). Nowy widok „Zespół” pokazuje plan każdej osoby na tydzień z obciążeniem godzinowym i nieobecnościami. Nieobecności (urlop, L4, delegacja) można zgłaszać w kalendarzu; osoby z nowym uprawnieniem je zatwierdzają.
+
+### Poprawki
+
+- Kalendarz: dni w widoku miesiąca i roku stoją pod właściwymi nazwami dni tygodnia, a pierwsze i ostatnie dni siatki pokazują swoje zadania. Godziny, dni i „dziś” liczone są w jednej strefie czasowej, terminy z godziną widać o tej godzinie, ukończone zadania są przekreślone, a w widoku tygodnia i miesiąca widać numer tygodnia.
+
 ## 1.11.0 (2026-12-04)
 
 ### Nowe funkcje

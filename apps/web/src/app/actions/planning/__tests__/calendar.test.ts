@@ -10,11 +10,14 @@ import {
   PLANNING_READ,
   PLANNING_TASKS_READ,
   PLANNING_TASKS_UPDATE,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
-import { MODULE_HELPDESK } from "@/lib/constants/modules";
+import { MODULE_HELPDESK, MODULE_WAREHOUSE } from "@/lib/constants/modules";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
   PLANNING_TASKS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
 
 const {
@@ -23,6 +26,7 @@ const {
   mockLoadDashboardContextV2,
   mockGetCalendarData,
   mockUpdateTaskDueAt,
+  mockRescheduleOccurrence,
   mockUpdateTicketDueAt,
   mockUpdateCardDueAt,
   mockGetBoard,
@@ -34,12 +38,25 @@ const {
   mockUpsertUserSettings,
   mockResetUserColor,
   mockRevalidatePath,
+  mockCreateNativeEvent,
+  mockUpdateNativeEvent,
+  mockUpdateNativeEventSchedule,
+  mockGetNativeEventResourceId,
+  mockFindConflicts,
+  mockSetAttendees,
 } = vi.hoisted(() => ({
+  mockSetAttendees: vi.fn(),
+  mockCreateNativeEvent: vi.fn(),
+  mockUpdateNativeEvent: vi.fn(),
+  mockUpdateNativeEventSchedule: vi.fn(),
+  mockGetNativeEventResourceId: vi.fn(),
+  mockFindConflicts: vi.fn(),
   mockCreateClient: vi.fn(),
   mockGetUser: vi.fn(),
   mockLoadDashboardContextV2: vi.fn(),
   mockGetCalendarData: vi.fn(),
   mockUpdateTaskDueAt: vi.fn(),
+  mockRescheduleOccurrence: vi.fn(),
   mockUpdateTicketDueAt: vi.fn(),
   mockUpdateCardDueAt: vi.fn(),
   mockGetBoard: vi.fn(),
@@ -70,6 +87,7 @@ vi.mock("@/server/services/planning-calendar.service", () => ({
 vi.mock("@/server/services/planning-tasks.service", () => ({
   PlanningTasksService: {
     updateDueAt: mockUpdateTaskDueAt,
+    rescheduleOccurrence: mockRescheduleOccurrence,
   },
 }));
 
@@ -93,7 +111,16 @@ vi.mock("@/server/services/app-calendar.service", () => ({
     softDeleteNativeCalendar: mockSoftDeleteNativeCalendar,
     upsertUserSettings: mockUpsertUserSettings,
     resetUserColor: mockResetUserColor,
+    createNativeEvent: mockCreateNativeEvent,
+    updateNativeEvent: mockUpdateNativeEvent,
+    updateNativeEventSchedule: mockUpdateNativeEventSchedule,
+    getNativeEventResourceId: mockGetNativeEventResourceId,
+    setAttendees: mockSetAttendees,
   },
+}));
+
+vi.mock("@/server/services/planning-resources.service", () => ({
+  PlanningResourcesService: { findConflicts: mockFindConflicts },
 }));
 
 vi.mock("@/server/services/entitlements-service", () => ({
@@ -116,10 +143,14 @@ vi.mock("next/cache", () => ({
 
 import {
   createNativeCalendarAction,
+  createNativeCalendarEventAction,
+  updateCalendarItemScheduleAction,
+  updateNativeCalendarEventAction,
   deleteNativeCalendarAction,
   getPlanningCalendarDataAction,
   resetCalendarSourceColorAction,
   updateCalendarItemDueDateAction,
+  rescheduleOccurrenceAction,
   updateCalendarSourceSettingsAction,
 } from "../calendar";
 
@@ -129,6 +160,22 @@ const TASK_ID = "33333333-3333-4333-8333-333333333333";
 const TICKET_ID = "44444444-4444-4444-8444-444444444444";
 const BOARD_ID = "55555555-5555-4555-8555-555555555555";
 const CARD_ID = "66666666-6666-4666-8666-666666666666";
+const CALENDAR_ID = "77777777-7777-4777-8777-777777777777";
+const EVENT_ID = "88888888-8888-4888-8888-888888888888";
+const RESOURCE_ID = "99999999-9999-4999-8999-999999999999";
+const TIMED = {
+  allDay: false as const,
+  startAt: "2026-12-10T08:00:00.000Z",
+  endAt: "2026-12-10T10:00:00.000Z",
+  timezone: "Europe/Warsaw",
+};
+const CONFLICT = {
+  eventId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  title: "Dostawa Acme",
+  startsAt: "2026-12-10T09:00:00.000Z",
+  endsAt: "2026-12-10T11:00:00.000Z",
+  allDay: false,
+};
 
 function makeContext(allow: string[] = []) {
   return {
@@ -164,6 +211,13 @@ function resetAuthorizedContext(allow: string[] = [PLANNING_READ]) {
   mockSoftDeleteNativeCalendar.mockResolvedValue({ success: true, data: undefined });
   mockUpsertUserSettings.mockResolvedValue({ success: true, data: undefined });
   mockResetUserColor.mockResolvedValue({ success: true, data: undefined });
+  mockCreateNativeEvent.mockResolvedValue({ success: true, data: { id: EVENT_ID } });
+  mockUpdateNativeEvent.mockResolvedValue({ success: true, data: { id: EVENT_ID } });
+  mockUpdateNativeEventSchedule.mockResolvedValue({ success: true, data: undefined });
+  mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: null });
+  mockFindConflicts.mockResolvedValue({ success: true, data: [] });
+  mockSetAttendees.mockResolvedValue({ success: true, data: [] });
+  mockListNativeCalendars.mockResolvedValue({ success: true, data: [{ id: CALENDAR_ID }] });
 }
 
 beforeEach(() => {
@@ -264,7 +318,30 @@ describe("updateCalendarItemDueDateAction", () => {
       USER_ID,
       TASK_ID,
       "2026-06-12T10:00:00.000Z",
-      "2026-06-12"
+      "2026-06-12",
+      false
+    );
+  });
+
+  it("keeps the exact moment of a timed deadline", async () => {
+    resetAuthorizedContext([PLANNING_READ, PLANNING_TASKS_UPDATE]);
+
+    const result = await updateCalendarItemDueDateAction({
+      sourceType: "planning_task",
+      sourceId: TASK_ID,
+      dueDate: "2026-06-12",
+      dueAt: "2026-06-12T12:30:00.000Z",
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateTaskDueAt).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      TASK_ID,
+      "2026-06-12T12:30:00.000Z",
+      "2026-06-12",
+      true
     );
   });
 
@@ -283,7 +360,8 @@ describe("updateCalendarItemDueDateAction", () => {
       USER_ID,
       TASK_ID,
       null,
-      null
+      null,
+      false
     );
   });
 
@@ -352,7 +430,8 @@ describe("updateCalendarItemDueDateAction", () => {
       CARD_ID,
       BOARD_ID,
       "2026-06-12T10:00:00.000Z",
-      "2026-06-12"
+      "2026-06-12",
+      false
     );
     // The board caches are updated on the client; no server re-render of the page.
     expect(mockRevalidatePath).not.toHaveBeenCalled();
@@ -377,6 +456,25 @@ describe("calendar source settings actions", () => {
       PLANNING_TASKS_SOURCE_ID,
       expect.objectContaining({ color: "#a855f7", visible: true })
     );
+  });
+
+  it("updates settings of the warehouse sources for warehouse readers", async () => {
+    resetAuthorizedContext([PLANNING_READ, WAREHOUSE_PROCUREMENT_READ]);
+
+    const result = await updateCalendarSourceSettingsAction({
+      calendarKey: PURCHASE_DELIVERIES_SOURCE_ID,
+      visible: false,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockHasModuleAccess).toHaveBeenCalledWith(ORG_ID, MODULE_WAREHOUSE);
+
+    resetAuthorizedContext([PLANNING_READ]);
+    const denied = await updateCalendarSourceSettingsAction({
+      calendarKey: INVENTORY_COUNTS_SOURCE_ID,
+      visible: false,
+    });
+    expect(denied.success).toBe(false);
   });
 
   it("rejects settings for inaccessible ticket calendars", async () => {
@@ -472,3 +570,181 @@ async function claimsFromGetUser() {
     error: null,
   };
 }
+
+describe("rescheduleOccurrenceAction", () => {
+  it("requires task update permission", async () => {
+    mockLoadDashboardContextV2.mockResolvedValue(makeContext([PLANNING_READ]));
+    const result = await rescheduleOccurrenceAction({
+      sourceType: "planning_task",
+      sourceId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "this",
+    });
+    expect(result.success).toBe(false);
+    expect(mockRescheduleOccurrence).not.toHaveBeenCalled();
+  });
+
+  it("moves one occurrence of a repeating task", async () => {
+    resetAuthorizedContext([PLANNING_READ, PLANNING_TASKS_UPDATE]);
+    mockRescheduleOccurrence.mockResolvedValue({ success: true, data: { id: TASK_ID } });
+    const result = await rescheduleOccurrenceAction({
+      sourceType: "planning_task",
+      sourceId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "following",
+    });
+    expect(result.success).toBe(true);
+    expect(mockRescheduleOccurrence).toHaveBeenCalledWith(expect.anything(), expect.any(String), {
+      taskId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "following",
+    });
+  });
+
+  it("needs the board for a card", async () => {
+    resetAuthorizedContext([PLANNING_READ, PLANNING_BOARDS_UPDATE]);
+    const result = await rescheduleOccurrenceAction({
+      sourceType: "kanban_card",
+      sourceId: TASK_ID,
+      occurrenceDay: "2026-12-14",
+      newDay: "2026-12-15",
+      scope: "this",
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("resource bookings", () => {
+  it("refuses a booking of a taken resource and lists what holds it", async () => {
+    mockFindConflicts.mockResolvedValue({ success: true, data: [CONFLICT] });
+
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Rozładunek",
+      schedule: TIMED,
+      resourceId: RESOURCE_ID,
+    });
+
+    expect(result).toEqual({ success: false, error: "RESOURCE_CONFLICT", conflicts: [CONFLICT] });
+    expect(mockFindConflicts).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      RESOURCE_ID,
+      TIMED,
+      undefined
+    );
+    expect(mockCreateNativeEvent).not.toHaveBeenCalled();
+  });
+
+  it("books anyway once the person agreed", async () => {
+    mockFindConflicts.mockResolvedValue({ success: true, data: [CONFLICT] });
+
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Rozładunek",
+      schedule: TIMED,
+      resourceId: RESOURCE_ID,
+      allowConflict: true,
+    });
+
+    expect(result).toEqual({ success: true, data: { id: EVENT_ID } });
+    expect(mockFindConflicts).not.toHaveBeenCalled();
+  });
+
+  it("checks an edit against the resource it already books, leaving itself out", async () => {
+    mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: RESOURCE_ID });
+
+    const result = await updateNativeCalendarEventAction({
+      id: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      title: "Rozładunek",
+      schedule: TIMED,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockFindConflicts).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      RESOURCE_ID,
+      TIMED,
+      EVENT_ID
+    );
+  });
+
+  it("does not drop a moved booking onto another one", async () => {
+    mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: RESOURCE_ID });
+    mockFindConflicts.mockResolvedValue({ success: true, data: [CONFLICT] });
+
+    const result = await updateCalendarItemScheduleAction({
+      sourceType: "native_event",
+      sourceId: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      schedule: TIMED,
+    });
+
+    expect(result).toMatchObject({ success: false, error: "RESOURCE_CONFLICT" });
+    expect(mockUpdateNativeEventSchedule).not.toHaveBeenCalled();
+  });
+
+  it("saves events without a resource without checking", async () => {
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Spotkanie",
+      schedule: TIMED,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockFindConflicts).not.toHaveBeenCalled();
+  });
+});
+
+describe("event attendees", () => {
+  const ANNA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  it("saves the attendees of a new event", async () => {
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+      attendeeIds: [ANNA],
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockSetAttendees).toHaveBeenCalledWith(expect.anything(), EVENT_ID, [ANNA]);
+  });
+
+  it("keeps the attendees when an edit leaves them out, and clears them on an empty list", async () => {
+    await updateNativeCalendarEventAction({
+      id: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+    });
+    expect(mockSetAttendees).not.toHaveBeenCalled();
+
+    await updateNativeCalendarEventAction({
+      id: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+      attendeeIds: [],
+    });
+    expect(mockSetAttendees).toHaveBeenCalledWith(expect.anything(), EVENT_ID, []);
+  });
+
+  it("reports when the attendees could not be saved", async () => {
+    mockSetAttendees.mockResolvedValue({ success: false, error: "Attendee is not a member" });
+
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+      attendeeIds: [ANNA],
+    });
+
+    expect(result).toEqual({ success: false, error: "Attendee is not a member" });
+  });
+});
