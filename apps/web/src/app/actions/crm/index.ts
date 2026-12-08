@@ -19,9 +19,11 @@ import {
 } from "@/lib/constants/permissions";
 import {
   CrmPartiesService,
+  type CrmOrgMemberOption,
   type CrmSupplierOption,
   type CrmPartyDetail,
   type CrmPartyListRow,
+  type CrmPartyUsage,
 } from "@/server/services/crm-parties.service";
 import {
   CrmContactsService,
@@ -31,7 +33,12 @@ import {
 import {
   createCrmContactSchema,
   createCrmPartyAddressSchema,
+  createCrmPartyContactSchema,
   createCrmPartySchema,
+  crmMemberSearchSchema,
+  linkCrmPartyMemberSchema,
+  updateCrmPartyAddressSchema,
+  updateCrmPartyContactLinkSchema,
   deleteCrmPartyAddressSchema,
   linkCrmPartyContactSchema,
   unlinkCrmPartyContactSchema,
@@ -39,7 +46,12 @@ import {
   updateCrmPartySchema,
   type CreateCrmContactInput,
   type CreateCrmPartyAddressInput,
+  type CreateCrmPartyContactInput,
   type CreateCrmPartyInput,
+  type CrmMemberSearchInput,
+  type LinkCrmPartyMemberInput,
+  type UpdateCrmPartyAddressInput,
+  type UpdateCrmPartyContactLinkInput,
   type DeleteCrmPartyAddressInput,
   type LinkCrmPartyContactInput,
   type UnlinkCrmPartyContactInput,
@@ -130,7 +142,6 @@ async function displayName(
   }
 }
 
-const partyName = (ctx: CrmCtx, id: string) => displayName(ctx, "crm_parties", id);
 const contactName = (ctx: CrmCtx, id: string) => displayName(ctx, "crm_contacts", id);
 
 /** The contact a party link points to, read before the link is removed. */
@@ -325,18 +336,76 @@ export async function updateCrmPartyAction(
   }
 }
 
-export async function deleteCrmPartyAction(partyId: string): Promise<ActionResult<void>> {
+const partyIdSchema = z.string().uuid();
+
+/**
+ * Archives a counterparty (status "archived"): it leaves the lists and
+ * pickers, keeps its documents and number, and can be restored.
+ */
+export async function archiveCrmPartyAction(
+  partyId: string
+): Promise<ActionResult<CrmPartyDetail>> {
   try {
     const ctx = await getAuthedContext();
     if (!ctx) return { success: false, error: "Unauthorized" };
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_DELETE))
       return permissionDenied();
-    const name = await partyName(ctx, partyId);
+    const parsed = partyIdSchema.safeParse(partyId);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
     return friendlyCrmResult(
-      withActivity(CrmPartiesService.softDelete(ctx.supabase, ctx.orgId, ctx.userId, partyId), () =>
-        crmActivity(ctx, "crm.party.deleted", { type: "crm_party", id: partyId, name })
+      withActivity(
+        CrmPartiesService.archive(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+        ({ data }) =>
+          crmActivity(ctx, "crm.party.archived", {
+            type: "crm_party",
+            id: data.id,
+            name: data.display_name,
+          })
       )
     );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+export async function restoreCrmPartyAction(
+  partyId: string
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_DELETE))
+      return permissionDenied();
+    const parsed = partyIdSchema.safeParse(partyId);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    return friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.restore(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+        ({ data }) =>
+          crmActivity(ctx, "crm.party.restored", {
+            type: "crm_party",
+            id: data.id,
+            name: data.display_name,
+          })
+      )
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Where a counterparty is used (products, documents, settings), before archiving. */
+export async function getCrmPartyUsageAction(
+  partyId: string
+): Promise<ActionResult<CrmPartyUsage>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_READ))
+      return permissionDenied();
+    const parsed = partyIdSchema.safeParse(partyId);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    return CrmPartiesService.getUsage(ctx.supabase, ctx.orgId, parsed.data);
   } catch (error) {
     return mapError(error);
   }
@@ -541,6 +610,200 @@ export async function deleteCrmPartyAddressAction(
           })
       )
     );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+export async function updateCrmPartyAddressAction(
+  input: UpdateCrmPartyAddressInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
+      return permissionDenied();
+    const parsed = updateCrmPartyAddressSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    return friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.updateAddress(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) =>
+          crmActivity(
+            ctx,
+            "crm.party.address_updated",
+            { type: "crm_party", id: data.id, name: data.display_name },
+            { address_type: parsed.data.address_type }
+          )
+      )
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Changes a person's role, the primary flag or the note on a counterparty. */
+export async function updateCrmPartyContactLinkAction(
+  input: UpdateCrmPartyContactLinkInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
+      return permissionDenied();
+    const parsed = updateCrmPartyContactLinkSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    return friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.updateContactLink(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) => {
+          const link = data.contacts.find((c) => c.id === parsed.data.link_id);
+          return crmActivity(
+            ctx,
+            "crm.party.contact_updated",
+            { type: "crm_party", id: data.id, name: data.display_name },
+            {
+              contact_name: link?.contact_display_name ?? "",
+              ...(link ? { contact_id: link.contact_id } : {}),
+            }
+          );
+        }
+      )
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** A new person, saved and linked to the counterparty in one step. */
+export async function createCrmPartyContactAction(
+  input: CreateCrmPartyContactInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    const snapshot = ctx.context.user.permissionSnapshot;
+    if (
+      !checkPermission(snapshot, CRM_PARTIES_UPDATE) ||
+      !checkPermission(snapshot, CRM_CONTACTS_CREATE)
+    )
+      return permissionDenied();
+    const parsed = createCrmPartyContactSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+
+    const result = await friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.createContact(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) => {
+          const link = data.party.contacts.find((c) => c.contact_id === data.contactId);
+          return crmActivity(
+            ctx,
+            "crm.party.contact_linked",
+            { type: "crm_party", id: data.party.id, name: data.party.display_name },
+            { contact_id: data.contactId, contact_name: link?.contact_display_name ?? "" }
+          );
+        }
+      )
+    );
+    if (result.success === false) return result;
+    return { success: true, data: result.data.party };
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/**
+ * An employee as a person of the counterparty. Their contact is created from
+ * their account the first time.
+ */
+export async function linkCrmPartyMemberAction(
+  input: LinkCrmPartyMemberInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
+      return permissionDenied();
+    const parsed = linkCrmPartyMemberSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+
+    const result = await friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.linkMember(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) => {
+          const link = data.party.contacts.find((c) => c.contact_id === data.contactId);
+          return crmActivity(
+            ctx,
+            "crm.party.contact_linked",
+            { type: "crm_party", id: data.party.id, name: data.party.display_name },
+            { contact_id: data.contactId, contact_name: link?.contact_display_name ?? "" }
+          );
+        }
+      )
+    );
+    if (result.success === false) return result;
+    return { success: true, data: result.data.party };
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Employees to pick as a person of a counterparty or its account manager. */
+export async function searchCrmOrgMembersAction(
+  input: CrmMemberSearchInput
+): Promise<ActionResult<CrmOrgMemberOption[]>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    const snapshot = ctx.context.user.permissionSnapshot;
+    if (
+      !checkPermission(snapshot, CRM_PARTIES_READ) &&
+      !checkPermission(snapshot, CRM_CONTACTS_READ)
+    )
+      return permissionDenied();
+    const parsed = crmMemberSearchSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    return CrmPartiesService.searchOrgMembers(
+      ctx.supabase,
+      ctx.orgId,
+      parsed.data.query,
+      parsed.data.limit
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Links a person to a counterparty from the person's side. */
+export async function linkCrmContactToPartyAction(
+  input: LinkCrmPartyContactInput
+): Promise<ActionResult<CrmContactDetail>> {
+  const linked = await linkCrmPartyContactAction(input);
+  if (linked.success === false) return linked;
+  return contactAfterLinkChange(input.contact_id);
+}
+
+/** Unlinks a person from a counterparty from the person's side. */
+export async function unlinkCrmContactFromPartyAction(
+  input: UnlinkCrmPartyContactInput & { contact_id: string }
+): Promise<ActionResult<CrmContactDetail>> {
+  const unlinked = await unlinkCrmPartyContactAction({
+    party_id: input.party_id,
+    link_id: input.link_id,
+  });
+  if (unlinked.success === false) return unlinked;
+  return contactAfterLinkChange(input.contact_id);
+}
+
+async function contactAfterLinkChange(contactId: string): Promise<ActionResult<CrmContactDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_READ))
+      return permissionDenied();
+    const parsed = partyIdSchema.safeParse(contactId);
+    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    return CrmContactsService.getDetail(ctx.supabase, ctx.orgId, parsed.data);
   } catch (error) {
     return mapError(error);
   }

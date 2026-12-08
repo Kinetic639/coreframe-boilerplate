@@ -6229,7 +6229,8 @@
           "crm_forbidden": "Nie masz uprawnień do tej zmiany.",
           "crm_duplicate": "Taki wpis już istnieje.",
           "crm_in_use": "Ten rekord jest używany w innym miejscu i nie można go zmienić w ten sposób.",
-          "crm_invalid": "Niektóre dane są niepoprawne. Sprawdź formularz i spróbuj ponownie."
+          "crm_invalid": "Niektóre dane są niepoprawne. Sprawdź formularz i spróbuj ponownie.",
+          "crm_not_member": "Wybrana osoba nie jest aktywnym pracownikiem tej organizacji."
         }
       },
       "directory": {
@@ -8862,6 +8863,26 @@
           "self": "Usunąłeś adres kontrahenta {entityLabel}",
           "default": "{actorName} usunął adres kontrahenta {entityLabel}",
           "audit": "{actorName} usunął adres kontrahenta {entityLabel}"
+        },
+        "archived": {
+          "self": "Zarchiwizowałeś kontrahenta {entityLabel}",
+          "default": "{actorName} zarchiwizował kontrahenta {entityLabel}",
+          "audit": "{actorName} zarchiwizował kontrahenta {entityLabel}"
+        },
+        "restored": {
+          "self": "Przywróciłeś z archiwum kontrahenta {entityLabel}",
+          "default": "{actorName} przywrócił z archiwum kontrahenta {entityLabel}",
+          "audit": "{actorName} przywrócił z archiwum kontrahenta {entityLabel}"
+        },
+        "contact_updated": {
+          "self": "Zmieniłeś rolę osoby {contact_name} u kontrahenta {entityLabel}",
+          "default": "{actorName} zmienił rolę osoby {contact_name} u kontrahenta {entityLabel}",
+          "audit": "{actorName} zmienił rolę osoby {contact_name} u kontrahenta {entityLabel}"
+        },
+        "address_updated": {
+          "self": "Zmieniłeś adres kontrahenta {entityLabel}",
+          "default": "{actorName} zmienił adres kontrahenta {entityLabel}",
+          "audit": "{actorName} zmienił adres kontrahenta {entityLabel}"
         }
       },
       "contact": {

@@ -3,7 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import type {
   CreateCrmPartyAddressInput,
+  CreateCrmPartyContactInput,
   CreateCrmPartyInput,
+  LinkCrmPartyMemberInput,
+  UpdateCrmPartyAddressInput,
+  UpdateCrmPartyContactLinkInput,
   CrmPartyRole,
   LinkCrmPartyContactInput,
   UpdateCrmPartyInput,
@@ -37,9 +41,71 @@ export interface CrmPartyContactLink {
   contact_id: string;
   relationship_type: string;
   is_primary: boolean;
+  notes: string | null;
   contact_display_name: string | null;
   contact_email: string | null;
   contact_phone: string | null;
+  contact_mobile: string | null;
+  contact_job_title: string | null;
+  /** Set when the person is an employee of the organization. */
+  contact_linked_user_id: string | null;
+}
+
+export interface CrmPartyAccountManager {
+  user_id: string;
+  display_name: string | null;
+  email: string | null;
+  avatar_url: string | null;
+}
+
+export interface CrmPartySuppliedItem {
+  id: string;
+  item_id: string;
+  item_name: string;
+  is_primary: boolean;
+  supplier_sku: string | null;
+  lead_time_days: number | null;
+  minimum_order_quantity: number | null;
+  purchase_price: number | null;
+  currency_code: string | null;
+}
+
+export interface CrmPartyDocument {
+  id: string;
+  branch_id: string | null;
+  status: string;
+  document_type_code: string | null;
+  document_number: string | null;
+  draft_number: string | null;
+  route_key: string | null;
+  document_date: string | null;
+  total_value: number | null;
+  currency: string | null;
+  created_at: string;
+}
+
+export interface CrmPartyCounts {
+  contacts: number;
+  addresses: number;
+  supplied_items: number;
+  documents: number;
+}
+
+/** Where a counterparty is used: shown before it is archived. */
+export interface CrmPartyUsage {
+  supplied_items: number;
+  documents: number;
+  draft_documents: number;
+  default_receipt_supplier: boolean;
+}
+
+export interface CrmOrgMemberOption {
+  user_id: string;
+  display_name: string;
+  email: string | null;
+  avatar_url: string | null;
+  /** The employee's contact, once one exists. */
+  contact_id: string | null;
 }
 
 export interface CrmPartyAddress {
@@ -63,8 +129,13 @@ export interface CrmPartyDetail extends CrmPartyListRow {
   website: string | null;
   logo_storage_path: string | null;
   notes: string | null;
+  account_manager_user_id: string | null;
+  account_manager: CrmPartyAccountManager | null;
   contacts: CrmPartyContactLink[];
   addresses: CrmPartyAddress[];
+  supplied_items: CrmPartySuppliedItem[];
+  recent_documents: CrmPartyDocument[];
+  counts: CrmPartyCounts;
 }
 
 export interface CrmSupplierOption {
@@ -107,7 +178,16 @@ export interface CrmCounterpartyLookup {
 }
 
 type RoleRow = { role: CrmPartyRole };
-type PartyRow = Omit<CrmPartyDetail, "roles" | "contacts" | "addresses"> & {
+type PartyRow = Omit<
+  CrmPartyDetail,
+  | "roles"
+  | "contacts"
+  | "addresses"
+  | "account_manager"
+  | "supplied_items"
+  | "recent_documents"
+  | "counts"
+> & {
   crm_party_roles?: RoleRow[] | RoleRow | null;
 };
 
@@ -137,6 +217,54 @@ function rolesFromRow(row: { crm_party_roles?: RoleRow[] | RoleRow | null }): Cr
   const roles = row.crm_party_roles;
   if (!roles) return [];
   return (Array.isArray(roles) ? roles : [roles]).map((item) => item.role);
+}
+
+type CardRow = Omit<CrmPartyDetail, "roles"> & { roles: CrmPartyRole[] | null };
+
+const EMPTY_COUNTS: CrmPartyCounts = { contacts: 0, addresses: 0, supplied_items: 0, documents: 0 };
+
+function mapCard(row: CardRow): CrmPartyDetail {
+  return {
+    id: row.id,
+    organization_id: row.organization_id,
+    counterparty_number: row.counterparty_number,
+    party_kind: row.party_kind,
+    display_name: row.display_name,
+    legal_name: row.legal_name ?? null,
+    tax_id: row.tax_id ?? null,
+    email: row.email ?? null,
+    phone: row.phone ?? null,
+    status: row.status,
+    roles: row.roles ?? [],
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    vat_id: row.vat_id ?? null,
+    regon: row.regon ?? null,
+    krs: row.krs ?? null,
+    website: row.website ?? null,
+    logo_storage_path: row.logo_storage_path ?? null,
+    notes: row.notes ?? null,
+    account_manager_user_id: row.account_manager_user_id ?? null,
+    account_manager: row.account_manager ?? null,
+    contacts: (row.contacts ?? []).map((link) => ({
+      id: link.id,
+      party_id: link.party_id,
+      contact_id: link.contact_id,
+      relationship_type: link.relationship_type,
+      is_primary: link.is_primary,
+      notes: link.notes ?? null,
+      contact_display_name: link.contact_display_name ?? null,
+      contact_email: link.contact_email ?? null,
+      contact_phone: link.contact_phone ?? null,
+      contact_mobile: link.contact_mobile ?? null,
+      contact_job_title: link.contact_job_title ?? null,
+      contact_linked_user_id: link.contact_linked_user_id ?? null,
+    })),
+    addresses: row.addresses ?? [],
+    supplied_items: row.supplied_items ?? [],
+    recent_documents: row.recent_documents ?? [],
+    counts: { ...EMPTY_COUNTS, ...(row.counts ?? {}) },
+  };
 }
 
 function mapListRow(row: PartyRow): CrmPartyListRow {
@@ -194,7 +322,9 @@ export const CrmPartiesService = {
     }
 
     if (roles.length) query = query.in("role_match.role", roles);
+    // Archived counterparties show only when the status filter asks for them.
     if (statuses.length) query = query.in("status", statuses);
+    else query = query.neq("status", "archived");
 
     const sortField = resolveSortField(params.sort?.field);
     const ascending = params.sort?.direction === "asc";
@@ -221,80 +351,17 @@ export const CrmPartiesService = {
     orgId: string,
     partyId: string
   ): Promise<ServiceResult<CrmPartyDetail>> {
-    const { data, error } = await supabase
-      .from("crm_parties")
-      .select(
-        "id, organization_id, counterparty_number, party_kind, display_name, legal_name, tax_id, vat_id, regon, krs, email, phone, website, logo_storage_path, status, notes, created_at, updated_at, crm_party_roles(role)"
-      )
-      .eq("id", partyId)
-      .eq("organization_id", orgId)
-      .is("deleted_at", null)
-      .single();
-
-    if (error) return { success: false, error: error.message };
-    const row = data as unknown as PartyRow;
-
-    const [contactsResult, addressesResult] = await Promise.all([
-      supabase
-        .from("crm_party_contacts")
-        .select(
-          "id, party_id, contact_id, relationship_type, is_primary, crm_contacts(display_name, email, phone)"
-        )
-        .eq("party_id", partyId)
-        .eq("organization_id", orgId)
-        .is("deleted_at", null),
-      supabase
-        .from("crm_party_addresses")
-        .select(
-          "id, party_id, address_type, is_default, country, city, postal_code, street, building_number, unit_number, region"
-        )
-        .eq("party_id", partyId)
-        .eq("organization_id", orgId)
-        .is("deleted_at", null),
-    ]);
-
-    if (contactsResult.error) return { success: false, error: contactsResult.error.message };
-    if (addressesResult.error) return { success: false, error: addressesResult.error.message };
-
-    const contacts = ((contactsResult.data ?? []) as unknown[]).map((item) => {
-      const link = item as {
-        id: string;
-        party_id: string;
-        contact_id: string;
-        relationship_type: string;
-        is_primary: boolean;
-        crm_contacts?: {
-          display_name?: string;
-          email?: string | null;
-          phone?: string | null;
-        } | null;
-      };
-      return {
-        id: link.id,
-        party_id: link.party_id,
-        contact_id: link.contact_id,
-        relationship_type: link.relationship_type,
-        is_primary: link.is_primary,
-        contact_display_name: link.crm_contacts?.display_name ?? null,
-        contact_email: link.crm_contacts?.email ?? null,
-        contact_phone: link.crm_contacts?.phone ?? null,
-      };
+    // The whole card in one round trip: the party, its roles, account
+    // manager, people, addresses, supplied products, latest documents and
+    // counts. RLS applies as to plain queries.
+    const { data, error } = await supabase.rpc("crm_party_card", {
+      p_org: orgId,
+      p_party: partyId,
     });
 
-    return {
-      success: true,
-      data: {
-        ...mapListRow(row),
-        vat_id: row.vat_id,
-        regon: row.regon,
-        krs: row.krs,
-        website: row.website,
-        logo_storage_path: row.logo_storage_path,
-        notes: row.notes,
-        contacts,
-        addresses: (addressesResult.data ?? []) as unknown as CrmPartyAddress[],
-      },
-    };
+    if (error) return { success: false, error: error.message };
+    if (!data) return { success: false, error: "crm_not_found" };
+    return { success: true, data: mapCard(data as CardRow) };
   },
 
   async searchSuppliers(
@@ -442,8 +509,13 @@ export const CrmPartiesService = {
         logo_storage_path: input.logo_storage_path ?? null,
         status: input.status,
         notes: input.notes ?? null,
+        account_manager_user_id: input.account_manager_user_id ?? null,
       },
       p_roles: Array.from(new Set(input.roles)),
+      // Addresses and people (existing contacts, employees, new people) are
+      // saved in the same transaction as the party.
+      p_addresses: input.addresses ?? [],
+      p_contacts: input.contacts ?? [],
     });
 
     if (error) return { success: false, error: error.message };
@@ -482,21 +554,68 @@ export const CrmPartiesService = {
     return CrmPartiesService.getDetail(supabase, orgId, id);
   },
 
-  async softDelete(
+  /**
+   * Archives a counterparty: it leaves the lists and pickers but keeps its
+   * history, documents and number, and can be restored.
+   */
+  async archive(
     supabase: SupabaseClient,
     orgId: string,
     userId: string,
     partyId: string
-  ): Promise<ServiceResult<void>> {
-    const { error } = await supabase
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    return CrmPartiesService.setStatus(supabase, orgId, userId, partyId, "archived");
+  },
+
+  async restore(
+    supabase: SupabaseClient,
+    orgId: string,
+    userId: string,
+    partyId: string
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    return CrmPartiesService.setStatus(supabase, orgId, userId, partyId, "active");
+  },
+
+  async setStatus(
+    supabase: SupabaseClient,
+    orgId: string,
+    userId: string,
+    partyId: string,
+    status: CrmPartyListRow["status"]
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    const { data, error } = await supabase
       .from("crm_parties")
-      .update({ deleted_at: new Date().toISOString(), updated_by: userId, status: "archived" })
+      .update({ status, updated_by: userId })
       .eq("id", partyId)
       .eq("organization_id", orgId)
-      .is("deleted_at", null);
+      .is("deleted_at", null)
+      .select("id");
 
     if (error) return { success: false, error: error.message };
-    return { success: true, data: undefined };
+    if (!data?.length) return { success: false, error: "crm_not_found" };
+    return CrmPartiesService.getDetail(supabase, orgId, partyId);
+  },
+
+  async getUsage(
+    supabase: SupabaseClient,
+    orgId: string,
+    partyId: string
+  ): Promise<ServiceResult<CrmPartyUsage>> {
+    const { data, error } = await supabase.rpc("crm_party_usage", {
+      p_org: orgId,
+      p_party: partyId,
+    });
+    if (error) return { success: false, error: error.message };
+    const usage = (data ?? {}) as Partial<CrmPartyUsage>;
+    return {
+      success: true,
+      data: {
+        supplied_items: usage.supplied_items ?? 0,
+        documents: usage.documents ?? 0,
+        draft_documents: usage.draft_documents ?? 0,
+        default_receipt_supplier: usage.default_receipt_supplier ?? false,
+      },
+    };
   },
 
   async linkContact(
@@ -541,22 +660,131 @@ export const CrmPartiesService = {
     orgId: string,
     input: CreateCrmPartyAddressInput
   ): Promise<ServiceResult<CrmPartyDetail>> {
-    const { error } = await supabase.from("crm_party_addresses").insert({
-      organization_id: orgId,
-      party_id: input.party_id,
-      address_type: input.address_type,
-      is_default: input.is_default,
-      country: input.country ?? null,
-      city: input.city ?? null,
-      postal_code: input.postal_code ?? null,
-      street: input.street ?? null,
-      building_number: input.building_number ?? null,
-      unit_number: input.unit_number ?? null,
-      region: input.region ?? null,
+    return CrmPartiesService.saveAddress(supabase, orgId, input.party_id, null, input);
+  },
+
+  async updateAddress(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: UpdateCrmPartyAddressInput
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    return CrmPartiesService.saveAddress(supabase, orgId, input.party_id, input.address_id, input);
+  },
+
+  async saveAddress(
+    supabase: SupabaseClient,
+    orgId: string,
+    partyId: string,
+    addressId: string | null,
+    input: CreateCrmPartyAddressInput
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    // One default address per party: a new default replaces the old one in
+    // the same transaction.
+    const { error } = await supabase.rpc("crm_save_party_address", {
+      p_org: orgId,
+      p_party: partyId,
+      p_address_id: addressId,
+      p_address: {
+        address_type: input.address_type,
+        is_default: input.is_default,
+        country: input.country ?? null,
+        city: input.city ?? null,
+        postal_code: input.postal_code ?? null,
+        street: input.street ?? null,
+        building_number: input.building_number ?? null,
+        unit_number: input.unit_number ?? null,
+        region: input.region ?? null,
+      },
     });
 
     if (error) return { success: false, error: error.message };
-    return CrmPartiesService.getDetail(supabase, orgId, input.party_id);
+    return CrmPartiesService.getDetail(supabase, orgId, partyId);
+  },
+
+  async updateContactLink(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: UpdateCrmPartyContactLinkInput
+  ): Promise<ServiceResult<CrmPartyDetail>> {
+    const { data, error } = await supabase.rpc("crm_update_party_contact", {
+      p_org: orgId,
+      p_link: input.link_id,
+      p_relationship: input.relationship_type ?? null,
+      p_is_primary: input.is_primary ?? null,
+      p_notes: input.notes ?? null,
+    });
+
+    if (error) return { success: false, error: error.message };
+    return CrmPartiesService.getDetail(supabase, orgId, (data as string) ?? input.party_id);
+  },
+
+  /** A new person, saved and linked to the counterparty in one transaction. */
+  async createContact(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: CreateCrmPartyContactInput
+  ): Promise<ServiceResult<{ party: CrmPartyDetail; contactId: string }>> {
+    const { data, error } = await supabase.rpc("crm_create_party_contact", {
+      p_org: orgId,
+      p_party: input.party_id,
+      p_contact: input.contact,
+      p_relationship: input.relationship_type,
+      p_is_primary: input.is_primary,
+    });
+
+    if (error) return { success: false, error: error.message };
+    const party = await CrmPartiesService.getDetail(supabase, orgId, input.party_id);
+    if (party.success === false) return party;
+    return { success: true, data: { party: party.data, contactId: data as string } };
+  },
+
+  /**
+   * An employee as a person of the counterparty. Their contact is created
+   * from their account on the first link and reused afterwards.
+   */
+  async linkMember(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: LinkCrmPartyMemberInput
+  ): Promise<ServiceResult<{ party: CrmPartyDetail; contactId: string }>> {
+    const { data, error } = await supabase.rpc("crm_link_member_to_party", {
+      p_org: orgId,
+      p_party: input.party_id,
+      p_user: input.user_id,
+      p_relationship: input.relationship_type,
+      p_is_primary: input.is_primary,
+    });
+
+    if (error) return { success: false, error: error.message };
+    const party = await CrmPartiesService.getDetail(supabase, orgId, input.party_id);
+    if (party.success === false) return party;
+    return { success: true, data: { party: party.data, contactId: data as string } };
+  },
+
+  /** Employees to pick (a person of a counterparty, the account manager). */
+  async searchOrgMembers(
+    supabase: SupabaseClient,
+    orgId: string,
+    query: string | null | undefined,
+    limit = 20
+  ): Promise<ServiceResult<CrmOrgMemberOption[]>> {
+    const { data, error } = await supabase.rpc("crm_search_org_members", {
+      p_org: orgId,
+      p_query: query?.trim() || null,
+      p_limit: limit,
+    });
+
+    if (error) return { success: false, error: error.message };
+    return {
+      success: true,
+      data: ((data ?? []) as CrmOrgMemberOption[]).map((row) => ({
+        user_id: row.user_id,
+        display_name: row.display_name,
+        email: row.email ?? null,
+        avatar_url: row.avatar_url ?? null,
+        contact_id: row.contact_id ?? null,
+      })),
+    };
   },
 
   async deleteAddress(
