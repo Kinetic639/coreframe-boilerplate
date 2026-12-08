@@ -25,6 +25,9 @@ describe("CRM in processes migration (etap 3)", () => {
     expect(sql).toContain(
       "p.slug IN ('warehouse.*', 'warehouse.inventory.*', 'warehouse.inventory.operate')"
     );
+    // A role with a CRM wildcard already has it; a second grant of the same
+    // slug breaks compile_user_permissions (ON CONFLICT hits one row twice).
+    expect(sql).toContain("AND wp.slug IN ('crm.*', 'crm.parties.*')");
     expect(sql).toContain("PERFORM public.compile_user_permissions(r.user_id, r.organization_id);");
   });
 
