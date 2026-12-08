@@ -169,6 +169,23 @@ export function rangeFromQueryKey(queryKey: readonly unknown[]): CalendarRange |
   return { rangeStart: queryKey[2], rangeEnd: queryKey[3] };
 }
 
+/**
+ * The cached calendar data (events per range, and the "Bez terminu" pool),
+ * without the other queries under the same prefix (resources, absences),
+ * which hold other shapes. Every cache write that reads `events` uses this.
+ */
+export function isCalendarDataQueryKey(queryKey: readonly unknown[]): boolean {
+  return (
+    queryKey[0] === planningCalendarKeys.all[0] &&
+    (queryKey[1] === "events" || queryKey[1] === "pool")
+  );
+}
+
+export const calendarDataQueries = {
+  queryKey: planningCalendarKeys.all,
+  predicate: (query: { queryKey: readonly unknown[] }) => isCalendarDataQueryKey(query.queryKey),
+};
+
 export function isPoolQueryKey(queryKey: readonly unknown[]): boolean {
   return queryKey[0] === planningCalendarKeys.all[0] && queryKey[1] === "pool";
 }
