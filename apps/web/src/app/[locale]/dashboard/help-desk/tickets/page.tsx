@@ -167,6 +167,12 @@ export default async function HelpDeskTicketsPage({ searchParams }: PageProps = 
           [m.user_first_name, m.user_last_name].filter(Boolean).join(" ") ||
           m.user_email ||
           m.user_id,
+        avatar: {
+          userId: m.user_id,
+          name: [m.user_first_name, m.user_last_name].filter(Boolean).join(" ") || null,
+          email: m.user_email,
+          src: m.user_avatar_url ?? null,
+        },
       }))
     : [];
 

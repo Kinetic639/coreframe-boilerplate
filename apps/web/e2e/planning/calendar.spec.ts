@@ -7,7 +7,7 @@ import { test, expect } from "../fixtures";
 test.describe("Planning calendar", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/dashboard/planowanie");
-    await expect(page.getByRole("textbox", { name: "Szukaj w kalendarzu" })).toBeVisible({
+    await expect(page.getByRole("searchbox", { name: "Szukaj w kalendarzu" })).toBeVisible({
       timeout: 30_000,
     });
   });
@@ -31,7 +31,7 @@ test.describe("Planning calendar", () => {
     expect(before).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     await page.reload();
-    await expect(page.getByRole("textbox", { name: "Szukaj w kalendarzu" })).toBeVisible({
+    await expect(page.getByRole("searchbox", { name: "Szukaj w kalendarzu" })).toBeVisible({
       timeout: 30_000,
     });
     const after = new URL(page.url());
@@ -49,7 +49,7 @@ test.describe("Planning calendar", () => {
     await page.locator("body").press("m");
     await expect(page).toHaveURL(/[?&]widok=month/);
 
-    const search = page.getByRole("textbox", { name: "Szukaj w kalendarzu" });
+    const search = page.getByRole("searchbox", { name: "Szukaj w kalendarzu" });
     await search.fill("wdm");
     await expect(page).toHaveURL(/[?&]widok=month/);
 

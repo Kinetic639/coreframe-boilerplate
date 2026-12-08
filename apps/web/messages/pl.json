@@ -294,12 +294,24 @@
         "redo": "Ponów"
       }
     },
-    "memberSelector": {
-      "selected": "{count, plural, one {# osoba wybrana} few {# osoby wybrane} many {# osób wybranych} other {# osoby wybranej}}",
-      "search": "Szukaj osób…",
+    "people": {
+      "you": "Ty",
+      "search": "Szukaj osoby…",
       "empty": "Nie znaleziono osób",
-      "remove": "Usuń {name}",
-      "placeholder": "Wybierz osoby…"
+      "formerMember": "Były członek",
+      "recent": "Ostatnio wybierani",
+      "everyone": "Wszyscy",
+      "selected": "{count, plural, =0 {Nikogo nie wybrano} one {Wybrano # osobę} few {Wybrano # osoby} many {Wybrano # osób} other {Wybrano # osoby}}",
+      "clear": "Wyczyść",
+      "assignTo": "Przypisz do",
+      "assignToMe": "Przypisz do mnie",
+      "unassigned": "Nieprzypisane",
+      "nobody": "Nikt",
+      "choosePeople": "Wybierz osoby…",
+      "andMore": "i {count} więcej",
+      "person": "Osoba",
+      "showAll": "{count, plural, one {Pokaż # osobę} few {Pokaż # osoby} other {Pokaż # osób}}",
+      "onlyYou": "Bez uprawnienia do przypisywania możesz wybrać tylko siebie."
     }
   },
   "admin": {
@@ -5153,7 +5165,6 @@
         "when": "Kiedy",
         "filters": "Filtry",
         "filterMine": "Tylko moje zadania",
-        "filterEveryone": "Wszyscy",
         "filterHideCompleted": "Ukryj ukończone",
         "filterClear": "Wyczyść filtry",
         "occurrenceNote": "↻ Kolejne wystąpienie zadania powtarzalnego. Przeciągnij, aby przesunąć je lub serię; otwórz, aby zmienić serię.",
@@ -5317,11 +5328,7 @@
         },
         "attendees": {
           "label": "Uczestnicy",
-          "none": "Bez uczestników",
-          "search": "Szukaj osoby",
-          "empty": "Nie znaleziono osób.",
-          "clear": "Wyczyść ({count})",
-          "more": "i {count} więcej"
+          "none": "Bez uczestników"
         }
       },
       "tasks": {
@@ -5421,9 +5428,6 @@
           "card_archived": "Zarchiwizowane na tablicy"
         },
         "taskArchived": "Zadanie zarchiwizowane",
-        "assignMe": "Do mnie",
-        "assignNobody": "Nikt",
-        "assignOther": "Inna osoba…",
         "dueToday": "Dziś",
         "dueTomorrow": "Jutro",
         "dueNextWeek": "Za tydzień",
@@ -5774,8 +5778,6 @@
         "itemPlaceholder": "Co trzeba zrobić",
         "removeItem": "Usuń punkt",
         "assignee": "Osoba",
-        "nobody": "Bez osoby",
-        "formerMember": "Osoba spoza organizacji",
         "dueIn": "Termin za",
         "days": "dni",
         "moveUp": "Przesuń wyżej",
@@ -12533,6 +12535,7 @@
       "is": "jest",
       "more": "{first} i {count} inne",
       "values": "Wartości: {label}",
+      "searchValues": "Szukaj: {label}",
       "from": "Od",
       "to": "Do",
       "show": "Pokaż",

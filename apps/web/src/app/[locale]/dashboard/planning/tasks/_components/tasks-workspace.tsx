@@ -6,7 +6,7 @@ import { useQueryStates } from "nuqs";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TaskEditor, taskEditorQuery } from "@/components/planning/task-editor";
-import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
+import { FilterBar, type FilterField, type FilterOption } from "@/components/data-table/filter-bar";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
@@ -38,7 +38,7 @@ const HOVER_PREFETCH_STALE_MS = 60 * 1000;
 const EMPTY_LIST: TaskList = { rows: [], totalCount: 0, page: 1, pageSize: 50 };
 
 type Member = { user_id: string; name: string | null; email: string | null };
-type Option = { value: string; label: string };
+type Option = FilterOption;
 
 /**
  * The tasks list: the title bar (create), the filters, and the list
@@ -189,6 +189,7 @@ export function TasksWorkspace({
   const memberOptions: Option[] = members.map((m) => ({
     value: m.user_id,
     label: m.name || m.email || m.user_id,
+    avatar: { userId: m.user_id, name: m.name, email: m.email },
   }));
   const fields: FilterField[] = [
     {
@@ -207,7 +208,10 @@ export function TasksWorkspace({
       kind: "list",
       id: "przypisani",
       label: labels.column_assignee,
-      options: [{ value: UNASSIGNED, label: labels.unassigned }, ...memberOptions],
+      options: [
+        { value: UNASSIGNED, label: labels.unassigned, avatar: "nobody" },
+        ...memberOptions,
+      ],
     },
     ...(branches.length > 1
       ? [

@@ -12,12 +12,10 @@ import {
   LayoutTemplate,
   ExternalLink,
   Flag,
-  Hand,
   Loader2,
   MessageSquare,
   MoreHorizontal,
   Tag,
-  User,
   X,
 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -64,7 +62,8 @@ import {
   type PatchKanbanTaskInput,
 } from "@/lib/validations/kanban";
 import { cn } from "@/utils";
-import { MemberAvatar, MemberProfilesProvider } from "@/components/planning/member-avatar";
+import { MemberProfilesProvider } from "@/components/planning/member-avatar";
+import { PersonChip } from "@/components/people";
 import {
   ChecklistsSection,
   CoverPicker,
@@ -1208,6 +1207,7 @@ function AssigneeChip({
   onChange: (userId: string | null) => void;
 }) {
   const t = useTranslations("modules.planning");
+  const tPeople = useTranslations("components.people");
   // Someone who cannot assign may take the task or let go of their own.
   const options = useMemo(
     () =>
@@ -1218,58 +1218,30 @@ function AssigneeChip({
           ),
     [canAssign, card.assigned_to, currentUserId, people]
   );
-  const name = card.assignee_name ?? card.assignee_email;
+  // The card knows the assignee's name even when they left the member list.
+  const withAssignee =
+    card.assigned_to && !options.some((person) => person.user_id === card.assigned_to)
+      ? [
+          ...options,
+          {
+            user_id: card.assigned_to,
+            name: card.assignee_name ?? null,
+            email: card.assignee_email ?? null,
+          },
+        ]
+      : options;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <Button variant="outline" size="sm" className={chipClass}>
-          {name ? (
-            <MemberAvatar
-              userId={card.assigned_to}
-              name={card.assignee_name}
-              email={card.assignee_email}
-              className="h-5 w-5"
-              fallbackClassName="text-[9px]"
-              disabledPopover
-            />
-          ) : (
-            <User className="h-3.5 w-3.5" />
-          )}
-          {name ?? t("boards.task.unassigned")}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-72 overflow-y-auto">
-        <DropdownMenuLabel>{t("boards.task.assignee")}</DropdownMenuLabel>
-        {card.assigned_to !== currentUserId ? (
-          <DropdownMenuItem onSelect={() => onChange(currentUserId)}>
-            <Hand className="mr-2 h-3.5 w-3.5" />
-            {t("boards.task.takeIt")}
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem onSelect={() => card.assigned_to && onChange(null)}>
-          <X className="mr-2 h-3.5 w-3.5" />
-          {t("boards.task.unassigned")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {options.map((person) => (
-          <DropdownMenuItem
-            key={person.user_id}
-            onSelect={() => person.user_id !== card.assigned_to && onChange(person.user_id)}
-          >
-            <MemberAvatar
-              userId={person.user_id}
-              name={person.name}
-              email={person.email}
-              className="mr-2 h-5 w-5"
-              fallbackClassName="text-[9px]"
-              disabledPopover
-            />
-            <span className="truncate">{person.name || person.email || person.user_id}</span>
-            {person.user_id === card.assigned_to ? <Check className="ml-auto h-3.5 w-3.5" /> : null}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <PersonChip
+      people={withAssignee}
+      value={card.assigned_to ?? null}
+      onChange={onChange}
+      currentUserId={currentUserId}
+      disabled={disabled}
+      note={canAssign ? null : tPeople("onlyYou")}
+      title={t("boards.task.assignee")}
+      unassignedLabel={t("boards.task.unassigned")}
+      className={cn(chipClass, "h-8")}
+    />
   );
 }
 

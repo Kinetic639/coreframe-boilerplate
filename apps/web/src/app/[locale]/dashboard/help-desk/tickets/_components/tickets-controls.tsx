@@ -2,7 +2,7 @@
 
 import { useQueryStates } from "nuqs";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
+import { FilterBar, type FilterField, type FilterOption } from "@/components/data-table/filter-bar";
 import { TICKET_PRIORITIES, TICKET_STATUSES } from "@/lib/validations/helpdesk";
 import { cn } from "@/lib/utils";
 import {
@@ -15,7 +15,7 @@ import {
 } from "./tickets-state";
 import { ticketListQuery } from "./tickets-query";
 
-type Option = { value: string; label: string };
+type Option = FilterOption;
 
 /** How many tickets the address finds (from the list's cache, no request of its own). */
 export function TicketsTotal({ orgId, initial }: { orgId: string; initial: number }) {
@@ -133,7 +133,7 @@ export function TicketFilters({
       kind: "list",
       id: "przypisanie",
       label: labels.assignment,
-      options: [{ value: UNASSIGNED, label: labels.unassigned }],
+      options: [{ value: UNASSIGNED, label: labels.unassigned, avatar: "nobody" }],
     },
     {
       kind: "dates",

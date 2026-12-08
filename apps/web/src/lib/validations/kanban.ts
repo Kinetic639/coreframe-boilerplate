@@ -108,6 +108,8 @@ export const createKanbanCardSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .nullable()
     .optional(),
+  /** Who does it; a new card goes to its author unless they choose otherwise. */
+  assigned_to: z.string().uuid().nullable().optional(),
 });
 
 export const updateKanbanCardSchema = createKanbanCardSchema

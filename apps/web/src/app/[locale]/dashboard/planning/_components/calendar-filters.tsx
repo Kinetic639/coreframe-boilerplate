@@ -6,14 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { PersonFilter } from "@/components/people";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { TASK_PRIORITIES } from "@/lib/validations/planning";
 import {
@@ -85,24 +79,13 @@ export function CalendarFiltersButton({ filters, members, onChange }: CalendarFi
           {!filters.mineOnly && (
             <div className="grid gap-2">
               <Label htmlFor="calendar-filter-person">{tTasks("assignee")}</Label>
-              <Select
-                value={filters.assignee ?? "all"}
-                onValueChange={(value) =>
-                  onChange({ ...filters, assignee: value === "all" ? null : value })
-                }
-              >
-                <SelectTrigger id="calendar-filter-person">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t("filterEveryone")}</SelectItem>
-                  {members.map((member) => (
-                    <SelectItem key={member.user_id} value={member.user_id}>
-                      {member.name ?? member.email ?? member.user_id}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PersonFilter
+                id="calendar-filter-person"
+                people={members}
+                value={filters.assignee ?? null}
+                onChange={(assignee) => onChange({ ...filters, assignee })}
+                label={tTasks("assignee")}
+              />
             </div>
           )}
 

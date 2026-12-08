@@ -37,6 +37,7 @@ import type {
 import type { StatusBadgeConfig } from "@/components/help-desk/ticket-status-badge";
 import type { PriorityBadgeConfig } from "@/components/help-desk/ticket-priority-badge";
 import { UserAvatar } from "@/components/primitives/avatar/user-avatar";
+import { PeopleStack } from "@/components/people";
 import { AttachmentsPanel } from "@/components/features/attachments";
 import { CommentsThread } from "@/components/features/comments";
 import { helpdeskTicketTypingTopic } from "@repo/rich-text/comments";
@@ -470,22 +471,20 @@ function AvatarStack({
   }
   const names = people.map((p) => p.name ?? p.email ?? "").join(", ");
   return (
-    <div className="flex h-[22px] items-center" title={names}>
-      <div className="flex -space-x-1.5">
-        {people.slice(0, 4).map((p) => (
-          <UserAvatar
-            key={p.user_id}
-            className="h-6 w-6 ring-2 ring-background"
-            fullName={p.name}
-            email={p.email}
-            src={p.avatar_url}
-          />
-        ))}
-      </div>
+    <div className="flex h-[22px] items-center">
+      <PeopleStack
+        people={people.map((p) => ({
+          user_id: p.user_id,
+          name: p.name,
+          email: p.email,
+          avatar_url: p.avatar_url,
+        }))}
+        max={4}
+      />
       {people.length === 1 ? (
-        <span className="ml-2 max-w-36 truncate text-sm">{names}</span>
-      ) : people.length > 4 ? (
-        <span className="ml-1.5 text-xs text-muted-foreground">+{people.length - 4}</span>
+        <span className="ml-2 max-w-36 truncate text-sm" title={names}>
+          {names}
+        </span>
       ) : null}
     </div>
   );

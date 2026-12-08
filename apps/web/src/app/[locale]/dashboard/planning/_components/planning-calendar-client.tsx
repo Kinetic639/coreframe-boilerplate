@@ -93,6 +93,7 @@ import {
 } from "../_lib/calendar-state";
 import { CalendarSearch } from "./calendar-search";
 import { CalendarAttendeesField, memberDisplayName } from "./calendar-attendees-field";
+import { PeopleStack } from "@/components/people";
 import {
   DEFAULT_WORKING_HOURS,
   dailyWorkingHours,
@@ -1509,11 +1510,10 @@ export function PlanningCalendarClient({
 
   const selectedIsOccurrence = Boolean(selectedEvent?.metadata?.occurrence);
   const selectedIsWarehouse = READ_ONLY_SOURCE_TYPES.has(selectedEvent?.sourceType ?? "");
-  const selectedAttendeeNames = Array.isArray(selectedEvent?.metadata?.attendeeIds)
+  const selectedAttendees = Array.isArray(selectedEvent?.metadata?.attendeeIds)
     ? (selectedEvent.metadata.attendeeIds as unknown[])
         .map((id) => members.find((member) => member.user_id === id))
         .filter((member): member is Member => Boolean(member))
-        .map(memberDisplayName)
     : [];
   const selectedIsTask =
     (selectedEvent?.sourceType === "planning_task" ||
@@ -1781,13 +1781,10 @@ export function PlanningCalendarClient({
                   onChange={(attendeeIds) =>
                     updateNativeEventDraft((draft) => (draft ? { ...draft, attendeeIds } : draft))
                   }
+                  currentUserId={currentUserId}
                   labels={{
                     label: t("calendar.attendees.label"),
                     none: t("calendar.attendees.none"),
-                    search: t("calendar.attendees.search"),
-                    empty: t("calendar.attendees.empty"),
-                    clear: (count) => t("calendar.attendees.clear", { count }),
-                    more: (count) => t("calendar.attendees.more", { count }),
                   }}
                 />
               )}
@@ -2152,10 +2149,13 @@ export function PlanningCalendarClient({
               </div>
             ) : null}
 
-            {selectedAttendeeNames.length > 0 && (
-              <div className="text-sm">
-                <span className="text-muted-foreground">{t("calendar.attendees.label")}: </span>
-                {selectedAttendeeNames.join(", ")}
+            {selectedAttendees.length > 0 && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">{t("calendar.attendees.label")}:</span>
+                <PeopleStack people={selectedAttendees} max={4} />
+                <span className="min-w-0 truncate">
+                  {selectedAttendees.map(memberDisplayName).join(", ")}
+                </span>
               </div>
             )}
 

@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { deleteTicketTypeAction } from "@/app/actions/help-desk";
 import type { HelpdeskTicketTypeWithDetails } from "@/server/services/helpdesk-ticket-types.service";
-import type { MemberOption } from "@/components/help-desk/member-selector";
+import type { PersonOption as MemberOption } from "@/components/people";
 import type { PriorityBadgeConfig } from "@/components/help-desk/ticket-priority-badge";
 import { TicketTypeFormDialog } from "../../_components/ticket-type-form-dialog";
 
