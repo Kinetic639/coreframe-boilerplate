@@ -38,6 +38,13 @@ export function MemberProfilesProvider({
   return <MemberProfilesContext.Provider value={value}>{children}</MemberProfilesContext.Provider>;
 }
 
+/** The profiles the nearest MemberProfilesProvider loaded (empty outside one). */
+export function useMemberProfiles(): Map<string, OrgMemberPublicProfile> {
+  return useContext(MemberProfilesContext) ?? EMPTY_PROFILES;
+}
+
+const EMPTY_PROFILES = new Map<string, OrgMemberPublicProfile>();
+
 /**
  * A person's avatar: their photo, initials while it loads, and on hover the
  * name, e-mail and a link to the profile (as on comments).
@@ -46,6 +53,7 @@ export function MemberAvatar({
   userId,
   name,
   email,
+  src,
   className,
   fallbackClassName,
   popoverSide = "top",
@@ -54,6 +62,8 @@ export function MemberAvatar({
   userId: string | null | undefined;
   name?: string | null;
   email?: string | null;
+  /** A photo to show when the screen loaded no profile for this person. */
+  src?: string | null;
   className?: string;
   fallbackClassName?: string;
   popoverSide?: "top" | "bottom" | "left" | "right";
@@ -65,7 +75,7 @@ export function MemberAvatar({
   const mail = profile?.email ?? email ?? null;
   return (
     <UserAvatar
-      src={profile?.avatar_url}
+      src={profile?.avatar_url ?? src}
       fullName={fullName}
       email={mail}
       fallback={fullName ?? mail ?? undefined}

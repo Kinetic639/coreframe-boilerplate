@@ -68,6 +68,7 @@ import type {
 } from "@/lib/types/kanban";
 import { cn } from "@/utils";
 import { MemberAvatar } from "@/components/planning/member-avatar";
+import { PersonPickerList, rememberRecentPerson } from "@/components/people";
 import {
   DUE_STATE_CLASSES,
   buildTaskDates,
@@ -1042,6 +1043,8 @@ function ChecklistRow({
   const format = useFormatter();
   const assignable = canAssign ? people : people.filter((p) => p.user_id === currentUserId);
   const [dueDraft, setDueDraft] = useState(toDateInput(item.due_at));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const tPeople = useTranslations("components.people");
   const linked = item.linked_task;
 
   return (
@@ -1114,7 +1117,9 @@ function ChecklistRow({
       </div>
       {!disabled ? (
         <DropdownMenu
+          open={menuOpen}
           onOpenChange={(open) => {
+            setMenuOpen(open);
             if (open) setDueDraft(toDateInput(item.due_at));
           }}
         >
@@ -1141,31 +1146,25 @@ function ChecklistRow({
                     <User className="mr-2 h-3.5 w-3.5" />
                     {t("boards.task.assignee")}
                   </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
-                    <DropdownMenuItem onSelect={() => onUpdate({ id: item.id, assigned_to: null })}>
-                      <X className="mr-2 h-3.5 w-3.5" />
-                      {t("boards.task.unassigned")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {assignable.map((person) => (
-                      <DropdownMenuItem
-                        key={person.user_id}
-                        onSelect={() => onUpdate({ id: item.id, assigned_to: person.user_id })}
-                      >
-                        <MemberAvatar
-                          userId={person.user_id}
-                          name={person.name}
-                          email={person.email}
-                          className="mr-2 h-5 w-5"
-                          fallbackClassName="text-[9px]"
-                          disabledPopover
-                        />
-                        <span className="truncate">{person.name || person.email}</span>
-                        {person.user_id === item.assigned_to ? (
-                          <Check className="ml-auto h-3.5 w-3.5" />
-                        ) : null}
-                      </DropdownMenuItem>
-                    ))}
+                  <DropdownMenuSubContent className="w-72 p-0">
+                    {/* The list handles its own keys; the menu must not type-ahead over the search. */}
+                    <div onKeyDown={(event) => event.stopPropagation()}>
+                      <PersonPickerList
+                        people={assignable}
+                        value={item.assigned_to ? [item.assigned_to] : []}
+                        currentUserId={currentUserId}
+                        noneLabel={tPeople("nobody")}
+                        note={canAssign ? null : tPeople("onlyYou")}
+                        onPick={(choice) => {
+                          if (choice === "all") return;
+                          setMenuOpen(false);
+                          if (choice) rememberRecentPerson(choice);
+                          if (choice !== (item.assigned_to ?? null)) {
+                            onUpdate({ id: item.id, assigned_to: choice });
+                          }
+                        }}
+                      />
+                    </div>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>

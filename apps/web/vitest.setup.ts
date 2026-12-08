@@ -59,6 +59,35 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+// next-intl's navigation cannot load under vitest (it imports "next/navigation"
+// from outside the bundle). A test that needs other behaviour mocks it itself.
+vi.mock("@/i18n/navigation", async () => {
+  const React = await import("react");
+  const toPath = (href: unknown): string => {
+    if (typeof href === "string") return href;
+    const { pathname = "/", params = {} } = (href ?? {}) as {
+      pathname?: string;
+      params?: Record<string, string>;
+    };
+    return pathname.replace(/\[(\w+)\]/g, (_, key: string) => params[key] ?? key);
+  };
+  return {
+    Link: ({ href, children, ...props }: { href: unknown; children?: React.ReactNode }) =>
+      React.createElement("a", { href: toPath(href), ...props }, children),
+    redirect: vi.fn(),
+    usePathname: () => "/",
+    useRouter: () => ({
+      push: vi.fn(),
+      replace: vi.fn(),
+      prefetch: vi.fn(),
+      back: vi.fn(),
+      forward: vi.fn(),
+      refresh: vi.fn(),
+    }),
+    getPathname: ({ href }: { href: unknown }) => toPath(href),
+  };
+});
+
 // Mock next-intl
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,

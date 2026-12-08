@@ -9,6 +9,7 @@ import {
 import { RowActions, RowActionLink } from "@/components/data-table/row-actions";
 import { UserAvatar } from "@/components/primitives/avatar/user-avatar";
 import { MemberAvatar, MemberProfilesProvider } from "@/components/planning/member-avatar";
+import { PersonBadge } from "@/components/people";
 import {
   PlanningTaskStatusBadge,
   type PlanningStatusBadgeConfig,
@@ -187,7 +188,7 @@ export function TasksTable({
             </span>
           </span>
         ) : (
-          <span className="text-muted-foreground">{labels.unassigned}</span>
+          <PersonBadge userId={null} unassignedLabel={labels.unassigned} />
         );
       case "branch":
         return row.branch_id ? (branchNames[row.branch_id] ?? "—") : labels.orgWide;

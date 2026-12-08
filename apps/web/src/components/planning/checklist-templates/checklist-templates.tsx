@@ -46,13 +46,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PersonChip } from "@/components/people";
 import { deleteChecklistTemplateAction, saveChecklistTemplateAction } from "@/app/actions/kanban";
 import { usePermissions } from "@/hooks/v2/use-permissions";
 import { PLANNING_SETTINGS_MANAGE } from "@/lib/constants/permissions";
@@ -388,7 +382,6 @@ type DraftItem = ChecklistTemplateItem & { key: string };
 
 let draftKey = 0;
 const nextKey = () => `item-${++draftKey}`;
-const NOBODY = "__nobody__";
 
 function toDraft(items: ChecklistTemplateItem[]): DraftItem[] {
   return items.map((item) => ({ ...item, key: nextKey() }));
@@ -452,7 +445,6 @@ function TemplateForm({
   );
   const [titleError, setTitleError] = useState(false);
   // People who left keep their place in the list, named by what we know.
-  const peopleById = new Map(people.map((person) => [person.user_id, person]));
 
   const save = useMutation({
     mutationFn: () =>
@@ -578,30 +570,14 @@ function TemplateForm({
                   </Button>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 pl-7">
-                  <Select
-                    value={item.assigned_to ?? NOBODY}
-                    onValueChange={(value) =>
-                      update(item.key, { assigned_to: value === NOBODY ? null : value })
-                    }
-                  >
-                    <SelectTrigger
-                      className="h-8 w-auto min-w-[9rem] max-w-[14rem] text-xs"
-                      aria-label={t("assignee")}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NOBODY}>{t("nobody")}</SelectItem>
-                      {item.assigned_to && !peopleById.has(item.assigned_to) ? (
-                        <SelectItem value={item.assigned_to}>{t("formerMember")}</SelectItem>
-                      ) : null}
-                      {people.map((person) => (
-                        <SelectItem key={person.user_id} value={person.user_id}>
-                          {person.name ?? person.email ?? person.user_id}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <PersonChip
+                    people={people}
+                    value={item.assigned_to ?? null}
+                    onChange={(userId) => update(item.key, { assigned_to: userId })}
+                    ariaLabel={t("assignee")}
+                    title={t("assignee")}
+                    className="max-w-[14rem] text-xs"
+                  />
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span>{t("dueIn")}</span>
                     <Input

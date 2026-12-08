@@ -57,10 +57,11 @@ export function BoardFilterBar({
       label: t("boardTools.people"),
       options: [
         { value: ME, label: t("boardTools.me") },
-        { value: NOBODY, label: t("boards.task.unassigned") },
+        { value: NOBODY, label: t("boards.task.unassigned"), avatar: "nobody" as const },
         ...people.map((person) => ({
           value: person.user_id,
           label: person.name || person.email || person.user_id,
+          avatar: { userId: person.user_id, name: person.name, email: person.email },
         })),
       ],
     },

@@ -6,6 +6,7 @@ import { Building2, Globe2, Lock, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { PersonBadge, PersonField } from "@/components/people";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Select,
@@ -276,7 +277,12 @@ export function NewBoardMembersField({
                 key={member.user_id}
                 className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
               >
-                <span className="min-w-0 truncate">{name}</span>
+                <PersonBadge
+                  userId={member.user_id}
+                  name={person?.name}
+                  email={person?.email}
+                  className="text-sm"
+                />
                 <span className="flex shrink-0 items-center gap-1">
                   <Select
                     value={member.role}
@@ -323,24 +329,16 @@ export function NewBoardMembersField({
         </ul>
       ) : null}
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Select value={newUserId} onValueChange={setNewUserId} disabled={disabled}>
-          <SelectTrigger className="sm:flex-1" aria-label={t("boards.sharing.person")}>
-            <SelectValue placeholder={t("boards.sharing.person")} />
-          </SelectTrigger>
-          <SelectContent>
-            {candidates.length ? (
-              candidates.map((person) => (
-                <SelectItem key={person.user_id} value={person.user_id}>
-                  {personLabel(person)}
-                </SelectItem>
-              ))
-            ) : (
-              <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                {t("boards.sharing.noPeople")}
-              </div>
-            )}
-          </SelectContent>
-        </Select>
+        <PersonField
+          className="sm:flex-1"
+          people={candidates}
+          value={newUserId || null}
+          onChange={(userId) => setNewUserId(userId ?? "")}
+          allowNone={false}
+          disabled={disabled}
+          placeholder={t("boards.sharing.person")}
+          title={t("boards.sharing.person")}
+        />
         <Select
           value={newRole}
           onValueChange={(role) => setNewRole(role as KanbanMemberRole)}
@@ -417,9 +415,12 @@ export function BoardMembersSection({
 
       <ul className="divide-y rounded-md border">
         <li className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-          <span className="min-w-0 truncate">
-            {board.creator_name || board.creator_email || "—"}
-          </span>
+          <PersonBadge
+            userId={board.created_by}
+            name={board.creator_name}
+            email={board.creator_email}
+            className="text-sm"
+          />
           <span className="shrink-0 text-xs text-muted-foreground">
             {t("boards.sharing.role.owner")}
           </span>
@@ -429,7 +430,12 @@ export function BoardMembersSection({
             key={member.user_id}
             className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
           >
-            <span className="min-w-0 truncate">{personLabel(member)}</span>
+            <PersonBadge
+              userId={member.user_id}
+              name={member.name}
+              email={member.email}
+              className="text-sm"
+            />
             {isOwner ? (
               <span className="flex shrink-0 items-center gap-1">
                 <Select
@@ -488,24 +494,16 @@ export function BoardMembersSection({
 
       {isOwner ? (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Select value={newUserId} onValueChange={setNewUserId} disabled={isPending}>
-            <SelectTrigger className="sm:flex-1" aria-label={t("boards.sharing.person")}>
-              <SelectValue placeholder={t("boards.sharing.person")} />
-            </SelectTrigger>
-            <SelectContent>
-              {candidates.length ? (
-                candidates.map((person) => (
-                  <SelectItem key={person.user_id} value={person.user_id}>
-                    {personLabel(person)}
-                  </SelectItem>
-                ))
-              ) : (
-                <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                  {t("boards.sharing.noPeople")}
-                </div>
-              )}
-            </SelectContent>
-          </Select>
+          <PersonField
+            className="sm:flex-1"
+            people={candidates}
+            value={newUserId || null}
+            onChange={(userId) => setNewUserId(userId ?? "")}
+            allowNone={false}
+            disabled={isPending}
+            placeholder={t("boards.sharing.person")}
+            title={t("boards.sharing.person")}
+          />
           <Select
             value={newRole}
             onValueChange={(value) => setNewRole(value as KanbanMemberRole)}

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PersonField } from "@/components/people";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -122,18 +123,15 @@ export function CalendarAbsenceDialog({
           {canManage && (
             <div className="space-y-1.5">
               <Label htmlFor="absence-person">{t("person")}</Label>
-              <Select value={userId} onValueChange={setUserId} disabled={!editable}>
-                <SelectTrigger id="absence-person">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {members.map((member) => (
-                    <SelectItem key={member.user_id} value={member.user_id}>
-                      {member.name || member.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PersonField
+                id="absence-person"
+                people={members}
+                value={userId || null}
+                onChange={(next) => next && setUserId(next)}
+                allowNone={false}
+                disabled={!editable}
+                title={t("person")}
+              />
             </div>
           )}
 
