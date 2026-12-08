@@ -111,32 +111,6 @@ export class InventoryEnterpriseService {
     return { success: true, data: data as Record<string, unknown> };
   }
 
-  static async createSupplier(
-    supabase: SupabaseClient,
-    orgId: string,
-    input: {
-      name: string;
-      email?: string | null;
-      phone?: string | null;
-      actor_user_id?: string | null;
-    }
-  ): Promise<ServiceResult<{ id: string }>> {
-    const { data, error } = await supabase
-      .from("inventory_suppliers")
-      .insert({
-        organization_id: orgId,
-        name: input.name.trim(),
-        email: input.email ?? null,
-        phone: input.phone ?? null,
-        created_by: input.actor_user_id ?? null,
-      })
-      .select("id")
-      .single();
-
-    if (error) return { success: false, error: errorMessage(error) };
-    return { success: true, data: data as { id: string } };
-  }
-
   static async createPurchaseOrder(
     supabase: SupabaseClient,
     orgId: string,

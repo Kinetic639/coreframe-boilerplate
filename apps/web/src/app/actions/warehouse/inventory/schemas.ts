@@ -529,12 +529,6 @@ export const releaseAllocationSchema = z.object({
   id: uuidSchema,
 });
 
-export const createSupplierSchema = z.object({
-  name: z.string().min(1).max(200),
-  email: z.string().email().nullable().optional(),
-  phone: z.string().max(60).nullable().optional(),
-});
-
 export const createPurchaseOrderSchema = z.object({
   supplier_id: uuidSchema,
   expected_delivery_date: z.string().date().nullable().optional(),

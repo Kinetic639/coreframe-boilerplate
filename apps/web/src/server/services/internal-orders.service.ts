@@ -52,6 +52,8 @@ export interface InternalOrderView {
   repairOrderZl: string | null;
   clientKind: InternalOrderClientKind;
   clientName: string | null;
+  /** The client as a CRM counterparty, linked by the database when it matches. */
+  clientPartyId: string | null;
   destinationCode: string | null;
   status: InternalOrderStatus;
   source: "matcher" | "manual";
@@ -71,7 +73,7 @@ export interface InternalOrderListFilter {
 }
 
 const ORDER_COLUMNS =
-  "id, order_number, external_number, external_zl_number, warehouse_code, repair_order_id, client_kind, client_name, destination_code, status, source, notes, created_at, repair_orders(zl_number)";
+  "id, order_number, external_number, external_zl_number, warehouse_code, repair_order_id, client_kind, client_name, client_party_id, destination_code, status, source, notes, created_at, repair_orders(zl_number)";
 const LINE_COLUMNS =
   "id, internal_order_id, line_number, product_code, product_name, variant_id, quantity, ordered, repair_order_line_id, source, cancelled_at, cancel_reason, created_at";
 
@@ -84,6 +86,7 @@ type OrderRow = {
   repair_order_id: string | null;
   client_kind: InternalOrderClientKind;
   client_name: string | null;
+  client_party_id?: string | null;
   destination_code: string | null;
   status: InternalOrderStatus;
   source: "matcher" | "manual";
@@ -277,6 +280,7 @@ export class InternalOrdersService {
           repairOrderZl: one(o.repair_orders)?.zl_number ?? o.external_zl_number,
           clientKind: o.client_kind,
           clientName: o.client_name,
+          clientPartyId: o.client_party_id ?? null,
           destinationCode: o.destination_code,
           status: o.status,
           source: o.source,

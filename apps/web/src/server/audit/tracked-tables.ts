@@ -43,7 +43,6 @@ export const TRACKED_TABLES = [
   "inventory_unit_conversions",
   "inventory_product_unit_conversions",
   "inventory_tax_rates",
-  "inventory_suppliers",
   "warehouse_item_suppliers",
   "inventory_brands",
   "inventory_manufacturers",

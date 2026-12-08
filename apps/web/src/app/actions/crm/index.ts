@@ -12,6 +12,7 @@ import {
   CRM_CONTACTS_READ,
   CRM_CONTACTS_UPDATE,
   CRM_PARTIES_CREATE,
+  CRM_PARTIES_QUICK_CREATE,
   CRM_PARTIES_DELETE,
   CRM_PARTIES_READ,
   CRM_PARTIES_UPDATE,
@@ -847,6 +848,7 @@ export async function lookupCrmRegistryAction(
     const snapshot = ctx.context.user.permissionSnapshot;
     if (
       !checkPermission(snapshot, CRM_PARTIES_CREATE) &&
+      !checkPermission(snapshot, CRM_PARTIES_QUICK_CREATE) &&
       !checkPermission(snapshot, CRM_PARTIES_UPDATE)
     )
       return permissionDenied();

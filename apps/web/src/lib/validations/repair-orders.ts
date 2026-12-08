@@ -33,6 +33,9 @@ const repairOrderHeaderFieldsSchema = z.object({
   vin: optionalTrimmed,
   vehicle_brand: optionalTrimmed,
   client_name: optionalTrimmed,
+  /** The client as a CRM counterparty (optional; the text stays). Left
+   * out, the database links it by the exact client name. */
+  client_party_id: z.string().uuid().nullable().optional(),
   dealer_name: optionalTrimmed,
 });
 

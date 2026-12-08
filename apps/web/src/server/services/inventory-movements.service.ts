@@ -148,10 +148,11 @@ export class InventoryMovementsService {
     displayNumber: string
   ) {
     const routeKey = toMovementRouteKey(displayNumber);
-    await supabase
+    const { error } = await supabase
       .from("inventory_movement_headers")
       .update({ route_key: routeKey } as any)
       .eq("id", movementId);
+    if (error) console.error("[inventory] route key not saved:", movementId, error.message);
     return routeKey;
   }
 
@@ -178,10 +179,13 @@ export class InventoryMovementsService {
       input.sender_details as { crmPartyId?: unknown } | null,
       input.recipient_details as { crmPartyId?: unknown } | null
     );
-    await supabase
+    // A posted document takes these only once, from whoever posted it, within
+    // 15 minutes (inventory_prevent_header_modification).
+    const { error } = await supabase
       .from("inventory_movement_headers")
       .update(updates as any)
       .eq("id", movementId);
+    if (error) console.error("[inventory] party details not saved:", movementId, error.message);
   }
 
   static async createDraft(

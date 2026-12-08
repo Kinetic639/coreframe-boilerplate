@@ -3,6 +3,7 @@ import {
   createCrmPartyBankAccountSchema,
   createCrmPartySchema,
   mergeCrmPartiesSchema,
+  quickCreateCrmPartySchema,
   updateCrmPartySchema,
 } from "../crm";
 
@@ -48,5 +49,26 @@ describe("CRM party validation", () => {
     expect(
       mergeCrmPartiesSchema.safeParse({ target_id: PARTY_ID, source_id: PARTY_ID }).success
     ).toBe(false);
+  });
+
+  it("accepts a quick create with a supplier or client role only", () => {
+    const parsed = quickCreateCrmPartySchema.parse({
+      display_name: " Hurtownia ",
+      tax_id: "526-104-08-28",
+      address: { street: "Prosta", city: "" },
+    });
+    expect(parsed).toMatchObject({
+      display_name: "Hurtownia",
+      role: "supplier",
+      party_kind: "organization",
+      address: { street: "Prosta", city: null },
+    });
+
+    expect(
+      quickCreateCrmPartySchema.safeParse({ display_name: "A", role: "employee" }).success
+    ).toBe(false);
+    expect(quickCreateCrmPartySchema.safeParse({ display_name: "  " }).success).toBe(false);
+    const wrong = quickCreateCrmPartySchema.safeParse({ display_name: "A", tax_id: "5261040827" });
+    expect(wrong.error?.issues[0].message).toBe("crm_invalid_tax_id");
   });
 });

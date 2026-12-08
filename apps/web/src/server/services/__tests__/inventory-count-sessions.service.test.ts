@@ -281,11 +281,14 @@ describe("createCountSession", () => {
 });
 
 describe("listAuditSuppliers", () => {
-  it("returns active legacy suppliers and CRM supplier parties as audit supplier options", async () => {
+  it("returns active CRM supplier parties as audit supplier options", async () => {
     const supabase = makeSupabaseMock([
-      { data: [{ id: "legacy-1", name: "Legacy Supplier" }], error: null },
       {
         data: [
+          {
+            party_id: "party-2",
+            crm_parties: { id: "party-2", display_name: "Zeta Supplier" },
+          },
           {
             party_id: "party-1",
             crm_parties: { id: "party-1", display_name: "CRM Supplier" },
@@ -301,18 +304,15 @@ describe("listAuditSuppliers", () => {
       success: true,
       data: [
         { id: "party-1", name: "CRM Supplier" },
-        { id: "legacy-1", name: "Legacy Supplier" },
+        { id: "party-2", name: "Zeta Supplier" },
       ],
     });
-    expect(supabase.from).toHaveBeenCalledWith("inventory_suppliers");
+    expect(supabase.from).not.toHaveBeenCalledWith("inventory_suppliers");
     expect(supabase.from).toHaveBeenCalledWith("crm_party_roles");
   });
 
-  it("looks up an audit supplier name from CRM parties when it is not a legacy supplier", async () => {
-    const supabase = makeSupabaseMock([
-      { data: null, error: null },
-      { data: { display_name: "CRM Supplier" }, error: null },
-    ]);
+  it("looks up an audit supplier name from CRM parties", async () => {
+    const supabase = makeSupabaseMock([{ data: { display_name: "CRM Supplier" }, error: null }]);
 
     const result = await InventoryCountSessionsService.getAuditSupplierName(
       supabase as any,
@@ -321,7 +321,7 @@ describe("listAuditSuppliers", () => {
     );
 
     expect(result).toBe("CRM Supplier");
-    expect(supabase.from).toHaveBeenCalledWith("inventory_suppliers");
+    expect(supabase.from).not.toHaveBeenCalledWith("inventory_suppliers");
     expect(supabase.from).toHaveBeenCalledWith("crm_parties");
   });
 });

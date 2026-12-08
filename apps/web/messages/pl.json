@@ -6236,7 +6236,8 @@
           "crm_invalid_tax_id": "Ten NIP ma błędną cyfrę kontrolną. Sprawdź, czy nie ma literówki.",
           "crm_merge_invalid": "Tych kontrahentów nie można scalić: wybierz dwa różne, jeszcze nie scalone rekordy.",
           "crm_registry_limit": "Dzisiejszy limit zapytań do Białej listy VAT się wyczerpał. Spróbuj jutro albo wpisz dane ręcznie.",
-          "crm_registry_unavailable": "Rejestr nie odpowiada. Spróbuj za chwilę albo wpisz dane ręcznie."
+          "crm_registry_unavailable": "Rejestr nie odpowiada. Spróbuj za chwilę albo wpisz dane ręcznie.",
+          "crm_party_archived": "Kontrahent z tym NIP jest w archiwum. Poproś osobę z dostępem do CRM o przywrócenie go."
         }
       },
       "directory": {
@@ -9367,7 +9368,27 @@
       "counterpartyFromCrmHint": "Kontrahent pochodzi z CRM. Wpisz jego numer albo wyszukaj go.",
       "counterpartyCurrent": "Wybrany",
       "counterpartyRequired": "Wybierz kontrahenta z CRM.",
-      "addCounterpartyInCrm": "Dodaj kontrahenta w CRM"
+      "addCounterpartyInCrm": "Dodaj kontrahenta w CRM",
+      "addNewCounterparty": "Dodaj nowego kontrahenta",
+      "quickCreateTitle": "Nowy kontrahent",
+      "quickCreate": {
+        "hint": "Wpisz NIP i pobierz dane z Białej listy VAT (albo VIES dla firm z UE). Jeśli kontrahent z tym NIP już jest w CRM, zostanie wybrany.",
+        "taxId": "NIP",
+        "fetch": "Pobierz dane",
+        "taxIdInvalid": "Ten NIP ma błędną cyfrę kontrolną.",
+        "name": "Nazwa",
+        "street": "Ulica",
+        "buildingNumber": "Nr",
+        "postalCode": "Kod pocztowy",
+        "city": "Miejscowość",
+        "phone": "Telefon",
+        "back": "Wróć do wyszukiwania",
+        "save": "Dodaj i wybierz",
+        "created": "Dodano kontrahenta i wpisano go do dokumentu.",
+        "existing": "Ten NIP jest już w CRM. Wybrano istniejącego kontrahenta.",
+        "notFound": "Nie znaleziono firmy z tym numerem. Wpisz dane ręcznie.",
+        "vatNotActive": "Ta firma nie jest czynnym podatnikiem VAT."
+      }
     },
     "itemPicker": {
       "title": "Selektor pozycji WMS",

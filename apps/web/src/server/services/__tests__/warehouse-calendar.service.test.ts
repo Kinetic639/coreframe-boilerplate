@@ -40,7 +40,7 @@ describe("WarehouseCalendarService.listDeliveries", () => {
         status: "ordered",
         expected_delivery_date: "2026-06-10",
         branch_id: "b-1",
-        supplier: { name: "Acme" },
+        supplier: { display_name: "Acme" },
       },
     ]);
 

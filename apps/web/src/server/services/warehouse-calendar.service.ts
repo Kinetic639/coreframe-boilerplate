@@ -66,7 +66,7 @@ export const WarehouseCalendarService = {
       const { data, error } = await supabase
         .from("inventory_purchase_orders")
         .select(
-          "id, po_number, status, expected_delivery_date, branch_id, supplier:inventory_suppliers(name)"
+          "id, po_number, status, expected_delivery_date, branch_id, supplier:crm_parties!inventory_purchase_orders_supplier_party_fkey(display_name)"
         )
         .eq("organization_id", orgId)
         .is("deleted_at", null)
@@ -85,7 +85,7 @@ export const WarehouseCalendarService = {
           expected_delivery_date: row.expected_delivery_date,
           branch_id: row.branch_id,
           supplier_name:
-            (Array.isArray(row.supplier) ? row.supplier[0] : row.supplier)?.name ?? null,
+            (Array.isArray(row.supplier) ? row.supplier[0] : row.supplier)?.display_name ?? null,
         })),
       };
     } catch (e) {

@@ -14,6 +14,8 @@ import {
   WAREHOUSE_REPORTS_READ,
   WAREHOUSE_IMPORTS_MANAGE,
   CRM_PARTIES_READ,
+  CRM_PARTIES_CREATE,
+  CRM_PARTIES_QUICK_CREATE,
   BRANCHES_READ,
 } from "@/lib/constants/permissions";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
@@ -31,7 +33,12 @@ import { CrmPartiesService } from "@/server/services/crm-parties.service";
 import { WarehouseItemSuppliersService } from "@/server/services/warehouse-item-suppliers.service";
 import { productGroupRequirementError, resolveProductGroup } from "@/lib/warehouse/product-groups";
 import type { InventoryProductGroupEffective } from "@/lib/warehouse/inventory-types";
-import { OrganizationEntityNumbersService } from "@/server/services/organization.service";
+import {
+  OrganizationEntityNumbersService,
+  type OrganizationEntityNumberLookup,
+} from "@/server/services/organization.service";
+import { friendlyCrmResult } from "@/server/crm/friendly-error";
+import { quickCreateCrmPartySchema, type QuickCreateCrmPartyInput } from "@/lib/validations/crm";
 import {
   emitInventoryEvent,
   hasPermission,
@@ -88,7 +95,6 @@ import {
   createPurchaseOrderSchema,
   createReservationSchema,
   createSerialSchema,
-  createSupplierSchema,
   createUnitConversionSchema,
   createValuationSnapshotSchema,
   dataViewListParamsSchema,
@@ -3353,50 +3359,6 @@ export async function releaseInventoryAllocationAction(rawInput: unknown) {
   }
 }
 
-export async function createInventorySupplierAction(rawInput: unknown) {
-  try {
-    const auth = await requireWarehouseContext();
-    if (!auth.success) return auth;
-    if (!hasPermission(auth, WAREHOUSE_PROCUREMENT_MANAGE)) {
-      return { success: false, error: "Unauthorized" };
-    }
-    const parsed = createSupplierSchema.safeParse(rawInput);
-    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
-    const userId = userIdFrom(auth);
-    const supabase = await createClient("products.create-supplier");
-    return InventoryEnterpriseService.createSupplier(supabase, auth.context.app.activeOrgId, {
-      name: parsed.data.name!,
-      email: parsed.data.email,
-      phone: parsed.data.phone,
-      actor_user_id: userId,
-    });
-  } catch (error) {
-    return mapUnexpected(error);
-  }
-}
-
-export async function searchSuppliersAction(input: { query?: string; limit?: number }) {
-  try {
-    const auth = await requireWarehouseContext();
-    if (!auth.success) return auth;
-    const supabase = await createClient("products.search-suppliers");
-    let q = supabase
-      .from("inventory_suppliers")
-      .select("id, name, phone")
-      .eq("organization_id", auth.context.app.activeOrgId)
-      .eq("status", "active")
-      .is("deleted_at", null)
-      .order("name", { ascending: true })
-      .limit(input.limit ?? 20);
-    if (input.query) q = q.ilike("name", `%${input.query}%`);
-    const { data, error } = await q;
-    if (error) return { success: false, error: error.message };
-    return { success: true, data: data ?? [] };
-  } catch (error) {
-    return mapUnexpected(error);
-  }
-}
-
 export async function lookupCrmCounterpartyForMovementAction(input: {
   counterparty_number: number;
 }) {
@@ -3451,6 +3413,77 @@ export async function lookupOrganizationEntityNumberForMovementAction(input: { n
     }
 
     return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+/**
+ * Adds a counterparty from a warehouse document (PZ) and returns it filled
+ * like a number lookup. Needs the narrow crm.parties.quick_create (or full
+ * crm.parties.create); a counterparty with the same NIP is returned as it is.
+ */
+export async function quickCreateCrmPartyForMovementAction(
+  input: QuickCreateCrmPartyInput
+): Promise<
+  | { success: true; data: { lookup: OrganizationEntityNumberLookup; created: boolean } }
+  | { success: false; error: string }
+> {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return { success: false as const, error: auth.error };
+    if (
+      !hasPermission(auth, WAREHOUSE_INVENTORY_OPERATE) ||
+      !hasPermission(auth, CRM_PARTIES_READ) ||
+      !(hasPermission(auth, CRM_PARTIES_QUICK_CREATE) || hasPermission(auth, CRM_PARTIES_CREATE))
+    ) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+
+    const parsed = quickCreateCrmPartySchema.safeParse(input);
+    if (!parsed.success) {
+      return friendlyCrmResult({
+        success: false as const,
+        error: parsed.error.errors[0]?.message ?? "crm_invalid",
+      });
+    }
+
+    const supabase = await createClient("crm.quick-create-party");
+    const orgId = auth.context.app.activeOrgId;
+    const userId = userIdFrom(auth);
+    const created = await friendlyCrmResult(
+      withActivity(CrmPartiesService.quickCreate(supabase, orgId, parsed.data), ({ data }) =>
+        data.created && userId
+          ? {
+              actionKey: "crm.party.created",
+              actorUserId: userId,
+              organizationId: orgId,
+              branchId: auth.context.app.activeBranchId ?? null,
+              entityType: "crm_party",
+              entityId: data.party_id,
+              metadata: { name: data.display_name, source: "warehouse_document" },
+            }
+          : null
+      )
+    );
+    if ("error" in created) return { success: false as const, error: created.error };
+
+    const { data: party, error } = await supabase
+      .from("crm_parties")
+      .select("counterparty_number")
+      .eq("organization_id", orgId)
+      .eq("id", created.data.party_id)
+      .maybeSingle();
+    if (error || !party) return { success: false as const, error: error?.message ?? "Not found" };
+
+    const lookup = await OrganizationEntityNumbersService.resolveParty(
+      supabase,
+      orgId,
+      created.data.party_id,
+      (party as { counterparty_number: number }).counterparty_number
+    );
+    if ("error" in lookup) return { success: false as const, error: lookup.error };
+    return { success: true as const, data: { lookup: lookup.data, created: created.data.created } };
   } catch (error) {
     return mapUnexpected(error);
   }
