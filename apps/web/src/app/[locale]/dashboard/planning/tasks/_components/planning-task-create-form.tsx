@@ -40,7 +40,7 @@ import {
   createAndAssignQrToPlanningTaskAction,
 } from "@/app/actions/planning";
 import { TASK_PRIORITIES, type TaskPriority } from "@/lib/validations/planning";
-import { taskDueFields } from "@/lib/planning/task-due";
+import { taskDueFields, type TaskDueFields } from "@/lib/planning/task-due";
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
 import { QrCodeStagingField, type StagedQrCode } from "@/components/features/qr";
@@ -76,7 +76,8 @@ interface PlanningTaskCreateFormProps {
   activeBranchId: string | null;
   currentUserId: string;
   canAssign: boolean;
-  onCreated: (task: PlanningTaskDetail) => void;
+  /** The saved task, plus the deadline as sent (the task row does not echo it back). */
+  onCreated: (task: PlanningTaskDetail, due: TaskDueFields) => void;
   onCancel: () => void;
   onSubmittingChange?: (submitting: boolean) => void;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
@@ -303,6 +304,9 @@ export function PlanningTaskCreateForm({
     const hasDescription = descriptionPlain.trim().length > 0;
 
     try {
+      const due: TaskDueFields = dueAt
+        ? taskDueFields(dueAt, hasDueTime && dueTime ? dueTime : null)
+        : { due_at: null };
       const result = await createTaskAction({
         title: trimmedTitle,
         description_plain: hasDescription ? descriptionPlain : undefined,
@@ -352,7 +356,7 @@ export function PlanningTaskCreateForm({
       toast.success(t("taskCreated"));
 
       reset();
-      onCreated(result.data);
+      onCreated(result.data, due);
     } catch {
       toast.error(t("failedCreateRetry"));
     } finally {

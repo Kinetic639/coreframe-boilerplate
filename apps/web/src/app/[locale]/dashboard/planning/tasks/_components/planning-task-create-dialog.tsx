@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
 import type { TaskPriority } from "@/lib/validations/planning";
+import type { TaskDueFields } from "@/lib/planning/task-due";
 import { PlanningTaskCreateForm, type Placement } from "./planning-task-create-form";
 
 interface Member {
@@ -27,7 +28,7 @@ interface PlanningTaskCreateDialogProps {
   activeBranchId: string | null;
   currentUserId: string;
   canAssign: boolean;
-  onCreated: (task: PlanningTaskDetail) => void;
+  onCreated: (task: PlanningTaskDetail, due: TaskDueFields) => void;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
   initialDueAt?: string;
   initialDueTime?: string | null;
@@ -94,9 +95,9 @@ export function PlanningTaskCreateDialog({
           onCancel={() => {
             if (!submitting) onOpenChange(false);
           }}
-          onCreated={(task) => {
+          onCreated={(task, due) => {
             onOpenChange(false);
-            onCreated(task);
+            onCreated(task, due);
           }}
         />
       </DialogContent>

@@ -5,10 +5,9 @@ import type { CreateTaskInput } from "@/lib/validations/planning";
  * the moment. Without a time the deadline is stored at noon of that day (like
  * the calendar's other date writes), so no time zone moves it to another day.
  */
-export function taskDueFields(
-  date: string,
-  time: string | null
-): Pick<CreateTaskInput, "due_at" | "due_date" | "due_has_time"> {
+export type TaskDueFields = Pick<CreateTaskInput, "due_at" | "due_date" | "due_has_time">;
+
+export function taskDueFields(date: string, time: string | null): TaskDueFields {
   const [year, month, day] = date.split("-").map(Number);
   if (time) {
     const [hour, minute] = time.split(":").map(Number);
