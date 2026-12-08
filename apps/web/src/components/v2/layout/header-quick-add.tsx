@@ -149,7 +149,7 @@ export function HeaderQuickAdd() {
 
       {/* The same full form as the task list; a board card is a task started on a board. */}
       <TaskCreateLauncher
-        request={dialog === null ? null : { placement: dialog === "task" ? "list" : "board" }}
+        request={dialog === null ? null : { preferBoard: dialog === "kanban-card" }}
         onClose={closeDialog}
         onCreated={(task) =>
           router.push(

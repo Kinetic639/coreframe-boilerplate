@@ -25,6 +25,20 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TASK_PRIORITIES } from "@/lib/validations/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
 import { taskDueFields } from "@/lib/planning/task-due";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
+import {
+  InboxAssigneeWarning,
+  TaskDestinationField,
+  useTaskDestination,
+} from "@/components/planning/task-destination/task-destination-field";
+import {
+  INBOX_DESTINATION,
+  destinationToTaskInput,
+  readRememberedDestination,
+  rememberDestination,
+  usableDestination,
+  type TaskDestination,
+} from "@/components/planning/task-destination/task-destination";
 
 export interface QuickTaskDraft {
   /** The day (and, unless allDay, the time) that was clicked. */
@@ -48,6 +62,9 @@ interface CalendarQuickTaskDialogProps {
   members: Member[];
   currentUserId: string;
   canAssign: boolean;
+  /** Branches a task can belong to (the active one is offered in "Dodaj do"). */
+  branches: { id: string; name: string }[];
+  activeBranchId: string | null;
   /** Shown when native calendars exist: switches to creating a calendar event instead. */
   canCreateEvent: boolean;
   isSaving: boolean;
@@ -65,6 +82,7 @@ export interface QuickTaskPrefill {
   time: string | null;
   assignee: string | null;
   priority: Priority;
+  destination: TaskDestination;
 }
 
 /**
@@ -77,6 +95,8 @@ export function CalendarQuickTaskDialog({
   members,
   currentUserId,
   canAssign,
+  branches,
+  activeBranchId,
   canCreateEvent,
   isSaving,
   onClose,
@@ -92,6 +112,9 @@ export function CalendarQuickTaskDialog({
   const [time, setTime] = useState("09:00");
   const [assignee, setAssignee] = useState<string>(currentUserId);
   const [priority, setPriority] = useState<Priority>("normal");
+  const orgId = useAppStoreV2((state) => state.activeOrgId);
+  const destinationState = useTaskDestination({ orgId, activeBranchId });
+  const { destination, setDestination, boards } = destinationState;
 
   useEffect(() => {
     if (!draft) return;
@@ -101,17 +124,29 @@ export function CalendarQuickTaskDialog({
     setTime(draft.allDay ? "09:00" : format(draft.start, "HH:mm"));
     setAssignee(currentUserId);
     setPriority("normal");
+    // Each new task starts where the last one went (or the inbox).
+    setDestination(
+      usableDestination(readRememberedDestination(orgId), {
+        activeBranchId,
+        boards: boards.data,
+      }) ?? INBOX_DESTINATION
+    );
+    // Only when a new day or slot is clicked, not when the boards refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, currentUserId]);
 
-  const canSubmit = Boolean(title.trim() && date) && !isSaving;
+  const placed = destination.kind !== "board" || Boolean(destination.columnId);
+  const canSubmit = Boolean(title.trim() && date) && placed && !isSaving;
 
   const submit = () => {
     if (!canSubmit) return;
+    rememberDestination(orgId, destination);
     onCreate({
       title: title.trim(),
       priority,
       assigned_to: assignee === "none" ? null : assignee,
       ...quickTaskDueFields(date, hasTime ? time : null),
+      ...destinationToTaskInput(destination, activeBranchId),
     });
   };
 
@@ -151,6 +186,22 @@ export function CalendarQuickTaskDialog({
               onChange={(event) => setTitle(event.target.value)}
             />
           </div>
+
+          <TaskDestinationField
+            state={destinationState}
+            branches={branches}
+            activeBranchId={activeBranchId}
+            compact
+          />
+          {destination.kind === "inbox" && assignee !== "none" && assignee !== currentUserId ? (
+            <InboxAssigneeWarning
+              assigneeName={
+                members.find((member) => member.user_id === assignee)?.name ??
+                members.find((member) => member.user_id === assignee)?.email ??
+                tTasks("assignee")
+              }
+            />
+          ) : null}
 
           <div className="grid grid-cols-[1fr_auto] items-end gap-3">
             <div className="grid gap-2">
@@ -227,6 +278,7 @@ export function CalendarQuickTaskDialog({
                   time: date && hasTime ? time : null,
                   assignee: assignee === "none" ? null : assignee,
                   priority,
+                  destination,
                 })
               }
             >

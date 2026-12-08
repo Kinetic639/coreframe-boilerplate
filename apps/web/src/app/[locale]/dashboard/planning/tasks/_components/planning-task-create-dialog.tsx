@@ -7,7 +7,8 @@ import type { PlanningTaskDetail } from "@/server/services/planning-tasks.servic
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
 import type { TaskPriority } from "@/lib/validations/planning";
 import type { TaskDueFields } from "@/lib/planning/task-due";
-import { PlanningTaskCreateForm, type Placement } from "./planning-task-create-form";
+import type { TaskDestination } from "@/components/planning/task-destination/task-destination";
+import { PlanningTaskCreateForm } from "./planning-task-create-form";
 
 interface Member {
   user_id: string;
@@ -35,9 +36,8 @@ interface PlanningTaskCreateDialogProps {
   initialTitle?: string;
   initialAssignee?: string | null;
   initialPriority?: TaskPriority;
-  initialPlacement?: Placement;
-  initialBoardId?: string | null;
-  initialColumnId?: string | null;
+  initialDestination?: TaskDestination | null;
+  preferBoard?: boolean;
 }
 
 export function PlanningTaskCreateDialog({
@@ -55,9 +55,8 @@ export function PlanningTaskCreateDialog({
   initialTitle,
   initialAssignee,
   initialPriority,
-  initialPlacement,
-  initialBoardId,
-  initialColumnId,
+  initialDestination,
+  preferBoard,
 }: PlanningTaskCreateDialogProps) {
   const t = useTranslations("modules.planning.tasks");
   const [submitting, setSubmitting] = useState(false);
@@ -88,9 +87,8 @@ export function PlanningTaskCreateDialog({
           initialTitle={initialTitle}
           initialAssignee={initialAssignee}
           initialPriority={initialPriority}
-          initialPlacement={initialPlacement}
-          initialBoardId={initialBoardId}
-          initialColumnId={initialColumnId}
+          initialDestination={initialDestination}
+          preferBoard={preferBoard}
           onSubmittingChange={setSubmitting}
           onCancel={() => {
             if (!submitting) onOpenChange(false);

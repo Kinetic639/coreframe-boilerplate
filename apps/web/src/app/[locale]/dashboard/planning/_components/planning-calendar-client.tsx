@@ -2054,6 +2054,8 @@ export function PlanningCalendarClient({
         members={members}
         currentUserId={currentUserId}
         canAssign={canAssign}
+        branches={branches}
+        activeBranchId={activeBranchId}
         canCreateEvent={nativeCalendarSources.length > 0}
         isSaving={createTaskMutation.isPending}
         onClose={() => setQuickTaskDraft(null)}
@@ -2083,6 +2085,7 @@ export function PlanningCalendarClient({
           initialTitle={fullTaskPrefill?.title}
           initialAssignee={fullTaskPrefill?.assignee}
           initialPriority={fullTaskPrefill?.priority}
+          initialDestination={fullTaskPrefill?.destination}
           onCreated={(task, due) => {
             const event = tasksSource
               ? newTaskCalendarEvent(

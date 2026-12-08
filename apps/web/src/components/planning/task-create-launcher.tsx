@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { PlanningTaskCreateDialog } from "@/app/[locale]/dashboard/planning/tasks/_components/planning-task-create-dialog";
-import type { Placement } from "@/app/[locale]/dashboard/planning/tasks/_components/planning-task-create-form";
+import type { TaskDestination } from "@/components/planning/task-destination/task-destination";
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
 import { planningRead } from "@/lib/planning/read";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
@@ -12,9 +12,10 @@ import { useUserStoreV2 } from "@/lib/stores/v2/user-store";
 
 /** What the full task form starts with, from wherever it was opened. */
 export interface TaskCreateRequest {
-  placement?: Placement;
-  boardId?: string | null;
-  columnId?: string | null;
+  /** The place it was opened from (a board column); none: the last place used. */
+  destination?: TaskDestination | null;
+  /** "A card on a board": starts on a board. */
+  preferBoard?: boolean;
   title?: string;
 }
 
@@ -69,9 +70,8 @@ export function TaskCreateLauncher({
       canAssign={context.data.canAssign}
       priorityConfigs={context.data.priorityConfigs}
       initialTitle={request.title}
-      initialPlacement={request.placement}
-      initialBoardId={request.boardId}
-      initialColumnId={request.columnId}
+      initialDestination={request.destination}
+      preferBoard={request.preferBoard}
       onCreated={(task) => {
         onClose();
         onCreated(task);
