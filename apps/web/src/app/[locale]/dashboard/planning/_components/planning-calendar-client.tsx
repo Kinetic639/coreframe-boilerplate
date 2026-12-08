@@ -90,6 +90,8 @@ import {
   writeCalendarUiPrefs,
 } from "../_lib/calendar-state";
 import { CalendarSearch } from "./calendar-search";
+import { formatConflictTime } from "../_lib/resource-conflicts";
+import { RESOURCE_CONFLICT_ERROR, type ResourceConflict } from "@/lib/types/planning-resources";
 import { CalendarSkeleton } from "./calendar-skeleton";
 import { CalendarFiltersButton } from "./calendar-filters";
 import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-task-dialog";
@@ -180,6 +182,9 @@ function boardIdFromCalendarSource(calendarSourceId?: string): string | undefine
 /** Item types whose dates can change from the calendar. */
 type MovableSourceType = Exclude<CalendarItemSourceType, "purchase_order" | "inventory_count">;
 
+/** Select value for "no resource" (Radix Select needs a non-empty value). */
+const NO_RESOURCE = "__none__";
+
 const READ_ONLY_SOURCE_TYPES = new Set(["purchase_order", "inventory_count"]);
 const WAREHOUSE_STATUSES = new Set([
   "draft",
@@ -249,6 +254,30 @@ function capitalize(value: string): string {
   return value.length ? value[0].toUpperCase() + value.slice(1) : value;
 }
 
+/** A save refused because the booked resource is taken at that time. */
+class ResourceConflictError extends Error {
+  constructor(readonly conflicts: ResourceConflict[]) {
+    super(RESOURCE_CONFLICT_ERROR);
+  }
+}
+
+function actionError(
+  result: { success: false; error: string } | { success: true; data: unknown }
+): Error {
+  const failure = result as { success: false; error: string; conflicts?: ResourceConflict[] };
+  return failure.error === RESOURCE_CONFLICT_ERROR && failure.conflicts
+    ? new ResourceConflictError(failure.conflicts)
+    : new Error(failure.error);
+}
+
+/** Puts the booked resource's name on an event (shown in its details, found by search). */
+function withResourceName(event: CalendarEventDTO, names: Map<string, string>): CalendarEventDTO {
+  const resourceId = event.metadata?.resourceId;
+  if (typeof resourceId !== "string") return event;
+  const resourceName = names.get(resourceId);
+  return resourceName ? { ...event, metadata: { ...event.metadata, resourceName } } : event;
+}
+
 function actionErrorMessage(
   result: { success: false; error: string } | { success: true; data: unknown }
 ): string {
@@ -275,6 +304,9 @@ interface NativeEventDraft {
   allDay: boolean;
   start: Date;
   end: Date;
+  resourceId: string | null;
+  /** Set after the person agreed to book a resource that is taken. */
+  allowConflict?: boolean;
 }
 
 function nativeEventScheduleFromDraft(draft: NativeEventDraft, timezone: string) {
@@ -515,6 +547,49 @@ export function PlanningCalendarClient({
     staleTime: 30_000,
   });
   const [absenceDraft, setAbsenceDraft] = useState<AbsenceDraft | null>(null);
+  const [draftConflicts, setDraftConflicts] = useState<ResourceConflict[] | null>(null);
+  /** A change to the event drops the conflict list: saving checks again. */
+  const updateNativeEventDraft = useCallback(
+    (update: (draft: NativeEventDraft | null) => NativeEventDraft | null) => {
+      setDraftConflicts(null);
+      setNativeEventDraft(update);
+    },
+    []
+  );
+
+  // Resources to book on events (ramps, forklifts, rooms); they rarely change.
+  const resourcesQuery = useQuery({
+    queryKey: planningCalendarKeys.resources(),
+    queryFn: async () => {
+      const result = await planningRead("resources");
+      if (!result.success) throw new Error("error" in result ? result.error : "Unexpected error");
+      return result.data;
+    },
+    staleTime: 5 * 60_000,
+  });
+  const resources = useMemo(() => resourcesQuery.data ?? [], [resourcesQuery.data]);
+  const resourceNames = useMemo(
+    () => new Map(resources.map((resource) => [resource.id, resource.name])),
+    [resources]
+  );
+
+  /** Readable text of a failed save; a taken resource lists what holds it. */
+  const errorText = useCallback(
+    (error: Error) => {
+      if (!(error instanceof ResourceConflictError)) return error.message;
+      const items = error.conflicts
+        .slice(0, 3)
+        .map((conflict) =>
+          [
+            conflict.title ?? t("calendar.resources.busy"),
+            formatConflictTime(conflict, LOCALE_MAP[locale]),
+          ].join(" ")
+        )
+        .join(", ");
+      return t("calendar.resources.conflictToast", { items });
+    },
+    [locale, t]
+  );
   const [feedOpen, setFeedOpen] = useState(false);
   const refreshAbsences = useCallback(
     () =>
@@ -747,7 +822,7 @@ export function PlanningCalendarClient({
         calendarId: input.calendarId,
         schedule: input.schedule,
       });
-      if (!result.success) throw new Error(actionErrorMessage(result));
+      if (!result.success) throw actionError(result);
     },
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: planningCalendarKeys.all });
@@ -806,7 +881,7 @@ export function PlanningCalendarClient({
       for (const [queryKey, data] of context?.snapshots ?? []) {
         queryClient.setQueryData(queryKey, data);
       }
-      toast.error(error.message);
+      toast.error(errorText(error));
       void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
     onSuccess: () => {
@@ -825,15 +900,19 @@ export function PlanningCalendarClient({
             title: draft.title,
             description: draft.description || null,
             schedule,
+            resourceId: draft.resourceId,
+            allowConflict: draft.allowConflict,
           })
         : await createNativeCalendarEventAction({
             calendarId: draft.calendarId,
             title: draft.title,
             description: draft.description || null,
             schedule,
+            resourceId: draft.resourceId,
+            allowConflict: draft.allowConflict,
           });
 
-      if (!result.success) throw new Error(actionErrorMessage(result));
+      if (!result.success) throw actionError(result);
       return result.data;
     },
     onMutate: async (draft) => {
@@ -918,6 +997,11 @@ export function PlanningCalendarClient({
         queryClient.setQueryData(queryKey, data);
       }
       if (context?.draft) setNativeEventDraft(context.draft);
+      if (error instanceof ResourceConflictError) {
+        // The dialog stays open and lists the bookings; saving again books anyway.
+        setDraftConflicts(error.conflicts);
+        return;
+      }
       toast.error(error.message);
     },
   });
@@ -986,13 +1070,14 @@ export function PlanningCalendarClient({
   const initialEvents = useMemo<CalendarEvent[]>(
     () =>
       calendarData?.events
+        .map((event) => withResourceName(event, resourceNames))
         .filter(
           (event) =>
             matchesCalendarFilters(event, filters, currentUserId) &&
             matchesCalendarSearch(event, deferredCalendarSearch)
         )
         .map(dtoToCalendarEvent) ?? [],
-    [calendarData, filters, currentUserId, deferredCalendarSearch]
+    [calendarData, filters, currentUserId, deferredCalendarSearch, resourceNames]
   );
 
   const poolData = poolQuery.data ?? null;
@@ -1109,7 +1194,10 @@ export function PlanningCalendarClient({
         allDay: event.allDay ?? true,
         start: event.start,
         end: event.end,
+        resourceId:
+          typeof event.metadata.resourceId === "string" ? event.metadata.resourceId : null,
       });
+      setDraftConflicts(null);
       return;
     }
 
@@ -1133,7 +1221,9 @@ export function PlanningCalendarClient({
         allDay,
         start: date,
         end: endDate ?? (allDay ? date : new Date(date.getTime() + 60 * 60 * 1000)),
+        resourceId: null,
       });
+      setDraftConflicts(null);
     },
     [nativeCalendarSources, t]
   );
@@ -1550,7 +1640,7 @@ export function PlanningCalendarClient({
                 <Select
                   value={nativeEventDraft.calendarId}
                   onValueChange={(value) =>
-                    setNativeEventDraft((draft) =>
+                    updateNativeEventDraft((draft) =>
                       draft ? { ...draft, calendarId: value } : draft
                     )
                   }
@@ -1575,7 +1665,7 @@ export function PlanningCalendarClient({
                   value={nativeEventDraft.title}
                   placeholder={t("calendar.titlePlaceholder")}
                   onChange={(event) =>
-                    setNativeEventDraft((draft) =>
+                    updateNativeEventDraft((draft) =>
                       draft ? { ...draft, title: event.target.value } : draft
                     )
                   }
@@ -1590,12 +1680,72 @@ export function PlanningCalendarClient({
                   placeholder={t("calendar.descriptionPlaceholder")}
                   rows={4}
                   onChange={(event) =>
-                    setNativeEventDraft((draft) =>
+                    updateNativeEventDraft((draft) =>
                       draft ? { ...draft, description: event.target.value } : draft
                     )
                   }
                 />
               </div>
+
+              {(resources.length > 0 || nativeEventDraft.resourceId) && (
+                <div className="grid gap-2">
+                  <Label htmlFor="native-event-resource">{t("calendar.resources.label")}</Label>
+                  <Select
+                    value={nativeEventDraft.resourceId ?? NO_RESOURCE}
+                    onValueChange={(value) => {
+                      updateNativeEventDraft((draft) =>
+                        draft
+                          ? {
+                              ...draft,
+                              resourceId: value === NO_RESOURCE ? null : value,
+                              allowConflict: false,
+                            }
+                          : draft
+                      );
+                    }}
+                  >
+                    <SelectTrigger id="native-event-resource">
+                      <SelectValue placeholder={t("calendar.resources.none")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_RESOURCE}>{t("calendar.resources.none")}</SelectItem>
+                      {resources.map((resource) => (
+                        <SelectItem key={resource.id} value={resource.id}>
+                          {resource.name} · {t(`calendar.resources.kinds.${resource.kind}`)}
+                        </SelectItem>
+                      ))}
+                      {nativeEventDraft.resourceId &&
+                        !resourceNames.has(nativeEventDraft.resourceId) && (
+                          <SelectItem value={nativeEventDraft.resourceId}>
+                            {t("calendar.resources.unavailable")}
+                          </SelectItem>
+                        )}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {draftConflicts && draftConflicts.length > 0 && (
+                <div
+                  role="alert"
+                  className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                >
+                  <p className="font-medium">
+                    {t("calendar.resources.conflictTitle", {
+                      resource: resourceNames.get(nativeEventDraft.resourceId ?? "") ?? "",
+                    })}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                    {draftConflicts.map((conflict) => (
+                      <li key={conflict.eventId}>
+                        {conflict.title ?? t("calendar.resources.busy")} ·{" "}
+                        {formatConflictTime(conflict, LOCALE_MAP[locale])}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-xs">{t("calendar.resources.conflictHint")}</p>
+                </div>
+              )}
 
               <div className="flex items-center justify-between rounded-md border px-3 py-2">
                 <Label htmlFor="native-event-all-day" className="text-sm font-medium">
@@ -1605,7 +1755,9 @@ export function PlanningCalendarClient({
                   id="native-event-all-day"
                   checked={nativeEventDraft.allDay}
                   onCheckedChange={(checked) =>
-                    setNativeEventDraft((draft) => (draft ? { ...draft, allDay: checked } : draft))
+                    updateNativeEventDraft((draft) =>
+                      draft ? { ...draft, allDay: checked } : draft
+                    )
                   }
                 />
               </div>
@@ -1622,7 +1774,7 @@ export function PlanningCalendarClient({
                         : toDateTimeLocalValue(nativeEventDraft.start)
                     }
                     onChange={(event) =>
-                      setNativeEventDraft((draft) =>
+                      updateNativeEventDraft((draft) =>
                         draft
                           ? {
                               ...draft,
@@ -1646,7 +1798,7 @@ export function PlanningCalendarClient({
                         : toDateTimeLocalValue(nativeEventDraft.end)
                     }
                     onChange={(event) =>
-                      setNativeEventDraft((draft) =>
+                      updateNativeEventDraft((draft) =>
                         draft
                           ? {
                               ...draft,
@@ -1689,14 +1841,25 @@ export function PlanningCalendarClient({
               </Button>
               <Button
                 type="button"
-                onClick={() => nativeEventDraft && nativeEventMutation.mutate(nativeEventDraft)}
+                variant={draftConflicts?.length ? "destructive" : "default"}
+                onClick={() =>
+                  nativeEventDraft &&
+                  nativeEventMutation.mutate({
+                    ...nativeEventDraft,
+                    allowConflict: Boolean(draftConflicts?.length),
+                  })
+                }
                 disabled={
                   nativeEventMutation.isPending ||
                   !nativeEventDraft?.title.trim() ||
                   nativeCalendarSources.length === 0
                 }
               >
-                {nativeEventMutation.isPending ? t("calendar.saving") : t("calendar.save")}
+                {nativeEventMutation.isPending
+                  ? t("calendar.saving")
+                  : draftConflicts?.length
+                    ? t("calendar.resources.saveAnyway")
+                    : t("calendar.save")}
               </Button>
             </div>
           </DialogFooter>
@@ -1841,6 +2004,13 @@ export function PlanningCalendarClient({
                 {selectedIsOccurrence ? t("calendar.occurrenceNote") : t("calendar.recurringNote")}
               </div>
             ) : null}
+
+            {typeof selectedEvent?.metadata?.resourceName === "string" && (
+              <div className="text-sm">
+                <span className="text-muted-foreground">{t("calendar.resources.label")}: </span>
+                {selectedEvent.metadata.resourceName}
+              </div>
+            )}
 
             {selectedIsWarehouse ? (
               <div className="text-muted-foreground text-sm">{t("calendar.warehouseNote")}</div>

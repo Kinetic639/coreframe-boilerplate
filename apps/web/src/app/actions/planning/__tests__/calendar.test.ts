@@ -35,7 +35,17 @@ const {
   mockUpsertUserSettings,
   mockResetUserColor,
   mockRevalidatePath,
+  mockCreateNativeEvent,
+  mockUpdateNativeEvent,
+  mockUpdateNativeEventSchedule,
+  mockGetNativeEventResourceId,
+  mockFindConflicts,
 } = vi.hoisted(() => ({
+  mockCreateNativeEvent: vi.fn(),
+  mockUpdateNativeEvent: vi.fn(),
+  mockUpdateNativeEventSchedule: vi.fn(),
+  mockGetNativeEventResourceId: vi.fn(),
+  mockFindConflicts: vi.fn(),
   mockCreateClient: vi.fn(),
   mockGetUser: vi.fn(),
   mockLoadDashboardContextV2: vi.fn(),
@@ -96,7 +106,15 @@ vi.mock("@/server/services/app-calendar.service", () => ({
     softDeleteNativeCalendar: mockSoftDeleteNativeCalendar,
     upsertUserSettings: mockUpsertUserSettings,
     resetUserColor: mockResetUserColor,
+    createNativeEvent: mockCreateNativeEvent,
+    updateNativeEvent: mockUpdateNativeEvent,
+    updateNativeEventSchedule: mockUpdateNativeEventSchedule,
+    getNativeEventResourceId: mockGetNativeEventResourceId,
   },
+}));
+
+vi.mock("@/server/services/planning-resources.service", () => ({
+  PlanningResourcesService: { findConflicts: mockFindConflicts },
 }));
 
 vi.mock("@/server/services/entitlements-service", () => ({
@@ -119,6 +137,9 @@ vi.mock("next/cache", () => ({
 
 import {
   createNativeCalendarAction,
+  createNativeCalendarEventAction,
+  updateCalendarItemScheduleAction,
+  updateNativeCalendarEventAction,
   deleteNativeCalendarAction,
   getPlanningCalendarDataAction,
   resetCalendarSourceColorAction,
@@ -133,6 +154,22 @@ const TASK_ID = "33333333-3333-4333-8333-333333333333";
 const TICKET_ID = "44444444-4444-4444-8444-444444444444";
 const BOARD_ID = "55555555-5555-4555-8555-555555555555";
 const CARD_ID = "66666666-6666-4666-8666-666666666666";
+const CALENDAR_ID = "77777777-7777-4777-8777-777777777777";
+const EVENT_ID = "88888888-8888-4888-8888-888888888888";
+const RESOURCE_ID = "99999999-9999-4999-8999-999999999999";
+const TIMED = {
+  allDay: false as const,
+  startAt: "2026-12-10T08:00:00.000Z",
+  endAt: "2026-12-10T10:00:00.000Z",
+  timezone: "Europe/Warsaw",
+};
+const CONFLICT = {
+  eventId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  title: "Dostawa Acme",
+  startsAt: "2026-12-10T09:00:00.000Z",
+  endsAt: "2026-12-10T11:00:00.000Z",
+  allDay: false,
+};
 
 function makeContext(allow: string[] = []) {
   return {
@@ -168,6 +205,12 @@ function resetAuthorizedContext(allow: string[] = [PLANNING_READ]) {
   mockSoftDeleteNativeCalendar.mockResolvedValue({ success: true, data: undefined });
   mockUpsertUserSettings.mockResolvedValue({ success: true, data: undefined });
   mockResetUserColor.mockResolvedValue({ success: true, data: undefined });
+  mockCreateNativeEvent.mockResolvedValue({ success: true, data: { id: EVENT_ID } });
+  mockUpdateNativeEvent.mockResolvedValue({ success: true, data: { id: EVENT_ID } });
+  mockUpdateNativeEventSchedule.mockResolvedValue({ success: true, data: undefined });
+  mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: null });
+  mockFindConflicts.mockResolvedValue({ success: true, data: [] });
+  mockListNativeCalendars.mockResolvedValue({ success: true, data: [{ id: CALENDAR_ID }] });
 }
 
 beforeEach(() => {
@@ -545,5 +588,89 @@ describe("rescheduleOccurrenceAction", () => {
       scope: "this",
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("resource bookings", () => {
+  it("refuses a booking of a taken resource and lists what holds it", async () => {
+    mockFindConflicts.mockResolvedValue({ success: true, data: [CONFLICT] });
+
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Rozładunek",
+      schedule: TIMED,
+      resourceId: RESOURCE_ID,
+    });
+
+    expect(result).toEqual({ success: false, error: "RESOURCE_CONFLICT", conflicts: [CONFLICT] });
+    expect(mockFindConflicts).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      RESOURCE_ID,
+      TIMED,
+      undefined
+    );
+    expect(mockCreateNativeEvent).not.toHaveBeenCalled();
+  });
+
+  it("books anyway once the person agreed", async () => {
+    mockFindConflicts.mockResolvedValue({ success: true, data: [CONFLICT] });
+
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Rozładunek",
+      schedule: TIMED,
+      resourceId: RESOURCE_ID,
+      allowConflict: true,
+    });
+
+    expect(result).toEqual({ success: true, data: { id: EVENT_ID } });
+    expect(mockFindConflicts).not.toHaveBeenCalled();
+  });
+
+  it("checks an edit against the resource it already books, leaving itself out", async () => {
+    mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: RESOURCE_ID });
+
+    const result = await updateNativeCalendarEventAction({
+      id: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      title: "Rozładunek",
+      schedule: TIMED,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockFindConflicts).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      RESOURCE_ID,
+      TIMED,
+      EVENT_ID
+    );
+  });
+
+  it("does not drop a moved booking onto another one", async () => {
+    mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: RESOURCE_ID });
+    mockFindConflicts.mockResolvedValue({ success: true, data: [CONFLICT] });
+
+    const result = await updateCalendarItemScheduleAction({
+      sourceType: "native_event",
+      sourceId: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      schedule: TIMED,
+    });
+
+    expect(result).toMatchObject({ success: false, error: "RESOURCE_CONFLICT" });
+    expect(mockUpdateNativeEventSchedule).not.toHaveBeenCalled();
+  });
+
+  it("saves events without a resource without checking", async () => {
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Spotkanie",
+      schedule: TIMED,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockFindConflicts).not.toHaveBeenCalled();
   });
 });

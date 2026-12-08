@@ -616,6 +616,7 @@ export const PlanningCalendarService = {
         sourceId: row.id,
         metadata: {
           calendarId: row.calendar_id,
+          resourceId: row.resource_id ?? null,
           description: row.description,
           timezone: row.timezone,
         },

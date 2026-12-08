@@ -149,6 +149,7 @@ export const planningCalendarKeys = {
   range: (range: CalendarRange, timeZone: string) =>
     [...planningCalendarKeys.events(), range.rangeStart, range.rangeEnd, timeZone] as const,
   pool: () => [...planningCalendarKeys.all, "pool"] as const,
+  resources: () => [...planningCalendarKeys.all, "resources"] as const,
   absences: (range: CalendarRange) =>
     [...planningCalendarKeys.all, "absences", range.rangeStart, range.rangeEnd] as const,
   poolPage: (limit: number, search: string) =>
@@ -282,6 +283,7 @@ const SEARCHABLE_METADATA_KEYS = [
   "poNumber",
   "countNumber",
   "supplierName",
+  "resourceName",
   "label",
 ] as const;
 

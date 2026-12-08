@@ -105,6 +105,10 @@ export const nativeCalendarEventSchema = z.object({
   title: z.string().trim().min(1).max(300),
   description: z.string().trim().max(4000).nullable().optional(),
   schedule: calendarScheduleSchema,
+  /** The booked resource; null frees it, left out keeps it as it is. */
+  resourceId: z.string().uuid().nullable().optional(),
+  /** Save even when the resource is already booked at that time. */
+  allowConflict: z.boolean().optional(),
 });
 
 export const deleteNativeCalendarEventSchema = z.object({
@@ -132,5 +136,7 @@ export type NativeCalendarEventInput = {
   title: string;
   description?: string | null;
   schedule: CalendarScheduleInput;
+  resourceId?: string | null;
+  allowConflict?: boolean;
 };
 export type DeleteNativeCalendarEventInput = z.infer<typeof deleteNativeCalendarEventSchema>;

@@ -23,6 +23,8 @@ import type {
   PlanningSettingsRow,
   PlanningBadgeConfig,
 } from "@/server/services/planning-settings.service";
+import type { PlanningResource } from "@/lib/types/planning-resources";
+import { PlanningResourcesManager } from "./planning-resources-manager";
 
 const DEFAULT_STATUS_COLORS: Record<TaskStatus, string> = {
   open: "#3b82f6",
@@ -45,6 +47,8 @@ interface PlanningSettingsClientProps {
   orgId: string;
   currentUserId: string;
   members: ChecklistTemplatePerson[];
+  /** Bookable resources; null when the viewer may not manage them. */
+  resources?: PlanningResource[] | null;
 }
 
 export function PlanningSettingsClient({
@@ -53,6 +57,7 @@ export function PlanningSettingsClient({
   currentUserId,
   members,
   calendarFeedsEnabled = false,
+  resources = null,
 }: PlanningSettingsClientProps) {
   const t = useTranslations("modules.planning");
   const [feedsEnabled, setFeedsEnabled] = useState(calendarFeedsEnabled);
@@ -260,6 +265,21 @@ export function PlanningSettingsClient({
           <Label htmlFor="planning-calendar-feeds">{t("calendar.feedSettings.feedsToggle")}</Label>
         </div>
       </div>
+
+      {resources && (
+        <>
+          <Separator />
+
+          {/* Bookable resources (saved at once, not by the button above) */}
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-base font-semibold">{t("calendar.resources.title")}</h2>
+              <p className="text-muted-foreground text-sm">{t("calendar.resources.description")}</p>
+            </div>
+            <PlanningResourcesManager initialResources={resources} />
+          </div>
+        </>
+      )}
 
       <Separator />
 

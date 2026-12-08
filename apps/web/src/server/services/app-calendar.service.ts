@@ -23,6 +23,9 @@ export interface AppCalendarUserSettingRow {
   position: number | null;
 }
 
+const NATIVE_EVENT_FIELDS =
+  "id, calendar_id, title, description, all_day, start_date, end_date, start_at, end_at, timezone, resource_id";
+
 export interface AppCalendarEventRow {
   id: string;
   calendar_id: string;
@@ -34,6 +37,7 @@ export interface AppCalendarEventRow {
   start_at: string | null;
   end_at: string | null;
   timezone: string;
+  resource_id: string | null;
 }
 
 export interface CreateNativeCalendarInput {
@@ -57,6 +61,8 @@ export interface NativeCalendarEventInput {
   title: string;
   description?: string | null;
   schedule: NativeEventSchedule;
+  /** null frees the booked resource; left out keeps it. */
+  resourceId?: string | null;
 }
 
 function nativeEventPayload(orgId: string, userId: string, input: NativeCalendarEventInput) {
@@ -66,6 +72,7 @@ function nativeEventPayload(orgId: string, userId: string, input: NativeCalendar
     calendar_id: input.calendarId,
     title: input.title.trim(),
     description: input.description?.trim() || null,
+    ...(input.resourceId !== undefined ? { resource_id: input.resourceId } : {}),
   };
 }
 
@@ -191,9 +198,7 @@ export const AppCalendarService = {
 
     const { data, error } = await supabase
       .from("app_calendar_events")
-      .select(
-        "id, calendar_id, title, description, all_day, start_date, end_date, start_at, end_at, timezone"
-      )
+      .select(NATIVE_EVENT_FIELDS)
       .eq("organization_id", orgId)
       .in("calendar_id", calendarIds)
       .is("deleted_at", null)
@@ -284,9 +289,7 @@ export const AppCalendarService = {
     const { data, error } = await supabase
       .from("app_calendar_events")
       .insert(payload)
-      .select(
-        "id, calendar_id, title, description, all_day, start_date, end_date, start_at, end_at, timezone"
-      )
+      .select(NATIVE_EVENT_FIELDS)
       .single();
 
     if (error) {
@@ -311,9 +314,7 @@ export const AppCalendarService = {
       .eq("organization_id", orgId)
       .eq("calendar_id", input.calendarId)
       .is("deleted_at", null)
-      .select(
-        "id, calendar_id, title, description, all_day, start_date, end_date, start_at, end_at, timezone"
-      )
+      .select(NATIVE_EVENT_FIELDS)
       .single();
 
     if (error) {
@@ -322,6 +323,28 @@ export const AppCalendarService = {
     }
 
     return { success: true, data: data as AppCalendarEventRow };
+  },
+
+  /** The resource an event books (null when none, or when it is not found). */
+  async getNativeEventResourceId(
+    supabase: SupabaseClient,
+    orgId: string,
+    eventId: string
+  ): Promise<ServiceResult<string | null>> {
+    const { data, error } = await supabase
+      .from("app_calendar_events")
+      .select("resource_id")
+      .eq("id", eventId)
+      .eq("organization_id", orgId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (error) {
+      console.error("[AppCalendarService] Failed to read event resource:", error);
+      return { success: false, error: "Failed to load calendar event" };
+    }
+
+    return { success: true, data: (data?.resource_id as string | null | undefined) ?? null };
   },
 
   async updateNativeEventSchedule(
