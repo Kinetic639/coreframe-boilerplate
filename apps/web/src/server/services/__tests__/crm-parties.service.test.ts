@@ -604,6 +604,7 @@ describe("CrmPartiesService", () => {
           supplied_items: 14,
           documents: 3,
           draft_documents: 1,
+          repair_orders: 2,
           default_receipt_supplier: true,
         },
         error: null,
@@ -629,6 +630,9 @@ describe("CrmPartiesService", () => {
         supplied_items: 14,
         documents: 3,
         draft_documents: 1,
+        repair_orders: 2,
+        internal_orders: 0,
+        purchase_orders: 0,
         default_receipt_supplier: true,
       },
     });
@@ -854,5 +858,48 @@ describe("CrmPartiesService", () => {
     );
 
     expect(result).toEqual({ success: false, error: "Counterparty not found" });
+  });
+
+  it("quick-creates a counterparty through the database function", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: { party_id: PARTY_ID, created: false },
+      error: null,
+    });
+
+    const result = await CrmPartiesService.quickCreate(supabase.client as never, ORG_ID, {
+      party_kind: "organization",
+      display_name: "Hurtownia",
+      tax_id: "5261040828",
+      role: "supplier",
+      address: { street: "Prosta", city: "Warszawa" },
+    });
+
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_quick_create_party", {
+      p_org: ORG_ID,
+      p_party: { party_kind: "organization", display_name: "Hurtownia", tax_id: "5261040828" },
+      p_address: { street: "Prosta", city: "Warszawa" },
+      p_role: "supplier",
+    });
+    expect(result).toEqual({
+      success: true,
+      data: { party_id: PARTY_ID, created: false, display_name: "Hurtownia" },
+    });
+  });
+
+  it("passes the database error of a quick create on", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "crm_party_archived" },
+    });
+
+    const result = await CrmPartiesService.quickCreate(supabase.client as never, ORG_ID, {
+      party_kind: "organization",
+      display_name: "Hurtownia",
+      role: "client",
+    });
+
+    expect(result).toEqual({ success: false, error: "crm_party_archived" });
   });
 });

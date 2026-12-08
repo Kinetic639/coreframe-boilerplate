@@ -239,6 +239,36 @@ export const mergeCrmPartiesSchema = z
   })
   .refine((value) => value.target_id !== value.source_id, { message: "crm_merge_invalid" });
 
+/**
+ * A counterparty added from a warehouse document (create-only permission):
+ * name, NIP, registered address and the supplier or client role. The same
+ * NIP already in the CRM returns that counterparty instead.
+ */
+export const quickCreateCrmPartySchema = z.object({
+  party_kind: crmPartyKindSchema.default("organization"),
+  display_name: z.string().trim().min(1).max(300),
+  legal_name: optionalTrimmed,
+  tax_id: taxIdField,
+  regon: optionalTrimmed,
+  krs: optionalTrimmed,
+  email: optionalTrimmed,
+  phone: optionalTrimmed,
+  country_code: countryCode.optional(),
+  vat_status: z.enum(["active", "exempt", "not_registered", "invalid"]).nullable().optional(),
+  role: z.enum(["supplier", "client"]).default("supplier"),
+  address: z
+    .object({
+      street: optionalTrimmed,
+      building_number: optionalTrimmed,
+      unit_number: optionalTrimmed,
+      postal_code: optionalTrimmed,
+      city: optionalTrimmed,
+      country: optionalTrimmed,
+    })
+    .nullable()
+    .optional(),
+});
+
 export const crmRegistryLookupSchema = z.object({
   tax_id: z.string().trim().min(2).max(40),
 });
@@ -288,6 +318,8 @@ export type UpdateCrmPartyBankAccountInput = z.infer<typeof updateCrmPartyBankAc
 export type DeleteCrmPartyBankAccountInput = z.infer<typeof deleteCrmPartyBankAccountSchema>;
 export type FindCrmPartyDuplicatesInput = z.infer<typeof findCrmPartyDuplicatesSchema>;
 export type MergeCrmPartiesInput = z.infer<typeof mergeCrmPartiesSchema>;
+export type QuickCreateCrmPartyInput = z.input<typeof quickCreateCrmPartySchema>;
+export type QuickCreateCrmPartyData = z.infer<typeof quickCreateCrmPartySchema>;
 export type CrmRegistryLookupInput = z.infer<typeof crmRegistryLookupSchema>;
 export type CrmMemberSearchInput = z.infer<typeof crmMemberSearchSchema>;
 export type DeleteCrmPartyAddressInput = z.infer<typeof deleteCrmPartyAddressSchema>;

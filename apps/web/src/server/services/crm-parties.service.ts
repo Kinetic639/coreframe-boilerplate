@@ -18,6 +18,7 @@ import type {
   UpdateCrmPartyInput,
   UnlinkCrmPartyContactInput,
   DeleteCrmPartyAddressInput,
+  QuickCreateCrmPartyData,
 } from "@/lib/validations/crm";
 import { crmPartyRoleSchema, crmPartyStatusSchema } from "@/lib/validations/crm";
 import { escapeLike, quotedContains } from "@/lib/crm/search";
@@ -117,11 +118,38 @@ export interface CrmPartyDocument {
   created_at: string;
 }
 
+/** A repair order whose client is the counterparty. */
+export interface CrmPartyRepairOrder {
+  id: string;
+  branch_id: string | null;
+  order_number: string | null;
+  zl_number: string | null;
+  status: string;
+  vehicle_brand: string | null;
+  vin: string | null;
+  client_name: string | null;
+  created_at: string;
+}
+
+/** An internal order whose client is the counterparty. */
+export interface CrmPartyInternalOrder {
+  id: string;
+  branch_id: string | null;
+  order_number: string;
+  external_number: string | null;
+  status: string;
+  repair_order_id: string | null;
+  client_name: string | null;
+  created_at: string;
+}
+
 export interface CrmPartyCounts {
   contacts: number;
   addresses: number;
   supplied_items: number;
   documents: number;
+  repair_orders: number;
+  internal_orders: number;
 }
 
 /** Where a counterparty is used: shown before it is archived. */
@@ -129,6 +157,9 @@ export interface CrmPartyUsage {
   supplied_items: number;
   documents: number;
   draft_documents: number;
+  repair_orders: number;
+  internal_orders: number;
+  purchase_orders: number;
   default_receipt_supplier: boolean;
 }
 
@@ -179,6 +210,8 @@ export interface CrmPartyDetail extends CrmPartyListRow {
   addresses: CrmPartyAddress[];
   supplied_items: CrmPartySuppliedItem[];
   recent_documents: CrmPartyDocument[];
+  recent_repair_orders: CrmPartyRepairOrder[];
+  recent_internal_orders: CrmPartyInternalOrder[];
   counts: CrmPartyCounts;
 }
 
@@ -233,6 +266,8 @@ type PartyRow = Omit<
   | "tags"
   | "supplied_items"
   | "recent_documents"
+  | "recent_repair_orders"
+  | "recent_internal_orders"
   | "counts"
 > & {
   crm_party_roles?: RoleRow[] | RoleRow | null;
@@ -268,7 +303,14 @@ function rolesFromRow(row: { crm_party_roles?: RoleRow[] | RoleRow | null }): Cr
 
 type CardRow = Omit<CrmPartyDetail, "roles"> & { roles: CrmPartyRole[] | null };
 
-const EMPTY_COUNTS: CrmPartyCounts = { contacts: 0, addresses: 0, supplied_items: 0, documents: 0 };
+const EMPTY_COUNTS: CrmPartyCounts = {
+  contacts: 0,
+  addresses: 0,
+  supplied_items: 0,
+  documents: 0,
+  repair_orders: 0,
+  internal_orders: 0,
+};
 
 function mapCard(row: CardRow): CrmPartyDetail {
   return {
@@ -319,6 +361,8 @@ function mapCard(row: CardRow): CrmPartyDetail {
     addresses: row.addresses ?? [],
     supplied_items: row.supplied_items ?? [],
     recent_documents: row.recent_documents ?? [],
+    recent_repair_orders: row.recent_repair_orders ?? [],
+    recent_internal_orders: row.recent_internal_orders ?? [],
     counts: { ...EMPTY_COUNTS, ...(row.counts ?? {}) },
   };
 }
@@ -674,6 +718,9 @@ export const CrmPartiesService = {
         supplied_items: usage.supplied_items ?? 0,
         documents: usage.documents ?? 0,
         draft_documents: usage.draft_documents ?? 0,
+        repair_orders: usage.repair_orders ?? 0,
+        internal_orders: usage.internal_orders ?? 0,
+        purchase_orders: usage.purchase_orders ?? 0,
         default_receipt_supplier: usage.default_receipt_supplier ?? false,
       },
     };
@@ -924,6 +971,36 @@ export const CrmPartiesService = {
 
     if (error) return { success: false, error: error.message };
     return CrmPartiesService.getDetail(supabase, orgId, input.target_id);
+  },
+
+  /**
+   * A counterparty added from a warehouse document: create-only, so a
+   * counterparty with the same NIP is returned as it is (`created: false`).
+   */
+  async quickCreate(
+    supabase: SupabaseClient,
+    orgId: string,
+    input: QuickCreateCrmPartyData
+  ): Promise<ServiceResult<{ party_id: string; created: boolean; display_name: string }>> {
+    const { role, address, ...party } = input;
+    const { data, error } = await supabase.rpc("crm_quick_create_party", {
+      p_org: orgId,
+      p_party: party,
+      p_address: address ?? null,
+      p_role: role,
+    });
+
+    if (error) return { success: false, error: error.message };
+    const result = (data ?? {}) as { party_id?: string; created?: boolean };
+    if (!result.party_id) return { success: false, error: "crm_not_found" };
+    return {
+      success: true,
+      data: {
+        party_id: result.party_id,
+        created: result.created === true,
+        display_name: input.display_name,
+      },
+    };
   },
 
   async deleteAddress(

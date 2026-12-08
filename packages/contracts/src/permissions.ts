@@ -270,6 +270,9 @@ export const CRM_WILDCARD = "crm.*" as const;
 export const CRM_READ = "crm.read" as const;
 export const CRM_PARTIES_READ = "crm.parties.read" as const;
 export const CRM_PARTIES_CREATE = "crm.parties.create" as const;
+// Narrow create-only grant for warehouse staff: add a counterparty from a
+// warehouse document (PZ). Granted to roles that create movements.
+export const CRM_PARTIES_QUICK_CREATE = "crm.parties.quick_create" as const;
 export const CRM_PARTIES_UPDATE = "crm.parties.update" as const;
 export const CRM_PARTIES_DELETE = "crm.parties.delete" as const;
 export const CRM_CONTACTS_READ = "crm.contacts.read" as const;
@@ -451,6 +454,7 @@ export type PermissionSlug =
   | typeof CRM_READ
   | typeof CRM_PARTIES_READ
   | typeof CRM_PARTIES_CREATE
+  | typeof CRM_PARTIES_QUICK_CREATE
   | typeof CRM_PARTIES_UPDATE
   | typeof CRM_PARTIES_DELETE
   | typeof CRM_CONTACTS_READ
@@ -597,6 +601,7 @@ export const ALL_PERMISSION_SLUGS: PermissionSlug[] = [
   CRM_READ,
   CRM_PARTIES_READ,
   CRM_PARTIES_CREATE,
+  CRM_PARTIES_QUICK_CREATE,
   CRM_PARTIES_UPDATE,
   CRM_PARTIES_DELETE,
   CRM_CONTACTS_READ,

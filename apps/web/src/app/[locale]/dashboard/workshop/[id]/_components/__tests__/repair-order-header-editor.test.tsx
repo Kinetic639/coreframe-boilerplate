@@ -73,6 +73,8 @@ const BASE_ORDER: RepairOrderHeader = {
   updatedAt: "2026-09-11T00:00:00.000Z",
   vehicleBrand: "Toyota",
   clientName: "Client",
+  clientPartyId: null,
+  clientPartyName: null,
   dealerName: "Dealer",
   createdBy: "user-1",
 };

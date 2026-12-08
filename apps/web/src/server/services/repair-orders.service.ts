@@ -385,6 +385,9 @@ export interface RepairOrderAdvisorCandidate {
 export interface RepairOrderHeader extends RepairOrderListRow {
   vehicleBrand: string | null;
   clientName: string | null;
+  /** The client as a CRM counterparty, when linked. */
+  clientPartyId: string | null;
+  clientPartyName: string | null;
   dealerName: string | null;
   createdBy: string | null;
 }
@@ -392,6 +395,8 @@ export interface RepairOrderHeader extends RepairOrderListRow {
 interface RepairOrderHeaderDbRow extends RepairOrderListDbRow {
   vehicle_brand: string | null;
   client_name: string | null;
+  client_party_id?: string | null;
+  client_party?: { display_name: string | null } | { display_name: string | null }[] | null;
   dealer_name: string | null;
   created_by: string | null;
 }
@@ -401,14 +406,19 @@ function mapRepairOrderHeader(row: RepairOrderHeaderDbRow): RepairOrderHeader {
     ...mapRepairOrderListRow(row),
     vehicleBrand: row.vehicle_brand,
     clientName: row.client_name,
+    clientPartyId: row.client_party_id ?? null,
+    clientPartyName:
+      (Array.isArray(row.client_party) ? row.client_party[0] : row.client_party)?.display_name ??
+      null,
     dealerName: row.dealer_name,
     createdBy: row.created_by,
   };
 }
 
-const HEADER_COLUMNS = `id, zl_number, order_no, order_year, warehouse_code, order_number, vin, vehicle_brand, client_name, dealer_name,
+const HEADER_COLUMNS = `id, zl_number, order_no, order_year, warehouse_code, order_number, vin, vehicle_brand, client_name, client_party_id, dealer_name,
    status, identity_status, advisor_contact_id, created_by, created_at, updated_at,
-   advisor:crm_contacts!repair_orders_advisor_contact_id_fkey(display_name)`;
+   advisor:crm_contacts!repair_orders_advisor_contact_id_fkey(display_name),
+   client_party:crm_parties!repair_orders_client_party_fkey(display_name)`;
 
 function mapRepairOrderListRow(row: RepairOrderListDbRow): RepairOrderListRow {
   const advisor = Array.isArray(row.advisor) ? row.advisor[0] : row.advisor;
@@ -1467,6 +1477,7 @@ export class RepairOrdersService {
         vin: input.vin ?? null,
         vehicle_brand: input.vehicle_brand ?? null,
         client_name: input.client_name ?? null,
+        ...(input.client_party_id ? { client_party_id: input.client_party_id } : {}),
         dealer_name: input.dealer_name ?? null,
         advisor_contact_id: input.advisor_contact_id ?? null,
         identity_status: zlNumber ? "resolved" : "unresolved",

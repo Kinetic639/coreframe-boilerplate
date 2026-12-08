@@ -120,45 +120,37 @@ export async function enrichReorderReportRows(
     ...new Set(rows.map((r) => r.preferred_supplier_id).filter((id): id is string => !!id)),
   ];
 
-  const [variantsRes, locationsRes, legacySuppliersRes, crmSuppliersRes, actionsRes] =
-    await Promise.all([
-      supabase
-        .from("inventory_variants")
-        .select("id, product_id, sku, name")
-        .eq("organization_id", orgId)
-        .in("id", variantIds),
-      locationIds.length
-        ? supabase
-            .from("warehouse_locations")
-            .select("id, code, name")
-            .eq("organization_id", orgId)
-            .eq("branch_id", branchId)
-            .in("id", locationIds)
-        : Promise.resolve({ data: [] }),
-      supplierIds.length
-        ? supabase
-            .from("inventory_suppliers")
-            .select("id, name")
-            .eq("organization_id", orgId)
-            .in("id", supplierIds)
-        : Promise.resolve({ data: [] }),
-      supplierIds.length
-        ? supabase
-            .from("crm_parties")
-            .select("id, display_name, crm_party_roles!inner(role)")
-            .eq("organization_id", orgId)
-            .eq("status", "active")
-            .is("deleted_at", null)
-            .eq("crm_party_roles.role", "supplier")
-            .in("id", supplierIds)
-        : Promise.resolve({ data: [] }),
-      supabase
-        .from("inventory_reorder_suggestion_actions")
-        .select("variant_id, location_id, status, created_at")
-        .eq("organization_id", orgId)
-        .eq("branch_id", branchId)
-        .order("created_at", { ascending: true }),
-    ]);
+  const [variantsRes, locationsRes, crmSuppliersRes, actionsRes] = await Promise.all([
+    supabase
+      .from("inventory_variants")
+      .select("id, product_id, sku, name")
+      .eq("organization_id", orgId)
+      .in("id", variantIds),
+    locationIds.length
+      ? supabase
+          .from("warehouse_locations")
+          .select("id, code, name")
+          .eq("organization_id", orgId)
+          .eq("branch_id", branchId)
+          .in("id", locationIds)
+      : Promise.resolve({ data: [] }),
+    supplierIds.length
+      ? supabase
+          .from("crm_parties")
+          .select("id, display_name, crm_party_roles!inner(role)")
+          .eq("organization_id", orgId)
+          .eq("status", "active")
+          .is("deleted_at", null)
+          .eq("crm_party_roles.role", "supplier")
+          .in("id", supplierIds)
+      : Promise.resolve({ data: [] }),
+    supabase
+      .from("inventory_reorder_suggestion_actions")
+      .select("variant_id, location_id, status, created_at")
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .order("created_at", { ascending: true }),
+  ]);
 
   const variants = (variantsRes.data ?? []) as {
     id: string;
@@ -202,9 +194,6 @@ export async function enrichReorderReportRows(
     ])
   );
   const suppliersById = new Map<string, { id: string; name: string }>();
-  for (const supplier of (legacySuppliersRes.data ?? []) as { id: string; name: string }[]) {
-    suppliersById.set(supplier.id, supplier);
-  }
   for (const party of (crmSuppliersRes.data ?? []) as Array<{
     id: string;
     display_name: string;
