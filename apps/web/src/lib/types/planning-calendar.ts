@@ -1,18 +1,22 @@
 import type { CalendarSource, EventCategory } from "@/components/primitives/scheduler";
 
-export type CalendarItemSourceModule = "planning" | "helpdesk" | "kanban";
+export type CalendarItemSourceModule = "planning" | "helpdesk" | "kanban" | "warehouse";
 export type CalendarItemSourceType =
   | "planning_task"
   | "helpdesk_ticket"
   | "kanban_card"
-  | "native_event";
+  | "native_event"
+  | "purchase_order"
+  | "inventory_count";
 
 export type PlanningCalendarSourceKind = "source" | "native";
 export type PlanningCalendarSourceType =
   | "planning_tasks"
   | "helpdesk_tickets"
   | "kanban_board"
-  | "native_calendar";
+  | "native_calendar"
+  | "purchase_deliveries"
+  | "inventory_counts";
 
 export interface PlanningCalendarSource extends CalendarSource {
   id: string;

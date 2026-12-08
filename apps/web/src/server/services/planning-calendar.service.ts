@@ -6,8 +6,11 @@ import {
   PLANNING_BOARDS_READ,
   PLANNING_READ,
   PLANNING_TASKS_READ,
+  WAREHOUSE_AUDITS_READ,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
-import { MODULE_HELPDESK } from "@/lib/constants/modules";
+import { MODULE_HELPDESK, MODULE_WAREHOUSE } from "@/lib/constants/modules";
+import { WarehouseCalendarService } from "./warehouse-calendar.service";
 import { EntitlementsService } from "./entitlements-service";
 import { PlanningTasksService } from "./planning-tasks.service";
 import { HelpdeskTicketsService } from "./helpdesk-tickets.service";
@@ -33,6 +36,10 @@ import {
   HELPDESK_TICKETS_SOURCE_ID,
   PLANNING_TASKS_DEFAULT_COLOR,
   PLANNING_TASKS_SOURCE_ID,
+  INVENTORY_COUNTS_DEFAULT_COLOR,
+  INVENTORY_COUNTS_SOURCE_ID,
+  PURCHASE_DELIVERIES_DEFAULT_COLOR,
+  PURCHASE_DELIVERIES_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
 import {
   kanbanCalendarSourceId,
@@ -232,20 +239,26 @@ export const PlanningCalendarService = {
     const canReadTickets = checkPermission(permissionSnapshot, HELPDESK_TICKETS_READ);
     const canReadBoards = checkPermission(permissionSnapshot, PLANNING_BOARDS_READ);
     const canReadNative = checkPermission(permissionSnapshot, PLANNING_READ);
+    const canReadDeliveries = checkPermission(permissionSnapshot, WAREHOUSE_PROCUREMENT_READ);
+    const canReadCounts = checkPermission(permissionSnapshot, WAREHOUSE_AUDITS_READ);
 
     // Source discovery runs in parallel: these lookups are independent of each other.
-    const [hasHelpdeskModule, boardsResult, nativeCalendarsResult] = await Promise.all([
-      canReadTickets ? EntitlementsService.hasModuleAccess(orgId, MODULE_HELPDESK) : false,
-      canReadBoards
-        ? KanbanBoardsService.listBoards(supabase, orgId, userId)
-        : Promise.resolve({
-            success: true as const,
-            data: [] as Array<{ id: string; title: string; color: string | null }>,
-          }),
-      canReadNative
-        ? AppCalendarService.listNativeCalendars(supabase, orgId)
-        : Promise.resolve({ success: true as const, data: [] }),
-    ]);
+    const [hasHelpdeskModule, hasWarehouseModule, boardsResult, nativeCalendarsResult] =
+      await Promise.all([
+        canReadTickets ? EntitlementsService.hasModuleAccess(orgId, MODULE_HELPDESK) : false,
+        canReadDeliveries || canReadCounts
+          ? EntitlementsService.hasModuleAccess(orgId, MODULE_WAREHOUSE)
+          : false,
+        canReadBoards
+          ? KanbanBoardsService.listBoards(supabase, orgId, userId)
+          : Promise.resolve({
+              success: true as const,
+              data: [] as Array<{ id: string; title: string; color: string | null }>,
+            }),
+        canReadNative
+          ? AppCalendarService.listNativeCalendars(supabase, orgId)
+          : Promise.resolve({ success: true as const, data: [] }),
+      ]);
     if (!boardsResult.success) return failureOf(boardsResult);
     if (!nativeCalendarsResult.success) return failureOf(nativeCalendarsResult);
 
@@ -258,6 +271,31 @@ export const PlanningCalendarService = {
           module: "helpdesk",
           defaultColor: HELPDESK_TICKETS_DEFAULT_COLOR,
           sourceType: "helpdesk_tickets",
+        })
+      );
+    }
+
+    if (hasWarehouseModule && canReadDeliveries) {
+      discoveredSources.push(
+        systemSource({
+          id: PURCHASE_DELIVERIES_SOURCE_ID,
+          label: "Deliveries",
+          category: CALENDAR_SOURCE_CATEGORY_CYCLE[2 % CALENDAR_SOURCE_CATEGORY_CYCLE.length],
+          module: "warehouse",
+          defaultColor: PURCHASE_DELIVERIES_DEFAULT_COLOR,
+          sourceType: "purchase_deliveries",
+        })
+      );
+    }
+    if (hasWarehouseModule && canReadCounts) {
+      discoveredSources.push(
+        systemSource({
+          id: INVENTORY_COUNTS_SOURCE_ID,
+          label: "Stocktaking",
+          category: CALENDAR_SOURCE_CATEGORY_CYCLE[3 % CALENDAR_SOURCE_CATEGORY_CYCLE.length],
+          module: "warehouse",
+          defaultColor: INVENTORY_COUNTS_DEFAULT_COLOR,
+          sourceType: "inventory_counts",
         })
       );
     }
@@ -317,7 +355,15 @@ export const PlanningCalendarService = {
       .filter((calendar) => shouldLoadSource(nativeCalendarSourceId(calendar.id)))
       .map((calendar) => calendar.id);
 
-    const [tasksResult, ticketsResult, cardsResult, nativeEventsResult] = await Promise.all([
+    const loadScheduled = input.includeScheduled !== false;
+    const [
+      tasksResult,
+      ticketsResult,
+      cardsResult,
+      nativeEventsResult,
+      deliveriesResult,
+      countsResult,
+    ] = await Promise.all([
       tasksSource && shouldLoadSource(PLANNING_TASKS_SOURCE_ID)
         ? PlanningTasksService.listForCalendar(supabase, orgId, input)
         : Promise.resolve(null),
@@ -338,12 +384,21 @@ export const PlanningCalendarService = {
             requestedNativeCalendarIds,
             input
           ),
+      // Warehouse dates have no "Bez terminu" pool: only the scheduled range.
+      loadScheduled && shouldLoadSource(PURCHASE_DELIVERIES_SOURCE_ID)
+        ? WarehouseCalendarService.listDeliveries(supabase, orgId, input)
+        : Promise.resolve(null),
+      loadScheduled && shouldLoadSource(INVENTORY_COUNTS_SOURCE_ID)
+        ? WarehouseCalendarService.listCounts(supabase, orgId, input, timeZone)
+        : Promise.resolve(null),
     ]);
 
     if (tasksResult && !tasksResult.success) return failureOf(tasksResult);
     if (ticketsResult && !ticketsResult.success) return failureOf(ticketsResult);
     if (cardsResult && !cardsResult.success) return failureOf(cardsResult);
     if (!nativeEventsResult.success) return failureOf(nativeEventsResult);
+    if (deliveriesResult && !deliveriesResult.success) return failureOf(deliveriesResult);
+    if (countsResult && !countsResult.success) return failureOf(countsResult);
 
     if (tasksResult && tasksSource) {
       hasMoreUnscheduled = hasMoreUnscheduled || tasksResult.data.hasMoreUnscheduled;
@@ -565,6 +620,60 @@ export const PlanningCalendarService = {
           timezone: row.timezone,
         },
       });
+    }
+
+    const deliveriesSource = sourceById.get(PURCHASE_DELIVERIES_SOURCE_ID);
+    if (deliveriesResult?.success && deliveriesSource) {
+      for (const row of deliveriesResult.data) {
+        events.push({
+          id: `purchase_order:${row.id}`,
+          title: row.supplier_name ? `${row.po_number} · ${row.supplier_name}` : row.po_number,
+          dueDate: row.expected_delivery_date,
+          startDate: row.expected_delivery_date,
+          endDate: row.expected_delivery_date,
+          allDay: true,
+          displayMode: "scheduled",
+          color: deliveriesSource.color,
+          category: deliveriesSource.category,
+          calendarSourceId: PURCHASE_DELIVERIES_SOURCE_ID,
+          sourceModule: "warehouse",
+          sourceType: "purchase_order",
+          sourceId: row.id,
+          metadata: {
+            status: row.status,
+            poNumber: row.po_number,
+            supplierName: row.supplier_name,
+            branchId: row.branch_id,
+            readOnly: true,
+          },
+        });
+      }
+    }
+
+    const countsSource = sourceById.get(INVENTORY_COUNTS_SOURCE_ID);
+    if (countsResult?.success && countsSource) {
+      for (const row of countsResult.data) {
+        events.push({
+          id: `inventory_count:${row.id}`,
+          title: row.count_number,
+          startDate: row.start_date,
+          endDate: row.end_date,
+          allDay: true,
+          displayMode: "scheduled",
+          color: countsSource.color,
+          category: countsSource.category,
+          calendarSourceId: INVENTORY_COUNTS_SOURCE_ID,
+          sourceModule: "warehouse",
+          sourceType: "inventory_count",
+          sourceId: row.id,
+          metadata: {
+            status: row.status,
+            countNumber: row.count_number,
+            branchId: row.branch_id,
+            readOnly: true,
+          },
+        });
+      }
     }
 
     return {

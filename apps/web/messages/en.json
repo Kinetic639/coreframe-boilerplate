@@ -5166,7 +5166,16 @@
           "feedsToggle": "Turn on subscriptions",
           "feedsOn": "Subscriptions turned on",
           "feedsOff": "Subscriptions turned off"
-        }
+        },
+        "warehouseStatus": {
+          "draft": "Draft",
+          "ordered": "Ordered",
+          "partially_received": "Partially received",
+          "counting": "Counting",
+          "submitted": "Awaiting approval",
+          "approved": "Approved"
+        },
+        "warehouseNote": "Change these dates in the Warehouse module."
       },
       "tasks": {
         "createTask": "Create task",

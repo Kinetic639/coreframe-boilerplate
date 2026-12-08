@@ -5246,7 +5246,16 @@
           "feedsToggle": "Włącz subskrypcje",
           "feedsOn": "Subskrypcje włączone",
           "feedsOff": "Subskrypcje wyłączone"
-        }
+        },
+        "warehouseStatus": {
+          "draft": "Szkic",
+          "ordered": "Zamówione",
+          "partially_received": "Częściowo przyjęte",
+          "counting": "W trakcie liczenia",
+          "submitted": "Do zatwierdzenia",
+          "approved": "Zatwierdzona"
+        },
+        "warehouseNote": "Daty zmienia się w module Magazyn."
       },
       "tasks": {
         "createTask": "Utwórz zadanie",

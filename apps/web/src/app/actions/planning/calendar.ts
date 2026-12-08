@@ -3,7 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
-import { MODULE_HELPDESK } from "@/lib/constants/modules";
+import { MODULE_HELPDESK, MODULE_WAREHOUSE } from "@/lib/constants/modules";
 import { PlanningCalendarService } from "@/server/services/planning-calendar.service";
 import { PlanningTasksService } from "@/server/services/planning-tasks.service";
 import { HelpdeskTicketsService } from "@/server/services/helpdesk-tickets.service";
@@ -41,6 +41,8 @@ import {
 import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
   KANBAN_CALENDAR_KEY_PREFIX,
   NATIVE_CALENDAR_KEY_PREFIX,
   PLANNING_TASKS_SOURCE_ID,
@@ -50,6 +52,8 @@ import {
   PLANNING_BOARDS_READ,
   PLANNING_READ,
   PLANNING_TASKS_READ,
+  WAREHOUSE_AUDITS_READ,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { getOrganizationTimeZone, getTimeZoneSettings } from "@/server/time-zone";
@@ -85,6 +89,17 @@ async function canAccessCalendarKey(
     return (
       checkPermission(ctx.context.user.permissionSnapshot, HELPDESK_TICKETS_READ) &&
       (await EntitlementsService.hasModuleAccess(ctx.orgId, MODULE_HELPDESK))
+    );
+  }
+
+  if (calendarKey === PURCHASE_DELIVERIES_SOURCE_ID || calendarKey === INVENTORY_COUNTS_SOURCE_ID) {
+    const permission =
+      calendarKey === PURCHASE_DELIVERIES_SOURCE_ID
+        ? WAREHOUSE_PROCUREMENT_READ
+        : WAREHOUSE_AUDITS_READ;
+    return (
+      checkPermission(ctx.context.user.permissionSnapshot, permission) &&
+      (await EntitlementsService.hasModuleAccess(ctx.orgId, MODULE_WAREHOUSE))
     );
   }
 

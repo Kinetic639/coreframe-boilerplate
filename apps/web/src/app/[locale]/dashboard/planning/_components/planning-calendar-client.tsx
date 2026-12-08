@@ -58,6 +58,8 @@ import { TaskEditorDialog } from "@/components/planning/task-editor";
 import { useUiStoreV2 } from "@/lib/stores/v2/ui-store";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
   KANBAN_CALENDAR_KEY_PREFIX,
   PLANNING_TASKS_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
@@ -173,6 +175,25 @@ function boardIdFromCalendarSource(calendarSourceId?: string): string | undefine
     : undefined;
 }
 
+/** Item types whose dates can change from the calendar. */
+type MovableSourceType = Exclude<CalendarItemSourceType, "purchase_order" | "inventory_count">;
+
+const READ_ONLY_SOURCE_TYPES = new Set(["purchase_order", "inventory_count"]);
+const WAREHOUSE_STATUSES = new Set([
+  "draft",
+  "ordered",
+  "partially_received",
+  "counting",
+  "submitted",
+  "approved",
+]);
+
+function auditStepPathname(status: string) {
+  if (status === "approved") return "/dashboard/warehouse/audits/[id]/report" as const;
+  if (status === "submitted") return "/dashboard/warehouse/audits/[id]/review" as const;
+  return "/dashboard/warehouse/audits/[id]/count" as const;
+}
+
 function dtoToCalendarEvent(dto: CalendarEventDTO): CalendarEvent {
   // Today in the viewer's own zone (toISOString would give the UTC day).
   const todayDateOnly = dateToDateOnly(new Date());
@@ -199,7 +220,8 @@ function dtoToCalendarEvent(dto: CalendarEventDTO): CalendarEvent {
     displayMode: dto.displayMode ?? (dto.startAt || dto.startDate ? "scheduled" : "deadline"),
     metadata: dto.metadata,
     isCompleted: dto.metadata?.status === "completed",
-    isDraggable: true,
+    // Warehouse dates change in the warehouse module, not by dragging here.
+    isDraggable: !READ_ONLY_SOURCE_TYPES.has(dto.sourceType ?? ""),
     isResizable: false,
   };
 }
@@ -598,7 +620,7 @@ export function PlanningCalendarClient({
   const updateDueDateMutation = useMutation({
     mutationFn: async (input: {
       eventId: string;
-      sourceType: CalendarItemSourceType;
+      sourceType: MovableSourceType;
       sourceId: string;
       boardId?: string;
       dueDate: string | null;
@@ -941,6 +963,10 @@ export function PlanningCalendarClient({
       if (source.id === PLANNING_TASKS_SOURCE_ID) return { ...source, label: labels.catTask };
       if (source.id === HELPDESK_TICKETS_SOURCE_ID)
         return { ...source, label: labels.ticketsSource };
+      if (source.id === PURCHASE_DELIVERIES_SOURCE_ID)
+        return { ...source, label: labels.deliveriesSource };
+      if (source.id === INVENTORY_COUNTS_SOURCE_ID)
+        return { ...source, label: labels.countsSource };
       return source;
     });
   }, [calendarData, labels]);
@@ -1174,6 +1200,7 @@ export function PlanningCalendarClient({
   const handleMoveRealEvent = useCallback(
     async (event: CalendarEvent, newDate: Date) => {
       if (!event.sourceType || !event.sourceId) return;
+      if (READ_ONLY_SOURCE_TYPES.has(event.sourceType)) return;
       // A later occurrence does not exist yet: ask whether to move only it or
       // the series from it on.
       if (event.metadata?.occurrence && typeof event.metadata.occurrenceDay === "string") {
@@ -1223,7 +1250,7 @@ export function PlanningCalendarClient({
       const keepsTime = event.allDay === false && event.metadata?.dueHasTime === true;
       updateDueDateMutation.mutate({
         eventId: event.id,
-        sourceType: event.sourceType as CalendarItemSourceType,
+        sourceType: event.sourceType as MovableSourceType,
         sourceId: event.sourceId,
         boardId,
         dueDate: dateToDateOnly(newDate),
@@ -1241,7 +1268,8 @@ export function PlanningCalendarClient({
 
       updateDueDateMutation.mutate({
         eventId: task.id,
-        sourceType,
+        // The pool holds only tasks, tickets and cards.
+        sourceType: sourceType as MovableSourceType,
         sourceId,
         boardId,
         dueDate: dateToDateOnly(date),
@@ -1277,6 +1305,15 @@ export function PlanningCalendarClient({
           ? { pathname: "/dashboard/planning/boards" as const, query: { board: boardId } }
           : { pathname: "/dashboard/planning/boards" as const };
       }
+      case "purchase_order":
+        return { pathname: "/dashboard/warehouse/purchase-orders" as const };
+      case "inventory_count":
+        return selectedEvent.sourceId
+          ? {
+              pathname: auditStepPathname(String(selectedEvent.metadata?.status ?? "")),
+              params: { id: selectedEvent.sourceId },
+            }
+          : null;
       default:
         return null;
     }
@@ -1297,6 +1334,7 @@ export function PlanningCalendarClient({
         : undefined;
 
   const selectedIsOccurrence = Boolean(selectedEvent?.metadata?.occurrence);
+  const selectedIsWarehouse = READ_ONLY_SOURCE_TYPES.has(selectedEvent?.sourceType ?? "");
   const selectedIsTask =
     (selectedEvent?.sourceType === "planning_task" ||
       selectedEvent?.sourceType === "kanban_card") &&
@@ -1790,6 +1828,10 @@ export function PlanningCalendarClient({
               </div>
             ) : null}
 
+            {selectedIsWarehouse ? (
+              <div className="text-muted-foreground text-sm">{t("calendar.warehouseNote")}</div>
+            ) : null}
+
             {selectedEvent && selectedEvent.displayMode === "scheduled" && (
               <div className="text-sm">
                 <span className="text-muted-foreground">{t("calendar.when")}: </span>
@@ -1809,9 +1851,11 @@ export function PlanningCalendarClient({
                 {status && (
                   <Badge variant="secondary">
                     {tTasks("status")}:{" "}
-                    {STATUS_LABEL_KEYS[status]
-                      ? tTasks(STATUS_LABEL_KEYS[status])
-                      : capitalize(status)}
+                    {selectedIsWarehouse && WAREHOUSE_STATUSES.has(status)
+                      ? t(`calendar.warehouseStatus.${status}`)
+                      : STATUS_LABEL_KEYS[status]
+                        ? tTasks(STATUS_LABEL_KEYS[status])
+                        : capitalize(status)}
                   </Badge>
                 )}
                 {priorityLabel && (

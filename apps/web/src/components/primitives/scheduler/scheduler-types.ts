@@ -86,13 +86,19 @@ export interface CalendarSource {
   key?: string;
   label: string;
   category: EventCategory;
-  module: "planning" | "helpdesk" | "kanban" | "calendar";
+  module: "planning" | "helpdesk" | "kanban" | "calendar" | "warehouse";
   kind?: "source" | "native";
   color?: string;
   defaultColor?: string;
   visible?: boolean;
   position?: number | null;
-  sourceType?: "planning_tasks" | "helpdesk_tickets" | "kanban_board" | "native_calendar";
+  sourceType?:
+    | "planning_tasks"
+    | "helpdesk_tickets"
+    | "kanban_board"
+    | "native_calendar"
+    | "purchase_deliveries"
+    | "inventory_counts";
   sourceId?: string;
   boardId?: string;
 }
