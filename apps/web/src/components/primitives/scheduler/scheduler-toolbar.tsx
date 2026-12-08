@@ -10,6 +10,7 @@ import {
   SchedulerSettings,
 } from "./scheduler-types";
 import { formatDateRangeTitle, LABELS_MAP } from "./scheduler-utils";
+import { VIEW_SHORTCUT_KEYS } from "./scheduler-shortcuts";
 
 interface SchedulerToolbarProps {
   currentDate: Date;
@@ -118,6 +119,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
           <div className="bg-muted/40 flex shrink-0 items-center gap-1 rounded-md border p-1">
             <button
               onClick={() => onNavigate("today")}
+              title={`${label.today} (T)`}
               className="text-foreground hover:bg-background cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-all"
               id="btn-today"
             >
@@ -128,12 +130,16 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
 
             <button
               onClick={() => onNavigate("prev")}
+              title={`${label.previousPeriod} (K)`}
+              aria-label={label.previousPeriod}
               className="text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer rounded p-1 transition-all"
             >
               <ChevronLeft size={16} />
             </button>
             <button
               onClick={() => onNavigate("next")}
+              title={`${label.nextPeriod} (J)`}
+              aria-label={label.nextPeriod}
               className="text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer rounded p-1 transition-all"
             >
               <ChevronRight size={16} />
@@ -156,6 +162,7 @@ export const SchedulerToolbar: React.FC<SchedulerToolbarProps> = ({
                 <button
                   key={v}
                   onClick={() => onViewChange(v)}
+                  title={v === "timeline" ? label[v] : `${label[v]} (${VIEW_SHORTCUT_KEYS[v]})`}
                   className={`cursor-pointer rounded px-2 py-1.5 text-[11px] font-semibold transition-all duration-150 sm:px-3 sm:text-xs ${
                     view === v
                       ? "bg-background text-foreground border shadow-xs"

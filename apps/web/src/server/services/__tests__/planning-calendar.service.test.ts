@@ -7,10 +7,14 @@ import {
   HELPDESK_TICKETS_READ,
   PLANNING_BOARDS_READ,
   PLANNING_TASKS_READ,
+  WAREHOUSE_AUDITS_READ,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
   PLANNING_TASKS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
 import {
   PlanningCalendarService,
@@ -22,6 +26,14 @@ import { HelpdeskTicketsService } from "../helpdesk-tickets.service";
 import { KanbanBoardsService } from "../kanban-boards.service";
 import { AppCalendarService } from "../app-calendar.service";
 import { EntitlementsService } from "../entitlements-service";
+import { WarehouseCalendarService } from "../warehouse-calendar.service";
+
+vi.mock("../warehouse-calendar.service", () => ({
+  WarehouseCalendarService: {
+    listDeliveries: vi.fn(),
+    listCounts: vi.fn(),
+  },
+}));
 
 vi.mock("../planning-tasks.service", () => ({
   PlanningTasksService: {
@@ -136,6 +148,14 @@ beforeEach(() => {
     data: new Map(),
   });
   vi.mocked(AppCalendarService.listEventsForCalendar).mockResolvedValue({
+    success: true,
+    data: [],
+  });
+  vi.mocked(WarehouseCalendarService.listDeliveries).mockResolvedValue({
+    success: true,
+    data: [],
+  });
+  vi.mocked(WarehouseCalendarService.listCounts).mockResolvedValue({
     success: true,
     data: [],
   });
@@ -380,6 +400,107 @@ describe("PlanningCalendarService", () => {
 
     expect(result.success).toBe(true);
     expect(result.success ? result.data.events[0]?.dueDate : null).toBe("2026-06-12");
+  });
+});
+
+describe("PlanningCalendarService warehouse sources", () => {
+  it("shows deliveries and stocktaking as read-only all-day items", async () => {
+    vi.mocked(WarehouseCalendarService.listDeliveries).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          id: "po-1",
+          po_number: "PO-001",
+          status: "ordered",
+          expected_delivery_date: "2026-06-10",
+          supplier_name: "Acme",
+          branch_id: "b-1",
+        },
+      ],
+    });
+    vi.mocked(WarehouseCalendarService.listCounts).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          id: "c-1",
+          count_number: "INW-7",
+          status: "counting",
+          start_date: "2026-06-03",
+          end_date: "2026-06-05",
+          branch_id: "b-1",
+        },
+      ],
+    });
+
+    const result = await PlanningCalendarService.getCalendarData(
+      {} as never,
+      ORG_ID,
+      USER_ID,
+      snapshot([WAREHOUSE_PROCUREMENT_READ, WAREHOUSE_AUDITS_READ]),
+      INPUT,
+      "Europe/Warsaw"
+    );
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.sources.map((source) => source.id)).toEqual([
+      PURCHASE_DELIVERIES_SOURCE_ID,
+      INVENTORY_COUNTS_SOURCE_ID,
+    ]);
+    expect(WarehouseCalendarService.listCounts).toHaveBeenCalledWith(
+      {},
+      ORG_ID,
+      INPUT,
+      "Europe/Warsaw"
+    );
+    const delivery = result.data.events.find((event) => event.id === "purchase_order:po-1");
+    expect(delivery).toMatchObject({
+      title: "PO-001 · Acme",
+      startDate: "2026-06-10",
+      endDate: "2026-06-10",
+      allDay: true,
+      sourceModule: "warehouse",
+      sourceType: "purchase_order",
+      calendarSourceId: PURCHASE_DELIVERIES_SOURCE_ID,
+    });
+    const count = result.data.events.find((event) => event.id === "inventory_count:c-1");
+    expect(count).toMatchObject({
+      title: "INW-7",
+      startDate: "2026-06-03",
+      endDate: "2026-06-05",
+      sourceType: "inventory_count",
+    });
+  });
+
+  it("skips warehouse sources without the warehouse module", async () => {
+    vi.mocked(EntitlementsService.hasModuleAccess).mockResolvedValue(false);
+
+    const result = await PlanningCalendarService.getCalendarData(
+      {} as never,
+      ORG_ID,
+      USER_ID,
+      snapshot([WAREHOUSE_PROCUREMENT_READ, WAREHOUSE_AUDITS_READ]),
+      INPUT,
+      "UTC"
+    );
+
+    expect(result.success && result.data.sources).toEqual([]);
+    expect(WarehouseCalendarService.listDeliveries).not.toHaveBeenCalled();
+    expect(WarehouseCalendarService.listCounts).not.toHaveBeenCalled();
+  });
+
+  it("does not query warehouse dates for the undated pool only", async () => {
+    await PlanningCalendarService.getCalendarData(
+      {} as never,
+      ORG_ID,
+      USER_ID,
+      snapshot([WAREHOUSE_PROCUREMENT_READ, WAREHOUSE_AUDITS_READ]),
+      { ...INPUT, includeScheduled: false },
+      "UTC"
+    );
+
+    expect(WarehouseCalendarService.listDeliveries).not.toHaveBeenCalled();
+    expect(WarehouseCalendarService.listCounts).not.toHaveBeenCalled();
   });
 });
 

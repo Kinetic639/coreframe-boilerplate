@@ -3,13 +3,15 @@
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
-import { MODULE_HELPDESK } from "@/lib/constants/modules";
+import { MODULE_HELPDESK, MODULE_WAREHOUSE } from "@/lib/constants/modules";
 import { PlanningCalendarService } from "@/server/services/planning-calendar.service";
 import { PlanningTasksService } from "@/server/services/planning-tasks.service";
 import { HelpdeskTicketsService } from "@/server/services/helpdesk-tickets.service";
 import { KanbanBoardsService } from "@/server/services/kanban-boards.service";
 import { EntitlementsService } from "@/server/services/entitlements-service";
 import { AppCalendarService } from "@/server/services/app-calendar.service";
+import { PlanningResourcesService } from "@/server/services/planning-resources.service";
+import { RESOURCE_CONFLICT_ERROR, type ResourceConflict } from "@/lib/types/planning-resources";
 import { dateOnlyToZonedIso } from "@/lib/planning/calendar-dates";
 import {
   PLANNING_CALENDAR_SOURCE_REGISTRY,
@@ -41,6 +43,8 @@ import {
 import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
   KANBAN_CALENDAR_KEY_PREFIX,
   NATIVE_CALENDAR_KEY_PREFIX,
   PLANNING_TASKS_SOURCE_ID,
@@ -50,6 +54,8 @@ import {
   PLANNING_BOARDS_READ,
   PLANNING_READ,
   PLANNING_TASKS_READ,
+  WAREHOUSE_AUDITS_READ,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { getOrganizationTimeZone, getTimeZoneSettings } from "@/server/time-zone";
@@ -66,6 +72,37 @@ async function getAuthedContext() {
   } = await getAuthUser();
   if (!user) return null;
   return { supabase, context, userId: user.id, orgId: context.app.activeOrgId };
+}
+
+/** A save refused because its resource is booked; the app asks before saving anyway. */
+export type ResourceConflictResult = {
+  success: false;
+  error: typeof RESOURCE_CONFLICT_ERROR;
+  conflicts: ResourceConflict[];
+};
+
+/**
+ * Other bookings of the resource at that time, unless the caller already
+ * agreed to double-book. null when the save may go ahead.
+ */
+async function resourceConflictsFor(
+  ctx: NonNullable<Awaited<ReturnType<typeof getAuthedContext>>>,
+  resourceId: string | null | undefined,
+  schedule: NativeCalendarEventInput["schedule"],
+  excludeEventId: string | undefined,
+  allowConflict: boolean | undefined
+): Promise<ResourceConflictResult | { success: false; error: string } | null> {
+  if (!resourceId || allowConflict) return null;
+  const conflicts = await PlanningResourcesService.findConflicts(
+    ctx.supabase,
+    ctx.orgId,
+    resourceId,
+    schedule,
+    excludeEventId
+  );
+  if ("error" in conflicts) return { success: false, error: conflicts.error };
+  if (conflicts.data.length === 0) return null;
+  return { success: false, error: RESOURCE_CONFLICT_ERROR, conflicts: conflicts.data };
 }
 
 function firstZodError(error: unknown) {
@@ -85,6 +122,17 @@ async function canAccessCalendarKey(
     return (
       checkPermission(ctx.context.user.permissionSnapshot, HELPDESK_TICKETS_READ) &&
       (await EntitlementsService.hasModuleAccess(ctx.orgId, MODULE_HELPDESK))
+    );
+  }
+
+  if (calendarKey === PURCHASE_DELIVERIES_SOURCE_ID || calendarKey === INVENTORY_COUNTS_SOURCE_ID) {
+    const permission =
+      calendarKey === PURCHASE_DELIVERIES_SOURCE_ID
+        ? WAREHOUSE_PROCUREMENT_READ
+        : WAREHOUSE_AUDITS_READ;
+    return (
+      checkPermission(ctx.context.user.permissionSnapshot, permission) &&
+      (await EntitlementsService.hasModuleAccess(ctx.orgId, MODULE_WAREHOUSE))
     );
   }
 
@@ -333,7 +381,7 @@ export async function rescheduleOccurrenceAction(
 
 export async function updateCalendarItemScheduleAction(
   input: UpdateCalendarItemScheduleInput
-): Promise<ActionResult<void>> {
+): Promise<ActionResult<void> | ResourceConflictResult> {
   try {
     return await withServerSpan("planning.calendar.update_schedule", {}, async () => {
       const ctx = await getAuthedContext();
@@ -387,6 +435,15 @@ export async function updateCalendarItemScheduleAction(
           if (!(await canAccessCalendarKey(ctx, `${NATIVE_CALENDAR_KEY_PREFIX}${calendarId}`))) {
             return { success: false, error: "Calendar is not available" };
           }
+          // A moved booking must not land on another one of the same resource.
+          const booked = await AppCalendarService.getNativeEventResourceId(
+            ctx.supabase,
+            ctx.orgId,
+            sourceId
+          );
+          if ("error" in booked) return { success: false, error: booked.error };
+          const conflict = await resourceConflictsFor(ctx, booked.data, schedule, sourceId, false);
+          if (conflict) return conflict;
           return AppCalendarService.updateNativeEventSchedule(
             ctx.supabase,
             ctx.orgId,
@@ -529,7 +586,7 @@ export async function deleteNativeCalendarAction(input: {
 
 export async function createNativeCalendarEventAction(
   input: NativeCalendarEventInput
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string }> | ResourceConflictResult> {
   try {
     return await withServerSpan("planning.calendar.create_native_event", {}, async () => {
       const ctx = await getAuthedContext();
@@ -546,6 +603,15 @@ export async function createNativeCalendarEventAction(
       ) {
         return { success: false, error: "Calendar is not available" };
       }
+
+      const conflict = await resourceConflictsFor(
+        ctx,
+        eventInput.resourceId,
+        eventInput.schedule,
+        undefined,
+        eventInput.allowConflict
+      );
+      if (conflict) return conflict;
 
       const result = await AppCalendarService.createNativeEvent(
         ctx.supabase,
@@ -564,7 +630,7 @@ export async function createNativeCalendarEventAction(
 
 export async function updateNativeCalendarEventAction(
   input: NativeCalendarEventInput
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string }> | ResourceConflictResult> {
   try {
     return await withServerSpan("planning.calendar.update_native_event", {}, async () => {
       const ctx = await getAuthedContext();
@@ -582,6 +648,26 @@ export async function updateNativeCalendarEventAction(
       ) {
         return { success: false, error: "Calendar is not available" };
       }
+
+      // Left out, the resource stays: check against the one already booked.
+      let resourceId = eventInput.resourceId;
+      if (resourceId === undefined) {
+        const current = await AppCalendarService.getNativeEventResourceId(
+          ctx.supabase,
+          ctx.orgId,
+          eventInput.id
+        );
+        if ("error" in current) return { success: false, error: current.error };
+        resourceId = current.data;
+      }
+      const conflict = await resourceConflictsFor(
+        ctx,
+        resourceId,
+        eventInput.schedule,
+        eventInput.id,
+        eventInput.allowConflict
+      );
+      if (conflict) return conflict;
 
       const result = await AppCalendarService.updateNativeEvent(
         ctx.supabase,

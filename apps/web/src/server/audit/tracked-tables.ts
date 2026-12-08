@@ -120,6 +120,7 @@ export const TRACKED_TABLES = [
   "planning_checklist_templates",
   "planning_settings",
   "planning_absences",
+  "planning_resources",
   "app_calendars",
   "app_calendar_events",
   // tables without organization_id (organisation read from org_id, a parent

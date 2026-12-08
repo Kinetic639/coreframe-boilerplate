@@ -5246,6 +5246,53 @@
           "feedsToggle": "Włącz subskrypcje",
           "feedsOn": "Subskrypcje włączone",
           "feedsOff": "Subskrypcje wyłączone"
+        },
+        "warehouseStatus": {
+          "draft": "Szkic",
+          "ordered": "Zamówione",
+          "partially_received": "Częściowo przyjęte",
+          "counting": "W trakcie liczenia",
+          "submitted": "Do zatwierdzenia",
+          "approved": "Zatwierdzona"
+        },
+        "warehouseNote": "Daty zmienia się w module Magazyn.",
+        "search": "Szukaj w kalendarzu",
+        "searchClear": "Wyczyść wyszukiwanie",
+        "resources": {
+          "title": "Zasoby do rezerwacji",
+          "description": "Rampy, wózki, sale i pojazdy, które można zarezerwować w wydarzeniu kalendarza. Kalendarz ostrzega, gdy ten sam zasób jest już zajęty.",
+          "label": "Zasób",
+          "none": "Bez zasobu",
+          "unavailable": "Zasób niedostępny",
+          "busy": "Zajęte",
+          "conflictTitle": "{resource} jest już zarezerwowany w tym czasie:",
+          "conflictHint": "Zmień godzinę lub zasób albo zapisz mimo to.",
+          "conflictToast": "Zasób jest już zajęty: {items}",
+          "saveAnyway": "Zapisz mimo to",
+          "name": "Nazwa",
+          "namePlaceholder": "np. Rampa 1",
+          "kind": "Rodzaj",
+          "add": "Dodaj zasób",
+          "added": "Dodano zasób {name}",
+          "edit": "Zmień",
+          "save": "Zapisz",
+          "cancel": "Anuluj",
+          "delete": "Usuń",
+          "deleted": "Usunięto zasób {name}",
+          "deleteTitle": "Usunąć zasób {name}?",
+          "deleteDescription": "Zasób zniknie z listy do rezerwacji. Wydarzenia, które go rezerwowały, zostaną w kalendarzu bez zasobu.",
+          "deleteConfirm": "Usuń {name}",
+          "active": "Aktywny",
+          "empty": "Nie ma jeszcze zasobów. Dodaj pierwszą rampę lub wózek powyżej.",
+          "duplicate": "Zasób o tej nazwie już istnieje.",
+          "failed": "Nie udało się zapisać zasobu. Spróbuj ponownie.",
+          "kinds": {
+            "dock": "Rampa",
+            "equipment": "Sprzęt",
+            "room": "Sala",
+            "vehicle": "Pojazd",
+            "other": "Inny"
+          }
         }
       },
       "tasks": {
