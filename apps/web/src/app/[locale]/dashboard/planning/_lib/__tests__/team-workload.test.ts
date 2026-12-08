@@ -108,6 +108,46 @@ describe("buildTeamRows", () => {
   });
 });
 
+describe("buildTeamRows with working hours and attendees", () => {
+  it("takes capacity and days off from the working hours", () => {
+    const [anna] = buildTeamRows({
+      members,
+      events: [],
+      absences: [],
+      days,
+      holidays: new Set(),
+      dailyCapacity: 6,
+      workingDays: [1, 2, 3, 4, 5, 6],
+    });
+    expect(anna.cells.map((cell) => cell.capacity)).toEqual([6, 6, 6, 6, 6, 6, 0]);
+  });
+
+  it("puts an event on each of its attendees", () => {
+    const meeting = {
+      id: "briefing",
+      title: "Odprawa",
+      start: new Date(2026, 11, 7, 9),
+      end: new Date(2026, 11, 7, 10, 30),
+      allDay: false,
+      category: "meeting",
+      sourceType: "native_event",
+      metadata: { attendeeIds: [ME, ANNA] },
+    } as CalendarEvent;
+    const rows = buildTeamRows({
+      members,
+      events: [meeting],
+      absences: [],
+      days,
+      holidays: new Set(),
+      firstUserId: ME,
+    });
+    expect(rows.map((row) => [row.userId, row.cells[0].hours])).toEqual([
+      [ME, 1.5],
+      [ANNA, 1.5],
+    ]);
+  });
+});
+
 describe("loadRatio and formatHours", () => {
   it("reads the share of capacity", () => {
     expect(loadRatio({ hours: 4, capacity: 8 })).toBe(0.5);

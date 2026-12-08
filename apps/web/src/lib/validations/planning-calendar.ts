@@ -70,7 +70,7 @@ const calendarKeySchema = z
   .min(1)
   .max(220)
   .regex(
-    /^(source:(planning_tasks|helpdesk_tickets|purchase_deliveries|inventory_counts|kanban-board:[0-9a-fA-F-]{36})|native:[0-9a-fA-F-]{36})$/
+    /^(source:(planning_tasks|helpdesk_tickets|purchase_deliveries|inventory_counts|invitations|kanban-board:[0-9a-fA-F-]{36})|native:[0-9a-fA-F-]{36})$/
   );
 
 const colorSchema = z
@@ -109,6 +109,8 @@ export const nativeCalendarEventSchema = z.object({
   resourceId: z.string().uuid().nullable().optional(),
   /** Save even when the resource is already booked at that time. */
   allowConflict: z.boolean().optional(),
+  /** The people taking part; left out keeps them as they are. */
+  attendeeIds: z.array(z.string().uuid()).max(100).optional(),
 });
 
 export const deleteNativeCalendarEventSchema = z.object({
@@ -138,5 +140,6 @@ export type NativeCalendarEventInput = {
   schedule: CalendarScheduleInput;
   resourceId?: string | null;
   allowConflict?: boolean;
+  attendeeIds?: string[];
 };
 export type DeleteNativeCalendarEventInput = z.infer<typeof deleteNativeCalendarEventSchema>;

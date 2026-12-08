@@ -1,4 +1,4 @@
-import { addDays, format, isWeekend, startOfDay } from "date-fns";
+import { addDays, format, startOfDay } from "date-fns";
 import type { CalendarEvent } from "@/components/primitives/scheduler";
 import { eventIntersectsDay } from "@/components/primitives/scheduler/scheduler-utils";
 import type { PlanningAbsence } from "@/lib/types/planning-absences";
@@ -50,10 +50,20 @@ export function eventHoursOnDay(event: CalendarEvent, day: Date): number {
   return end > start ? (end - start) / 3_600_000 : 0;
 }
 
-function assigneeOf(event: CalendarEvent): string | null | undefined {
+/**
+ * The people an item is on: its assignee (tasks, cards, tickets; null when
+ * nobody is assigned) or an event's attendees. undefined for items on nobody.
+ */
+function peopleOf(event: CalendarEvent): Array<string | null> | undefined {
+  if (event.sourceType === "native_event") {
+    const attendees = event.metadata?.attendeeIds;
+    return Array.isArray(attendees) && attendees.length > 0
+      ? attendees.filter((id): id is string => typeof id === "string")
+      : undefined;
+  }
   if (!PERSON_SOURCE_TYPES.has(event.sourceType ?? "")) return undefined;
   const assignee = event.metadata?.assignedTo;
-  return typeof assignee === "string" && assignee.length > 0 ? assignee : null;
+  return [typeof assignee === "string" && assignee.length > 0 ? assignee : null];
 }
 
 function displayName(member: TeamMember): string {
@@ -83,19 +93,26 @@ export function buildTeamRows(input: {
   /** yyyy-MM-dd of days off for everyone (public holidays). */
   holidays: Set<string>;
   dailyCapacity?: number;
+  /** Working weekdays (0 = Sunday); Monday–Friday by default. */
+  workingDays?: number[];
   /** Shown first (the viewer). */
   firstUserId?: string | null;
 }): TeamRow[] {
   const dailyCapacity = input.dailyCapacity ?? DEFAULT_DAILY_CAPACITY_HOURS;
+  const workingDays = new Set(input.workingDays ?? [1, 2, 3, 4, 5]);
   const memberIds = new Set(input.members.map((member) => member.user_id));
   const byPerson = new Map<string, CalendarEvent[]>();
   for (const event of input.events) {
-    const assignee = assigneeOf(event);
-    if (assignee === undefined) continue;
-    const key = assignee && memberIds.has(assignee) ? assignee : UNASSIGNED_ROW_ID;
-    const list = byPerson.get(key);
-    if (list) list.push(event);
-    else byPerson.set(key, [event]);
+    const people = peopleOf(event);
+    if (!people) continue;
+    const keys = new Set(
+      people.map((person) => (person && memberIds.has(person) ? person : UNASSIGNED_ROW_ID))
+    );
+    for (const key of keys) {
+      const list = byPerson.get(key);
+      if (list) list.push(event);
+      else byPerson.set(key, [event]);
+    }
   }
 
   const buildRow = (userId: string, name: string, email: string | null): TeamRow => {
@@ -107,7 +124,10 @@ export function buildTeamRows(input: {
         .sort((left, right) => new Date(left.start).getTime() - new Date(right.start).getTime());
       const hours = events.reduce((sum, event) => sum + eventHoursOnDay(event, date), 0);
       const absence = userId === UNASSIGNED_ROW_ID ? null : absenceOn(input.absences, userId, day);
-      const dayOff = isWeekend(date) || input.holidays.has(day) || absence?.status === "approved";
+      const dayOff =
+        !workingDays.has(date.getDay()) ||
+        input.holidays.has(day) ||
+        absence?.status === "approved";
       return {
         day,
         date,

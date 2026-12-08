@@ -43,7 +43,9 @@ const {
   mockUpdateNativeEventSchedule,
   mockGetNativeEventResourceId,
   mockFindConflicts,
+  mockSetAttendees,
 } = vi.hoisted(() => ({
+  mockSetAttendees: vi.fn(),
   mockCreateNativeEvent: vi.fn(),
   mockUpdateNativeEvent: vi.fn(),
   mockUpdateNativeEventSchedule: vi.fn(),
@@ -113,6 +115,7 @@ vi.mock("@/server/services/app-calendar.service", () => ({
     updateNativeEvent: mockUpdateNativeEvent,
     updateNativeEventSchedule: mockUpdateNativeEventSchedule,
     getNativeEventResourceId: mockGetNativeEventResourceId,
+    setAttendees: mockSetAttendees,
   },
 }));
 
@@ -213,6 +216,7 @@ function resetAuthorizedContext(allow: string[] = [PLANNING_READ]) {
   mockUpdateNativeEventSchedule.mockResolvedValue({ success: true, data: undefined });
   mockGetNativeEventResourceId.mockResolvedValue({ success: true, data: null });
   mockFindConflicts.mockResolvedValue({ success: true, data: [] });
+  mockSetAttendees.mockResolvedValue({ success: true, data: [] });
   mockListNativeCalendars.mockResolvedValue({ success: true, data: [{ id: CALENDAR_ID }] });
 }
 
@@ -694,5 +698,53 @@ describe("resource bookings", () => {
 
     expect(result.success).toBe(true);
     expect(mockFindConflicts).not.toHaveBeenCalled();
+  });
+});
+
+describe("event attendees", () => {
+  const ANNA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  it("saves the attendees of a new event", async () => {
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+      attendeeIds: [ANNA],
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockSetAttendees).toHaveBeenCalledWith(expect.anything(), EVENT_ID, [ANNA]);
+  });
+
+  it("keeps the attendees when an edit leaves them out, and clears them on an empty list", async () => {
+    await updateNativeCalendarEventAction({
+      id: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+    });
+    expect(mockSetAttendees).not.toHaveBeenCalled();
+
+    await updateNativeCalendarEventAction({
+      id: EVENT_ID,
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+      attendeeIds: [],
+    });
+    expect(mockSetAttendees).toHaveBeenCalledWith(expect.anything(), EVENT_ID, []);
+  });
+
+  it("reports when the attendees could not be saved", async () => {
+    mockSetAttendees.mockResolvedValue({ success: false, error: "Attendee is not a member" });
+
+    const result = await createNativeCalendarEventAction({
+      calendarId: CALENDAR_ID,
+      title: "Odprawa",
+      schedule: TIMED,
+      attendeeIds: [ANNA],
+    });
+
+    expect(result).toEqual({ success: false, error: "Attendee is not a member" });
   });
 });

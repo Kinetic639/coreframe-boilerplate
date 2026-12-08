@@ -146,6 +146,11 @@ export default async function PlanningOverviewPage({ searchParams }: PlanningOve
         initialTimeZone={timeZone}
         canSeeTeam={checkPermission(snap, PLANNING_TEAM_READ)}
         canManageAbsences={checkPermission(snap, PLANNING_ABSENCES_MANAGE)}
+        workingHours={
+          settingsResult.success && settingsResult.data
+            ? settingsResult.data.working_hours
+            : undefined
+        }
         initialViewChosen={
           Boolean(parseCalendarView(firstParam(params?.[CALENDAR_VIEW_PARAM]))) ||
           Boolean(prefs.viewRemembered)

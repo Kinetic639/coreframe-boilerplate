@@ -5293,6 +5293,35 @@
             "vehicle": "Pojazd",
             "other": "Inny"
           }
+        },
+        "workingHours": {
+          "title": "Godziny pracy",
+          "description": "Dni i godziny pracy organizacji. Kalendarz przyciemnia czas poza nimi, a widok Zespół liczy z nich obciążenie.",
+          "days": "Dni robocze",
+          "start": "Od",
+          "end": "Do",
+          "save": "Zapisz godziny",
+          "saving": "Zapisywanie…",
+          "saved": "Zapisano godziny pracy",
+          "failed": "Nie udało się zapisać godzin pracy. Spróbuj ponownie.",
+          "endBeforeStart": "Koniec musi być po początku.",
+          "weekday": {
+            "0": "Nd",
+            "1": "Pn",
+            "2": "Wt",
+            "3": "Śr",
+            "4": "Cz",
+            "5": "Pt",
+            "6": "So"
+          }
+        },
+        "attendees": {
+          "label": "Uczestnicy",
+          "none": "Bez uczestników",
+          "search": "Szukaj osoby",
+          "empty": "Nie znaleziono osób.",
+          "clear": "Wyczyść ({count})",
+          "more": "i {count} więcej"
         }
       },
       "tasks": {

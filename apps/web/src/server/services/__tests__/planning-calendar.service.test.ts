@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HELPDESK_TICKETS_READ,
   PLANNING_BOARDS_READ,
+  PLANNING_READ,
   PLANNING_TASKS_READ,
   WAREHOUSE_AUDITS_READ,
   WAREHOUSE_PROCUREMENT_READ,
@@ -13,6 +14,7 @@ import {
 import {
   HELPDESK_TICKETS_SOURCE_ID,
   INVENTORY_COUNTS_SOURCE_ID,
+  INVITATIONS_SOURCE_ID,
   PLANNING_TASKS_SOURCE_ID,
   PURCHASE_DELIVERIES_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
@@ -84,6 +86,7 @@ vi.mock("../app-calendar.service", () => ({
       sourceId: calendar.id,
     })),
     listEventsForCalendar: vi.fn(),
+    listInvitedEvents: vi.fn(),
   },
 }));
 
@@ -148,6 +151,10 @@ beforeEach(() => {
     data: new Map(),
   });
   vi.mocked(AppCalendarService.listEventsForCalendar).mockResolvedValue({
+    success: true,
+    data: [],
+  });
+  vi.mocked(AppCalendarService.listInvitedEvents).mockResolvedValue({
     success: true,
     data: [],
   });
@@ -501,6 +508,62 @@ describe("PlanningCalendarService warehouse sources", () => {
 
     expect(WarehouseCalendarService.listDeliveries).not.toHaveBeenCalled();
     expect(WarehouseCalendarService.listCounts).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlanningCalendarService invitations", () => {
+  const row = (id: string, calendarId: string) => ({
+    id,
+    calendar_id: calendarId,
+    title: id,
+    description: null,
+    all_day: true,
+    start_date: "2026-06-10",
+    end_date: "2026-06-10",
+    start_at: null,
+    end_at: null,
+    timezone: "Europe/Warsaw",
+    resource_id: null,
+    attendees: [{ user_id: USER_ID }, { user_id: "user-2" }],
+  });
+
+  it("shows events the viewer attends on others' calendars once, with their attendees", async () => {
+    vi.mocked(AppCalendarService.listNativeCalendars).mockResolvedValue({
+      success: true,
+      data: [{ id: "cal-1", name: "Mine", default_color: "#14b8a6" }] as never,
+    });
+    vi.mocked(AppCalendarService.listEventsForCalendar).mockResolvedValue({
+      success: true,
+      data: [row("e-own", "cal-1")] as never,
+    });
+    vi.mocked(AppCalendarService.listInvitedEvents).mockResolvedValue({
+      success: true,
+      data: [row("e-own", "cal-1"), row("e-invited", "cal-other")] as never,
+    });
+
+    const result = await PlanningCalendarService.getCalendarData(
+      {} as never,
+      ORG_ID,
+      USER_ID,
+      snapshot([PLANNING_READ]),
+      INPUT,
+      "UTC"
+    );
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(AppCalendarService.listInvitedEvents).toHaveBeenCalledWith(
+      {},
+      ORG_ID,
+      USER_ID,
+      ["cal-1"],
+      INPUT
+    );
+    expect(result.data.events.map((event) => [event.id, event.calendarSourceId])).toEqual([
+      ["native_event:e-own", "native:cal-1"],
+      ["native_event:e-invited", INVITATIONS_SOURCE_ID],
+    ]);
+    expect(result.data.events[1].metadata?.attendeeIds).toEqual([USER_ID, "user-2"]);
   });
 });
 

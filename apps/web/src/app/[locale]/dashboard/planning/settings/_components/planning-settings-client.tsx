@@ -25,6 +25,8 @@ import type {
 } from "@/server/services/planning-settings.service";
 import type { PlanningResource } from "@/lib/types/planning-resources";
 import { PlanningResourcesManager } from "./planning-resources-manager";
+import { PlanningWorkingHoursForm } from "./planning-working-hours";
+import { DEFAULT_WORKING_HOURS } from "@/lib/planning/working-hours";
 
 const DEFAULT_STATUS_COLORS: Record<TaskStatus, string> = {
   open: "#3b82f6",
@@ -264,6 +266,17 @@ export function PlanningSettingsClient({
           />
           <Label htmlFor="planning-calendar-feeds">{t("calendar.feedSettings.feedsToggle")}</Label>
         </div>
+      </div>
+
+      <Separator />
+
+      {/* Working hours (saved on their own, not by the button above) */}
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold">{t("calendar.workingHours.title")}</h2>
+          <p className="text-muted-foreground text-sm">{t("calendar.workingHours.description")}</p>
+        </div>
+        <PlanningWorkingHoursForm initial={settings?.working_hours ?? DEFAULT_WORKING_HOURS} />
       </div>
 
       {resources && (

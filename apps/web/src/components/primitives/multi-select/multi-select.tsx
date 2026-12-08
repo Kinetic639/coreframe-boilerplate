@@ -19,6 +19,8 @@ interface MultiSelectProps {
   emptyText?: string;
   maxHeight?: number;
   className?: string;
+  /** Text of the clear link for a count of chosen options (English by default). */
+  clearLabel?: (count: number) => string;
 }
 
 export function MultiSelect({
@@ -29,6 +31,7 @@ export function MultiSelect({
   emptyText = "No options found.",
   maxHeight = 200,
   className,
+  clearLabel = (count) => `Clear ${count} selected`,
 }: MultiSelectProps) {
   const [search, setSearch] = useState("");
 
@@ -61,6 +64,8 @@ export function MultiSelect({
           />
           {search && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={() => setSearch("")}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -97,10 +102,11 @@ export function MultiSelect({
       {/* Clear link */}
       {value.length > 0 && (
         <button
+          type="button"
           onClick={clearAll}
           className="text-xs text-muted-foreground hover:text-foreground text-left"
         >
-          Clear {value.length} selected
+          {clearLabel(value.length)}
         </button>
       )}
     </div>

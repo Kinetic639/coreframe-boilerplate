@@ -5213,6 +5213,35 @@
             "vehicle": "Vehicle",
             "other": "Other"
           }
+        },
+        "workingHours": {
+          "title": "Working hours",
+          "description": "The organization's working days and hours. The calendar dims the time outside them, and the team view counts the workload against them.",
+          "days": "Working days",
+          "start": "From",
+          "end": "To",
+          "save": "Save hours",
+          "saving": "Saving…",
+          "saved": "Working hours saved",
+          "failed": "Could not save the working hours. Try again.",
+          "endBeforeStart": "The end must be after the start.",
+          "weekday": {
+            "0": "Sun",
+            "1": "Mon",
+            "2": "Tue",
+            "3": "Wed",
+            "4": "Thu",
+            "5": "Fri",
+            "6": "Sat"
+          }
+        },
+        "attendees": {
+          "label": "Attendees",
+          "none": "No attendees",
+          "search": "Search people",
+          "empty": "No people found.",
+          "clear": "Clear ({count})",
+          "more": "and {count} more"
         }
       },
       "tasks": {

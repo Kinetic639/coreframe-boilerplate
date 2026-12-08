@@ -24,7 +24,7 @@ export interface AppCalendarUserSettingRow {
 }
 
 const NATIVE_EVENT_FIELDS =
-  "id, calendar_id, title, description, all_day, start_date, end_date, start_at, end_at, timezone, resource_id";
+  "id, calendar_id, title, description, all_day, start_date, end_date, start_at, end_at, timezone, resource_id, attendees:app_calendar_event_attendees(user_id)";
 
 export interface AppCalendarEventRow {
   id: string;
@@ -38,6 +38,8 @@ export interface AppCalendarEventRow {
   end_at: string | null;
   timezone: string;
   resource_id: string | null;
+  /** People taking part (embedded from app_calendar_event_attendees). */
+  attendees?: Array<{ user_id: string }> | null;
 }
 
 export interface CreateNativeCalendarInput {
@@ -63,6 +65,8 @@ export interface NativeCalendarEventInput {
   schedule: NativeEventSchedule;
   /** null frees the booked resource; left out keeps it. */
   resourceId?: string | null;
+  /** The people taking part; left out keeps them. */
+  attendeeIds?: string[];
 }
 
 function nativeEventPayload(orgId: string, userId: string, input: NativeCalendarEventInput) {
@@ -323,6 +327,63 @@ export const AppCalendarService = {
     }
 
     return { success: true, data: data as AppCalendarEventRow };
+  },
+
+  /** Sets the people taking part to exactly these (the database checks who may). */
+  async setAttendees(
+    supabase: SupabaseClient,
+    eventId: string,
+    userIds: string[]
+  ): Promise<ServiceResult<string[]>> {
+    const { data, error } = await supabase.rpc("planning_set_event_attendees", {
+      p_event_id: eventId,
+      p_user_ids: userIds,
+    });
+
+    if (error) {
+      console.error("[AppCalendarService] Failed to set attendees:", error);
+      if (error.code === "42501") return { success: false, error: "Insufficient permissions" };
+      if (error.code === "23503") return { success: false, error: "Attendee is not a member" };
+      return { success: false, error: "Failed to save attendees" };
+    }
+
+    return { success: true, data: ((data ?? []) as unknown[]).map(String) };
+  },
+
+  /**
+   * Events in the range that the person takes part in, other than those on
+   * the given calendars (those are read with their calendar).
+   */
+  async listInvitedEvents(
+    supabase: SupabaseClient,
+    orgId: string,
+    userId: string,
+    excludeCalendarIds: string[],
+    input: { rangeStart: string; rangeEnd: string; rangeStartIso: string; rangeEndIso: string }
+  ): Promise<ServiceResult<AppCalendarEventRow[]>> {
+    let query = supabase
+      .from("app_calendar_events")
+      .select(`${NATIVE_EVENT_FIELDS}, me:app_calendar_event_attendees!inner(user_id)`)
+      .eq("organization_id", orgId)
+      .eq("me.user_id", userId)
+      .is("deleted_at", null)
+      .or(
+        [
+          `and(all_day.eq.true,start_date.lte.${input.rangeEnd},end_date.gte.${input.rangeStart})`,
+          `and(all_day.eq.false,start_at.lte.${input.rangeEndIso},end_at.gte.${input.rangeStartIso})`,
+        ].join(",")
+      );
+    if (excludeCalendarIds.length > 0) {
+      query = query.not("calendar_id", "in", `(${excludeCalendarIds.join(",")})`);
+    }
+    const { data, error } = await query.limit(500);
+
+    if (error) {
+      console.error("[AppCalendarService] Failed to list invited events:", error);
+      return { success: false, error: "Failed to load native events" };
+    }
+
+    return { success: true, data: (data ?? []) as unknown as AppCalendarEventRow[] };
   },
 
   /** The resource an event books (null when none, or when it is not found). */

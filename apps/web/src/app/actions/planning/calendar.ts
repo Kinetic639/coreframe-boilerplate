@@ -19,6 +19,7 @@ import {
   sourceIdToNativeCalendarId,
 } from "@/server/planning/calendar-source-registry";
 import { serverLogger } from "@/server/observability/logger";
+import { countingClient, jsonByteSize } from "@/server/observability/counting-client";
 import { withServerSpan } from "@/server/observability/tracing";
 import {
   createNativeCalendarSchema,
@@ -44,6 +45,7 @@ import type { PlanningCalendarData } from "@/lib/types/planning-calendar";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
   INVENTORY_COUNTS_SOURCE_ID,
+  INVITATIONS_SOURCE_ID,
   PURCHASE_DELIVERIES_SOURCE_ID,
   KANBAN_CALENDAR_KEY_PREFIX,
   NATIVE_CALENDAR_KEY_PREFIX,
@@ -125,6 +127,10 @@ async function canAccessCalendarKey(
     );
   }
 
+  if (calendarKey === INVITATIONS_SOURCE_ID) {
+    return checkPermission(ctx.context.user.permissionSnapshot, PLANNING_READ);
+  }
+
   if (calendarKey === PURCHASE_DELIVERIES_SOURCE_ID || calendarKey === INVENTORY_COUNTS_SOURCE_ID) {
     const permission =
       calendarKey === PURCHASE_DELIVERIES_SOURCE_ID
@@ -159,6 +165,9 @@ async function canAccessCalendarKey(
 
   return false;
 }
+
+/** The plan's target is p95 under 300 ms: slower loads are logged with their cost. */
+const SLOW_LOAD_MS = 300;
 
 export async function getPlanningCalendarDataAction(
   input: GetPlanningCalendarDataInput
@@ -195,27 +204,40 @@ export async function getPlanningCalendarDataAction(
         }),
       };
 
+      // Counts the database requests of this read for the slow-load log.
+      const counted = countingClient(ctx.supabase);
       const result = await PlanningCalendarService.getCalendarData(
-        ctx.supabase,
+        counted.client,
         ctx.orgId,
         ctx.userId,
         ctx.context.user.permissionSnapshot,
         boundedInput,
         timeZone
       );
-      serverLogger.timing("planning_calendar.load.slow", startedAt, {
-        orgId: ctx.orgId,
-        userId: ctx.userId,
-        traceId: span.traceId,
-        rangeStart: parsed.data.rangeStart,
-        rangeEnd: parsed.data.rangeEnd,
-        visibleSourceCount: parsed.data.visibleSourceIds?.length,
-        unscheduledLimit: boundedInput.unscheduledLimit,
-        hasUnscheduledSearch: Boolean(boundedInput.unscheduledSearch),
-        success: result.success,
-        eventCount: result.success ? result.data.events.length : undefined,
-        unscheduledCount: result.success ? result.data.unscheduled.length : undefined,
-      });
+      serverLogger.timing(
+        "planning_calendar.load.slow",
+        startedAt,
+        {
+          orgId: ctx.orgId,
+          userId: ctx.userId,
+          traceId: span.traceId,
+          rangeStart: parsed.data.rangeStart,
+          rangeEnd: parsed.data.rangeEnd,
+          visibleSourceCount: parsed.data.visibleSourceIds?.length,
+          unscheduledLimit: boundedInput.unscheduledLimit,
+          hasUnscheduledSearch: Boolean(boundedInput.unscheduledSearch),
+          success: result.success,
+          eventCount: result.success ? result.data.events.length : undefined,
+          unscheduledCount: result.success ? result.data.unscheduled.length : undefined,
+          queryCount: counted.count(),
+          // Serialized only for a slow read (the log is written only then).
+          responseBytes:
+            result.success && Date.now() - startedAt >= SLOW_LOAD_MS
+              ? jsonByteSize(result.data)
+              : undefined,
+        },
+        SLOW_LOAD_MS
+      );
       return result;
     });
   } catch (error) {
@@ -619,7 +641,15 @@ export async function createNativeCalendarEventAction(
         ctx.userId,
         eventInput
       );
-      if (!result.success) return result;
+      if ("error" in result) return { success: false, error: result.error };
+      if (eventInput.attendeeIds?.length) {
+        const attendees = await AppCalendarService.setAttendees(
+          ctx.supabase,
+          result.data.id,
+          eventInput.attendeeIds
+        );
+        if ("error" in attendees) return { success: false, error: attendees.error };
+      }
       return { success: true, data: { id: result.data.id } };
     });
   } catch (error) {
@@ -676,7 +706,15 @@ export async function updateNativeCalendarEventAction(
         eventInput.id,
         eventInput
       );
-      if (!result.success) return result;
+      if ("error" in result) return { success: false, error: result.error };
+      if (eventInput.attendeeIds !== undefined) {
+        const attendees = await AppCalendarService.setAttendees(
+          ctx.supabase,
+          eventInput.id,
+          eventInput.attendeeIds
+        );
+        if ("error" in attendees) return { success: false, error: attendees.error };
+      }
       return { success: true, data: { id: result.data.id } };
     });
   } catch (error) {

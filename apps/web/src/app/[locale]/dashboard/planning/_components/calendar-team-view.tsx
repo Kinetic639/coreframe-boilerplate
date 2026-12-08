@@ -28,6 +28,10 @@ interface CalendarTeamViewProps {
   canManageAbsences: boolean;
   onAddAbsence: (userId: string, day: string) => void;
   onOpenAbsence: (absence: PlanningAbsence) => void;
+  /** Hours of a working day (the capacity of a cell). */
+  dailyCapacity?: number;
+  /** Working weekdays (0 = Sunday). */
+  workingDays?: number[];
 }
 
 function initials(name: string) {
@@ -50,6 +54,8 @@ export function CalendarTeamView({
   canManageAbsences,
   onAddAbsence,
   onOpenAbsence,
+  dailyCapacity,
+  workingDays,
 }: CalendarTeamViewProps) {
   const t = useTranslations("modules.planning.calendar");
   const locale = useLocale();
@@ -73,8 +79,19 @@ export function CalendarTeamView({
         days: context.days,
         holidays: new Set(holidays.keys()),
         firstUserId: currentUserId,
+        dailyCapacity,
+        workingDays,
       }),
-    [members, context.events, context.days, absences, holidays, currentUserId]
+    [
+      members,
+      context.events,
+      context.days,
+      absences,
+      holidays,
+      currentUserId,
+      dailyCapacity,
+      workingDays,
+    ]
   );
 
   const columns = `minmax(180px, 220px) repeat(${context.days.length}, minmax(120px, 1fr))`;

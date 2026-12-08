@@ -145,6 +145,7 @@ export const LABELS_MAP = {
     ticketsSource: "Tickets",
     deliveriesSource: "Deliveries",
     countsSource: "Stocktaking",
+    invitationsSource: "Invitations",
     openItem: "Open",
     addCalendar: "Add calendar",
     calendarNamePlaceholder: "Calendar name...",
@@ -264,6 +265,7 @@ export const LABELS_MAP = {
     ticketsSource: "Zgłoszenia",
     deliveriesSource: "Dostawy",
     countsSource: "Inwentaryzacje",
+    invitationsSource: "Zaproszenia",
     openItem: "Otwórz",
     addCalendar: "Dodaj kalendarz",
     calendarNamePlaceholder: "Nazwa kalendarza...",
@@ -384,6 +386,7 @@ export const LABELS_MAP = {
     ticketsSource: "Tickets",
     deliveriesSource: "Lieferungen",
     countsSource: "Inventuren",
+    invitationsSource: "Einladungen",
     openItem: "Öffnen",
     addCalendar: "Kalender hinzufügen",
     calendarNamePlaceholder: "Kalendername...",
@@ -1178,4 +1181,27 @@ export function withTimeOfDay(day: Date, event: Pick<CalendarEvent, "start" | "a
   const start = new Date(event.start);
   result.setHours(start.getHours(), start.getMinutes(), 0, 0);
   return result;
+}
+
+/**
+ * The parts of a day outside working time, as local moments: the whole day
+ * when it is not a working day, else before the start and after the end.
+ */
+export function offHoursRanges(
+  day: Date,
+  workingHours: { days: number[]; startMinutes: number; endMinutes: number }
+): Array<{ start: Date; end: Date }> {
+  const midnight = startOfDay(day);
+  const at = (minutes: number) =>
+    new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate(), 0, minutes);
+  const nextMidnight = addDays(midnight, 1);
+  if (!workingHours.days.includes(day.getDay())) return [{ start: midnight, end: nextMidnight }];
+  const ranges: Array<{ start: Date; end: Date }> = [];
+  if (workingHours.startMinutes > 0) {
+    ranges.push({ start: midnight, end: at(workingHours.startMinutes) });
+  }
+  if (workingHours.endMinutes < 24 * 60) {
+    ranges.push({ start: at(workingHours.endMinutes), end: nextMidnight });
+  }
+  return ranges;
 }
