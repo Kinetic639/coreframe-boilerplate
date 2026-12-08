@@ -103,6 +103,7 @@ export const TRACKED_TABLES = [
   "crm_party_contacts",
   "crm_party_bank_accounts",
   "crm_contacts",
+  "crm_settings",
   // planning and calendar
   "planning_tasks",
   "planning_task_checklists",

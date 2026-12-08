@@ -279,6 +279,8 @@ export const CRM_CONTACTS_READ = "crm.contacts.read" as const;
 export const CRM_CONTACTS_CREATE = "crm.contacts.create" as const;
 export const CRM_CONTACTS_UPDATE = "crm.contacts.update" as const;
 export const CRM_CONTACTS_DELETE = "crm.contacts.delete" as const;
+/** Change CRM settings: default roles, tags, person roles, contact visibility. */
+export const CRM_SETTINGS_MANAGE = "crm.settings.manage" as const;
 
 // VMI Client Portal Permissions (org-scoped — Professional/Enterprise)
 // vmi.*                  — wildcard for org_owner; compiler expands to concrete VMI slugs
@@ -461,6 +463,7 @@ export type PermissionSlug =
   | typeof CRM_CONTACTS_CREATE
   | typeof CRM_CONTACTS_UPDATE
   | typeof CRM_CONTACTS_DELETE
+  | typeof CRM_SETTINGS_MANAGE
   | typeof MODULE_VMI_ACCESS
   | typeof VMI_WILDCARD
   | typeof VMI_READ
@@ -608,6 +611,7 @@ export const ALL_PERMISSION_SLUGS: PermissionSlug[] = [
   CRM_CONTACTS_CREATE,
   CRM_CONTACTS_UPDATE,
   CRM_CONTACTS_DELETE,
+  CRM_SETTINGS_MANAGE,
   MODULE_VMI_ACCESS,
   VMI_WILDCARD,
   VMI_READ,

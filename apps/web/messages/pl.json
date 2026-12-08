@@ -6237,7 +6237,12 @@
           "crm_merge_invalid": "Tych kontrahentów nie można scalić: wybierz dwa różne, jeszcze nie scalone rekordy.",
           "crm_registry_limit": "Dzisiejszy limit zapytań do Białej listy VAT się wyczerpał. Spróbuj jutro albo wpisz dane ręcznie.",
           "crm_registry_unavailable": "Rejestr nie odpowiada. Spróbuj za chwilę albo wpisz dane ręcznie.",
-          "crm_party_archived": "Kontrahent z tym NIP jest w archiwum. Poproś osobę z dostępem do CRM o przywrócenie go."
+          "crm_party_archived": "Kontrahent z tym NIP jest w archiwum. Poproś osobę z dostępem do CRM o przywrócenie go.",
+          "crm_unknown_contact_role": "Tej roli osoby nie ma w ustawieniach CRM. Dodaj ją w ustawieniach albo wybierz inną.",
+          "crm_import_too_large": "Plik jest za duży: zaimportuj najwyżej 2000 wierszy naraz.",
+          "crm_import_unknown_role": "Nieznana rola kontrahenta. Użyj np. dostawca, klient, płatnik.",
+          "crm_import_missing_name_column": "W pliku brakuje kolumny z nazwą.",
+          "crm_import_no_branch": "Widoczność „oddział” wymaga wybranego oddziału."
         }
       },
       "directory": {

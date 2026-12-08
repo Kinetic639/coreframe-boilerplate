@@ -14,7 +14,7 @@ export const crmPartyRoleSchema = z.enum([
   "other",
 ]);
 export const crmContactVisibilitySchema = z.enum(["private", "branch", "organization"]);
-export const crmPartyContactRelationshipSchema = z.enum([
+export const crmBuiltInRelationshipSchema = z.enum([
   "primary",
   "billing",
   "sales",
@@ -22,6 +22,14 @@ export const crmPartyContactRelationshipSchema = z.enum([
   "owner",
   "representative",
   "other",
+]);
+/** A person role the organization added in the CRM settings ("x_serwis"). */
+export const CRM_CUSTOM_ROLE_KEY = /^x_[a-z0-9_]{1,40}$/;
+export const crmCustomRelationshipSchema = z.string().regex(CRM_CUSTOM_ROLE_KEY);
+/** A built-in person role or one from the CRM settings (the database checks it exists). */
+export const crmPartyContactRelationshipSchema = z.union([
+  crmBuiltInRelationshipSchema,
+  crmCustomRelationshipSchema,
 ]);
 export const crmPartyAddressTypeSchema = z.enum([
   "registered",
@@ -134,7 +142,8 @@ export const createCrmPartySchema = z.object({
   default_payment_days: z.number().int().min(0).max(365).nullable().optional(),
   default_currency: currencyCode.nullable().optional(),
   tags: tagsField.optional(),
-  roles: z.array(crmPartyRoleSchema).min(1).default(["client"]),
+  /** Left out: the default roles from the CRM settings. */
+  roles: z.array(crmPartyRoleSchema).min(1).optional(),
   addresses: z.array(crmPartyAddressFieldsSchema).max(20).default([]),
   contacts: z.array(crmPartyContactEntrySchema).max(50).default([]),
   bank_accounts: z.array(bankAccountFieldsSchema).max(20).default([]),
@@ -150,7 +159,8 @@ export const updateCrmPartySchema = createCrmPartySchema
 
 export const createCrmContactSchema = z.object({
   linked_user_id: z.string().uuid().nullable().optional(),
-  visibility_scope: crmContactVisibilitySchema.default("organization"),
+  /** Left out: the default visibility from the CRM settings. */
+  visibility_scope: crmContactVisibilitySchema.optional(),
   owner_user_id: z.string().uuid().nullable().optional(),
   branch_id: z.string().uuid().nullable().optional(),
   first_name: optionalTrimmed,
@@ -283,6 +293,43 @@ export const deleteCrmPartyAddressSchema = z.object({
   address_id: z.string().uuid(),
 });
 
+/** CRM settings of an organization (one form; every field is saved). */
+export const crmSettingsSchema = z.object({
+  default_party_roles: z
+    .array(crmPartyRoleSchema)
+    .min(1)
+    .max(8)
+    .transform((roles) => Array.from(new Set(roles))),
+  default_contact_visibility: crmContactVisibilitySchema,
+  tags: z
+    .array(z.string().trim().min(1).max(40))
+    .max(100)
+    .transform((tags) => Array.from(new Set(tags))),
+  contact_roles: z
+    .array(
+      z.object({
+        key: crmCustomRelationshipSchema,
+        label: z.string().trim().min(1).max(60),
+      })
+    )
+    .max(30)
+    .refine((roles) => new Set(roles.map((role) => role.key)).size === roles.length, {
+      message: "crm_duplicate",
+    }),
+  private_contacts_visible_to: z.enum(["owner", "managers"]),
+  branch_contacts_visible_to: z.enum(["branch", "organization"]),
+});
+
+export const crmImportModeSchema = z.enum(["skip", "update"]);
+
+export const crmImportSchema = z.object({
+  csv: z
+    .string()
+    .min(1)
+    .max(5 * 1024 * 1024),
+  on_duplicate: crmImportModeSchema.default("skip"),
+});
+
 export const createWarehouseItemSupplierSchema = z.object({
   item_id: z.string().uuid(),
   party_id: z.string().uuid(),
@@ -326,4 +373,7 @@ export type DeleteCrmPartyAddressInput = z.infer<typeof deleteCrmPartyAddressSch
 export type CreateWarehouseItemSupplierInput = z.infer<typeof createWarehouseItemSupplierSchema>;
 export type UpdateWarehouseItemSupplierInput = z.infer<typeof updateWarehouseItemSupplierSchema>;
 export type CrmPartyRole = z.infer<typeof crmPartyRoleSchema>;
+export type CrmSettingsInput = z.infer<typeof crmSettingsSchema>;
+export type CrmImportMode = z.infer<typeof crmImportModeSchema>;
+export type CrmImportInput = z.input<typeof crmImportSchema>;
 export type CrmContactVisibility = z.infer<typeof crmContactVisibilitySchema>;
