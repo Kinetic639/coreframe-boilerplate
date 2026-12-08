@@ -11,6 +11,7 @@ import type {
   DeleteCrmPartyAddressInput,
 } from "@/lib/validations/crm";
 import { crmPartyRoleSchema, crmPartyStatusSchema } from "@/lib/validations/crm";
+import { escapeLike, quotedContains } from "@/lib/crm/search";
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -184,17 +185,8 @@ export const CrmPartiesService = {
 
     const search = params.search?.trim();
     if (search) {
-      // Quoted, so , ( ) in the text stay text; then the ilike wildcards.
-      const escaped = search
-        .replace(/\\/g, "\\\\")
-        .replace(/"/g, '\\"')
-        .replace(/[%_]/g, (c) => `\\${c}`);
-      const clauses = [
-        `display_name.ilike."%${escaped}%"`,
-        `legal_name.ilike."%${escaped}%"`,
-        `tax_id.ilike."%${escaped}%"`,
-        `email.ilike."%${escaped}%"`,
-      ];
+      // One trigram-indexed column (name, legal name, NIP, VAT ID, e-mail, phone).
+      const clauses = [`search_text.ilike.${quotedContains(search)}`];
       const numeric = Number(search);
       if (/^\d+$/.test(search) && Number.isSafeInteger(numeric) && numeric > 0)
         clauses.push(`counterparty_number.eq.${numeric}`);
@@ -345,34 +337,29 @@ export const CrmPartiesService = {
 
     const name = input.name?.trim();
     if (name) {
-      query = query.or(`display_name.ilike.%${name}%,legal_name.ilike.%${name}%`);
+      const pattern = quotedContains(name);
+      query = query.or(`display_name.ilike.${pattern},legal_name.ilike.${pattern}`);
     }
 
     const taxId = input.taxId?.trim();
     if (taxId) {
-      query = query.ilike("tax_id", `%${taxId}%`);
+      query = query.ilike("tax_id", `%${escapeLike(taxId)}%`);
     }
 
     const email = input.email?.trim();
     if (email) {
-      query = query.ilike("email", `%${email}%`);
+      query = query.ilike("email", `%${escapeLike(email)}%`);
     }
 
     const phone = input.phone?.trim();
     if (phone) {
-      query = query.ilike("phone", `%${phone}%`);
+      query = query.ilike("phone", `%${escapeLike(phone)}%`);
     }
 
     const trimmed = input.query?.trim();
     if (trimmed) {
       const numeric = Number(trimmed);
-      const clauses = [
-        `display_name.ilike.%${trimmed}%`,
-        `legal_name.ilike.%${trimmed}%`,
-        `tax_id.ilike.%${trimmed}%`,
-        `email.ilike.%${trimmed}%`,
-        `phone.ilike.%${trimmed}%`,
-      ];
+      const clauses = [`search_text.ilike.${quotedContains(trimmed)}`];
       if (Number.isInteger(numeric) && numeric > 0) {
         clauses.push(`counterparty_number.eq.${numeric}`);
       }
@@ -404,39 +391,29 @@ export const CrmPartiesService = {
     orgId: string,
     counterpartyNumber: number
   ): Promise<ServiceResult<CrmCounterpartyLookup>> {
-    const { data, error } = await supabase
-      .from("crm_parties")
-      .select("id")
-      .eq("organization_id", orgId)
-      .eq("counterparty_number", counterpartyNumber)
-      .is("deleted_at", null)
-      .maybeSingle();
+    // One round trip: the party and its preferred address (default, then
+    // registered, then billing, then any).
+    const { data, error } = await supabase.rpc("crm_lookup_party_by_number", {
+      p_org: orgId,
+      p_number: counterpartyNumber,
+    });
 
     if (error) return { success: false, error: error.message };
     if (!data) return { success: false, error: "Counterparty not found" };
 
-    const detail = await CrmPartiesService.getDetail(supabase, orgId, (data as { id: string }).id);
-    if ("error" in detail) return { success: false, error: detail.error };
-
-    const address =
-      detail.data.addresses.find((item) => item.is_default) ??
-      detail.data.addresses.find((item) => item.address_type === "registered") ??
-      detail.data.addresses.find((item) => item.address_type === "billing") ??
-      detail.data.addresses[0] ??
-      null;
-
+    const row = data as CrmCounterpartyLookup;
     return {
       success: true,
       data: {
-        id: detail.data.id,
-        counterparty_number: detail.data.counterparty_number,
-        display_name: detail.data.display_name,
-        legal_name: detail.data.legal_name,
-        tax_id: detail.data.tax_id,
-        email: detail.data.email,
-        phone: detail.data.phone,
-        status: detail.data.status,
-        address,
+        id: row.id,
+        counterparty_number: row.counterparty_number,
+        display_name: row.display_name,
+        legal_name: row.legal_name ?? null,
+        tax_id: row.tax_id ?? null,
+        email: row.email ?? null,
+        phone: row.phone ?? null,
+        status: row.status,
+        address: row.address ?? null,
       },
     };
   },
@@ -444,22 +421,14 @@ export const CrmPartiesService = {
   async create(
     supabase: SupabaseClient,
     orgId: string,
-    userId: string,
+    _userId: string,
     input: CreateCrmPartyInput
   ): Promise<ServiceResult<CrmPartyDetail>> {
-    const partyId = crypto.randomUUID();
-    const { data: numberData, error: numberError } = await supabase.rpc(
-      "reserve_organization_entity_number",
-      { org_id: orgId, entity_type: "crm_party", entity_id: partyId }
-    );
-    if (numberError) return { success: false, error: numberError.message };
-
-    const { data, error } = await supabase
-      .from("crm_parties")
-      .insert({
-        id: partyId,
-        organization_id: orgId,
-        counterparty_number: numberData as number,
+    // The number, the party and its roles in one transaction: a failure
+    // leaves neither a party without roles nor a reserved number.
+    const { data, error } = await supabase.rpc("crm_create_party", {
+      p_org: orgId,
+      p_party: {
         party_kind: input.party_kind,
         display_name: input.display_name,
         legal_name: input.legal_name ?? null,
@@ -473,33 +442,12 @@ export const CrmPartiesService = {
         logo_storage_path: input.logo_storage_path ?? null,
         status: input.status,
         notes: input.notes ?? null,
-        created_by: userId,
-        updated_by: userId,
-      })
-      .select("id")
-      .single();
+      },
+      p_roles: Array.from(new Set(input.roles)),
+    });
 
-    if (error) {
-      await supabase.rpc("release_organization_entity_number", {
-        org_id: orgId,
-        entity_type: "crm_party",
-        entity_id: partyId,
-      });
-      return { success: false, error: error.message };
-    }
-    const createdPartyId = (data as { id: string }).id;
-
-    const roles = Array.from(new Set(input.roles));
-    const { error: rolesError } = await supabase.from("crm_party_roles").insert(
-      roles.map((role) => ({
-        organization_id: orgId,
-        party_id: createdPartyId,
-        role,
-      }))
-    );
-    if (rolesError) return { success: false, error: rolesError.message };
-
-    return CrmPartiesService.getDetail(supabase, orgId, createdPartyId);
+    if (error) return { success: false, error: error.message };
+    return CrmPartiesService.getDetail(supabase, orgId, data as string);
   },
 
   async update(
@@ -509,6 +457,19 @@ export const CrmPartiesService = {
     input: UpdateCrmPartyInput
   ): Promise<ServiceResult<CrmPartyDetail>> {
     const { roles, id, ...patch } = input;
+
+    // Roles first and in one transaction: a refused change (no role left, or
+    // dropping "supplier" from a party that still supplies products) leaves
+    // the party as it was.
+    if (roles) {
+      const { error: rolesError } = await supabase.rpc("crm_set_party_roles", {
+        p_org: orgId,
+        p_party: id,
+        p_roles: Array.from(new Set(roles)),
+      });
+      if (rolesError) return { success: false, error: rolesError.message };
+    }
+
     const { error } = await supabase
       .from("crm_parties")
       .update({ ...patch, updated_by: userId })
@@ -517,24 +478,6 @@ export const CrmPartiesService = {
       .is("deleted_at", null);
 
     if (error) return { success: false, error: error.message };
-
-    if (roles) {
-      const { error: deleteError } = await supabase
-        .from("crm_party_roles")
-        .delete()
-        .eq("party_id", id)
-        .eq("organization_id", orgId);
-      if (deleteError) return { success: false, error: deleteError.message };
-
-      const { error: insertError } = await supabase.from("crm_party_roles").insert(
-        Array.from(new Set(roles)).map((role) => ({
-          organization_id: orgId,
-          party_id: id,
-          role,
-        }))
-      );
-      if (insertError) return { success: false, error: insertError.message };
-    }
 
     return CrmPartiesService.getDetail(supabase, orgId, id);
   },
@@ -561,13 +504,15 @@ export const CrmPartiesService = {
     orgId: string,
     input: LinkCrmPartyContactInput
   ): Promise<ServiceResult<CrmPartyDetail>> {
-    const { error } = await supabase.from("crm_party_contacts").insert({
-      organization_id: orgId,
-      party_id: input.party_id,
-      contact_id: input.contact_id,
-      relationship_type: input.relationship_type,
-      is_primary: input.is_primary,
-      notes: input.notes ?? null,
+    // Re-linking an unlinked person works, linking the same person twice
+    // updates the link, and a new primary person replaces the previous one.
+    const { error } = await supabase.rpc("crm_link_party_contact", {
+      p_org: orgId,
+      p_party: input.party_id,
+      p_contact: input.contact_id,
+      p_relationship: input.relationship_type,
+      p_is_primary: input.is_primary,
+      p_notes: input.notes ?? null,
     });
 
     if (error) return { success: false, error: error.message };

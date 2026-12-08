@@ -205,9 +205,7 @@ describe("CrmPartiesService", () => {
       args: ["status", ["active"]],
     });
     const or = supabase.operations.find((op) => op.table === "crm_parties" && op.action === "or");
-    expect(or?.args?.[0]).toBe(
-      'display_name.ilike."%a,b\\"\\%%",legal_name.ilike."%a,b\\"\\%%",tax_id.ilike."%a,b\\"\\%%",email.ilike."%a,b\\"\\%%"'
-    );
+    expect(or?.args?.[0]).toBe('search_text.ilike."%a,b\\"\\%%"');
     expect(supabase.operations).toContainEqual({
       table: "crm_parties",
       action: "range",
@@ -233,36 +231,84 @@ describe("CrmPartiesService", () => {
     expect(supabase.operations.some((op) => op.action === "in")).toBe(false);
   });
 
-  it("assigns counterparty numbers server-side through the database RPC", async () => {
+  it("creates the party, its number and its roles in one database transaction", async () => {
     const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: PARTY_ID, error: null });
 
     const result = await CrmPartiesService.create(supabase.client as never, ORG_ID, USER_ID, {
       party_kind: "organization",
       display_name: "Ambra Supplier",
       status: "active",
-      roles: ["supplier"],
+      roles: ["supplier", "supplier", "client"],
     });
 
     expect(result.success).toBe(true);
     expect(supabase.client.rpc).toHaveBeenCalledWith(
-      "reserve_organization_entity_number",
+      "crm_create_party",
       expect.objectContaining({
-        org_id: ORG_ID,
-        entity_type: "crm_party",
-        entity_id: expect.any(String),
+        p_org: ORG_ID,
+        p_party: expect.objectContaining({ display_name: "Ambra Supplier", status: "active" }),
+        p_roles: ["supplier", "client"],
       })
     );
-    const insert = supabase.operations.find(
-      (op) => op.table === "crm_parties" && op.action === "insert"
-    );
-    expect(insert?.payload).toEqual(
-      expect.objectContaining({
-        organization_id: ORG_ID,
-        counterparty_number: 81,
-        created_by: USER_ID,
-        updated_by: USER_ID,
-      })
-    );
+    expect(
+      supabase.operations.some(
+        (op) =>
+          (op.table === "crm_parties" || op.table === "crm_party_roles") && op.action === "insert"
+      )
+    ).toBe(false);
+  });
+
+  it("returns the database refusal when roles cannot be set and leaves the party untouched", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "crm_supplier_in_use" },
+    });
+
+    const result = await CrmPartiesService.update(supabase.client as never, ORG_ID, USER_ID, {
+      id: PARTY_ID,
+      display_name: "Renamed",
+      roles: ["client"],
+    });
+
+    expect(result).toEqual({ success: false, error: "crm_supplier_in_use" });
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_set_party_roles", {
+      p_org: ORG_ID,
+      p_party: PARTY_ID,
+      p_roles: ["client"],
+    });
+    expect(
+      supabase.operations.some((op) => op.table === "crm_parties" && op.action === "update")
+    ).toBe(false);
+    expect(
+      supabase.operations.some((op) => op.table === "crm_party_roles" && op.action === "delete")
+    ).toBe(false);
+  });
+
+  it("links a contact through the database function that handles re-linking and primary", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: CONTACT_LINK_ID, error: null });
+
+    const result = await CrmPartiesService.linkContact(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      contact_id: CONTACT_LINK_ID,
+      relationship_type: "primary",
+      is_primary: true,
+    });
+
+    expect(result.success).toBe(true);
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_link_party_contact", {
+      p_org: ORG_ID,
+      p_party: PARTY_ID,
+      p_contact: CONTACT_LINK_ID,
+      p_relationship: "primary",
+      p_is_primary: true,
+      p_notes: null,
+    });
+    expect(
+      supabase.operations.some((op) => op.table === "crm_party_contacts" && op.action === "insert")
+    ).toBe(false);
   });
 
   it("soft-deletes parties instead of issuing hard deletes", async () => {
@@ -410,8 +456,22 @@ describe("CrmPartiesService", () => {
     ).toBe(true);
   });
 
-  it("looks up a CRM party by plain integer counterparty number", async () => {
+  it("looks up a CRM party by plain integer counterparty number in one call", async () => {
     const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: {
+        id: PARTY_ID,
+        counterparty_number: 81,
+        display_name: "Ambra Supplier",
+        legal_name: "Ambra Supplier sp. z o.o.",
+        tax_id: "1234567890",
+        email: "supplier@example.com",
+        phone: null,
+        status: "active",
+        address: null,
+      },
+      error: null,
+    });
 
     const result = await CrmPartiesService.lookupByCounterpartyNumber(
       supabase.client as never,
@@ -427,17 +487,26 @@ describe("CrmPartiesService", () => {
         display_name: "Ambra Supplier",
         legal_name: "Ambra Supplier sp. z o.o.",
         tax_id: "1234567890",
+        address: null,
       }),
     });
-    expect(supabase.operations).toContainEqual({
-      table: "crm_parties",
-      action: "eq",
-      args: ["organization_id", ORG_ID],
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_lookup_party_by_number", {
+      p_org: ORG_ID,
+      p_number: 81,
     });
-    expect(supabase.operations).toContainEqual({
-      table: "crm_parties",
-      action: "eq",
-      args: ["counterparty_number", 81],
-    });
+    expect(supabase.client.from).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing counterparty number as not found", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: null, error: null });
+
+    const result = await CrmPartiesService.lookupByCounterpartyNumber(
+      supabase.client as never,
+      ORG_ID,
+      999
+    );
+
+    expect(result).toEqual({ success: false, error: "Counterparty not found" });
   });
 });

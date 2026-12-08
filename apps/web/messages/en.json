@@ -6116,7 +6116,18 @@
       },
       "errors": {
         "loadRetry": "Failed to load CRM data. Please try again.",
-        "tryAgain": "Try again"
+        "tryAgain": "Try again",
+        "db": {
+          "crm_party_not_supplier": "This counterparty does not have the supplier role. Add the role in CRM and try again.",
+          "crm_supplier_in_use": "This counterparty supplies products. Remove it from those products before taking away the supplier role.",
+          "crm_roles_required": "A counterparty needs at least one role.",
+          "crm_item_supplier_exists": "This supplier is already assigned to the product.",
+          "crm_not_found": "The record was not found. It may have been archived. Refresh the page.",
+          "crm_forbidden": "You don't have permission to make this change.",
+          "crm_duplicate": "This entry already exists.",
+          "crm_in_use": "This record is used elsewhere and can't be changed this way.",
+          "crm_invalid": "Some details are not valid. Check the form and try again."
+        }
       },
       "directory": {
         "kinds": {

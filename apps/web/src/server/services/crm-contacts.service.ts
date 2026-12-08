@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { escapeLike } from "@/lib/crm/search";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import type { CreateCrmContactInput, UpdateCrmContactInput } from "@/lib/validations/crm";
 import type { ServiceResult } from "./crm-parties.service";
@@ -84,9 +85,8 @@ export const CrmContactsService = {
 
     const search = params.search?.trim();
     if (search) {
-      query = query.or(
-        `display_name.ilike.%${search}%,first_name.ilike.%${search}%,last_name.ilike.%${search}%,email.ilike.%${search}%`
-      );
+      // One trigram-indexed column (names, e-mail, phones, job title).
+      query = query.ilike("search_text", `%${escapeLike(search)}%`);
     }
 
     const visibility = params.filters?.visibility_scope;

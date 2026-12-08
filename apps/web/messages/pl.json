@@ -6196,7 +6196,18 @@
       },
       "errors": {
         "loadRetry": "Nie udało się załadować danych CRM. Spróbuj ponownie.",
-        "tryAgain": "Spróbuj ponownie"
+        "tryAgain": "Spróbuj ponownie",
+        "db": {
+          "crm_party_not_supplier": "Ten kontrahent nie ma roli „dostawca”. Dodaj mu tę rolę w CRM i spróbuj ponownie.",
+          "crm_supplier_in_use": "Ten kontrahent jest dostawcą produktów. Najpierw usuń go z produktów, potem odbierz mu rolę „dostawca”.",
+          "crm_roles_required": "Kontrahent musi mieć co najmniej jedną rolę.",
+          "crm_item_supplier_exists": "Ten dostawca jest już przypisany do produktu.",
+          "crm_not_found": "Nie znaleziono rekordu. Mógł zostać zarchiwizowany. Odśwież stronę.",
+          "crm_forbidden": "Nie masz uprawnień do tej zmiany.",
+          "crm_duplicate": "Taki wpis już istnieje.",
+          "crm_in_use": "Ten rekord jest używany w innym miejscu i nie można go zmienić w ten sposób.",
+          "crm_invalid": "Niektóre dane są niepoprawne. Sprawdź formularz i spróbuj ponownie."
+        }
       },
       "directory": {
         "kinds": {

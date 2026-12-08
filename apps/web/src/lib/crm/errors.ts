@@ -1,0 +1,32 @@
+/**
+ * Stable codes for database errors of CRM writes. The database raises the
+ * crm_* codes itself (migration 20261221090000_crm_integrity_and_search.sql);
+ * the rest are recognised from Postgres messages. Anything else stays as is.
+ */
+export const CRM_ERROR_CODES = [
+  "crm_party_not_supplier",
+  "crm_supplier_in_use",
+  "crm_roles_required",
+  "crm_item_supplier_exists",
+  "crm_not_found",
+  "crm_forbidden",
+  "crm_duplicate",
+  "crm_in_use",
+  "crm_invalid",
+] as const;
+
+export type CrmErrorCode = (typeof CRM_ERROR_CODES)[number];
+
+const RAISED = new Set<string>(CRM_ERROR_CODES);
+
+export function crmErrorCode(message: string | null | undefined): CrmErrorCode | null {
+  if (!message) return null;
+  const raised = message.match(/\bcrm_[a-z_]+\b/)?.[0];
+  if (raised && RAISED.has(raised)) return raised as CrmErrorCode;
+  if (/duplicate key value/i.test(message)) return "crm_duplicate";
+  if (/violates foreign key constraint/i.test(message)) return "crm_in_use";
+  if (/row-level security|permission denied/i.test(message)) return "crm_forbidden";
+  if (/violates check constraint|violates not-null constraint/i.test(message)) return "crm_invalid";
+  if (/multiple \(or no\) rows returned|contains 0 rows/i.test(message)) return "crm_not_found";
+  return null;
+}

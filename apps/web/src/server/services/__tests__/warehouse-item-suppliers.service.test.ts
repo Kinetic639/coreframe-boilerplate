@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WarehouseItemSuppliersService } from "../warehouse-item-suppliers.service";
 
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
@@ -74,6 +74,7 @@ function createSupabaseMock() {
   return {
     operations,
     client: {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
       from: (table: string) => createChain(table, operations),
     },
   };
@@ -112,7 +113,7 @@ describe("WarehouseItemSuppliersService", () => {
     });
   });
 
-  it("clears the existing primary supplier before inserting a new primary", async () => {
+  it("adds a supplier and replaces the primary one in one database transaction", async () => {
     const supabase = createSupabaseMock();
 
     const result = await WarehouseItemSuppliersService.create(
@@ -128,22 +129,41 @@ describe("WarehouseItemSuppliersService", () => {
     );
 
     expect(result.success).toBe(true);
-    const updates = supabase.operations.filter(
-      (op) => op.table === "warehouse_item_suppliers" && op.action === "update"
+    expect(supabase.client.rpc).toHaveBeenCalledWith("warehouse_add_item_supplier", {
+      p_org: ORG_ID,
+      p_item: ITEM_ID,
+      p_party: PARTY_ID,
+      p_is_primary: true,
+      p_supplier_sku: "SUP-1",
+      p_lead_time_days: null,
+      p_minimum_order_quantity: null,
+      p_purchase_price: null,
+      p_currency_code: null,
+    });
+    expect(
+      supabase.operations.some(
+        (op) =>
+          op.table === "warehouse_item_suppliers" &&
+          (op.action === "insert" || op.action === "update")
+      )
+    ).toBe(false);
+  });
+
+  it("returns the database refusal when the supplier cannot be added", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "crm_party_not_supplier" },
+    });
+
+    const result = await WarehouseItemSuppliersService.create(
+      supabase.client as never,
+      ORG_ID,
+      USER_ID,
+      { item_id: ITEM_ID, party_id: PARTY_ID, is_primary: false }
     );
-    expect(updates[0]?.payload).toEqual({ is_primary: false });
-    const insert = supabase.operations.find(
-      (op) => op.table === "warehouse_item_suppliers" && op.action === "insert"
-    );
-    expect(insert?.payload).toEqual(
-      expect.objectContaining({
-        organization_id: ORG_ID,
-        item_id: ITEM_ID,
-        party_id: PARTY_ID,
-        is_primary: true,
-        created_by: USER_ID,
-      })
-    );
+
+    expect(result).toEqual({ success: false, error: "crm_party_not_supplier" });
   });
 
   it("promotes an existing supplier as the only primary supplier", async () => {
@@ -156,13 +176,16 @@ describe("WarehouseItemSuppliersService", () => {
     });
 
     expect(result.success).toBe(true);
+    expect(supabase.client.rpc).toHaveBeenCalledWith("warehouse_set_item_supplier_primary", {
+      p_org: ORG_ID,
+      p_item: ITEM_ID,
+      p_id: SUPPLIER_LINK_ID,
+    });
     const updates = supabase.operations.filter(
       (op) => op.table === "warehouse_item_suppliers" && op.action === "update"
     );
-    expect(updates[0]?.payload).toEqual({ is_primary: false });
-    expect(updates[1]?.payload).toEqual(
-      expect.objectContaining({ is_primary: true, updated_at: expect.any(String) })
-    );
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.payload).toEqual({ updated_at: expect.any(String) });
     expect(supabase.operations).toContainEqual({
       table: "warehouse_item_suppliers",
       action: "eq",
