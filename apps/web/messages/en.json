@@ -5271,6 +5271,8 @@
         "status": "Status",
         "priority": "Priority",
         "dueDate": "Due date",
+        "dueAtTime": "At a specific time",
+        "dueTime": "Due time",
         "scope": "Task scope",
         "organizationScope": "Entire organization",
         "scopeHelp": "Organization tasks are shared across all branches. Branch tasks are visible only while that branch is active.",
@@ -5576,6 +5578,7 @@
         "list": {
           "addCard": "Add a card",
           "addCardSubmit": "Add card",
+          "moreOptions": "More options",
           "addCardTop": "Add card at the top",
           "archiveAllCards": "Archive all cards ({count})",
           "noColor": "No colour",
@@ -6588,55 +6591,6 @@
           "taskDescription": "Create a lightweight planning task.",
           "kanbanCard": "Kanban card",
           "kanbanCardDescription": "Add a card to a selected board."
-        },
-        "taskDialog": {
-          "title": "Create task",
-          "created": "Task created.",
-          "cancel": "Cancel",
-          "submit": "Create task",
-          "fields": {
-            "title": "Title",
-            "description": "Description",
-            "priority": "Priority",
-            "due": "Due date",
-            "assignee": "Assign to"
-          },
-          "placeholders": {
-            "title": "Short task summary",
-            "description": "Optional context..."
-          },
-          "assignees": {
-            "me": "Me",
-            "nobody": "Nobody"
-          },
-          "priorities": {
-            "low": "Low",
-            "normal": "Normal",
-            "high": "High",
-            "urgent": "Urgent"
-          }
-        },
-        "kanbanDialog": {
-          "title": "Create Kanban card",
-          "created": "Kanban card created.",
-          "cancel": "Cancel",
-          "submit": "Create card",
-          "loadingBoards": "Loading boards...",
-          "loadingColumns": "Loading columns...",
-          "emptyBoards": "Create a Kanban board first before adding cards.",
-          "fields": {
-            "board": "Board",
-            "column": "Column",
-            "title": "Title",
-            "description": "Description",
-            "due": "Due date"
-          },
-          "placeholders": {
-            "board": "Select board",
-            "column": "Select column",
-            "title": "Card title",
-            "description": "Optional card context..."
-          }
         }
       },
       "userMenu": {

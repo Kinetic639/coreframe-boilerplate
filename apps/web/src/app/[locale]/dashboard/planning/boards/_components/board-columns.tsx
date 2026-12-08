@@ -493,11 +493,14 @@ export function AddCardComposer({
   atTop = false,
   actions,
   onClose,
+  onMoreOptions,
 }: {
   columnId: string;
   atTop?: boolean;
   actions: BoardActions;
   onClose: () => void;
+  /** Opens the full task form for this column, with the title typed so far. */
+  onMoreOptions?: (title: string) => void;
 }) {
   const t = useTranslations("modules.planning");
   const [title, setTitle] = useState("");
@@ -594,6 +597,18 @@ export function AddCardComposer({
         >
           <X className="h-4 w-4" />
         </Button>
+        {onMoreOptions ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs text-muted-foreground"
+            disabled={isPending}
+            onClick={() => onMoreOptions(title.trim())}
+          >
+            {t("boards.list.moreOptions")}
+          </Button>
+        ) : null}
         <span className="ml-auto text-[10px] text-muted-foreground">
           {t("boards.list.pasteHint")}
         </span>

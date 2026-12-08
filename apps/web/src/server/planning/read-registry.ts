@@ -20,6 +20,7 @@ import {
 import { getPlanningCalendarDataAction } from "@/app/actions/planning/calendar";
 import { listAbsencesAction } from "@/app/actions/planning/absences";
 import { listResourcesAction } from "@/app/actions/planning/resources";
+import { getTaskCreateContextAction } from "@/app/actions/planning/task-create-context";
 
 /**
  * Planning reads served over GET (/api/planning/read/<name>).
@@ -48,6 +49,7 @@ export const planningReads = {
   calendar: getPlanningCalendarDataAction,
   absences: listAbsencesAction,
   resources: listResourcesAction,
+  taskCreateContext: getTaskCreateContextAction,
 } as const;
 
 export type PlanningReads = typeof planningReads;

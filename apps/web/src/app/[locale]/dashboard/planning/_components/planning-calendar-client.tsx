@@ -102,7 +102,12 @@ import { formatConflictTime } from "../_lib/resource-conflicts";
 import { RESOURCE_CONFLICT_ERROR, type ResourceConflict } from "@/lib/types/planning-resources";
 import { CalendarSkeleton } from "./calendar-skeleton";
 import { CalendarFiltersButton } from "./calendar-filters";
-import { CalendarQuickTaskDialog, type QuickTaskDraft } from "./calendar-quick-task-dialog";
+import {
+  CalendarQuickTaskDialog,
+  type QuickTaskDraft,
+  type QuickTaskPrefill,
+} from "./calendar-quick-task-dialog";
+import { PlanningTaskCreateDialog } from "../tasks/_components/planning-task-create-dialog";
 import { changeTaskStatusAction, createTaskAction } from "@/app/actions/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -147,6 +152,9 @@ interface PlanningCalendarClientProps {
   /** Can move a board task between its columns. */
   canMoveTasks: boolean;
   canCreateTasks: boolean;
+  /** Branches a new task can belong to (the full task form's scope field). */
+  branches: { id: string; name: string }[];
+  activeBranchId: string | null;
   priorityConfigs: Record<string, PlanningPriorityBadgeConfig> | null;
   initialVisibleSources: Record<string, boolean>;
   /** The view and date to open on (from the address or the cookie). */
@@ -396,6 +404,8 @@ export function PlanningCalendarClient({
   canArchiveTasks,
   canMoveTasks,
   canCreateTasks,
+  branches,
+  activeBranchId,
   priorityConfigs,
   initialVisibleSources,
   initialView,
@@ -459,6 +469,8 @@ export function PlanningCalendarClient({
   const editorChangedRef = useRef(false);
   const [nativeEventDraft, setNativeEventDraft] = useState<NativeEventDraft | null>(null);
   const [quickTaskDraft, setQuickTaskDraft] = useState<QuickTaskDraft | null>(null);
+  /** The full task form, opened from the quick window with what was typed there. */
+  const [fullTaskPrefill, setFullTaskPrefill] = useState<QuickTaskPrefill | null>(null);
   /** A later occurrence dropped on another day, waiting for "only this" or "this and following". */
   const [occurrenceMove, setOccurrenceMove] = useState<{
     event: CalendarEvent;
@@ -1265,15 +1277,14 @@ export function PlanningCalendarClient({
   );
 
   const createTaskMutation = useMutation({
-    mutationFn: async (input: { task: CreateTaskInput; openEditor: boolean }) => {
-      const result = await createTaskAction(input.task);
+    mutationFn: async (task: CreateTaskInput) => {
+      const result = await createTaskAction(task);
       if (!result.success) throw new Error(actionErrorMessage(result));
       return result.data;
     },
-    onSuccess: (task, input) => {
+    onSuccess: () => {
       setQuickTaskDraft(null);
       toast.success(tTasks("taskCreated"));
-      if (input.openEditor) setEditorTaskId(task.id);
       void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
     },
     onError: (error) => toast.error(error.message),
@@ -2008,10 +2019,33 @@ export function PlanningCalendarClient({
           setQuickTaskDraft(null);
           openNativeEventDraft(draft.start, undefined, draft.allDay);
         }}
-        onCreate={(task, options) =>
-          createTaskMutation.mutate({ task, openEditor: options.openEditor })
-        }
+        onCreate={(task) => createTaskMutation.mutate(task)}
+        onMoreOptions={(prefill) => {
+          setQuickTaskDraft(null);
+          setFullTaskPrefill(prefill);
+        }}
       />
+
+      {canCreateTasks && (
+        <PlanningTaskCreateDialog
+          open={fullTaskPrefill !== null}
+          onOpenChange={(open) => !open && setFullTaskPrefill(null)}
+          members={members}
+          branches={branches}
+          activeBranchId={activeBranchId}
+          currentUserId={currentUserId}
+          canAssign={canAssign}
+          priorityConfigs={priorityConfigs}
+          initialDueAt={fullTaskPrefill?.date}
+          initialDueTime={fullTaskPrefill?.time}
+          initialTitle={fullTaskPrefill?.title}
+          initialAssignee={fullTaskPrefill?.assignee}
+          initialPriority={fullTaskPrefill?.priority}
+          onCreated={() => {
+            void queryClient.invalidateQueries({ queryKey: planningCalendarKeys.events() });
+          }}
+        />
+      )}
 
       <TaskEditorDialog
         orgId={orgId}
