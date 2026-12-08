@@ -494,11 +494,14 @@ export function AddCardComposer({
   actions,
   onClose,
   onMoreOptions,
+  audience,
 }: {
   columnId: string;
   atTop?: boolean;
   actions: BoardActions;
   onClose: () => void;
+  /** Who will see the card (the board's visibility), under the field. */
+  audience?: React.ReactNode;
   /** Opens the full task form for this column, with the title typed so far. */
   onMoreOptions?: (title: string) => void;
 }) {
@@ -583,6 +586,7 @@ export function AddCardComposer({
         aria-label={t("boards.cardPlaceholder")}
         className="min-h-0 resize-none bg-card text-sm shadow-xs"
       />
+      {audience}
       <div className="flex items-center gap-1.5">
         <Button type="submit" size="sm" className="h-8" disabled={!title.trim() || isPending}>
           {t("boards.list.addCardSubmit")}

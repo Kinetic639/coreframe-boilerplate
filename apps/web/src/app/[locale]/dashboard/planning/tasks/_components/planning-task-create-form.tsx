@@ -5,9 +5,6 @@ import { useTranslations } from "next-intl";
 import {
   Camera,
   FileText,
-  Inbox,
-  KanbanSquare,
-  ListTodo,
   Loader2,
   Paperclip,
   QrCode,
@@ -41,17 +38,22 @@ import {
 } from "@/app/actions/planning";
 import { TASK_PRIORITIES, type TaskPriority } from "@/lib/validations/planning";
 import { taskDueFields, type TaskDueFields } from "@/lib/planning/task-due";
+import {
+  InboxAssigneeWarning,
+  TaskDestinationField,
+  useTaskDestination,
+} from "@/components/planning/task-destination/task-destination-field";
+import {
+  destinationToTaskInput,
+  rememberDestination,
+  type TaskDestination,
+} from "@/components/planning/task-destination/task-destination";
 import type { PlanningTaskDetail } from "@/server/services/planning-tasks.service";
 import type { PlanningPriorityBadgeConfig } from "@/components/planning/planning-task-priority-badge";
 import { QrCodeStagingField, type StagedQrCode } from "@/components/features/qr";
 import { usePermissions } from "@/hooks/v2/use-permissions";
 import { registerUploadedAttachments } from "@/hooks/queries/attachments/direct-upload";
 import { useStagedAttachmentUploads } from "@/hooks/queries/attachments/use-staged-attachment-uploads";
-import {
-  useCopyTargetBoards,
-  useCopyTargetColumns,
-} from "@/components/planning/task-editor/copy-card-dialog";
-import { columnName } from "@/components/planning/task-editor/task-labels";
 import { MemberAvatar, MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { formatFileSize } from "@/components/primitives/attachments";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
@@ -89,10 +91,10 @@ interface PlanningTaskCreateFormProps {
   /** The assignee to start with (a user id, or null for nobody); overrides defaultAssignToMe. */
   initialAssignee?: string | null;
   initialPriority?: TaskPriority;
-  /** Where the task starts: the list, the inbox, or a board (with its column). */
-  initialPlacement?: Placement;
-  initialBoardId?: string | null;
-  initialColumnId?: string | null;
+  /** Where the task goes when the form opens (the place it was opened from). */
+  initialDestination?: TaskDestination | null;
+  /** Opened as "a card on a board": starts on a board even if another place was used last. */
+  preferBoard?: boolean;
   initialQrCodeId?: string;
   initialToken?: string;
   initialLabel?: string | null;
@@ -106,9 +108,6 @@ interface PlanningTaskCreateFormProps {
 }
 
 const UNASSIGNED = "__unassigned__";
-
-/** Where a new task goes: only the task list, the author's board inbox, or a board column. */
-export type Placement = "list" | "inbox" | "board";
 
 /** Outlined buttons in the theme's colours, as in the task editor. */
 const OUTLINE_BUTTON =
@@ -167,9 +166,8 @@ export function PlanningTaskCreateForm({
   initialTitle,
   initialAssignee,
   initialPriority,
-  initialPlacement,
-  initialBoardId,
-  initialColumnId,
+  initialDestination,
+  preferBoard,
   initialQrCodeId,
   initialToken,
   initialLabel,
@@ -186,15 +184,10 @@ export function PlanningTaskCreateForm({
       : defaultAssignToMe
         ? currentUserId
         : UNASSIGNED;
-  // A branch task is visible only in the active branch, so it can be created
-  // only there: the scope is the organization or the active branch.
-  const scopeBranches = branches.filter((branch) => branch.id === activeBranchId);
-  const defaultScope = scopeBranches[0]?.id ?? "__organization__";
   const [title, setTitle] = useState(initialTitle ?? "");
   const [descriptionRich, setDescriptionRich] = useState<RichTextValue>(createEmptyRichText);
   const [priority, setPriority] = useState<TaskPriority>(initialPriority ?? "normal");
   const [assignedTo, setAssignedTo] = useState<string>(startAssignee);
-  const [taskScope, setTaskScope] = useState<string>(defaultScope);
   const [dueAt, setDueAt] = useState<string>(initialDueAt ?? "");
   const [hasDueTime, setHasDueTime] = useState(Boolean(initialDueTime));
   const [dueTime, setDueTime] = useState(initialDueTime ?? "09:00");
@@ -203,13 +196,14 @@ export function PlanningTaskCreateForm({
   const staged = useStagedAttachmentUploads(orgId);
   const [waitingForFiles, setWaitingForFiles] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [placement, setPlacement] = useState<Placement>(initialPlacement ?? "list");
-  const [boardId, setBoardId] = useState<string | null>(initialBoardId ?? null);
-  const [columnId, setColumnId] = useState<string | null>(initialColumnId ?? null);
+  const destinationState = useTaskDestination({
+    orgId,
+    activeBranchId,
+    initial: initialDestination,
+    preferBoard,
+  });
+  const { destination } = destinationState;
   const [placementError, setPlacementError] = useState<string | null>(null);
-  const tPlanning = useTranslations("modules.planning");
-  const boards = useCopyTargetBoards(orgId ?? "", placement === "board" && Boolean(orgId));
-  const columns = useCopyTargetColumns(orgId ?? "", boardId, placement === "board");
   const qrFromScan = Boolean(initialQrCodeId && initialToken);
   const [stagedQr, setStagedQr] = useState<StagedQrCode | null>(
     initialQrCodeId && initialToken
@@ -228,30 +222,17 @@ export function PlanningTaskCreateForm({
     setDueTime(initialDueTime ?? "09:00");
   }, [initialDueAt, initialDueTime]);
 
-  // A board starts on its first column.
-  useEffect(() => {
-    const list = columns.data ?? [];
-    if (!list.length) return;
-    setColumnId((current) =>
-      current && list.some((column) => column.id === current) ? current : list[0].id
-    );
-  }, [columns.data]);
-
   function reset() {
     setTitle(initialTitle ?? "");
     setDescriptionRich(createEmptyRichText);
     setPriority(initialPriority ?? "normal");
     setAssignedTo(startAssignee);
-    setTaskScope(defaultScope);
     setDueAt(initialDueAt ?? "");
     setHasDueTime(Boolean(initialDueTime));
     setDueTime(initialDueTime ?? "09:00");
     setTitleError(null);
     staged.reset();
     setFileError(null);
-    setPlacement(initialPlacement ?? "list");
-    setBoardId(initialBoardId ?? null);
-    setColumnId(initialColumnId ?? null);
     setPlacementError(null);
   }
 
@@ -275,7 +256,7 @@ export function PlanningTaskCreateForm({
       return;
     }
     setTitleError(null);
-    if (placement === "board" && !columnId) {
+    if (destination.kind === "board" && !destination.columnId) {
       setPlacementError(t("placement.chooseColumn"));
       return;
     }
@@ -312,13 +293,9 @@ export function PlanningTaskCreateForm({
         description_plain: hasDescription ? descriptionPlain : undefined,
         description_rich: hasDescription ? JSON.stringify(descriptionRich) : undefined,
         priority,
-        branch_id: taskScope === "__organization__" ? null : taskScope,
         assigned_to: assignedTo === UNASSIGNED ? null : assignedTo || null,
-        ...(dueAt
-          ? taskDueFields(dueAt, hasDueTime && dueTime ? dueTime : null)
-          : { due_at: null }),
-        column_id: placement === "board" ? columnId : null,
-        is_inbox: placement === "inbox",
+        ...due,
+        ...destinationToTaskInput(destination, activeBranchId),
       });
 
       if (!result.success) {
@@ -356,6 +333,7 @@ export function PlanningTaskCreateForm({
       toast.success(t("taskCreated"));
 
       reset();
+      rememberDestination(orgId, destination);
       onCreated(result.data, due);
     } catch {
       toast.error(t("failedCreateRetry"));
@@ -404,6 +382,25 @@ export function PlanningTaskCreateForm({
         {titleError && <p className="text-destructive text-xs">{titleError}</p>}
       </div>
 
+      <div className="flex flex-col gap-2">
+        <TaskDestinationField
+          state={destinationState}
+          branches={branches}
+          activeBranchId={activeBranchId}
+          disabled={submitting}
+          error={placementError}
+        />
+        {destination.kind === "inbox" && assignedOther ? (
+          <InboxAssigneeWarning
+            assigneeName={
+              members.find((member) => member.user_id === assignedTo)?.name ??
+              members.find((member) => member.user_id === assignedTo)?.email ??
+              t("assignee")
+            }
+          />
+        ) : null}
+      </div>
+
       <div className="flex flex-col gap-1.5">
         <Label>{t("description")}</Label>
         <div className="border-input rounded-md border">
@@ -415,104 +412,6 @@ export function PlanningTaskCreateForm({
             mention={ENTITY_MENTIONS}
           />
         </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label>{t("placement.label")}</Label>
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="radiogroup">
-          {(
-            [
-              ["list", ListTodo],
-              ["inbox", Inbox],
-              ["board", KanbanSquare],
-            ] as const
-          ).map(([option, Icon]) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={placement === option}
-              disabled={submitting}
-              onClick={() => {
-                setPlacement(option);
-                setPlacementError(null);
-              }}
-              className={cn(
-                "flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground transition-colors sm:text-sm",
-                placement === option && "bg-background text-foreground shadow-sm"
-              )}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{t(`placement.${option}`)}</span>
-            </button>
-          ))}
-        </div>
-        {placement === "board" ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Select
-              value={boardId ?? ""}
-              onValueChange={(value) => {
-                setBoardId(value);
-                setColumnId(null);
-                setPlacementError(null);
-              }}
-              disabled={submitting || boards.isLoading}
-            >
-              <SelectTrigger className="h-10" aria-label={t("placement.board")}>
-                <SelectValue
-                  placeholder={
-                    boards.isLoading
-                      ? t("placement.loading")
-                      : boards.data?.length === 0
-                        ? t("placement.noBoards")
-                        : t("placement.chooseBoard")
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {(boards.data ?? []).map((board) => (
-                  <SelectItem key={board.id} value={board.id}>
-                    {board.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={columnId ?? ""}
-              onValueChange={(value) => {
-                setColumnId(value);
-                setPlacementError(null);
-              }}
-              disabled={submitting || !boardId || columns.isLoading}
-            >
-              <SelectTrigger className="h-10" aria-label={t("placement.column")}>
-                <SelectValue
-                  placeholder={
-                    boardId && columns.isLoading
-                      ? t("placement.loading")
-                      : t("placement.chooseColumn")
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {(columns.data ?? []).map((column) => (
-                  <SelectItem key={column.id} value={column.id}>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: column.color ?? "#64748b" }}
-                      />
-                      <span className="truncate">{columnName(tPlanning, column)}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">{t(`placement.${placement}Help`)}</p>
-        )}
-        {placementError ? <p className="text-xs text-destructive">{placementError}</p> : null}
       </div>
 
       <div className="flex flex-col gap-2">
@@ -637,24 +536,6 @@ export function PlanningTaskCreateForm({
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label>{t("scope")}</Label>
-        <Select value={taskScope} onValueChange={setTaskScope} disabled={submitting}>
-          <SelectTrigger className="h-10">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__organization__">{t("organizationScope")}</SelectItem>
-            {scopeBranches.map((branch) => (
-              <SelectItem key={branch.id} value={branch.id}>
-                {branch.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-xs text-muted-foreground">{t("scopeHelp")}</p>
       </div>
 
       <div className="flex flex-col gap-2">
