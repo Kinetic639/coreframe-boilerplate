@@ -37,7 +37,9 @@ VALUES (
 )
 ON CONFLICT (slug) DO NOTHING;
 
--- Każda rola, która tworzy ruchy magazynowe, dostaje szybkie dodanie.
+-- Każda rola, która tworzy ruchy magazynowe, dostaje szybkie dodanie. Rola
+-- z crm.* albo crm.parties.* już je ma przez wzorzec; osobny wpis dałby
+-- kompilatorowi uprawnień ten sam slug dwa razy i przerwał przeliczenie.
 INSERT INTO public.role_permissions (role_id, permission_id, allowed)
 SELECT DISTINCT rp.role_id, qp.id, true
 FROM public.role_permissions rp
@@ -49,6 +51,14 @@ CROSS JOIN (
 WHERE rp.deleted_at IS NULL
   AND rp.allowed
   AND p.slug IN ('warehouse.*', 'warehouse.inventory.*', 'warehouse.inventory.operate')
+  AND NOT EXISTS (
+    SELECT 1
+    FROM public.role_permissions w
+    JOIN public.permissions wp ON wp.id = w.permission_id
+    WHERE w.role_id = rp.role_id
+      AND w.deleted_at IS NULL
+      AND wp.slug IN ('crm.*', 'crm.parties.*')
+  )
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 
 -- Nowy slug: posiadacze crm.* i ról magazynowych potrzebują przeliczenia.
