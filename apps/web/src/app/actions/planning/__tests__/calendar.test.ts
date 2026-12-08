@@ -10,11 +10,14 @@ import {
   PLANNING_READ,
   PLANNING_TASKS_READ,
   PLANNING_TASKS_UPDATE,
+  WAREHOUSE_PROCUREMENT_READ,
 } from "@/lib/constants/permissions";
-import { MODULE_HELPDESK } from "@/lib/constants/modules";
+import { MODULE_HELPDESK, MODULE_WAREHOUSE } from "@/lib/constants/modules";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
+  INVENTORY_COUNTS_SOURCE_ID,
   PLANNING_TASKS_SOURCE_ID,
+  PURCHASE_DELIVERIES_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
 
 const {
@@ -449,6 +452,25 @@ describe("calendar source settings actions", () => {
       PLANNING_TASKS_SOURCE_ID,
       expect.objectContaining({ color: "#a855f7", visible: true })
     );
+  });
+
+  it("updates settings of the warehouse sources for warehouse readers", async () => {
+    resetAuthorizedContext([PLANNING_READ, WAREHOUSE_PROCUREMENT_READ]);
+
+    const result = await updateCalendarSourceSettingsAction({
+      calendarKey: PURCHASE_DELIVERIES_SOURCE_ID,
+      visible: false,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockHasModuleAccess).toHaveBeenCalledWith(ORG_ID, MODULE_WAREHOUSE);
+
+    resetAuthorizedContext([PLANNING_READ]);
+    const denied = await updateCalendarSourceSettingsAction({
+      calendarKey: INVENTORY_COUNTS_SOURCE_ID,
+      visible: false,
+    });
+    expect(denied.success).toBe(false);
   });
 
   it("rejects settings for inaccessible ticket calendars", async () => {

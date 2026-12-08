@@ -70,7 +70,7 @@ const calendarKeySchema = z
   .min(1)
   .max(220)
   .regex(
-    /^(source:(planning_tasks|helpdesk_tickets|kanban-board:[0-9a-fA-F-]{36})|native:[0-9a-fA-F-]{36})$/
+    /^(source:(planning_tasks|helpdesk_tickets|purchase_deliveries|inventory_counts|kanban-board:[0-9a-fA-F-]{36})|native:[0-9a-fA-F-]{36})$/
   );
 
 const colorSchema = z
