@@ -23,8 +23,13 @@ import {
   type CrmSupplierOption,
   type CrmPartyDetail,
   type CrmPartyListRow,
+  type CrmPartyDuplicate,
   type CrmPartyUsage,
 } from "@/server/services/crm-parties.service";
+import {
+  CrmRegistryService,
+  type RegistryLookupResult,
+} from "@/server/services/crm-registry.service";
 import {
   CrmContactsService,
   type CrmContactDetail,
@@ -33,6 +38,12 @@ import {
 import {
   createCrmContactSchema,
   createCrmPartyAddressSchema,
+  createCrmPartyBankAccountSchema,
+  crmRegistryLookupSchema,
+  deleteCrmPartyBankAccountSchema,
+  findCrmPartyDuplicatesSchema,
+  mergeCrmPartiesSchema,
+  updateCrmPartyBankAccountSchema,
   createCrmPartyContactSchema,
   createCrmPartySchema,
   crmMemberSearchSchema,
@@ -46,6 +57,12 @@ import {
   updateCrmPartySchema,
   type CreateCrmContactInput,
   type CreateCrmPartyAddressInput,
+  type CreateCrmPartyBankAccountInput,
+  type CrmRegistryLookupInput,
+  type DeleteCrmPartyBankAccountInput,
+  type FindCrmPartyDuplicatesInput,
+  type MergeCrmPartiesInput,
+  type UpdateCrmPartyBankAccountInput,
   type CreateCrmPartyContactInput,
   type CreateCrmPartyInput,
   type CrmMemberSearchInput,
@@ -166,6 +183,14 @@ function validationError(error: { issues?: Array<{ message: string }>; message: 
   return error.issues?.[0]?.message ?? error.message;
 }
 
+/** A refused input; crm_* codes (e.g. a NIP with a wrong check digit) get a message. */
+function invalidInput(error: {
+  issues?: Array<{ message: string }>;
+  message: string;
+}): Promise<ActionResult<never>> {
+  return friendlyCrmResult({ success: false as const, error: validationError(error) });
+}
+
 function mapError(error: unknown): ActionResult<never> {
   const mapped = mapEntitlementError(error);
   if (mapped) return { success: false, error: mapped.message };
@@ -241,7 +266,7 @@ export async function searchCrmContractorsForLookupAction(
       return permissionDenied();
 
     const parsed = contractorLookupSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
 
     const result = await CrmPartiesService.searchContractors(ctx.supabase, ctx.orgId, parsed.data);
     if ("error" in result) return { success: false, error: result.error };
@@ -290,7 +315,7 @@ export async function createCrmPartyAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_CREATE))
       return permissionDenied();
     const parsed = createCrmPartySchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.create(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
@@ -316,7 +341,7 @@ export async function updateCrmPartyAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = updateCrmPartySchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.update(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
@@ -351,7 +376,7 @@ export async function archiveCrmPartyAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_DELETE))
       return permissionDenied();
     const parsed = partyIdSchema.safeParse(partyId);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.archive(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
@@ -377,7 +402,7 @@ export async function restoreCrmPartyAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_DELETE))
       return permissionDenied();
     const parsed = partyIdSchema.safeParse(partyId);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.restore(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
@@ -404,7 +429,7 @@ export async function getCrmPartyUsageAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_READ))
       return permissionDenied();
     const parsed = partyIdSchema.safeParse(partyId);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return CrmPartiesService.getUsage(ctx.supabase, ctx.orgId, parsed.data);
   } catch (error) {
     return mapError(error);
@@ -507,7 +532,7 @@ export async function linkCrmPartyContactAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = linkCrmPartyContactSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.linkContact(ctx.supabase, ctx.orgId, parsed.data),
@@ -539,7 +564,7 @@ export async function unlinkCrmPartyContactAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = unlinkCrmPartyContactSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     const linkedContactId = await linkedContactOf(ctx, parsed.data.link_id);
     const linkedContactName = linkedContactId ? await contactName(ctx, linkedContactId) : "";
     return friendlyCrmResult(
@@ -571,7 +596,7 @@ export async function addCrmPartyAddressAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = createCrmPartyAddressSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(CrmPartiesService.addAddress(ctx.supabase, ctx.orgId, parsed.data), ({ data }) =>
         crmActivity(
@@ -598,7 +623,7 @@ export async function deleteCrmPartyAddressAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = deleteCrmPartyAddressSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.deleteAddress(ctx.supabase, ctx.orgId, parsed.data),
@@ -624,7 +649,7 @@ export async function updateCrmPartyAddressAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = updateCrmPartyAddressSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.updateAddress(ctx.supabase, ctx.orgId, parsed.data),
@@ -652,7 +677,7 @@ export async function updateCrmPartyContactLinkAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = updateCrmPartyContactLinkSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmPartiesService.updateContactLink(ctx.supabase, ctx.orgId, parsed.data),
@@ -689,7 +714,7 @@ export async function createCrmPartyContactAction(
     )
       return permissionDenied();
     const parsed = createCrmPartyContactSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
 
     const result = await friendlyCrmResult(
       withActivity(
@@ -725,7 +750,7 @@ export async function linkCrmPartyMemberAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
       return permissionDenied();
     const parsed = linkCrmPartyMemberSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
 
     const result = await friendlyCrmResult(
       withActivity(
@@ -762,7 +787,7 @@ export async function searchCrmOrgMembersAction(
     )
       return permissionDenied();
     const parsed = crmMemberSearchSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return CrmPartiesService.searchOrgMembers(
       ctx.supabase,
       ctx.orgId,
@@ -802,8 +827,152 @@ async function contactAfterLinkChange(contactId: string): Promise<ActionResult<C
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_READ))
       return permissionDenied();
     const parsed = partyIdSchema.safeParse(contactId);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return CrmContactsService.getDetail(ctx.supabase, ctx.orgId, parsed.data);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/**
+ * Company data by NIP (VAT white list) or EU VAT number (VIES), to fill the
+ * counterparty form. Cached for a day; the white list allows ~100 a day.
+ */
+export async function lookupCrmRegistryAction(
+  input: CrmRegistryLookupInput
+): Promise<ActionResult<RegistryLookupResult>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    const snapshot = ctx.context.user.permissionSnapshot;
+    if (
+      !checkPermission(snapshot, CRM_PARTIES_CREATE) &&
+      !checkPermission(snapshot, CRM_PARTIES_UPDATE)
+    )
+      return permissionDenied();
+    const parsed = crmRegistryLookupSchema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    return friendlyCrmResult(
+      CrmRegistryService.lookup(ctx.supabase, ctx.orgId, parsed.data.tax_id)
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Counterparties with the same NIP or a very similar name, before saving. */
+export async function findCrmPartyDuplicatesAction(
+  input: FindCrmPartyDuplicatesInput
+): Promise<ActionResult<CrmPartyDuplicate[]>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_READ))
+      return permissionDenied();
+    const parsed = findCrmPartyDuplicatesSchema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    return CrmPartiesService.findDuplicates(ctx.supabase, ctx.orgId, parsed.data);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/**
+ * Merges a duplicate into another counterparty. Needs both editing and
+ * archiving rights: the duplicate ends up archived.
+ */
+export async function mergeCrmPartiesAction(
+  input: MergeCrmPartiesInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    const snapshot = ctx.context.user.permissionSnapshot;
+    if (
+      !checkPermission(snapshot, CRM_PARTIES_UPDATE) ||
+      !checkPermission(snapshot, CRM_PARTIES_DELETE)
+    )
+      return permissionDenied();
+    const parsed = mergeCrmPartiesSchema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    const sourceName = await displayName(ctx, "crm_parties", parsed.data.source_id);
+    return friendlyCrmResult(
+      withActivity(CrmPartiesService.merge(ctx.supabase, ctx.orgId, parsed.data), ({ data }) =>
+        crmActivity(
+          ctx,
+          "crm.party.merged",
+          { type: "crm_party", id: data.id, name: data.display_name },
+          { merged_party_id: parsed.data.source_id, merged_party_name: sourceName }
+        )
+      )
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+async function saveBankAccount(
+  input: CreateCrmPartyBankAccountInput | UpdateCrmPartyBankAccountInput,
+  schema: typeof createCrmPartyBankAccountSchema | typeof updateCrmPartyBankAccountSchema
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
+      return permissionDenied();
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    return friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.saveBankAccount(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) =>
+          crmActivity(
+            ctx,
+            "crm.party.updated",
+            { type: "crm_party", id: data.id, name: data.display_name },
+            { updated_fields: ["bank_accounts"] }
+          )
+      )
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+export async function addCrmPartyBankAccountAction(
+  input: CreateCrmPartyBankAccountInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  return saveBankAccount(input, createCrmPartyBankAccountSchema);
+}
+
+export async function updateCrmPartyBankAccountAction(
+  input: UpdateCrmPartyBankAccountInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  return saveBankAccount(input, updateCrmPartyBankAccountSchema);
+}
+
+export async function deleteCrmPartyBankAccountAction(
+  input: DeleteCrmPartyBankAccountInput
+): Promise<ActionResult<CrmPartyDetail>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_UPDATE))
+      return permissionDenied();
+    const parsed = deleteCrmPartyBankAccountSchema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    return friendlyCrmResult(
+      withActivity(
+        CrmPartiesService.deleteBankAccount(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) =>
+          crmActivity(
+            ctx,
+            "crm.party.updated",
+            { type: "crm_party", id: data.id, name: data.display_name },
+            { updated_fields: ["bank_accounts"] }
+          )
+      )
+    );
   } catch (error) {
     return mapError(error);
   }
@@ -848,7 +1017,7 @@ export async function createCrmContactAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_CREATE))
       return permissionDenied();
     const parsed = createCrmContactSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmContactsService.create(
@@ -883,7 +1052,7 @@ export async function updateCrmContactAction(
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_UPDATE))
       return permissionDenied();
     const parsed = updateCrmContactSchema.safeParse(input);
-    if (!parsed.success) return { success: false, error: validationError(parsed.error) };
+    if (!parsed.success) return invalidInput(parsed.error);
     return friendlyCrmResult(
       withActivity(
         CrmContactsService.update(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeBankAccount, normalizeTaxId, taxIdProblem } from "@/lib/crm/tax-id";
 
 export const crmPartyKindSchema = z.enum(["organization", "individual"]);
 export const crmPartyStatusSchema = z.enum(["active", "inactive", "archived"]);
@@ -77,11 +78,48 @@ export const crmPartyContactEntrySchema = z.union([
   z.object({ contact: crmNewPartyContactSchema, ...linkFields }),
 ]);
 
+/** A NIP with a wrong check digit is refused; other ids are kept as typed. */
+const taxIdField = optionalTrimmed.superRefine((value, ctx) => {
+  if (value && taxIdProblem(value)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "crm_invalid_tax_id" });
+  }
+});
+
+const countryCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/);
+const currencyCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{3}$/);
+
+const tagsField = z
+  .array(z.string().trim().min(1).max(40))
+  .max(30)
+  .transform((tags) => Array.from(new Set(tags)));
+
+const bankAccountFieldsSchema = z.object({
+  account_number: z
+    .string()
+    .trim()
+    .transform((value) => normalizeBankAccount(value) ?? "")
+    .refine((value) => /^[A-Z0-9]{8,34}$/.test(value), { message: "crm_invalid" }),
+  bank_name: optionalTrimmed,
+  currency: currencyCode.nullable().optional(),
+  is_default: z.boolean().default(false),
+  notes: optionalTrimmed,
+  /** Set when the number came from (or was checked on) the VAT white list. */
+  whitelist_verified_at: z.string().datetime().nullable().optional(),
+});
+
 export const createCrmPartySchema = z.object({
   party_kind: crmPartyKindSchema.default("organization"),
   display_name: z.string().trim().min(1).max(300),
   legal_name: optionalTrimmed,
-  tax_id: optionalTrimmed,
+  tax_id: taxIdField,
   vat_id: optionalTrimmed,
   regon: optionalTrimmed,
   krs: optionalTrimmed,
@@ -92,13 +130,18 @@ export const createCrmPartySchema = z.object({
   status: crmPartyStatusSchema.default("active"),
   notes: optionalTrimmed,
   account_manager_user_id: z.string().uuid().nullable().optional(),
+  country_code: countryCode.optional(),
+  default_payment_days: z.number().int().min(0).max(365).nullable().optional(),
+  default_currency: currencyCode.nullable().optional(),
+  tags: tagsField.optional(),
   roles: z.array(crmPartyRoleSchema).min(1).default(["client"]),
   addresses: z.array(crmPartyAddressFieldsSchema).max(20).default([]),
   contacts: z.array(crmPartyContactEntrySchema).max(50).default([]),
+  bank_accounts: z.array(bankAccountFieldsSchema).max(20).default([]),
 });
 
 export const updateCrmPartySchema = createCrmPartySchema
-  .omit({ roles: true, addresses: true, contacts: true })
+  .omit({ roles: true, addresses: true, contacts: true, bank_accounts: true })
   .partial()
   .extend({
     id: z.string().uuid(),
@@ -166,6 +209,40 @@ export const linkCrmPartyMemberSchema = z.object({
   ...linkFields,
 });
 
+export const createCrmPartyBankAccountSchema = bankAccountFieldsSchema.extend({
+  party_id: z.string().uuid(),
+});
+
+export const updateCrmPartyBankAccountSchema = createCrmPartyBankAccountSchema.extend({
+  bank_account_id: z.string().uuid(),
+});
+
+export const deleteCrmPartyBankAccountSchema = z.object({
+  party_id: z.string().uuid(),
+  bank_account_id: z.string().uuid(),
+});
+
+export const findCrmPartyDuplicatesSchema = z
+  .object({
+    tax_id: z.string().trim().max(40).nullable().optional(),
+    name: z.string().trim().max(300).nullable().optional(),
+    exclude_id: z.string().uuid().nullable().optional(),
+  })
+  .refine((value) => Boolean(normalizeTaxId(value.tax_id) || value.name), {
+    message: "crm_invalid",
+  });
+
+export const mergeCrmPartiesSchema = z
+  .object({
+    target_id: z.string().uuid(),
+    source_id: z.string().uuid(),
+  })
+  .refine((value) => value.target_id !== value.source_id, { message: "crm_merge_invalid" });
+
+export const crmRegistryLookupSchema = z.object({
+  tax_id: z.string().trim().min(2).max(40),
+});
+
 export const crmMemberSearchSchema = z.object({
   query: z.string().trim().max(100).nullable().optional(),
   limit: z.number().int().min(1).max(50).optional(),
@@ -206,6 +283,12 @@ export type UpdateCrmPartyAddressInput = z.infer<typeof updateCrmPartyAddressSch
 export type UpdateCrmPartyContactLinkInput = z.infer<typeof updateCrmPartyContactLinkSchema>;
 export type CreateCrmPartyContactInput = z.infer<typeof createCrmPartyContactSchema>;
 export type LinkCrmPartyMemberInput = z.infer<typeof linkCrmPartyMemberSchema>;
+export type CreateCrmPartyBankAccountInput = z.infer<typeof createCrmPartyBankAccountSchema>;
+export type UpdateCrmPartyBankAccountInput = z.infer<typeof updateCrmPartyBankAccountSchema>;
+export type DeleteCrmPartyBankAccountInput = z.infer<typeof deleteCrmPartyBankAccountSchema>;
+export type FindCrmPartyDuplicatesInput = z.infer<typeof findCrmPartyDuplicatesSchema>;
+export type MergeCrmPartiesInput = z.infer<typeof mergeCrmPartiesSchema>;
+export type CrmRegistryLookupInput = z.infer<typeof crmRegistryLookupSchema>;
 export type CrmMemberSearchInput = z.infer<typeof crmMemberSearchSchema>;
 export type DeleteCrmPartyAddressInput = z.infer<typeof deleteCrmPartyAddressSchema>;
 export type CreateWarehouseItemSupplierInput = z.infer<typeof createWarehouseItemSupplierSchema>;

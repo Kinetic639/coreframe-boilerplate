@@ -2308,6 +2308,17 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
     description: "A contractor was restored from the archive",
     metadataSchema: named,
   }),
+  "crm.party.merged": activity({
+    actionKey: "crm.party.merged",
+    moduleSlug: "crm",
+    category: "DATA",
+    intent: "UPDATE",
+    description: "A duplicate contractor was merged into another",
+    metadataSchema: named.extend({
+      merged_party_name: z.string(),
+      merged_party_id: z.string().uuid().optional(),
+    }),
+  }),
   "crm.party.contact_updated": activity({
     actionKey: "crm.party.contact_updated",
     moduleSlug: "crm",
