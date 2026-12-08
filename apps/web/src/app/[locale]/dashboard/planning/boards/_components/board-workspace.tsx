@@ -25,6 +25,12 @@ import { BoardCard } from "./board-card";
 import { boardBackground } from "./board-colors";
 import { InboxColorPicker } from "./board-color-picker";
 import "./board-on-color.css";
+import { usePermissions } from "@/hooks/v2/use-permissions";
+import { PLANNING_TASKS_CREATE } from "@/lib/constants/permissions";
+import {
+  TaskCreateLauncher,
+  type TaskCreateRequest,
+} from "@/components/planning/task-create-launcher";
 import {
   AddCardButton,
   AddCardComposer,
@@ -280,6 +286,18 @@ export function BoardWorkspace({
     : undefined;
 
   const closeComposer = useCallback(() => setComposer(null), []);
+  /** The full task form, opened from a column's quick add with its title. */
+  const [fullTaskRequest, setFullTaskRequest] = useState<TaskCreateRequest | null>(null);
+  const closeFullTask = useCallback(() => setFullTaskRequest(null), []);
+  const { can } = usePermissions();
+  const canCreateTasks = can(PLANNING_TASKS_CREATE);
+  const openFullTask = useCallback(
+    (columnId: string, title: string) => {
+      setComposer(null);
+      setFullTaskRequest({ placement: "board", boardId, columnId, title });
+    },
+    [boardId]
+  );
 
   const handleOpenCard = useCallback(
     (card: KanbanBoardCard) => onOpenCardChange(card.task_number),
@@ -592,6 +610,7 @@ export function BoardWorkspace({
               atTop
               actions={actions}
               onClose={closeComposer}
+              onMoreOptions={canCreateTasks ? (title) => openFullTask(column.id, title) : undefined}
             />
           ) : null
         }
@@ -603,6 +622,7 @@ export function BoardWorkspace({
               columnId={column.id}
               actions={actions}
               onClose={closeComposer}
+              onMoreOptions={canCreateTasks ? (title) => openFullTask(column.id, title) : undefined}
             />
           ) : (
             <AddCardButton onClick={() => setComposer({ columnId: column.id, atTop: false })} />
@@ -637,6 +657,12 @@ export function BoardWorkspace({
             cardFields={card.is_inbox ? undefined : cardFields}
           />
         )}
+      />
+
+      <TaskCreateLauncher
+        request={fullTaskRequest}
+        onClose={closeFullTask}
+        onCreated={() => actions.refresh()}
       />
 
       <TaskEditorDialog

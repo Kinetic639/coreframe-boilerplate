@@ -88,6 +88,10 @@ interface PlanningTaskCreateFormProps {
   /** The assignee to start with (a user id, or null for nobody); overrides defaultAssignToMe. */
   initialAssignee?: string | null;
   initialPriority?: TaskPriority;
+  /** Where the task starts: the list, the inbox, or a board (with its column). */
+  initialPlacement?: Placement;
+  initialBoardId?: string | null;
+  initialColumnId?: string | null;
   initialQrCodeId?: string;
   initialToken?: string;
   initialLabel?: string | null;
@@ -103,7 +107,7 @@ interface PlanningTaskCreateFormProps {
 const UNASSIGNED = "__unassigned__";
 
 /** Where a new task goes: only the task list, the author's board inbox, or a board column. */
-type Placement = "list" | "inbox" | "board";
+export type Placement = "list" | "inbox" | "board";
 
 /** Outlined buttons in the theme's colours, as in the task editor. */
 const OUTLINE_BUTTON =
@@ -162,6 +166,9 @@ export function PlanningTaskCreateForm({
   initialTitle,
   initialAssignee,
   initialPriority,
+  initialPlacement,
+  initialBoardId,
+  initialColumnId,
   initialQrCodeId,
   initialToken,
   initialLabel,
@@ -195,9 +202,9 @@ export function PlanningTaskCreateForm({
   const staged = useStagedAttachmentUploads(orgId);
   const [waitingForFiles, setWaitingForFiles] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [placement, setPlacement] = useState<Placement>("list");
-  const [boardId, setBoardId] = useState<string | null>(null);
-  const [columnId, setColumnId] = useState<string | null>(null);
+  const [placement, setPlacement] = useState<Placement>(initialPlacement ?? "list");
+  const [boardId, setBoardId] = useState<string | null>(initialBoardId ?? null);
+  const [columnId, setColumnId] = useState<string | null>(initialColumnId ?? null);
   const [placementError, setPlacementError] = useState<string | null>(null);
   const tPlanning = useTranslations("modules.planning");
   const boards = useCopyTargetBoards(orgId ?? "", placement === "board" && Boolean(orgId));
@@ -241,9 +248,9 @@ export function PlanningTaskCreateForm({
     setTitleError(null);
     staged.reset();
     setFileError(null);
-    setPlacement("list");
-    setBoardId(null);
-    setColumnId(null);
+    setPlacement(initialPlacement ?? "list");
+    setBoardId(initialBoardId ?? null);
+    setColumnId(initialColumnId ?? null);
     setPlacementError(null);
   }
 

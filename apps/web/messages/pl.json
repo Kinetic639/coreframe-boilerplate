@@ -5658,6 +5658,7 @@
         "list": {
           "addCard": "Dodaj kartę",
           "addCardSubmit": "Dodaj kartę",
+          "moreOptions": "Więcej opcji",
           "addCardTop": "Dodaj kartę na górze",
           "archiveAllCards": "Zarchiwizuj wszystkie karty ({count})",
           "noColor": "Bez koloru",
@@ -6670,55 +6671,6 @@
           "taskDescription": "Utwórz szybkie zadanie planowania.",
           "kanbanCard": "Karta Kanban",
           "kanbanCardDescription": "Dodaj kartę do wybranej tablicy."
-        },
-        "taskDialog": {
-          "title": "Utwórz zadanie",
-          "created": "Zadanie utworzone.",
-          "cancel": "Anuluj",
-          "submit": "Utwórz zadanie",
-          "fields": {
-            "title": "Tytuł",
-            "description": "Opis",
-            "priority": "Priorytet",
-            "due": "Termin",
-            "assignee": "Przypisz do"
-          },
-          "placeholders": {
-            "title": "Krótkie podsumowanie zadania",
-            "description": "Opcjonalny kontekst..."
-          },
-          "assignees": {
-            "me": "Do mnie",
-            "nobody": "Nikt"
-          },
-          "priorities": {
-            "low": "Niski",
-            "normal": "Normalny",
-            "high": "Wysoki",
-            "urgent": "Pilny"
-          }
-        },
-        "kanbanDialog": {
-          "title": "Utwórz kartę Kanban",
-          "created": "Karta Kanban utworzona.",
-          "cancel": "Anuluj",
-          "submit": "Utwórz kartę",
-          "loadingBoards": "Ładowanie tablic...",
-          "loadingColumns": "Ładowanie kolumn...",
-          "emptyBoards": "Najpierw utwórz tablicę Kanban, aby dodawać karty.",
-          "fields": {
-            "board": "Tablica",
-            "column": "Kolumna",
-            "title": "Tytuł",
-            "description": "Opis",
-            "due": "Termin"
-          },
-          "placeholders": {
-            "board": "Wybierz tablicę",
-            "column": "Wybierz kolumnę",
-            "title": "Tytuł karty",
-            "description": "Opcjonalny kontekst karty..."
-          }
         }
       },
       "userMenu": {

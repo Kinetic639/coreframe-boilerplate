@@ -488,6 +488,8 @@ export function useBoardActions(orgId: string, boardId: string | null) {
   // don't re-render when the board does.
   return useMemo(
     () => ({
+      /** Reloads the board and inbox (a card made somewhere else, e.g. the full task form). */
+      refresh: refreshWhenIdle,
       moveCardTo,
       setColumnsOrder,
       createCard,
@@ -507,6 +509,7 @@ export function useBoardActions(orgId: string, boardId: string | null) {
       copyColumn,
     }),
     [
+      refreshWhenIdle,
       moveCardTo,
       setColumnsOrder,
       createCard,
