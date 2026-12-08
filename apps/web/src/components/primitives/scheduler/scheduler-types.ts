@@ -64,6 +64,14 @@ export type SchedulerTimezone =
   | "Europe/Berlin"
   | "America/New_York";
 
+/** The organization's working time: weekdays (0 = Sunday, as Date.getDay) and hours. */
+export interface WorkingHours {
+  days: number[];
+  /** Minutes from midnight. */
+  startMinutes: number;
+  endMinutes: number;
+}
+
 export interface SchedulerSettings {
   showWeekends: boolean;
   showBackgroundEvents: boolean;
@@ -98,7 +106,8 @@ export interface CalendarSource {
     | "kanban_board"
     | "native_calendar"
     | "purchase_deliveries"
-    | "inventory_counts";
+    | "inventory_counts"
+    | "invitations";
   sourceId?: string;
   boardId?: string;
 }

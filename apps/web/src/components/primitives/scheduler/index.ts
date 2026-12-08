@@ -11,4 +11,5 @@ export type {
   EventCategory,
   SchedulerSettings,
   UnscheduledTask,
+  WorkingHours,
 } from "./scheduler-types";

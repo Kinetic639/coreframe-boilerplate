@@ -19,6 +19,7 @@ import {
   CalendarView,
   SchedulerSettings,
   CalendarSource,
+  WorkingHours,
 } from "./scheduler-types";
 import { INITIAL_SETTINGS } from "./scheduler-defaults";
 import { shortcutForKey } from "./scheduler-shortcuts";
@@ -151,6 +152,8 @@ export interface SchedulerWorkspaceProps {
    * when this is given.
    */
   renderTeamView?: (context: SchedulerTeamViewContext) => React.ReactNode;
+  /** The organization's working hours; the time outside them is shaded. */
+  workingHours?: WorkingHours;
   /** The visible days changed; `date` is the date the view is anchored on. */
   onVisibleRangeChange?: (range: {
     start: Date;
@@ -199,6 +202,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
   onVisibleRangeChange,
   toolbarActions,
   renderTeamView,
+  workingHours,
 }) => {
   const today = useToday();
   const mergedInitialSettings = useMemo<SchedulerSettings>(
@@ -710,6 +714,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
           {activeView === "week" && (
             <SchedulerWeekView
+              workingHours={workingHours}
               currentDate={currentDate}
               events={activeEvents}
               backgroundEvents={localizedBackgroundEvents}
@@ -732,6 +737,7 @@ export const SchedulerWorkspace: React.FC<SchedulerWorkspaceProps> = ({
 
           {activeView === "day" && (
             <SchedulerDayView
+              workingHours={workingHours}
               currentDate={currentDate}
               events={activeEvents}
               backgroundEvents={localizedBackgroundEvents}

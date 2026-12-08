@@ -59,6 +59,7 @@ import { useUiStoreV2 } from "@/lib/stores/v2/ui-store";
 import {
   HELPDESK_TICKETS_SOURCE_ID,
   INVENTORY_COUNTS_SOURCE_ID,
+  INVITATIONS_SOURCE_ID,
   PURCHASE_DELIVERIES_SOURCE_ID,
   KANBAN_CALENDAR_KEY_PREFIX,
   PLANNING_TASKS_SOURCE_ID,
@@ -90,6 +91,13 @@ import {
   writeCalendarUiPrefs,
 } from "../_lib/calendar-state";
 import { CalendarSearch } from "./calendar-search";
+import { CalendarAttendeesField, memberDisplayName } from "./calendar-attendees-field";
+import {
+  DEFAULT_WORKING_HOURS,
+  dailyWorkingHours,
+  workingHoursToMinutes,
+  type PlanningWorkingHours,
+} from "@/lib/planning/working-hours";
 import { formatConflictTime } from "../_lib/resource-conflicts";
 import { RESOURCE_CONFLICT_ERROR, type ResourceConflict } from "@/lib/types/planning-resources";
 import { CalendarSkeleton } from "./calendar-skeleton";
@@ -154,6 +162,8 @@ interface PlanningCalendarClientProps {
   canSeeTeam?: boolean;
   /** planning.absences.manage: adds, changes and approves anyone's absences. */
   canManageAbsences?: boolean;
+  /** The organization's working days and hours. */
+  workingHours?: PlanningWorkingHours;
 }
 
 const CATEGORY_DOT_MAP: Record<string, string> = {
@@ -305,6 +315,8 @@ interface NativeEventDraft {
   start: Date;
   end: Date;
   resourceId: string | null;
+  /** The people taking part. */
+  attendeeIds: string[];
   /** Set after the person agreed to book a resource that is taken. */
   allowConflict?: boolean;
 }
@@ -351,6 +363,8 @@ function nativeDraftToCalendarEventDTO(
     sourceId: eventId,
     metadata: {
       calendarId: draft.calendarId,
+      resourceId: draft.resourceId,
+      attendeeIds: draft.attendeeIds,
       description: draft.description || null,
       timezone,
       optimistic,
@@ -391,6 +405,7 @@ export function PlanningCalendarClient({
   initialViewChosen,
   canSeeTeam = false,
   canManageAbsences = false,
+  workingHours = DEFAULT_WORKING_HOURS,
 }: PlanningCalendarClientProps) {
   const locale = useLocale() as "en" | "pl";
   const t = useTranslations("modules.planning");
@@ -902,6 +917,7 @@ export function PlanningCalendarClient({
             schedule,
             resourceId: draft.resourceId,
             allowConflict: draft.allowConflict,
+            attendeeIds: draft.attendeeIds,
           })
         : await createNativeCalendarEventAction({
             calendarId: draft.calendarId,
@@ -910,6 +926,7 @@ export function PlanningCalendarClient({
             schedule,
             resourceId: draft.resourceId,
             allowConflict: draft.allowConflict,
+            attendeeIds: draft.attendeeIds,
           });
 
       if (!result.success) throw actionError(result);
@@ -1055,6 +1072,8 @@ export function PlanningCalendarClient({
         return { ...source, label: labels.deliveriesSource };
       if (source.id === INVENTORY_COUNTS_SOURCE_ID)
         return { ...source, label: labels.countsSource };
+      if (source.id === INVITATIONS_SOURCE_ID)
+        return { ...source, label: labels.invitationsSource };
       return source;
     });
   }, [calendarData, labels]);
@@ -1196,6 +1215,9 @@ export function PlanningCalendarClient({
         end: event.end,
         resourceId:
           typeof event.metadata.resourceId === "string" ? event.metadata.resourceId : null,
+        attendeeIds: Array.isArray(event.metadata.attendeeIds)
+          ? event.metadata.attendeeIds.filter((id): id is string => typeof id === "string")
+          : [],
       });
       setDraftConflicts(null);
       return;
@@ -1222,6 +1244,7 @@ export function PlanningCalendarClient({
         start: date,
         end: endDate ?? (allDay ? date : new Date(date.getTime() + 60 * 60 * 1000)),
         resourceId: null,
+        attendeeIds: [],
       });
       setDraftConflicts(null);
     },
@@ -1433,6 +1456,12 @@ export function PlanningCalendarClient({
 
   const selectedIsOccurrence = Boolean(selectedEvent?.metadata?.occurrence);
   const selectedIsWarehouse = READ_ONLY_SOURCE_TYPES.has(selectedEvent?.sourceType ?? "");
+  const selectedAttendeeNames = Array.isArray(selectedEvent?.metadata?.attendeeIds)
+    ? (selectedEvent.metadata.attendeeIds as unknown[])
+        .map((id) => members.find((member) => member.user_id === id))
+        .filter((member): member is Member => Boolean(member))
+        .map(memberDisplayName)
+    : [];
   const selectedIsTask =
     (selectedEvent?.sourceType === "planning_task" ||
       selectedEvent?.sourceType === "kanban_card") &&
@@ -1485,12 +1514,15 @@ export function PlanningCalendarClient({
         canManageAbsences={canManageAbsences}
         onAddAbsence={(userId, day) => setAbsenceDraft({ mode: "new", userId, startDate: day })}
         onOpenAbsence={(absence) => setAbsenceDraft({ mode: "edit", absence })}
+        dailyCapacity={dailyWorkingHours(workingHours)}
+        workingDays={workingHours.days}
       />
     ),
-    [absences, canManageAbsences, currentUserId, members]
+    [absences, canManageAbsences, currentUserId, members, workingHours]
   );
 
   const isTeamView = navigation.view === "team";
+  const schedulerWorkingHours = useMemo(() => workingHoursToMinutes(workingHours), [workingHours]);
   const toolbarActions = useMemo(
     () => (
       <>
@@ -1566,6 +1598,7 @@ export function PlanningCalendarClient({
           initialView={schedulerInitialView}
           toolbarActions={toolbarActions}
           renderTeamView={canSeeTeam ? renderTeamView : undefined}
+          workingHours={schedulerWorkingHours}
           initialDate={dateOnlyToLocalDate(initialDate)}
           calendarSources={calendarSources}
           events={initialEvents}
@@ -1686,6 +1719,25 @@ export function PlanningCalendarClient({
                   }
                 />
               </div>
+
+              {members.length > 0 && (
+                <CalendarAttendeesField
+                  id="native-event-attendees"
+                  members={members}
+                  value={nativeEventDraft.attendeeIds}
+                  onChange={(attendeeIds) =>
+                    updateNativeEventDraft((draft) => (draft ? { ...draft, attendeeIds } : draft))
+                  }
+                  labels={{
+                    label: t("calendar.attendees.label"),
+                    none: t("calendar.attendees.none"),
+                    search: t("calendar.attendees.search"),
+                    empty: t("calendar.attendees.empty"),
+                    clear: (count) => t("calendar.attendees.clear", { count }),
+                    more: (count) => t("calendar.attendees.more", { count }),
+                  }}
+                />
+              )}
 
               {(resources.length > 0 || nativeEventDraft.resourceId) && (
                 <div className="grid gap-2">
@@ -2004,6 +2056,13 @@ export function PlanningCalendarClient({
                 {selectedIsOccurrence ? t("calendar.occurrenceNote") : t("calendar.recurringNote")}
               </div>
             ) : null}
+
+            {selectedAttendeeNames.length > 0 && (
+              <div className="text-sm">
+                <span className="text-muted-foreground">{t("calendar.attendees.label")}: </span>
+                {selectedAttendeeNames.join(", ")}
+              </div>
+            )}
 
             {typeof selectedEvent?.metadata?.resourceName === "string" && (
               <div className="text-sm">

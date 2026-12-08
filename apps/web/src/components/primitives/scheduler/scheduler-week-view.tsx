@@ -8,6 +8,7 @@ import {
   BackgroundEvent,
   UnscheduledTask,
   SchedulerLocale,
+  WorkingHours,
 } from "./scheduler-types";
 import {
   getWeekDays,
@@ -22,6 +23,7 @@ import {
   getTimedEventSegmentForDay,
   isHexColor,
   eventTitleClass,
+  offHoursRanges,
 } from "./scheduler-utils";
 
 interface SchedulerWeekViewProps {
@@ -31,6 +33,8 @@ interface SchedulerWeekViewProps {
   showWeekends: boolean;
   showBackgroundEvents: boolean;
   showCurrentTimeIndicator: boolean;
+  /** Shades the time outside these hours. */
+  workingHours?: WorkingHours;
   dayStartHour: number;
   dayEndHour: number;
   locale: SchedulerLocale;
@@ -104,6 +108,7 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
   showWeekends,
   showBackgroundEvents,
   showCurrentTimeIndicator,
+  workingHours,
   dayStartHour,
   dayEndHour,
   locale,
@@ -935,6 +940,27 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                       </div>
                     );
                   })()}
+
+                  {/* Time outside working hours (shade only; clicks pass through) */}
+                  {workingHours &&
+                    offHoursRanges(day, workingHours).map((range, index) => {
+                      const pos = calculateEventPositionInTimeGrid(
+                        { start: range.start, end: range.end } as CalendarEvent,
+                        day,
+                        dayStartHour,
+                        dayEndHour
+                      );
+                      if (pos.isFullyOutside) return null;
+                      return (
+                        <div
+                          key={`off-hours-${index}`}
+                          aria-hidden="true"
+                          data-testid="off-hours"
+                          className="bg-muted/60 pointer-events-none absolute inset-x-0 z-0"
+                          style={{ top: pos.top, height: pos.height }}
+                        />
+                      );
+                    })}
 
                   {/* Hourly hover/click cell interactive segments */}
                   <div

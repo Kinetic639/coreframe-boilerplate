@@ -38,6 +38,8 @@ import {
   PLANNING_TASKS_SOURCE_ID,
   INVENTORY_COUNTS_DEFAULT_COLOR,
   INVENTORY_COUNTS_SOURCE_ID,
+  INVITATIONS_DEFAULT_COLOR,
+  INVITATIONS_SOURCE_ID,
   PURCHASE_DELIVERIES_DEFAULT_COLOR,
   PURCHASE_DELIVERIES_SOURCE_ID,
 } from "@/lib/constants/planning-calendar";
@@ -329,6 +331,19 @@ export const PlanningCalendarService = {
       );
     });
 
+    if (canReadNative) {
+      discoveredSources.push(
+        systemSource({
+          id: INVITATIONS_SOURCE_ID,
+          label: "Invitations",
+          category: CALENDAR_SOURCE_CATEGORY_CYCLE[4 % CALENDAR_SOURCE_CATEGORY_CYCLE.length],
+          module: "calendar",
+          defaultColor: INVITATIONS_DEFAULT_COLOR,
+          sourceType: "invitations",
+        })
+      );
+    }
+
     const settingsResult = await AppCalendarService.listUserSettings(
       supabase,
       orgId,
@@ -363,6 +378,7 @@ export const PlanningCalendarService = {
       nativeEventsResult,
       deliveriesResult,
       countsResult,
+      invitedResult,
     ] = await Promise.all([
       tasksSource && shouldLoadSource(PLANNING_TASKS_SOURCE_ID)
         ? PlanningTasksService.listForCalendar(supabase, orgId, input)
@@ -391,6 +407,16 @@ export const PlanningCalendarService = {
       loadScheduled && shouldLoadSource(INVENTORY_COUNTS_SOURCE_ID)
         ? WarehouseCalendarService.listCounts(supabase, orgId, input, timeZone)
         : Promise.resolve(null),
+      // Events the viewer attends on calendars not read above (others' private ones).
+      loadScheduled && shouldLoadSource(INVITATIONS_SOURCE_ID)
+        ? AppCalendarService.listInvitedEvents(
+            supabase,
+            orgId,
+            userId,
+            requestedNativeCalendarIds,
+            input
+          )
+        : Promise.resolve(null),
     ]);
 
     if (tasksResult && !tasksResult.success) return failureOf(tasksResult);
@@ -399,6 +425,7 @@ export const PlanningCalendarService = {
     if (!nativeEventsResult.success) return failureOf(nativeEventsResult);
     if (deliveriesResult && !deliveriesResult.success) return failureOf(deliveriesResult);
     if (countsResult && !countsResult.success) return failureOf(countsResult);
+    if (invitedResult && !invitedResult.success) return failureOf(invitedResult);
 
     if (tasksResult && tasksSource) {
       hasMoreUnscheduled = hasMoreUnscheduled || tasksResult.data.hasMoreUnscheduled;
@@ -593,34 +620,48 @@ export const PlanningCalendarService = {
       }
     }
 
-    for (const row of nativeEventsResult.data) {
-      const sourceId = nativeCalendarSourceId(row.calendar_id);
-      const source = sourceById.get(sourceId);
-      if (!source) continue;
+    const nativeEvent = (
+      row: (typeof nativeEventsResult.data)[number],
+      source: PlanningCalendarSource
+    ): CalendarEventDTO => ({
+      id: `native_event:${row.id}`,
+      title: row.title,
+      dueDate: row.all_day ? (row.start_date ?? undefined) : undefined,
+      startDate: row.start_date ?? undefined,
+      endDate: row.end_date ?? undefined,
+      startAt: row.start_at ?? undefined,
+      endAt: row.end_at ?? undefined,
+      allDay: row.all_day,
+      displayMode: "scheduled",
+      color: source.color,
+      category: source.category,
+      calendarSourceId: source.id,
+      sourceModule: "calendar",
+      sourceType: "native_event",
+      sourceId: row.id,
+      metadata: {
+        calendarId: row.calendar_id,
+        resourceId: row.resource_id ?? null,
+        attendeeIds: (row.attendees ?? []).map((attendee) => attendee.user_id),
+        description: row.description,
+        timezone: row.timezone,
+      },
+    });
 
-      events.push({
-        id: `native_event:${row.id}`,
-        title: row.title,
-        dueDate: row.all_day ? (row.start_date ?? undefined) : undefined,
-        startDate: row.start_date ?? undefined,
-        endDate: row.end_date ?? undefined,
-        startAt: row.start_at ?? undefined,
-        endAt: row.end_at ?? undefined,
-        allDay: row.all_day,
-        displayMode: "scheduled",
-        color: source.color,
-        category: source.category,
-        calendarSourceId: sourceId,
-        sourceModule: "calendar",
-        sourceType: "native_event",
-        sourceId: row.id,
-        metadata: {
-          calendarId: row.calendar_id,
-          resourceId: row.resource_id ?? null,
-          description: row.description,
-          timezone: row.timezone,
-        },
-      });
+    const nativeEventIds = new Set<string>();
+    for (const row of nativeEventsResult.data) {
+      const source = sourceById.get(nativeCalendarSourceId(row.calendar_id));
+      if (!source) continue;
+      nativeEventIds.add(row.id);
+      events.push(nativeEvent(row, source));
+    }
+
+    const invitationsSource = sourceById.get(INVITATIONS_SOURCE_ID);
+    if (invitedResult?.success && invitationsSource) {
+      for (const row of invitedResult.data) {
+        if (nativeEventIds.has(row.id)) continue;
+        events.push(nativeEvent(row, invitationsSource));
+      }
     }
 
     const deliveriesSource = sourceById.get(PURCHASE_DELIVERIES_SOURCE_ID);

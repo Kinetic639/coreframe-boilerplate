@@ -123,6 +123,7 @@ export const TRACKED_TABLES = [
   "planning_resources",
   "app_calendars",
   "app_calendar_events",
+  "app_calendar_event_attendees",
   // tables without organization_id (organisation read from org_id, a parent
   // row or the role scope; 20261213090000_audit_record_changes_coverage)
   "organizations",

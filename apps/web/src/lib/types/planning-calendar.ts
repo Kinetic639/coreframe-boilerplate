@@ -16,7 +16,8 @@ export type PlanningCalendarSourceType =
   | "kanban_board"
   | "native_calendar"
   | "purchase_deliveries"
-  | "inventory_counts";
+  | "inventory_counts"
+  | "invitations";
 
 export interface PlanningCalendarSource extends CalendarSource {
   id: string;

@@ -5,6 +5,7 @@ import {
   getMonthGridDays,
   getVisibleRange,
   getWeekdayHeadings,
+  offHoursRanges,
   withTimeOfDay,
 } from "../scheduler-utils";
 
@@ -86,5 +87,25 @@ describe("helpers", () => {
     expect(formatDateRangeTitle(new Date(2026, 11, 9), "week", "pl", "Local")).toContain(
       "Tydz. 50"
     );
+  });
+});
+
+describe("offHoursRanges", () => {
+  const hours = { days: [1, 2, 3, 4, 5], startMinutes: 8 * 60, endMinutes: 16 * 60 };
+
+  it("shades before the start and after the end of a working day", () => {
+    const monday = new Date(2026, 11, 7);
+    const ranges = offHoursRanges(monday, hours);
+    expect(ranges.map((r) => [r.start.getHours(), r.end.getHours(), r.end.getDate()])).toEqual([
+      [0, 8, 7],
+      [16, 0, 8],
+    ]);
+  });
+
+  it("shades the whole of a day off", () => {
+    const sunday = new Date(2026, 11, 13);
+    const ranges = offHoursRanges(sunday, hours);
+    expect(ranges).toHaveLength(1);
+    expect(ranges[0].end.getTime() - ranges[0].start.getTime()).toBe(24 * 3600 * 1000);
   });
 });

@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parseWorkingHours, type PlanningWorkingHours } from "@/lib/planning/working-hours";
 
 export interface PlanningBadgeConfig {
   label: string;
@@ -11,6 +12,8 @@ export interface PlanningSettingsRow {
   organization_id: string;
   status_configs: Record<string, PlanningBadgeConfig>;
   priority_configs: Record<string, PlanningBadgeConfig>;
+  /** Working days and hours (the default when not set). */
+  working_hours: PlanningWorkingHours;
   created_at: string;
   updated_at: string;
 }
@@ -19,6 +22,9 @@ export interface SavePlanningSettingsInput {
   status_configs?: Record<string, PlanningBadgeConfig>;
   priority_configs?: Record<string, PlanningBadgeConfig>;
 }
+
+const SETTINGS_FIELDS =
+  "id, organization_id, status_configs, priority_configs, working_hours, created_at, updated_at";
 
 type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -30,7 +36,7 @@ export const PlanningSettingsService = {
     try {
       const { data, error } = await supabase
         .from("planning_settings")
-        .select("id, organization_id, status_configs, priority_configs, created_at, updated_at")
+        .select(SETTINGS_FIELDS)
         .eq("organization_id", orgId)
         .maybeSingle();
 
@@ -50,10 +56,30 @@ export const PlanningSettingsService = {
             string,
             PlanningBadgeConfig
           >,
+          working_hours: parseWorkingHours((data as any).working_hours),
           created_at: (data as any).created_at,
           updated_at: (data as any).updated_at,
         },
       };
+    } catch (e) {
+      return { success: false, error: e instanceof Error ? e.message : "Unexpected error" };
+    }
+  },
+
+  /** Saves only the working hours (the rest of the settings stays as it is). */
+  async saveWorkingHours(
+    supabase: SupabaseClient,
+    orgId: string,
+    hours: PlanningWorkingHours
+  ): Promise<ServiceResult<PlanningWorkingHours>> {
+    try {
+      const { data, error } = await supabase
+        .from("planning_settings")
+        .upsert({ organization_id: orgId, working_hours: hours }, { onConflict: "organization_id" })
+        .select("working_hours")
+        .single();
+      if (error) return { success: false, error: error.message };
+      return { success: true, data: parseWorkingHours((data as any).working_hours) };
     } catch (e) {
       return { success: false, error: e instanceof Error ? e.message : "Unexpected error" };
     }
@@ -75,7 +101,7 @@ export const PlanningSettingsService = {
           },
           { onConflict: "organization_id" }
         )
-        .select("id, organization_id, status_configs, priority_configs, created_at, updated_at")
+        .select(SETTINGS_FIELDS)
         .single();
 
       if (error) return { success: false, error: error.message };
@@ -93,6 +119,7 @@ export const PlanningSettingsService = {
             string,
             PlanningBadgeConfig
           >,
+          working_hours: parseWorkingHours((data as any).working_hours),
           created_at: (data as any).created_at,
           updated_at: (data as any).updated_at,
         },
