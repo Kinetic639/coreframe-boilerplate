@@ -87,7 +87,7 @@ echo "::group::Apply repo migrations not yet on production"
 # (the files are create-or-replace, so a stale entry is harmless).
 pending=(
   20261125140000_organization_and_user_time_zones.sql
-  20261224090000_crm_in_processes.sql
+  20261225090000_crm_settings_import_dashboard.sql
 )
 for name in "${pending[@]}"; do
   echo "applying $name"

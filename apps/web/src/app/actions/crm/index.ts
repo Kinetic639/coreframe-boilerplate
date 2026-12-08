@@ -17,6 +17,7 @@ import {
   CRM_PARTIES_READ,
   CRM_PARTIES_UPDATE,
   CRM_READ,
+  CRM_SETTINGS_MANAGE,
 } from "@/lib/constants/permissions";
 import {
   CrmPartiesService,
@@ -38,6 +39,10 @@ import {
 } from "@/server/services/crm-contacts.service";
 import {
   createCrmContactSchema,
+  crmImportSchema,
+  crmSettingsSchema,
+  type CrmImportInput,
+  type CrmSettingsInput,
   createCrmPartyAddressSchema,
   createCrmPartyBankAccountSchema,
   crmRegistryLookupSchema,
@@ -76,6 +81,21 @@ import {
   type UpdateCrmContactInput,
   type UpdateCrmPartyInput,
 } from "@/lib/validations/crm";
+import {
+  contactsToCsv,
+  partiesToCsv,
+  planContactImport,
+  planPartyImport,
+  type CrmImportRowError,
+} from "@/lib/crm/csv";
+import { crmErrorCode } from "@/lib/crm/errors";
+import { contactToVCard, vCardFileName } from "@/lib/crm/vcard";
+import { CrmSettingsService, type CrmSettings } from "@/server/services/crm-settings.service";
+import {
+  CrmImportExportService,
+  type CrmImportSummary,
+} from "@/server/services/crm-import-export.service";
+import { CrmDashboardService, type CrmDashboard } from "@/server/services/crm-dashboard.service";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { friendlyCrmResult } from "@/server/crm/friendly-error";
@@ -317,9 +337,13 @@ export async function createCrmPartyAction(
       return permissionDenied();
     const parsed = createCrmPartySchema.safeParse(input);
     if (!parsed.success) return invalidInput(parsed.error);
+    // Roles left out: the default roles from the CRM settings.
+    const roles = parsed.data.roles?.length
+      ? parsed.data.roles
+      : (await CrmSettingsService.getOrDefaults(ctx.supabase, ctx.orgId)).default_party_roles;
     return friendlyCrmResult(
       withActivity(
-        CrmPartiesService.create(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+        CrmPartiesService.create(ctx.supabase, ctx.orgId, ctx.userId, { ...parsed.data, roles }),
         ({ data }) =>
           crmActivity(ctx, "crm.party.created", {
             type: "crm_party",
@@ -1020,15 +1044,16 @@ export async function createCrmContactAction(
       return permissionDenied();
     const parsed = createCrmContactSchema.safeParse(input);
     if (!parsed.success) return invalidInput(parsed.error);
+    // Visibility left out: the default from the CRM settings.
+    const visibility =
+      parsed.data.visibility_scope ??
+      (await CrmSettingsService.getOrDefaults(ctx.supabase, ctx.orgId)).default_contact_visibility;
     return friendlyCrmResult(
       withActivity(
-        CrmContactsService.create(
-          ctx.supabase,
-          ctx.orgId,
-          ctx.userId,
-          ctx.activeBranchId,
-          parsed.data
-        ),
+        CrmContactsService.create(ctx.supabase, ctx.orgId, ctx.userId, ctx.activeBranchId, {
+          ...parsed.data,
+          visibility_scope: visibility,
+        }),
         ({ data }) =>
           crmActivity(
             ctx,
@@ -1179,35 +1204,288 @@ export async function getCrmContactAvatarSignedUrlAction(
   }
 }
 
+/** Counts for the CRM start page (from the dashboard query). */
 export async function getCrmOverviewAction(): Promise<
   ActionResult<{ parties: number; contacts: number }>
 > {
+  const result = await getCrmDashboardAction();
+  if (!result.success) return result;
+  return {
+    success: true,
+    data: { parties: result.data.parties, contacts: result.data.contacts },
+  };
+}
+
+/** Counts and short lists for the CRM dashboard in one query. */
+export async function getCrmDashboardAction(): Promise<ActionResult<CrmDashboard>> {
   try {
     const ctx = await getAuthedContext();
     if (!ctx) return { success: false, error: "Unauthorized" };
     if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_READ)) return permissionDenied();
-    const [parties, contacts] = await Promise.all([
-      CrmPartiesService.listForDataView(ctx.supabase, ctx.orgId, {
-        search: "",
-        sort: null,
-        page: 1,
-        pageSize: 1,
-        filters: {},
-      }),
-      CrmContactsService.listForDataView(ctx.supabase, ctx.orgId, {
-        search: "",
-        sort: null,
-        page: 1,
-        pageSize: 1,
-        filters: {},
-      }),
-    ]);
+    return friendlyCrmResult(CrmDashboardService.get(ctx.supabase, ctx.orgId));
+  } catch (error) {
+    return mapError(error);
+  }
+}
 
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export async function getCrmSettingsAction(): Promise<ActionResult<CrmSettings>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_READ)) return permissionDenied();
+    return CrmSettingsService.get(ctx.supabase, ctx.orgId);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+export async function updateCrmSettingsAction(
+  input: CrmSettingsInput
+): Promise<ActionResult<CrmSettings>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_SETTINGS_MANAGE))
+      return permissionDenied();
+    const parsed = crmSettingsSchema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    return friendlyCrmResult(
+      CrmSettingsService.save(ctx.supabase, ctx.orgId, ctx.userId, parsed.data)
+    );
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CSV export and import
+// ---------------------------------------------------------------------------
+
+export type CrmCsvFile = { filename: string; csv: string; rows: number };
+
+function csvFileName(name: string) {
+  return `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+}
+
+export async function exportCrmPartiesCsvAction(): Promise<ActionResult<CrmCsvFile>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_PARTIES_READ))
+      return permissionDenied();
+    const result = await CrmImportExportService.exportParties(ctx.supabase, ctx.orgId);
+    if ("error" in result)
+      return friendlyCrmResult({ success: false as const, error: result.error });
     return {
       success: true,
       data: {
-        parties: parties.success ? parties.data.totalCount : 0,
-        contacts: contacts.success ? contacts.data.totalCount : 0,
+        filename: csvFileName("kontrahenci"),
+        csv: partiesToCsv(result.data),
+        rows: result.data.length,
+      },
+    };
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+export async function exportCrmContactsCsvAction(): Promise<ActionResult<CrmCsvFile>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_READ))
+      return permissionDenied();
+    const result = await CrmImportExportService.exportContacts(ctx.supabase, ctx.orgId);
+    if ("error" in result)
+      return friendlyCrmResult({ success: false as const, error: result.error });
+    return {
+      success: true,
+      data: {
+        filename: csvFileName("osoby"),
+        csv: contactsToCsv(result.data),
+        rows: result.data.length,
+      },
+    };
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** What a file would import: rows ready, rows refused (with the reason) and ignored columns. */
+export type CrmImportPreview = {
+  total: number;
+  ready: number;
+  errors: CrmImportRowError[];
+  unknownColumns: string[];
+};
+
+/** The import's own result: the check of the file plus what the database did with each row. */
+export type CrmImportResult = CrmImportPreview & { summary: CrmImportSummary | null };
+
+function previewOf(plan: {
+  total: number;
+  rows: unknown[];
+  errors: CrmImportRowError[];
+  unknownColumns: string[];
+}): CrmImportPreview {
+  return {
+    total: plan.total,
+    ready: plan.rows.length,
+    errors: plan.errors,
+    unknownColumns: plan.unknownColumns,
+  };
+}
+
+/** Database messages of failed rows as CRM codes (no raw SQL to the user). */
+function withRowCodes(summary: CrmImportSummary): CrmImportSummary {
+  return {
+    ...summary,
+    results: summary.results.map((result) =>
+      result.status === "error"
+        ? { ...result, error: crmErrorCode(result.error) ?? "crm_invalid" }
+        : result
+    ),
+  };
+}
+
+async function partyImport(
+  input: CrmImportInput,
+  commit: boolean
+): Promise<ActionResult<CrmImportResult>> {
+  const ctx = await getAuthedContext();
+  if (!ctx) return { success: false, error: "Unauthorized" };
+  const snapshot = ctx.context.user.permissionSnapshot;
+  if (!checkPermission(snapshot, CRM_PARTIES_CREATE)) return permissionDenied();
+  const parsed = crmImportSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error);
+  if (parsed.data.on_duplicate === "update" && !checkPermission(snapshot, CRM_PARTIES_UPDATE))
+    return permissionDenied();
+
+  const settings = await CrmSettingsService.getOrDefaults(ctx.supabase, ctx.orgId);
+  const plan = planPartyImport(parsed.data.csv, settings.default_party_roles);
+  const preview = previewOf(plan);
+  if (!commit || plan.rows.length === 0)
+    return { success: true, data: { ...preview, summary: null } };
+
+  const result = await CrmImportExportService.importParties(
+    ctx.supabase,
+    ctx.orgId,
+    plan.rows,
+    parsed.data.on_duplicate
+  );
+  if ("error" in result) return friendlyCrmResult({ success: false as const, error: result.error });
+  return { success: true, data: { ...preview, summary: withRowCodes(result.data) } };
+}
+
+async function contactImport(
+  input: CrmImportInput,
+  commit: boolean
+): Promise<ActionResult<CrmImportResult>> {
+  const ctx = await getAuthedContext();
+  if (!ctx) return { success: false, error: "Unauthorized" };
+  const snapshot = ctx.context.user.permissionSnapshot;
+  if (!checkPermission(snapshot, CRM_CONTACTS_CREATE)) return permissionDenied();
+  const parsed = crmImportSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error);
+  if (parsed.data.on_duplicate === "update" && !checkPermission(snapshot, CRM_CONTACTS_UPDATE))
+    return permissionDenied();
+
+  const settings = await CrmSettingsService.getOrDefaults(ctx.supabase, ctx.orgId);
+  const plan = planContactImport(parsed.data.csv, {
+    defaultVisibility: settings.default_contact_visibility,
+    branchId: ctx.activeBranchId ?? null,
+    customRoles: settings.contact_roles,
+  });
+  const preview = previewOf(plan);
+  if (!commit || plan.rows.length === 0)
+    return { success: true, data: { ...preview, summary: null } };
+
+  const result = await CrmImportExportService.importContacts(
+    ctx.supabase,
+    ctx.orgId,
+    plan.rows,
+    parsed.data.on_duplicate
+  );
+  if ("error" in result) return friendlyCrmResult({ success: false as const, error: result.error });
+  return { success: true, data: { ...preview, summary: withRowCodes(result.data) } };
+}
+
+/** Checks a counterparty CSV without saving anything. */
+export async function previewCrmPartiesImportAction(
+  input: CrmImportInput
+): Promise<ActionResult<CrmImportResult>> {
+  try {
+    return await partyImport(input, false);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Imports the valid rows of a counterparty CSV; the same NIP is skipped or updated. */
+export async function importCrmPartiesAction(
+  input: CrmImportInput
+): Promise<ActionResult<CrmImportResult>> {
+  try {
+    return await partyImport(input, true);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Checks a people CSV without saving anything. */
+export async function previewCrmContactsImportAction(
+  input: CrmImportInput
+): Promise<ActionResult<CrmImportResult>> {
+  try {
+    return await contactImport(input, false);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+/** Imports the valid rows of a people CSV; the same e-mail is skipped or updated. */
+export async function importCrmContactsAction(
+  input: CrmImportInput
+): Promise<ActionResult<CrmImportResult>> {
+  try {
+    return await contactImport(input, true);
+  } catch (error) {
+    return mapError(error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// vCard
+// ---------------------------------------------------------------------------
+
+export async function getCrmContactVCardAction(
+  contactId: string
+): Promise<ActionResult<{ filename: string; vcard: string }>> {
+  try {
+    const ctx = await getAuthedContext();
+    if (!ctx) return { success: false, error: "Unauthorized" };
+    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_CONTACTS_READ))
+      return permissionDenied();
+    const parsedId = z.string().uuid().safeParse(contactId);
+    if (!parsedId.success) return invalidInput(parsedId.error);
+
+    const result = await CrmContactsService.getDetail(ctx.supabase, ctx.orgId, parsedId.data);
+    if ("error" in result)
+      return friendlyCrmResult({ success: false as const, error: result.error });
+    const contact = result.data;
+    const organization =
+      contact.parties.find((party) => party.is_primary)?.party_display_name ??
+      contact.parties[0]?.party_display_name ??
+      null;
+    return {
+      success: true,
+      data: {
+        filename: vCardFileName(contact.display_name),
+        vcard: contactToVCard({ ...contact, organization }),
       },
     };
   } catch (error) {

@@ -6157,7 +6157,12 @@
           "crm_merge_invalid": "These contractors cannot be merged: pick two different records that are not merged yet.",
           "crm_registry_limit": "Today's limit of VAT white list lookups is used up. Try tomorrow or enter the data by hand.",
           "crm_registry_unavailable": "The registry is not responding. Try again in a moment or enter the data by hand.",
-          "crm_party_archived": "A counterparty with this NIP is archived. Ask someone with CRM access to restore it."
+          "crm_party_archived": "A counterparty with this NIP is archived. Ask someone with CRM access to restore it.",
+          "crm_unknown_contact_role": "This person role is not in the CRM settings. Add it there or pick another one.",
+          "crm_import_too_large": "The file is too large: import at most 2000 rows at a time.",
+          "crm_import_unknown_role": "Unknown counterparty role. Use e.g. supplier, client, payer.",
+          "crm_import_missing_name_column": "The file has no name column.",
+          "crm_import_no_branch": "Branch visibility needs an active branch."
         }
       },
       "directory": {
