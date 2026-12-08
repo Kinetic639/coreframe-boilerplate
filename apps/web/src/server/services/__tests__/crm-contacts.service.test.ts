@@ -71,6 +71,10 @@ function createChain(table: string, operations: Operation[]) {
       operations.push({ table, action: "or", args });
       return chain;
     },
+    ilike(...args: unknown[]) {
+      operations.push({ table, action: "ilike", args });
+      return chain;
+    },
     order(...args: unknown[]) {
       operations.push({ table, action: "order", args });
       return chain;
@@ -130,6 +134,11 @@ describe("CrmContactsService", () => {
       table: "crm_contacts",
       action: "is",
       args: ["deleted_at", null],
+    });
+    expect(supabase.operations).toContainEqual({
+      table: "crm_contacts",
+      action: "ilike",
+      args: ["search_text", "%Jan%"],
     });
   });
 

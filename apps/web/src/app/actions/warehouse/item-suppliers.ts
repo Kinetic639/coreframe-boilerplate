@@ -20,6 +20,7 @@ import {
 } from "@/server/services/warehouse-item-suppliers.service";
 import { CrmPartiesService, type CrmSupplierOption } from "@/server/services/crm-parties.service";
 import { getAuthUser } from "@/server/auth/get-auth-user";
+import { friendlyCrmResult } from "@/server/crm/friendly-error";
 import { withActivity } from "@/server/audit/record-activity";
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
@@ -111,16 +112,18 @@ export async function createWarehouseItemSupplierAction(
       };
     }
 
-    return withActivity(
-      WarehouseItemSuppliersService.create(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
-      ({ data }) => {
-        const row = data.find((r) => r.party_id === parsed.data.party_id);
-        return supplierActivity(ctx, "warehouse.inventory.product.supplier_added", {
-          id: row?.id ?? parsed.data.item_id,
-          item_id: parsed.data.item_id,
-          supplier_name: row?.supplier_name ?? "",
-        });
-      }
+    return friendlyCrmResult(
+      withActivity(
+        WarehouseItemSuppliersService.create(ctx.supabase, ctx.orgId, ctx.userId, parsed.data),
+        ({ data }) => {
+          const row = data.find((r) => r.party_id === parsed.data.party_id);
+          return supplierActivity(ctx, "warehouse.inventory.product.supplier_added", {
+            id: row?.id ?? parsed.data.item_id,
+            item_id: parsed.data.item_id,
+            supplier_name: row?.supplier_name ?? "",
+          });
+        }
+      )
     );
   } catch {
     return { success: false, error: "Unexpected error" };
@@ -149,16 +152,18 @@ export async function updateWarehouseItemSupplierAction(
       };
     }
 
-    return withActivity(
-      WarehouseItemSuppliersService.update(ctx.supabase, ctx.orgId, parsed.data),
-      ({ data }) => {
-        const row = data.find((r) => r.id === parsed.data.id);
-        return supplierActivity(ctx, "warehouse.inventory.product.supplier_updated", {
-          id: parsed.data.id,
-          item_id: parsed.data.item_id,
-          supplier_name: row?.supplier_name ?? "",
-        });
-      }
+    return friendlyCrmResult(
+      withActivity(
+        WarehouseItemSuppliersService.update(ctx.supabase, ctx.orgId, parsed.data),
+        ({ data }) => {
+          const row = data.find((r) => r.id === parsed.data.id);
+          return supplierActivity(ctx, "warehouse.inventory.product.supplier_updated", {
+            id: parsed.data.id,
+            item_id: parsed.data.item_id,
+            supplier_name: row?.supplier_name ?? "",
+          });
+        }
+      )
     );
   } catch {
     return { success: false, error: "Unexpected error" };
@@ -187,9 +192,8 @@ export async function deleteWarehouseItemSupplierAction(id: string): Promise<Act
         () => null
       );
     const party = Array.isArray(before?.crm_parties) ? before?.crm_parties[0] : before?.crm_parties;
-    return withActivity(
-      WarehouseItemSuppliersService.softDelete(ctx.supabase, ctx.orgId, id),
-      () =>
+    return friendlyCrmResult(
+      withActivity(WarehouseItemSuppliersService.softDelete(ctx.supabase, ctx.orgId, id), () =>
         before
           ? supplierActivity(ctx, "warehouse.inventory.product.supplier_removed", {
               id,
@@ -197,6 +201,7 @@ export async function deleteWarehouseItemSupplierAction(id: string): Promise<Act
               supplier_name: party?.display_name ?? "",
             })
           : null
+      )
     );
   } catch {
     return { success: false, error: "Unexpected error" };

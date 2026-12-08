@@ -82,30 +82,21 @@ export const WarehouseItemSuppliersService = {
   async create(
     supabase: SupabaseClient,
     orgId: string,
-    userId: string,
+    _userId: string,
     input: CreateWarehouseItemSupplierInput
   ): Promise<ServiceResult<WarehouseItemSupplierRow[]>> {
-    if (input.is_primary) {
-      const clearPrimary = await supabase
-        .from("warehouse_item_suppliers")
-        .update({ is_primary: false })
-        .eq("organization_id", orgId)
-        .eq("item_id", input.item_id)
-        .is("deleted_at", null);
-      if (clearPrimary.error) return { success: false, error: clearPrimary.error.message };
-    }
-
-    const { error } = await supabase.from("warehouse_item_suppliers").insert({
-      organization_id: orgId,
-      item_id: input.item_id,
-      party_id: input.party_id,
-      is_primary: input.is_primary,
-      supplier_sku: input.supplier_sku ?? null,
-      lead_time_days: input.lead_time_days ?? null,
-      minimum_order_quantity: input.minimum_order_quantity ?? null,
-      purchase_price: input.purchase_price ?? null,
-      currency_code: input.currency_code ?? null,
-      created_by: userId,
+    // One transaction: a new primary supplier replaces the previous one only
+    // when the link is actually saved. A removed supplier can be added again.
+    const { error } = await supabase.rpc("warehouse_add_item_supplier", {
+      p_org: orgId,
+      p_item: input.item_id,
+      p_party: input.party_id,
+      p_is_primary: input.is_primary,
+      p_supplier_sku: input.supplier_sku ?? null,
+      p_lead_time_days: input.lead_time_days ?? null,
+      p_minimum_order_quantity: input.minimum_order_quantity ?? null,
+      p_purchase_price: input.purchase_price ?? null,
+      p_currency_code: input.currency_code ?? null,
     });
 
     if (error) return { success: false, error: error.message };
@@ -118,20 +109,19 @@ export const WarehouseItemSuppliersService = {
     input: UpdateWarehouseItemSupplierInput
   ): Promise<ServiceResult<WarehouseItemSupplierRow[]>> {
     if (input.is_primary) {
-      const clearPrimary = await supabase
-        .from("warehouse_item_suppliers")
-        .update({ is_primary: false })
-        .eq("organization_id", orgId)
-        .eq("item_id", input.item_id)
-        .is("deleted_at", null);
-      if (clearPrimary.error) return { success: false, error: clearPrimary.error.message };
+      const { error: primaryError } = await supabase.rpc("warehouse_set_item_supplier_primary", {
+        p_org: orgId,
+        p_item: input.item_id,
+        p_id: input.id,
+      });
+      if (primaryError) return { success: false, error: primaryError.message };
     }
 
     const patch: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
-    if (input.is_primary !== undefined) patch.is_primary = input.is_primary;
+    if (input.is_primary === false) patch.is_primary = false;
     if (input.supplier_sku !== undefined) patch.supplier_sku = input.supplier_sku ?? null;
     if (input.lead_time_days !== undefined) patch.lead_time_days = input.lead_time_days ?? null;
     if (input.minimum_order_quantity !== undefined) {
