@@ -6517,7 +6517,10 @@
           "merge": "Scal w jeden",
           "archiveTitle": "Zarchiwizować {count} kontrahentów?",
           "archiveHint": "Znikną z list i wyboru w dokumentach. Dokumenty i historia zostają, a kontrahenta można przywrócić.",
-          "failed": "Nie udało się: {count}"
+          "failed": "Nie udało się: {count}",
+          "visibilitySet": "Zmieniono widoczność",
+          "linked": "Podpięto do {name}",
+          "linkHint": "Zaznaczone kontakty zewnętrzne ({count}) zostaną podpięte do wybranego kontrahenta."
         },
         "merge": {
           "title": "Scal kontrahentów",
@@ -6527,6 +6530,58 @@
           "warning": "Role, osoby, adresy, rachunki i produkty duplikatu przejdą do kontrahenta, który zostaje, a dokumenty duplikatu będą widoczne na jego karcie. Duplikat trafi do archiwum.",
           "confirm": "Scal",
           "done": "Scalono w: {name}"
+        },
+        "picker": {
+          "change": "Zmień",
+          "placeholder": "Szukaj kontrahenta po nazwie, NIP, numerze…"
+        },
+        "contact": {
+          "new": "Nowy kontakt",
+          "edit": "Edycja kontaktu",
+          "save": "Zapisz kontakt",
+          "addAnother": "Potem dodaj kolejny",
+          "introCreate": "Wymagane jest tylko imię i nazwisko. Kontakt można od razu podpiąć do kontrahenta.",
+          "introEdit": "Dane osoby. Kontrahentów, do których jest podpięta, zmienisz na jej karcie.",
+          "nameRequired": "Podaj imię i nazwisko.",
+          "created": "Dodano kontakt {name}.",
+          "linkFailed": "Nie udało się podpiąć do kontrahentów: {count}",
+          "emailTaken": "Ten e-mail ma już osoba „{name}”.",
+          "mobile": "Drugi telefon",
+          "partiesHint": "Osoba może należeć do kilku kontrahentów, w każdym z inną rolą.",
+          "party": "Kontrahent",
+          "primaryPerson": "Główna osoba u tego kontrahenta",
+          "removeParty": "Usuń kontrahenta",
+          "linkParty": "Podepnij do kontrahenta",
+          "linkAnother": "Podepnij do kolejnego kontrahenta",
+          "whoSees": "Kto widzi tę osobę",
+          "whoSeesShort": "Widoczność",
+          "visibility": {
+            "private": "Tylko ja",
+            "branch": "Oddział",
+            "organization": "Organizacja"
+          },
+          "visibilityHint": {
+            "private": "Widzisz ją tylko Ty (i osoby zarządzające CRM, jeśli tak ustawiono).",
+            "branch": "Widzą ją osoby z Twojego oddziału.",
+            "organization": "Widzą ją wszyscy w organizacji z dostępem do kontaktów."
+          },
+          "fromSettings": "Domyślnie z ustawień CRM.",
+          "linkedMember": "Powiązany pracownik",
+          "linkedMemberHint": "Gdy osoba jest też pracownikiem Ambry.",
+          "noMember": "Brak",
+          "previewTitle": "Tak będzie wyglądać na liście",
+          "afterSave": "po zapisie",
+          "call": "Zadzwoń",
+          "vcard": "Pobierz vCard",
+          "changePhoto": "Zmień zdjęcie",
+          "at": "w",
+          "andOthers": "i {count, plural, one {# innym kontrahencie} few {# innych kontrahentach} other {# innych kontrahentach}}",
+          "noParty": "Nie jest podpięta do kontrahenta",
+          "branch": "Oddział",
+          "archived": "Zarchiwizowano kontakt.",
+          "primaryHere": "główna osoba",
+          "noParties": "Nie jest podpięta do żadnego kontrahenta.",
+          "kindParty": "Osoba kontrahenta"
         }
       }
     },

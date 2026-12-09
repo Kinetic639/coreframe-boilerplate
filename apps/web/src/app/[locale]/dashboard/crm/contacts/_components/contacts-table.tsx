@@ -10,23 +10,33 @@ import { RowActions, RowActionLink } from "@/components/data-table/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { memberInitials } from "@/lib/messages/display";
+import { initials } from "../../_components/crm-ui";
 import type { ContactDirectoryPage, ContactDirectoryRow } from "@/lib/contacts/types";
 import { contactHref, CONTACT_PAGE_SIZES, type ContactState } from "./contacts-state";
 
 type Row = ContactDirectoryRow;
 
 export function contactColumnSet(labels: Record<string, string>): ColumnSet<string> {
-  const ids = ["kind", "email", "phone", "job_title", "branch"];
+  const ids = ["kind", "parties", "role", "email", "phone", "visibility", "branch", "job_title"];
   return {
     ids,
     labels: Object.fromEntries(ids.map((id) => [id, labels[`column_${id}`]])),
-    widths: { kind: 140, email: 240, phone: 160, job_title: 180, branch: 160 },
-    shownByDefault: ids,
+    widths: {
+      kind: 170,
+      parties: 220,
+      role: 150,
+      email: 230,
+      phone: 150,
+      visibility: 130,
+      branch: 150,
+      job_title: 170,
+    },
+    shownByDefault: ["kind", "parties", "role", "email", "phone", "visibility"],
     pinned: { id: "contact", label: labels.column_contact, width: 280 },
   };
 }
 
-/** An employee, or an external contact with its visibility. */
+/** An employee, a counterparty's person, or another external contact. */
 export function ContactKind({ row, labels }: { row: Row; labels: Record<string, string> }) {
   return row.kind === "member" ? (
     <Badge className="bg-primary/10 font-normal text-primary hover:bg-primary/10">
@@ -34,9 +44,14 @@ export function ContactKind({ row, labels }: { row: Row; labels: Record<string, 
     </Badge>
   ) : (
     <Badge variant="outline" className="font-normal">
-      {row.visibility_scope ? labels[`visibility_${row.visibility_scope}`] : labels.kind_external}
+      {row.parties?.length ? labels.kind_party : labels.kind_external}
     </Badge>
   );
+}
+
+/** A person role's label: built-in and the organization's own ones. */
+export function contactRole(role: string, labels: Record<string, string>) {
+  return labels[`role_${role}`] ?? role;
 }
 
 export function ContactsTable({
@@ -55,7 +70,9 @@ export function ContactsTable({
   onLayoutChange,
   onPreview,
   onPrefetch,
+  bulkActions,
 }: {
+  bulkActions?: (rows: Row[], clear: () => void) => ReactNode;
   data: ContactDirectoryPage;
   state: ContactState;
   path: string;
@@ -96,6 +113,28 @@ export function ContactsTable({
     switch (id) {
       case "kind":
         return <ContactKind row={row} labels={labels} />;
+      case "parties": {
+        const parties = row.parties ?? [];
+        if (!parties.length) return "—";
+        return (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">{parties[0].name}</span>
+            {parties.length > 1 ? (
+              <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+                +{parties.length - 1}
+              </span>
+            ) : null}
+          </span>
+        );
+      }
+      case "role":
+        return row.parties?.[0] ? contactRole(row.parties[0].relationship_type, labels) : "—";
+      case "visibility":
+        return row.kind === "member"
+          ? labels.visibility_organization
+          : row.visibility_scope
+            ? labels[`visibility_${row.visibility_scope}`]
+            : "—";
       case "email":
         return row.email || "—";
       case "phone":
@@ -111,7 +150,7 @@ export function ContactsTable({
   const identity = (row: Row) => (
     <>
       <ChatAvatar
-        initials={memberInitials(row)}
+        initials={row.kind === "member" ? memberInitials(row) : initials(row.display_name)}
         src={row.avatar_url}
         size={28}
         ringClassName="ring-background"
@@ -122,7 +161,7 @@ export function ContactsTable({
           {row.display_name}
         </span>
         <span className="block truncate text-[11px] leading-4 font-normal text-muted-foreground">
-          {row.job_title || row.email || "—"}
+          {[row.job_title, row.parties?.[0]?.name].filter(Boolean).join(" · ") || row.email || "—"}
         </span>
       </span>
     </>
@@ -158,10 +197,13 @@ export function ContactsTable({
       identity={identity}
       value={value}
       badge={(row) => <ContactKind row={row} labels={labels} />}
-      cardHidden={["kind"]}
+      cardHidden={["kind", "visibility"]}
+      bulkActions={bulkActions}
       actions={actions}
       cellClassName={(id) =>
-        id === "branch" || id === "phone" ? "text-muted-foreground" : undefined
+        id === "branch" || id === "phone" || id === "visibility"
+          ? "text-muted-foreground"
+          : undefined
       }
       labels={labels}
       empty={empty}

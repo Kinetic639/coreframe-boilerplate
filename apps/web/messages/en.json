@@ -6437,7 +6437,10 @@
           "merge": "Merge into one",
           "archiveTitle": "Archive {count} counterparties?",
           "archiveHint": "They leave lists and document pickers. Documents and history stay, and they can be restored.",
-          "failed": "Failed: {count}"
+          "failed": "Failed: {count}",
+          "visibilitySet": "Visibility changed",
+          "linked": "Linked to {name}",
+          "linkHint": "The selected external contacts ({count}) will be linked to the chosen counterparty."
         },
         "merge": {
           "title": "Merge counterparties",
@@ -6447,6 +6450,58 @@
           "warning": "The duplicate's roles, people, addresses, accounts and products move to the one that stays, and its documents show on that card. The duplicate is archived.",
           "confirm": "Merge",
           "done": "Merged into: {name}"
+        },
+        "picker": {
+          "change": "Change",
+          "placeholder": "Search counterparty by name, tax ID, number…"
+        },
+        "contact": {
+          "new": "New contact",
+          "edit": "Edit contact",
+          "save": "Save contact",
+          "addAnother": "Then add another",
+          "introCreate": "Only the full name is required. The contact can be linked to a counterparty right away.",
+          "introEdit": "The person's data. Change the counterparties they belong to on their card.",
+          "nameRequired": "Enter the full name.",
+          "created": "Contact {name} added.",
+          "linkFailed": "Could not link to counterparties: {count}",
+          "emailTaken": "\"{name}\" already has this email.",
+          "mobile": "Second phone",
+          "partiesHint": "A person can belong to several counterparties, with a different role in each.",
+          "party": "Counterparty",
+          "primaryPerson": "Primary person at this counterparty",
+          "removeParty": "Remove counterparty",
+          "linkParty": "Link to counterparty",
+          "linkAnother": "Link to another counterparty",
+          "whoSees": "Who sees this person",
+          "whoSeesShort": "Visibility",
+          "visibility": {
+            "private": "Only me",
+            "branch": "Branch",
+            "organization": "Organization"
+          },
+          "visibilityHint": {
+            "private": "Only you see them (and CRM managers, if set so).",
+            "branch": "People in your branch see them.",
+            "organization": "Everyone in the organization with access to contacts sees them."
+          },
+          "fromSettings": "Default from the CRM settings.",
+          "linkedMember": "Linked employee",
+          "linkedMemberHint": "When the person is also an Ambra employee.",
+          "noMember": "None",
+          "previewTitle": "How it shows on the list",
+          "afterSave": "after saving",
+          "call": "Call",
+          "vcard": "Download vCard",
+          "changePhoto": "Change photo",
+          "at": "at",
+          "andOthers": "and {count, plural, one {# other counterparty} other {# other counterparties}}",
+          "noParty": "Not linked to a counterparty",
+          "branch": "Branch",
+          "archived": "Contact archived.",
+          "primaryHere": "primary person",
+          "noParties": "Not linked to any counterparty.",
+          "kindParty": "Counterparty person"
         }
       }
     },
