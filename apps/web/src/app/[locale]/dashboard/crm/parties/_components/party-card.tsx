@@ -8,7 +8,6 @@ import {
   ArchiveRestore,
   Check,
   Loader2,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -37,6 +36,14 @@ import type { CrmPartyDetail, CrmPartyListRow } from "@/server/services/crm-part
 import { formatDateTime } from "@/lib/date-time/format";
 import { cn } from "@/lib/utils";
 import { CrmRecordHistory } from "../../_components/crm-history";
+import {
+  CardAvatar,
+  CardHeader,
+  CardMenuTrigger,
+  CardTabs,
+  Panel,
+  Row,
+} from "../../_components/crm-card";
 import { initials, vatTone, type CrmFormOptions } from "../../_components/crm-ui";
 import { partyDetailQuery, partyKeys } from "./parties-query";
 import type { PartyCardTab } from "./parties-state";
@@ -222,64 +229,29 @@ function PartyCardBody({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={pending}>
       {/* --- header ------------------------------------------------------ */}
-      <div className="border-b px-4 pt-4 pb-3 sm:px-5">
-        <div className="flex flex-wrap items-start gap-3">
-          <div
-            aria-hidden
-            className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary/10 text-sm font-semibold text-primary"
-          >
-            {initials(party.display_name)}
-          </div>
-          <div className="min-w-0 flex-1">
-            {/* Name and legal name together are as tall as the avatar. */}
-            <div
-              className={cn(
-                "flex min-h-11 flex-col",
-                hasLegalName ? "justify-between" : "justify-center"
-              )}
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h2 className="mr-1 text-lg leading-tight font-semibold">{party.display_name}</h2>
-                {party.roles.map((role) => (
-                  <Badge key={role} variant="secondary" className="font-normal">
-                    {t(`partyRoles.${role}`)}
-                  </Badge>
-                ))}
-                {party.status !== "active" ? (
-                  <Badge variant="outline" className="font-normal text-muted-foreground">
-                    {t(`card.status.${party.status}`)}
-                  </Badge>
-                ) : null}
-              </div>
-              {hasLegalName ? (
-                <p className="truncate text-xs leading-4 text-muted-foreground">
-                  {party.legal_name}
-                </p>
-              ) : null}
-            </div>
-            <InlineTags
-              tags={party.tags}
-              suggestions={options.tags}
-              editable={can.update && !archived}
-              onSave={saveTags}
-            />
-          </div>
-          {can.update || can.archive ? (
+      <CardHeader
+        avatar={<CardAvatar initials={initials(party.display_name)} />}
+        title={party.display_name}
+        badges={
+          <>
+            {party.roles.map((role) => (
+              <Badge key={role} variant="secondary" className="font-normal">
+                {t(`partyRoles.${role}`)}
+              </Badge>
+            ))}
+            {party.status !== "active" ? (
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {t(`card.status.${party.status}`)}
+              </Badge>
+            ) : null}
+          </>
+        }
+        subtitle={hasLegalName ? party.legal_name : null}
+        menu={
+          can.update || can.archive ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="size-8 shrink-0 p-0"
-                  aria-label={t("card.more")}
-                  title={t("card.more")}
-                >
-                  {pending ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <MoreHorizontal className="size-4" />
-                  )}
-                </Button>
+                <CardMenuTrigger label={t("card.more")} pending={pending} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {can.update && !archived ? (
@@ -329,46 +301,28 @@ function PartyCardBody({
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : null}
-        </div>
-        {party.merged_from.length ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t("card.mergedFrom", {
-              names: party.merged_from.map((item) => item.display_name).join(", "),
-            })}
-          </p>
-        ) : null}
-      </div>
+          ) : null
+        }
+        footer={
+          party.merged_from.length ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t("card.mergedFrom", {
+                names: party.merged_from.map((item) => item.display_name).join(", "),
+              })}
+            </p>
+          ) : null
+        }
+      >
+        <InlineTags
+          tags={party.tags}
+          suggestions={options.tags}
+          editable={can.update && !archived}
+          onSave={saveTags}
+        />
+      </CardHeader>
 
       {/* --- tabs -------------------------------------------------------- */}
-      <div
-        role="tablist"
-        aria-label={party.display_name}
-        className="sticky top-0 z-10 flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] border-b bg-background/95 px-3 backdrop-blur-sm sm:px-4"
-      >
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={active === item.id}
-            onClick={() => onTab(item.id)}
-            className={cn(
-              "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-[13px] transition-colors",
-              active === item.id
-                ? "border-primary font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {item.label}
-            {item.count ? (
-              <span className="rounded bg-muted px-1 text-[10px] tabular-nums text-muted-foreground">
-                {item.count}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <CardTabs label={party.display_name} tabs={tabs} active={active} onTab={onTab} />
 
       <div role="tabpanel" className="p-4 sm:p-5">
         {active === "przeglad" ? (
@@ -704,29 +658,7 @@ export function roleLabel(
   return t.has(`personRoles.${role}`) ? t(`personRoles.${role}`) : role;
 }
 
-export function Panel({
-  title,
-  action,
-  children,
-  className,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("rounded-lg border bg-background", className)}>
-      <header className="flex items-center justify-between gap-2 border-b px-3.5 py-2">
-        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </h3>
-        {action}
-      </header>
-      <div className="p-3.5">{children}</div>
-    </section>
-  );
-}
+export { Panel };
 
 /** VAT status from the registry, when it was checked, and a button to check again. */
 function VatStatus({
@@ -772,14 +704,5 @@ function VatStatus({
         </Button>
       ) : null}
     </span>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 break-words">{children || "—"}</dd>
-    </>
   );
 }

@@ -6584,7 +6584,12 @@
           "archived": "Zarchiwizowano kontakt.",
           "primaryHere": "główna osoba",
           "noParties": "Nie jest podpięta do żadnego kontrahenta.",
-          "kindParty": "Osoba kontrahenta"
+          "kindParty": "Osoba kontrahenta",
+          "writeEmail": "Napisz e-mail",
+          "profile": "Profil pracownika",
+          "availability": "Dostępność",
+          "online": "Dostępny teraz",
+          "offline": "Niedostępny"
         },
         "overview": {
           "title": "CRM",

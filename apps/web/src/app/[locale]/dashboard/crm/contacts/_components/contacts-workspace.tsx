@@ -321,11 +321,7 @@ function ContactCard({
     );
   }
   if (isMemberDetail(query.data)) {
-    return (
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <MemberContactPanel member={query.data} />
-      </div>
-    );
+    return <MemberContactPanel member={query.data} />;
   }
   return (
     <ExternalContactCard

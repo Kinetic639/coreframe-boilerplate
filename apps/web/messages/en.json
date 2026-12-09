@@ -6504,7 +6504,12 @@
           "archived": "Contact archived.",
           "primaryHere": "primary person",
           "noParties": "Not linked to any counterparty.",
-          "kindParty": "Counterparty person"
+          "kindParty": "Counterparty person",
+          "writeEmail": "Write an e-mail",
+          "profile": "Employee profile",
+          "availability": "Availability",
+          "online": "Available now",
+          "offline": "Away"
         },
         "overview": {
           "title": "CRM",

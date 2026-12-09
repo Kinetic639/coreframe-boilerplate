@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import {
   Archive,
+  Building2,
   Camera,
+  Lock,
+  Users,
   Download,
-  Loader2,
+  Link2,
   Mail,
-  MoreHorizontal,
   Pencil,
   Phone,
   Plus,
@@ -18,14 +20,15 @@ import {
 import { toast } from "react-toastify";
 import { Link } from "@/i18n/navigation";
 import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Segmented } from "@/components/forms/record-form-parts";
 import { AvatarCropDialog } from "@/components/v2/media/avatar-crop-dialog";
 import {
   deleteCrmContactAction,
@@ -33,7 +36,6 @@ import {
   getCrmContactVCardAction,
   linkCrmContactToPartyAction,
   unlinkCrmContactFromPartyAction,
-  updateCrmContactAction,
   updateCrmPartyContactLinkAction,
   uploadCrmContactAvatarAction,
 } from "@/app/actions/crm";
@@ -42,6 +44,17 @@ import type { ContactDirectoryRow } from "@/lib/contacts/types";
 import type { CrmContactVisibility } from "@/lib/validations/crm";
 import { cn } from "@/lib/utils";
 import { CrmRecordHistory } from "../../_components/crm-history";
+import {
+  CardAvatar,
+  CardHeader,
+  CardMenuTrigger,
+  CardTabs,
+  Panel,
+  PersonLine,
+  ReachValue,
+  Row,
+  Rows,
+} from "../../_components/crm-card";
 import { CRM_PERSON_ROLES, initials, type CrmFormOptions } from "../../_components/crm-ui";
 import { PartyPicker, type PickedParty } from "../../_components/party-picker";
 import { contactKeys } from "./contacts-query";
@@ -54,7 +67,7 @@ export interface ContactCardPermissions {
   history: boolean;
 }
 
-const VISIBILITIES: CrmContactVisibility[] = ["private", "branch", "organization"];
+type ContactCardTab = "przeglad" | "kontrahenci" | "historia";
 
 /** Saves a text file the browser downloads (a vCard here). */
 export function downloadText(name: string, text: string, type = "text/vcard") {
@@ -95,6 +108,8 @@ export function ContactCard({
   const [linking, setLinking] = useState(false);
   const [picked, setPicked] = useState<PickedParty | null>(null);
   const [role, setRole] = useState("primary");
+  const [tab, setTab] = useState<ContactCardTab>("przeglad");
+  const tc = useTranslations("modules.crm");
 
   const avatar = useQuery({
     queryKey: ["crm-contact-avatar", contact.id, contact.avatar_storage_path],
@@ -172,196 +187,197 @@ export function ContactCard({
       onChanged();
     });
 
-  const phone = contact.phone || contact.mobile;
   const primary = contact.parties.find((item) => item.is_primary) ?? contact.parties[0];
   const others = contact.parties.length - (primary ? 1 : 0);
+  const tabs = [
+    { id: "przeglad" as const, label: t("card.tabs.overview") },
+    { id: "kontrahenci" as const, label: t("parties"), count: contact.parties.length },
+    ...(can.history ? [{ id: "historia" as const, label: t("card.tabs.history") }] : []),
+  ];
+  const active = tabs.some((item) => item.id === tab) ? tab : "przeglad";
+  const startLinking = () => {
+    setTab("kontrahenci");
+    setLinking(true);
+  };
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={pending}>
-      <div className="border-b px-4 pt-4 pb-4 sm:px-5">
-        <div className="flex flex-wrap items-start gap-3">
+      <CardHeader
+        avatar={
           <label
-            className={cn(
-              "group relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-sm font-semibold text-primary",
-              can.update && "cursor-pointer"
-            )}
+            className={cn("group relative shrink-0", can.update && "cursor-pointer")}
             title={can.update ? t("contact.changePhoto") : undefined}
           >
-            {avatar.data ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatar.data} alt="" className="size-full object-cover" />
-            ) : (
-              initials(contact.display_name)
-            )}
-            {can.update ? (
-              <>
+            <CardAvatar initials={initials(contact.display_name)} src={avatar.data} round>
+              {can.update ? (
                 <span className="absolute inset-0 hidden place-items-center bg-black/40 text-white group-hover:grid">
                   <Camera className="size-4" />
                 </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  aria-label={t("contact.changePhoto")}
-                  onChange={(event) => {
-                    setCropFile(event.target.files?.[0] ?? null);
-                    event.currentTarget.value = "";
-                  }}
-                />
-              </>
+              ) : null}
+            </CardAvatar>
+            {can.update ? (
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                aria-label={t("contact.changePhoto")}
+                onChange={(event) => {
+                  setCropFile(event.target.files?.[0] ?? null);
+                  event.currentTarget.value = "";
+                }}
+              />
             ) : null}
           </label>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg leading-tight font-semibold [overflow-wrap:anywhere]">
-              {contact.display_name}
-            </h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {primary ? (
-                <>
-                  {contact.job_title || roleName(primary.relationship_type)} {t("contact.at")}{" "}
-                  <Link
-                    href={toUnsafeI18nHref(`/dashboard/crm/parties?selected=${primary.party_id}`)}
-                    className="font-medium text-foreground hover:underline"
-                  >
-                    {primary.party_display_name}
-                  </Link>
-                  {others > 0 ? ` ${t("contact.andOthers", { count: others })}` : ""}
-                </>
-              ) : (
-                contact.job_title || t("contact.noParty")
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {phone ? (
-            <Button asChild size="sm" variant="outline" className="h-8">
-              <a href={`tel:${phone}`}>
-                <Phone className="mr-1.5 size-3.5" />
-                {t("contact.call")}
-              </a>
-            </Button>
-          ) : null}
-          {contact.email ? (
-            <Button asChild size="sm" variant="outline" className="h-8">
-              <a href={`mailto:${contact.email}`}>
-                <Mail className="mr-1.5 size-3.5" />
-                {t("form.email")}
-              </a>
-            </Button>
-          ) : null}
-          <Button size="sm" variant="outline" className="h-8" disabled={pending} onClick={vcard}>
-            <Download className="mr-1.5 size-3.5" />
-            {t("contact.vcard")}
-          </Button>
-          {can.update ? (
-            <Button asChild size="sm" variant="outline" className="h-8">
-              <Link href={toUnsafeI18nHref(`/dashboard/crm/contacts/${contact.id}/edit`)}>
-                <Pencil className="mr-1.5 size-3.5" />
-                {t("card.edit")}
+        }
+        title={contact.display_name}
+        badges={
+          <>
+            <Badge variant="outline" className="font-normal">
+              {contact.parties.length ? t("contact.kindParty") : tc("directory.kinds.external")}
+            </Badge>
+            <VisibilityBadge scope={contact.visibility_scope} />
+          </>
+        }
+        subtitle={
+          primary ? (
+            <>
+              {contact.job_title || roleName(primary.relationship_type)} {t("contact.at")}{" "}
+              <Link
+                href={toUnsafeI18nHref(`/dashboard/crm/parties?selected=${primary.party_id}`)}
+                className="font-medium text-foreground hover:underline"
+              >
+                {primary.party_display_name}
               </Link>
-            </Button>
-          ) : null}
-          {can.archive ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="size-8 p-0"
-                  aria-label={t("card.more")}
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onSelect={() =>
-                    startTransition(async () => {
-                      const result = await deleteCrmContactAction(contact.id);
-                      if (!result.success) {
-                        toast.error("error" in result ? result.error : t("card.saveError"));
-                        return;
-                      }
-                      toast.success(t("contact.archived"));
-                      onArchived();
-                    })
-                  }
-                >
-                  <Archive className="mr-2 size-4" />
-                  {t("card.archive")}
+              {others > 0 ? ` ${t("contact.andOthers", { count: others })}` : ""}
+            </>
+          ) : (
+            contact.job_title || null
+          )
+        }
+        menu={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <CardMenuTrigger label={t("card.more")} pending={pending} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {can.update ? (
+                <DropdownMenuItem asChild>
+                  <Link href={toUnsafeI18nHref(`/dashboard/crm/contacts/${contact.id}/edit`)}>
+                    <Pencil className="mr-2 size-4" />
+                    {t("card.edit")}
+                  </Link>
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-          {pending ? (
-            <Loader2 className="my-auto size-4 animate-spin text-muted-foreground" />
-          ) : null}
-        </div>
-      </div>
-
-      <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="grid content-start gap-4">
-          <Section title={t("form.sections.contact")}>
-            <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              <Item label={t("form.email")}>
-                {contact.email ? (
-                  <a href={`mailto:${contact.email}`} className="hover:underline">
-                    {contact.email}
-                  </a>
-                ) : null}
-              </Item>
-              <Item label={t("form.phone")}>
-                {contact.phone ? (
-                  <a href={`tel:${contact.phone}`} className="hover:underline">
-                    {contact.phone}
-                  </a>
-                ) : null}
-              </Item>
-              <Item label={t("contact.mobile")}>
-                {contact.mobile ? (
-                  <a href={`tel:${contact.mobile}`} className="hover:underline">
-                    {contact.mobile}
-                  </a>
-                ) : null}
-              </Item>
-              <Item label={t("card.jobTitle")}>{contact.job_title}</Item>
-              <Item label={t("contact.branch")}>{row?.branch_name ?? null}</Item>
-              {contact.notes ? (
-                <Item label={t("form.sections.notes")}>
-                  <span className="whitespace-pre-line">{contact.notes}</span>
-                </Item>
               ) : null}
-            </dl>
-          </Section>
-          <Section title={t("contact.whoSees")}>
-            {can.update ? (
-              <Segmented
-                label={t("contact.whoSees")}
-                value={contact.visibility_scope}
-                options={VISIBILITIES.map((value) => ({
-                  value,
-                  label: t(`contact.visibility.${value}`),
-                }))}
-                onChange={(value) =>
-                  save(
-                    () => updateCrmContactAction({ id: contact.id, visibility_scope: value }),
-                    t("form.saved")
-                  )
-                }
-              />
-            ) : (
-              <p className="text-sm">{t(`contact.visibility.${contact.visibility_scope}`)}</p>
-            )}
-            <p className="mt-2 text-xs text-muted-foreground">
-              {t(`contact.visibilityHint.${contact.visibility_scope}`)}
-            </p>
-          </Section>
-        </div>
+              {can.linkParties ? (
+                <DropdownMenuItem onSelect={startLinking}>
+                  <Link2 className="mr-2 size-4" />
+                  {t("contact.linkParty")}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem disabled={pending} onSelect={vcard}>
+                <Download className="mr-2 size-4" />
+                {t("contact.vcard")}
+              </DropdownMenuItem>
+              {can.archive ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() =>
+                      startTransition(async () => {
+                        const result = await deleteCrmContactAction(contact.id);
+                        if (!result.success) {
+                          toast.error("error" in result ? result.error : t("card.saveError"));
+                          return;
+                        }
+                        toast.success(t("contact.archived"));
+                        onArchived();
+                      })
+                    }
+                  >
+                    <Archive className="mr-2 size-4" />
+                    {t("card.archive")}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
 
-        <div className="grid content-start gap-4">
-          <Section
+      <CardTabs label={contact.display_name} tabs={tabs} active={active} onTab={setTab} />
+
+      <div role="tabpanel" className="p-4 sm:p-5">
+        {active === "przeglad" ? (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="grid min-w-0 content-start gap-4">
+              <ContactDetailsPanel
+                email={contact.email}
+                phone={contact.phone}
+                mobile={contact.mobile}
+                jobTitle={contact.job_title}
+                branch={row?.branch_name ?? null}
+              />
+            </div>
+            <div className="grid min-w-0 content-start gap-4">
+              <Panel
+                title={t("parties")}
+                action={
+                  contact.parties.length || can.linkParties ? (
+                    <button
+                      type="button"
+                      className="text-xs text-primary hover:underline"
+                      onClick={() =>
+                        contact.parties.length ? setTab("kontrahenci") : startLinking()
+                      }
+                    >
+                      {contact.parties.length ? t("card.manage") : t("contact.linkParty")}
+                    </button>
+                  ) : null
+                }
+              >
+                {contact.parties.length ? (
+                  <ul className="grid gap-2.5">
+                    {contact.parties.slice(0, 5).map((link) => (
+                      <li key={link.id}>
+                        <PersonLine
+                          initials={initials(link.party_display_name)}
+                          name={
+                            <Link
+                              href={toUnsafeI18nHref(
+                                `/dashboard/crm/parties?selected=${link.party_id}`
+                              )}
+                              className="hover:underline"
+                            >
+                              {link.party_display_name}
+                            </Link>
+                          }
+                          detail={`${roleName(link.relationship_type)} · #${link.counterparty_number}`}
+                          trailing={
+                            link.is_primary ? (
+                              <Star
+                                className="size-4 shrink-0 fill-amber-400 text-amber-500"
+                                aria-label={t("contact.primaryHere")}
+                              />
+                            ) : null
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t("contact.noParties")}</p>
+                )}
+              </Panel>
+              {contact.notes ? (
+                <Panel title={t("form.sections.notes")}>
+                  <p className="text-sm whitespace-pre-line">{contact.notes}</p>
+                </Panel>
+              ) : null}
+            </div>
+          </div>
+        ) : active === "kontrahenci" ? (
+          <Panel
             title={t("parties")}
             action={
               can.linkParties && !linking ? (
@@ -532,13 +548,10 @@ export function ContactCard({
                 </div>
               </div>
             ) : null}
-          </Section>
-          {can.history ? (
-            <Section title={t("card.tabs.history")}>
-              <CrmRecordHistory tableName="crm_contacts" recordId={contact.id} />
-            </Section>
-          ) : null}
-        </div>
+          </Panel>
+        ) : (
+          <CrmRecordHistory tableName="crm_contacts" recordId={contact.id} />
+        )}
       </div>
 
       <AvatarCropDialog
@@ -553,33 +566,65 @@ export function ContactCard({
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
+/** E-mail and phones (with "write" / "call" buttons), job title and branch. */
+export function ContactDetailsPanel({
+  email,
+  phone,
+  mobile,
+  jobTitle,
+  branch,
 }: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
+  email: string | null;
+  phone: string | null;
+  mobile: string | null;
+  jobTitle: string | null;
+  branch: string | null;
 }) {
+  const t = useTranslations("modules.crm.ui");
+  const call = (number: string) => (
+    <ReachValue
+      value={number}
+      href={`tel:${number}`}
+      actions={[{ href: `tel:${number}`, icon: Phone, label: t("contact.call") }]}
+    />
+  );
   return (
-    <section className="rounded-lg border bg-background">
-      <header className="flex items-center justify-between gap-2 border-b px-3.5 py-2">
-        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </h3>
-        {action}
-      </header>
-      <div className="p-3.5">{children}</div>
-    </section>
+    <Panel title={t("form.sections.contact")}>
+      <Rows>
+        <Row label={t("form.email")}>
+          {email ? (
+            <ReachValue
+              value={email}
+              href={`mailto:${email}`}
+              actions={[{ href: `mailto:${email}`, icon: Mail, label: t("contact.writeEmail") }]}
+            />
+          ) : null}
+        </Row>
+        <Row label={t("form.phone")}>{phone ? call(phone) : null}</Row>
+        <Row label={t("contact.mobile")}>{mobile ? call(mobile) : null}</Row>
+        <Row label={t("card.jobTitle")}>{jobTitle}</Row>
+        <Row label={t("contact.branch")}>{branch}</Row>
+      </Rows>
+    </Panel>
   );
 }
 
-function Item({ label, children }: { label: string; children: ReactNode }) {
+const VISIBILITY_ICONS = { private: Lock, branch: Users, organization: Building2 } as const;
+
+/** Who sees the contact, compact; it is changed in the contact's edit form. */
+function VisibilityBadge({ scope }: { scope: CrmContactVisibility }) {
+  const t = useTranslations("modules.crm.ui");
+  const Icon = VISIBILITY_ICONS[scope];
+  const hint = `${t("contact.whoSeesShort")}: ${t(`contact.visibility.${scope}`)}. ${t(`contact.visibilityHint.${scope}`)}`;
   return (
-    <>
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 break-words">{children || "—"}</dd>
-    </>
+    <Badge
+      variant="outline"
+      className="gap-1 font-normal text-muted-foreground"
+      title={hint}
+      aria-label={hint}
+    >
+      <Icon className="size-3" aria-hidden />
+      {t(`contact.visibility.${scope}`)}
+    </Badge>
   );
 }
