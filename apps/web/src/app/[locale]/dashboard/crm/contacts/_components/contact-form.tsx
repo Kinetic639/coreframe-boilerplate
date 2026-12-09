@@ -32,6 +32,7 @@ import {
   type CrmFormOptions,
 } from "../../_components/crm-ui";
 import { PartyPicker, type PickedParty } from "../../_components/party-picker";
+import { TagInput } from "../../_components/tag-input";
 
 type SectionId = "basic" | "contact" | "parties" | "visibility" | "notes";
 
@@ -77,6 +78,7 @@ export function ContactForm({
   const [lastName, setLastName] = useState(initialName.last);
   const name = joinPersonName(firstName, lastName);
   const [jobTitle, setJobTitle] = useState(contact?.job_title ?? "");
+  const [tags, setTags] = useState<string[]>(contact?.tags ?? []);
   const [email, setEmail] = useState(contact?.email ?? "");
   const [phone, setPhone] = useState(contact?.phone ?? "");
   const [mobile, setMobile] = useState(contact?.mobile ?? "");
@@ -189,6 +191,7 @@ export function ContactForm({
       first_name: firstName.trim() || null,
       last_name: lastName.trim() || null,
       job_title: jobTitle.trim() || null,
+      tags,
       email: email.trim() || null,
       phone: phone.trim() || null,
       mobile: mobile.trim() || null,
@@ -369,6 +372,18 @@ export function ContactForm({
                   onChange={(event) => setJobTitle(event.target.value)}
                 />
               </FormField>
+              <div className="sm:col-span-2">
+                <FormField id="contact-tags" label={t("form.tags")}>
+                  <TagInput
+                    id="contact-tags"
+                    value={tags}
+                    onChange={setTags}
+                    suggestions={options.tags}
+                    placeholder={t("form.tagsPlaceholder")}
+                    removeLabel={(tag) => t("form.removeTag", { tag })}
+                  />
+                </FormField>
+              </div>
             </div>
           </FormCard>
 

@@ -6347,7 +6347,8 @@
             "documents": "Documents",
             "products": "Supplier products",
             "history": "History",
-            "branches": "Branches"
+            "branches": "Branches",
+            "comments": "Comments"
           },
           "status": {
             "active": "Active",
@@ -6455,7 +6456,13 @@
           "branchOf": "Branch of",
           "addBranch": "Add branch",
           "noBranches": "No branches.",
-          "branchesOnList": "Show the head office and branches on the list"
+          "branchesOnList": "Show the head office and branches on the list",
+          "comments": {
+            "title": "Comments",
+            "empty": "No comments yet. Write the first one, e.g. what you agreed on a call.",
+            "placeholder": "Write a comment…",
+            "submit": "Add comment"
+          }
         },
         "bulk": {
           "addTag": "Add tag",

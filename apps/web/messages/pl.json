@@ -6427,7 +6427,8 @@
             "documents": "Dokumenty",
             "products": "Produkty dostawcy",
             "history": "Historia",
-            "branches": "Oddziały"
+            "branches": "Oddziały",
+            "comments": "Komentarze"
           },
           "status": {
             "active": "Aktywny",
@@ -6535,7 +6536,13 @@
           "branchOf": "Oddział firmy",
           "addBranch": "Dodaj oddział",
           "noBranches": "Brak oddziałów.",
-          "branchesOnList": "Pokaż centralę i oddziały na liście"
+          "branchesOnList": "Pokaż centralę i oddziały na liście",
+          "comments": {
+            "title": "Komentarze",
+            "empty": "Nie ma jeszcze komentarzy. Napisz pierwszy, np. ustalenia z rozmowy.",
+            "placeholder": "Napisz komentarz…",
+            "submit": "Dodaj komentarz"
+          }
         },
         "bulk": {
           "addTag": "Dodaj tag",
