@@ -501,7 +501,7 @@ export function PartyForm({
           </div>
         </aside>
 
-        <div className="grid min-w-0 content-start gap-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
           <header className="grid gap-1">
             <h1 className="text-2xl font-semibold">
               {creating ? t("form.newParty") : t("form.editParty")}
