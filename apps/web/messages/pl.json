@@ -9839,7 +9839,9 @@
         "fromMatcher": "Pozycje z dostawy mają magazyn z dokumentów (115, 315…). Jeśli jest ich kilka, przy księgowaniu powstanie osobne PZ dla każdego magazynu.",
         "transferTarget": "Jednostka i magazyn docelowy",
         "chooseTarget": "Wybierz jednostkę i magazyn",
-        "transferTargetHint": "Inna jednostka, także w tym samym oddziale. W obrębie jednej jednostki części przenosi MM."
+        "transferTargetHint": "Inna jednostka, także w tym samym oddziale. W obrębie jednej jednostki części przenosi MM.",
+        "transferBranch": "Oddział docelowy",
+        "chooseBranch": "Wybierz oddział…"
       },
       "warehouseRequired": "Wybierz magazyn dokumentu.",
       "transferTargetRequired": "Wybierz jednostkę i magazyn docelowy MMJ.",

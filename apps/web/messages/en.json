@@ -9756,7 +9756,9 @@
         "fromMatcher": "Delivery lines take their warehouse from the documents (115, 315…). If there are several, posting makes one receipt per warehouse.",
         "transferTarget": "Target unit and warehouse",
         "chooseTarget": "Choose a unit and warehouse",
-        "transferTargetHint": "Another unit, also in the same branch. Within one unit parts move by MM."
+        "transferTargetHint": "Another unit, also in the same branch. Within one unit parts move by MM.",
+        "transferBranch": "Target branch",
+        "chooseBranch": "Choose a branch…"
       },
       "warehouseRequired": "Choose the document's warehouse.",
       "transferTargetRequired": "Choose the target unit and warehouse of the MMJ.",

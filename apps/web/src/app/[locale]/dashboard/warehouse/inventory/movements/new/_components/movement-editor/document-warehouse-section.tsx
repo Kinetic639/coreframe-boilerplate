@@ -128,7 +128,26 @@ export function DocumentWarehouseSection({
   const sourceUnit = warehouseId ? unitOf.get(warehouseId) : undefined;
   const destinations = (sourceUnit?.warehouses ?? []).filter((w) => w.id !== warehouseId);
   const isTransfer = transferTargets !== undefined;
-  const targetUnits = (transferTargets ?? []).filter((u) => u.id !== sourceUnit?.id);
+  // MMJ: the target branch first, then a jednostka and magazyn of that branch.
+  const targetBranches = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const u of transferTargets ?? []) {
+      if (u.id === sourceUnit?.id) continue;
+      if (!seen.has(u.branchId)) seen.set(u.branchId, u.branchName ?? u.branchId);
+    }
+    return [...seen.entries()].map(([id, name]) => ({ id, name }));
+  }, [transferTargets, sourceUnit?.id]);
+  const destinationBranchId =
+    (transferTargets ?? []).find((u) => u.warehouses.some((w) => w.id === destinationWarehouseId))
+      ?.branchId ?? null;
+  const [branchChoice, setBranchChoice] = useState<string | null>(null);
+  const targetBranchId =
+    destinationBranchId ??
+    (branchChoice && targetBranches.some((b) => b.id === branchChoice) ? branchChoice : null) ??
+    (targetBranches.length === 1 ? targetBranches[0].id : null);
+  const targetUnits = (transferTargets ?? []).filter(
+    (u) => u.id !== sourceUnit?.id && u.branchId === targetBranchId
+  );
 
   // MM: a target magazyn outside the source's jednostka is never kept.
   // MMJ: a target inside the source's jednostka is never kept.
@@ -198,13 +217,42 @@ export function DocumentWarehouseSection({
         {isTransfer && (
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t("transferBranch")}
+              <span className="text-destructive ml-0.5">*</span>
+            </label>
+            <Select
+              value={targetBranchId ?? NONE}
+              onValueChange={(v) => {
+                setBranchChoice(v === NONE ? null : v);
+                if (destinationWarehouseId) onDestinationChange(null);
+              }}
+              disabled={readonly || !sourceUnit || transferTargets === null}
+            >
+              <SelectTrigger className="h-9 text-sm" aria-label={t("transferBranch")}>
+                <SelectValue placeholder={t("chooseBranch")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>{t("chooseBranch")}</SelectItem>
+                {targetBranches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {isTransfer && (
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {t("transferTarget")}
               <span className="text-destructive ml-0.5">*</span>
             </label>
             <Select
               value={destinationWarehouseId ?? NONE}
               onValueChange={(v) => onDestinationChange(v === NONE ? null : v)}
-              disabled={readonly || !sourceUnit || transferTargets === null}
+              disabled={readonly || !sourceUnit || transferTargets === null || !targetBranchId}
             >
               <SelectTrigger className="h-9 text-sm" aria-label={t("transferTarget")}>
                 <SelectValue placeholder={t("chooseTarget")} />
@@ -216,7 +264,6 @@ export function DocumentWarehouseSection({
                     <SelectLabel>
                       {u.code}
                       {u.name ? ` ${u.name}` : ""}
-                      {u.branchName ? ` · ${u.branchName}` : ""}
                     </SelectLabel>
                     {u.warehouses.map((w) => (
                       <SelectItem key={w.id} value={w.id}>
