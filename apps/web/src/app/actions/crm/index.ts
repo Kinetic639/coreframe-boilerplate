@@ -95,7 +95,6 @@ import {
   CrmImportExportService,
   type CrmImportSummary,
 } from "@/server/services/crm-import-export.service";
-import { CrmDashboardService, type CrmDashboard } from "@/server/services/crm-dashboard.service";
 import type { DataViewListParams, PaginatedResult } from "@/lib/data-view/types";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { friendlyCrmResult } from "@/server/crm/friendly-error";
@@ -1199,30 +1198,6 @@ export async function getCrmContactAvatarSignedUrlAction(
     const detail = await CrmContactsService.getDetail(ctx.supabase, ctx.orgId, parsedId.data.id);
     if (detail.success === false) return { success: false, error: detail.error };
     return signedUrl(ctx.supabase, CRM_CONTACT_AVATARS_BUCKET, detail.data.avatar_storage_path);
-  } catch (error) {
-    return mapError(error);
-  }
-}
-
-/** Counts for the CRM start page (from the dashboard query). */
-export async function getCrmOverviewAction(): Promise<
-  ActionResult<{ parties: number; contacts: number }>
-> {
-  const result = await getCrmDashboardAction();
-  if (!result.success) return result;
-  return {
-    success: true,
-    data: { parties: result.data.parties, contacts: result.data.contacts },
-  };
-}
-
-/** Counts and short lists for the CRM dashboard in one query. */
-export async function getCrmDashboardAction(): Promise<ActionResult<CrmDashboard>> {
-  try {
-    const ctx = await getAuthedContext();
-    if (!ctx) return { success: false, error: "Unauthorized" };
-    if (!checkPermission(ctx.context.user.permissionSnapshot, CRM_READ)) return permissionDenied();
-    return friendlyCrmResult(CrmDashboardService.get(ctx.supabase, ctx.orgId));
   } catch (error) {
     return mapError(error);
   }

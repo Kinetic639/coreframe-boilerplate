@@ -22,6 +22,7 @@ export function isPrefixMatch(pathname: string, prefix: string): boolean {
  *    not covered by a specific child (e.g. next-intl pattern `/dashboard/tools/[slug]`).
  * 3. Exact match: item.match.exact === pathname  (leaf items only)
  * 4. StartsWith match: segment-aware prefix (uses isPrefixMatch)
+ *    (leaf items also match any prefix in `alsoMatches`)
  * 5. No match rule and no children → false
  */
 export function isItemActive(item: SidebarItem, pathname: string): boolean {
@@ -36,6 +37,8 @@ export function isItemActive(item: SidebarItem, pathname: string): boolean {
     if (!item.match?.startsWith) return false;
     return isPrefixMatch(pathname, item.match.startsWith);
   }
+
+  if (item.alsoMatches?.some((prefix) => isPrefixMatch(pathname, prefix))) return true;
 
   // No match rule → not active
   if (!item.match) return false;

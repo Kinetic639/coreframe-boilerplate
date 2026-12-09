@@ -8,6 +8,7 @@ import { InventoryReservationsService } from "@/server/services/inventory-reserv
 import { InventoryBlocksService } from "@/server/services/inventory-blocks.service";
 import { BlocksList, ReservationsList } from "@/components/warehouse/stock-commitments";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WarehouseDocumentsTabs } from "@/components/warehouse/warehouse-documents-tabs";
 
 type PageProps = { searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
@@ -45,6 +46,7 @@ export default async function WarehouseReservationsPage({ searchParams }: PagePr
 
   return (
     <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 sm:p-6" data-testid="reservations-page">
+      <WarehouseDocumentsTabs />
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>

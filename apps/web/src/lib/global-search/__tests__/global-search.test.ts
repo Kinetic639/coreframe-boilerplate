@@ -46,7 +46,7 @@ const sidebar: SidebarModel = {
           id: "warehouse.purchases",
           title: "Purchases",
           iconKey: "truck",
-          href: "/dashboard/warehouse/purchases",
+          href: "/dashboard/warehouse/sales-orders",
         },
         {
           id: "warehouse.audits",
@@ -126,7 +126,7 @@ describe("buildSearchEntries", () => {
     const entries = buildSearchEntries(sidebar, input([], []));
     const pages = entries.filter((e) => e.kind === "page");
     expect(pages.map((e) => e.href)).toContain("/dashboard/warehouse/inventory");
-    expect(pages.map((e) => e.href)).not.toContain("/dashboard/warehouse/purchases");
+    expect(pages.map((e) => e.href)).not.toContain("/dashboard/warehouse/sales-orders");
     expect(pages.find((e) => e.id === "warehouse.inventory")).toMatchObject({
       section: "warehouse",
       parentTitleKey: "modules.warehouse.titleSidebar",

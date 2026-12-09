@@ -691,7 +691,7 @@ describe("Sidebar SSR Integration", () => {
     const model = buildSidebarModelUncached(BASE_APP_CONTEXT, userContext, crmEntitlements, "en");
 
     expect(findItemById(model, "crm")).toBeDefined();
-    expect(findItemById(model, "crm.overview")).toBeDefined();
+    expect(findItemById(model, "crm.overview")).toBeUndefined(); // No overview page
     expect(findItemById(model, "crm.parties")).toBeDefined();
     expect(findItemById(model, "crm.contacts")).toBeDefined();
     expect(findItemById(model, "crm.settings")).toBeDefined();
@@ -1244,7 +1244,7 @@ describe("Sidebar SSR Integration", () => {
 
     const helpdeskGroup = findItemById(model, "help-desk");
     expect(helpdeskGroup).toBeDefined(); // Shown: module entitled + user has access
-    expect(findItemById(model, "help-desk.overview")).toBeDefined();
+    expect(findItemById(model, "help-desk.overview")).toBeUndefined(); // No overview page
     expect(findItemById(model, "help-desk.tickets")).toBeDefined();
     expect(findItemById(model, "help-desk.ticket-types")).toBeDefined();
   });

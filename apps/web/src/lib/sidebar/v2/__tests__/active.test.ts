@@ -11,6 +11,26 @@ function makeItem(overrides: Partial<SidebarItem> & { id: string; title: string 
 }
 
 describe("isItemActive", () => {
+  describe("alsoMatches", () => {
+    const documents = makeItem({
+      id: "warehouse.documents",
+      title: "Documents",
+      match: { startsWith: "/dashboard/warehouse/inventory/movements" },
+      alsoMatches: ["/dashboard/warehouse/internal-orders", "/dashboard/warehouse/reservations"],
+    });
+
+    it("is active on its own path and on every extra prefix", () => {
+      expect(isItemActive(documents, "/dashboard/warehouse/inventory/movements")).toBe(true);
+      expect(isItemActive(documents, "/dashboard/warehouse/internal-orders/io-1")).toBe(true);
+      expect(isItemActive(documents, "/dashboard/warehouse/reservations")).toBe(true);
+    });
+
+    it("stays segment-aware for the extra prefixes", () => {
+      expect(isItemActive(documents, "/dashboard/warehouse/reservationsx")).toBe(false);
+      expect(isItemActive(documents, "/dashboard/warehouse/items")).toBe(false);
+    });
+  });
+
   describe("exact match", () => {
     it("returns true when pathname equals match.exact", () => {
       const item = makeItem({ id: "home", title: "Home", match: { exact: "/dashboard/start" } });

@@ -15,6 +15,7 @@ import {
   type InternalOrderListFilter,
 } from "@/server/services/internal-orders.service";
 import { formatDateTime } from "@/lib/date-time/format";
+import { WarehouseDocumentsTabs } from "@/components/warehouse/warehouse-documents-tabs";
 
 type PageProps = { searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
@@ -77,6 +78,7 @@ export default async function InternalOrdersPage({ searchParams }: PageProps) {
       className="mx-auto grid w-full max-w-7xl gap-4 p-4 sm:p-6"
       data-testid="internal-orders-page"
     >
+      <WarehouseDocumentsTabs />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("title")}</h1>

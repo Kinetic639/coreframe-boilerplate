@@ -51,10 +51,6 @@ vi.mock("@/server/services/crm-contacts.service", () => ({
   },
 }));
 
-vi.mock("@/server/services/crm-dashboard.service", () => ({
-  CrmDashboardService: { get: vi.fn() },
-}));
-
 vi.mock("@/server/services/crm-settings.service", () => ({
   CrmSettingsService: { get: vi.fn(), getOrDefaults: vi.fn(), save: vi.fn() },
 }));
@@ -73,7 +69,6 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { entitlements, mapEntitlementError } from "@/server/guards/entitlements-guards";
 import { CrmPartiesService } from "@/server/services/crm-parties.service";
 import { CrmContactsService } from "@/server/services/crm-contacts.service";
-import { CrmDashboardService } from "@/server/services/crm-dashboard.service";
 import { CrmSettingsService } from "@/server/services/crm-settings.service";
 import { CrmImportExportService } from "@/server/services/crm-import-export.service";
 import {
@@ -89,7 +84,6 @@ import {
   deleteCrmContactAction,
   deleteCrmPartyAddressAction,
   archiveCrmPartyAction,
-  getCrmOverviewAction,
   getCrmContactAvatarSignedUrlAction,
   getCrmPartyLogoSignedUrlAction,
   linkCrmPartyContactAction,
@@ -443,19 +437,6 @@ describe("CRM server actions", () => {
       BRANCH_ID,
       expect.objectContaining({ visibility_scope: "branch" })
     );
-  });
-
-  it("returns overview counts from the dashboard query", async () => {
-    vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(["crm.read"]) as never);
-    vi.mocked(CrmDashboardService.get).mockResolvedValue({
-      success: true,
-      data: { parties: 12, contacts: 6 },
-    } as never);
-
-    const result = await getCrmOverviewAction();
-
-    expect(result).toEqual({ success: true, data: { parties: 12, contacts: 6 } });
-    expect(CrmDashboardService.get).toHaveBeenCalledWith(expect.anything(), ORG_ID);
   });
 
   it("gives a new party the default roles from the CRM settings", async () => {

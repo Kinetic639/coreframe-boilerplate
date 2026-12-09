@@ -87,10 +87,6 @@ export const routing = defineRouting({
       en: "/dashboard/start",
       pl: "/dashboard/start",
     },
-    "/dashboard/diagnostics": {
-      en: "/dashboard/diagnostics",
-      pl: "/dashboard/diagnostyka",
-    },
     "/dashboard/home": {
       en: "/dashboard/home",
       pl: "/dashboard/dom",
@@ -107,10 +103,6 @@ export const routing = defineRouting({
       en: "/dashboard/warehouse/inventory/movements",
       pl: "/dashboard/magazyn/inwentarz/ruchy",
     },
-    "/dashboard/warehouse/inventory/warehouse-stock": {
-      en: "/dashboard/warehouse/inventory/warehouse-stock",
-      pl: "/dashboard/magazyn/inwentarz/stany-magazynow",
-    },
     "/dashboard/warehouse/inventory/movements/[movementId]": {
       en: "/dashboard/warehouse/inventory/movements/[movementId]",
       pl: "/dashboard/magazyn/inwentarz/ruchy/[movementId]",
@@ -118,10 +110,6 @@ export const routing = defineRouting({
     "/dashboard/warehouse/inventory/movements/new": {
       en: "/dashboard/warehouse/inventory/movements/new",
       pl: "/dashboard/magazyn/inwentarz/ruchy/nowy",
-    },
-    "/dashboard/warehouse/inventory/adjustments": {
-      en: "/dashboard/warehouse/inventory/adjustments",
-      pl: "/dashboard/magazyn/inwentarz/korekty",
     },
     "/dashboard/warehouse/items": {
       en: "/dashboard/warehouse/items",
@@ -187,10 +175,6 @@ export const routing = defineRouting({
       en: "/dashboard/warehouse/map/[layoutId]",
       pl: "/dashboard/magazyn/mapa/[layoutId]",
     },
-    "/dashboard/warehouse/alerts": {
-      en: "/dashboard/warehouse/alerts",
-      pl: "/dashboard/magazyn/alerty",
-    },
     "/dashboard/warehouse/audits": {
       en: "/dashboard/warehouse/audits",
       pl: "/dashboard/magazyn/audyty",
@@ -215,10 +199,6 @@ export const routing = defineRouting({
       en: "/dashboard/warehouse/reports/reorder",
       pl: "/dashboard/magazyn/raporty/uzupelnienia",
     },
-    "/dashboard/warehouse/sales": {
-      en: "/dashboard/warehouse/sales",
-      pl: "/dashboard/magazyn/sprzedaz",
-    },
     "/dashboard/warehouse/internal-orders": {
       en: "/dashboard/warehouse/internal-orders",
       pl: "/dashboard/magazyn/zamowienia-wewnetrzne",
@@ -230,34 +210,6 @@ export const routing = defineRouting({
     "/dashboard/warehouse/sales-orders": {
       en: "/dashboard/warehouse/sales-orders",
       pl: "/dashboard/magazyn/zamowienia-sprzedazy",
-    },
-    "/dashboard/warehouse/clients": {
-      en: "/dashboard/warehouse/clients",
-      pl: "/dashboard/magazyn/klienci",
-    },
-    "/dashboard/warehouse/purchases": {
-      en: "/dashboard/warehouse/purchases",
-      pl: "/dashboard/magazyn/zakupy",
-    },
-    "/dashboard/warehouse/purchase-orders": {
-      en: "/dashboard/warehouse/purchase-orders",
-      pl: "/dashboard/magazyn/zamowienia-zakupu",
-    },
-    "/dashboard/warehouse/deliveries": {
-      en: "/dashboard/warehouse/deliveries",
-      pl: "/dashboard/magazyn/dostawy",
-    },
-    "/dashboard/warehouse/suppliers": {
-      en: "/dashboard/warehouse/suppliers",
-      pl: "/dashboard/magazyn/dostawcy",
-    },
-    "/dashboard/warehouse/scanning/delivery": {
-      en: "/dashboard/warehouse/scanning/delivery",
-      pl: "/dashboard/magazyn/skanowanie/dostawy",
-    },
-    "/dashboard/warehouse/labels": {
-      en: "/dashboard/warehouse/labels",
-      pl: "/dashboard/magazyn/etykiety",
     },
     "/dashboard/warehouse/settings": {
       en: "/dashboard/warehouse/settings",

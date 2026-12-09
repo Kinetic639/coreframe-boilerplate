@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ActivitySquare,
   BadgeCheck,
   Bug,
   ChevronsUpDown,
@@ -59,7 +58,6 @@ export function NavUser({
   const router = useRouter();
   const pathname = usePathname();
   const isInAdminPanel = pathname.startsWith("/admin");
-  const isOnDiagnostics = pathname.startsWith("/dashboard/diagnostics");
 
   const handleGoToAccount = () => {
     router.push("/dashboard/account");
@@ -76,10 +74,6 @@ export function NavUser({
   const openReportFeedback = useReportFeedbackStore((state) => state.setOpen);
   const openWhatsNew = useWhatsNewStore((state) => state.setOpen);
   const tVersion = useTranslations("appVersion");
-
-  const handleGoToDiagnostics = () => {
-    router.push("/dashboard/diagnostics");
-  };
 
   return (
     <SidebarMenu>
@@ -138,12 +132,6 @@ export function NavUser({
                 <DropdownMenuItem onClick={handleGoToAdmin}>
                   <Shield />
                   {t("adminPanel")}
-                </DropdownMenuItem>
-              )}
-              {isAdmin && !isOnDiagnostics && (
-                <DropdownMenuItem onClick={handleGoToDiagnostics}>
-                  <ActivitySquare />
-                  {t("diagnostics")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuGroup>

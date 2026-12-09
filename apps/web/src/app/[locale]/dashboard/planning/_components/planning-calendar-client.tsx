@@ -1480,8 +1480,6 @@ export function PlanningCalendarClient({
           ? { pathname: "/dashboard/planning/boards" as const, query: { board: boardId } }
           : { pathname: "/dashboard/planning/boards" as const };
       }
-      case "purchase_order":
-        return { pathname: "/dashboard/warehouse/purchase-orders" as const };
       case "inventory_count":
         return selectedEvent.sourceId
           ? {

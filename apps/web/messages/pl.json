@@ -2807,8 +2807,7 @@
           "adjustments": {
             "title": "Korekty stanów",
             "single": "Pojedyncza korekta"
-          },
-          "warehouseStock": "Stany magazynów AS"
+          }
         },
         "locations": "Lokalizacje",
         "audits": "Inwentaryzacje",
@@ -3211,8 +3210,7 @@
         "putaway": "Do rozlokowania",
         "reservations": "Rezerwacje",
         "blocks": "Blokady",
-        "reservationsAndBlocks": "Rezerwacje i blokady",
-        "internalOrders": "Zamówienia wewnętrzne"
+        "documents": "Dokumenty"
       },
       "partnerTypes": {
         "vendor": "Dostawca",
@@ -3226,8 +3224,7 @@
         "goHome": "Idź do strony głównej"
       },
       "placeholder": {
-        "comingSoon": "Ta sekcja będzie wkrótce dostępna.",
-        "moduleShell": "Ten placeholder jest celową częścią szkieletu Warehouse V2."
+        "comingSoon": "Ta sekcja będzie wkrótce dostępna."
       },
       "containers": {
         "back": "Wróć do zlecenia",
@@ -3895,6 +3892,12 @@
           "save": "Zapisz",
           "saved": "Zapisano kody oddziału"
         }
+      },
+      "documentsTabs": {
+        "label": "Dokumenty magazynowe",
+        "movements": "Ruchy",
+        "internalOrders": "Zamówienia wewnętrzne (ZW)",
+        "reservations": "Rezerwacje i blokady"
       }
     },
     "teams": {
@@ -4828,16 +4831,11 @@
       "titleSidebar": "Help Desk",
       "description": "Śledź, zarządzaj i rozwiązuj zgłoszenia, wnioski i zatwierdzenia z różnych modułów.",
       "items": {
-        "overview": "Przegląd",
         "tickets": "Zgłoszenia",
         "ticketTypes": "Typy zgłoszeń",
         "settings": "Ustawienia"
       },
       "pages": {
-        "overview": {
-          "title": "Help Desk",
-          "subtitle": "Śledź, zarządzaj i rozwiązuj wnioski i zgłoszenia w całej organizacji."
-        },
         "tickets": {
           "title": "Zgłoszenia",
           "subtitle": "Przeglądaj i zarządzaj wszystkimi zgłoszeniami."
@@ -5040,15 +5038,6 @@
         "form": {
           "noType": "Bez typu"
         }
-      },
-      "features": {
-        "tickets": "Zarządzanie zgłoszeniami",
-        "ticketTypes": "Typy zgłoszeń i przepływy pracy",
-        "crossModule": "Łączenie z innymi modułami",
-        "comments": "Komentarze i notatki",
-        "activity": "Dziennik aktywności",
-        "settings": "Ustawienia Help Desk",
-        "comingSoon": "Wkrótce"
       },
       "empty": {
         "noData": "Brak danych Help Desk",
@@ -6065,7 +6054,6 @@
       "titleSidebar": "CRM",
       "description": "Zarządzanie kontrahentami, dostawcami, klientami, wykonawcami i kontaktami",
       "items": {
-        "overview": "Przegląd",
         "parties": "Kontrahenci",
         "contacts": "Kontakty",
         "settings": "Ustawienia"
@@ -6623,32 +6611,6 @@
           "availability": "Dostępność",
           "online": "Dostępny teraz",
           "offline": "Niedostępny"
-        },
-        "overview": {
-          "title": "CRM",
-          "description": "Kontrahenci, dostawcy i osoby kontaktowe w jednym miejscu.",
-          "parties": "Kontrahenci",
-          "partiesCaption": "{count, plural, =0 {Brak nowych w 30 dni} one {# nowy w 30 dni} few {# nowych w 30 dni} other {# nowych w 30 dni}}",
-          "suppliers": "Dostawcy",
-          "suppliersCaption": "{count, plural, =0 {Brak klientów} one {# klient} few {# klientów} other {# klientów}}",
-          "contactsCaption": "Osoby u kontrahentów i w zespole",
-          "attention": "Wymagają uwagi",
-          "attentionCaption": "VAT: {vat} · bez NIP: {missing}",
-          "settings": "Ustawienia i import",
-          "settingsCaption": "Role, tagi, widoczność, CSV",
-          "unavailable": "Nie udało się wczytać podsumowania CRM. Odśwież stronę za chwilę.",
-          "vatTitle": "Status VAT",
-          "vatDescription": "Kontrahenci niezarejestrowani lub z błędnym NIP.",
-          "vatEmpty": "Wszyscy kontrahenci mają poprawny status VAT.",
-          "missingTitle": "Do uzupełnienia",
-          "missingDescription": "Dostawcy bez numeru NIP.",
-          "missingEmpty": "Każdy dostawca ma NIP.",
-          "newTitle": "Nowi kontrahenci",
-          "newDescription": "Dodani w ostatnich 30 dniach.",
-          "newEmpty": "Brak nowych kontrahentów w ostatnich 30 dniach.",
-          "deliveriesTitle": "Ostatnie dostawy",
-          "deliveriesDescription": "Przyjęcia od dostawców z magazynu.",
-          "deliveriesEmpty": "Brak przyjęć od dostawców."
         },
         "settings": {
           "title": "Ustawienia CRM",
@@ -7208,7 +7170,6 @@
         "account": "Konto",
         "dashboard": "Panel",
         "adminPanel": "Panel administracyjny",
-        "diagnostics": "Diagnostyka",
         "logOut": "Wyloguj się",
         "reportFeedback": "Zgłoś błąd lub propozycję"
       }
@@ -11040,25 +11001,6 @@
           "no_permission": "Brak w katalogu — brak uprawnień"
         }
       }
-    },
-    "warehouseStockReport": {
-      "title": "Stany magazynów AutoStacji",
-      "description": "Ile każdej części należy do którego magazynu AS w tym oddziale, niezależnie od regału. Do porównania z AutoStacją magazyn po magazynie.",
-      "unit": "Jednostka",
-      "warehouse": "Magazyn",
-      "search": "Część",
-      "searchPlaceholder": "Numer lub nazwa części",
-      "all": "Wszystkie",
-      "apply": "Pokaż",
-      "sku": "Numer części",
-      "name": "Nazwa",
-      "quantity": "Ilość",
-      "positions": "{count, plural, one {# pozycja} few {# pozycje} other {# pozycji}}",
-      "pieces": "{qty} szt.",
-      "without": "Bez magazynu",
-      "empty": "Brak stanu dla wybranych filtrów.",
-      "loadError": "Nie udało się wczytać stanów.",
-      "noBranch": "Wybierz oddział."
     },
     "svwmsCounterparty": {
       "title": "Import SVWMS: kontrahent PZ",
