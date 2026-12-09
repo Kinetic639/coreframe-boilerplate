@@ -1,5 +1,11 @@
 # @repo/app-version
 
+## 1.15.1 (2026-12-09)
+
+### Poprawki
+
+- Formularze produktu, kontrahenta i osoby kontaktowej mieszczą się na ekranie telefonu: pola nie wychodzą już poza ekran i nie trzeba przewijać w bok.
+
 ## 1.15.0 (2026-12-09)
 
 ### Nowe funkcje
