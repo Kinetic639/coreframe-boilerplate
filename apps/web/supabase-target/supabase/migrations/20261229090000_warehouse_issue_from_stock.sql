@@ -176,6 +176,8 @@ $$;
 
 -- 3. A KPZ carries the magazyn of the PZ it corrects ------------------------------
 
+-- Matched with regular expressions on any whitespace, so the patch applies the
+-- same whether this file is pasted with LF or CRLF line endings (SQL editor).
 DO $do$
 DECLARE
   v_def text;
@@ -184,17 +186,14 @@ BEGIN
   v_def := pg_get_functiondef(
     'public.inventory_post_receipt_correction(uuid,uuid,uuid,uuid,jsonb,text)'::regprocedure);
   IF position($q$'warehouse_id', v_ml.warehouse_id$q$ IN v_def) = 0 THEN
-    v_new := replace(v_def,
-      $a$SELECT id, variant_id, unit_id, quantity, destination_location_id INTO v_ml$a$,
-      $b$SELECT id, variant_id, unit_id, quantity, destination_location_id, warehouse_id INTO v_ml$b$);
-    v_new := replace(v_new,
-      $a$      'source_location_id', v_ml.destination_location_id,
-      'note', NULL));$a$,
-      $b$      'source_location_id', v_ml.destination_location_id,
-      'warehouse_id', v_ml.warehouse_id,
-      'note', NULL));$b$);
-    IF (length(v_new) - length(v_def)) <> length(', warehouse_id')
-         + length(E'\n      ''warehouse_id'', v_ml.warehouse_id,') THEN
+    v_new := regexp_replace(v_def,
+      $r$(destination_location_id)(\s+INTO\s+v_ml\M)$r$,
+      $r$\1, warehouse_id\2$r$);
+    v_new := regexp_replace(v_new,
+      $r$('source_location_id',\s*v_ml\.destination_location_id,)(\s+)('note',\s*NULL\)\);)$r$,
+      $r$\1\2'warehouse_id', v_ml.warehouse_id,\2\3$r$);
+    IF position($q$destination_location_id, warehouse_id$q$ IN v_new) = 0
+       OR position($q$'warehouse_id', v_ml.warehouse_id$q$ IN v_new) = 0 THEN
       RAISE EXCEPTION 'inventory_post_receipt_correction patch did not apply cleanly';
     END IF;
     EXECUTE v_new;
