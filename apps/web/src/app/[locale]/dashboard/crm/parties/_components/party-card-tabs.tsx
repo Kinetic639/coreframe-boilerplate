@@ -36,7 +36,12 @@ import type {
 import type { CrmContactListRow } from "@/server/services/crm-contacts.service";
 import { formatDateTime } from "@/lib/date-time/format";
 import { cn } from "@/lib/utils";
-import { CRM_PERSON_ROLES, initials, type CrmFormOptions } from "../../_components/crm-ui";
+import {
+  CRM_PERSON_ROLES,
+  initials,
+  joinPersonName,
+  type CrmFormOptions,
+} from "../../_components/crm-ui";
 import { Panel, roleLabel, type CardMutation } from "./party-card";
 
 const ADDRESS_TYPES = ["registered", "billing", "shipping", "correspondence", "other"] as const;
@@ -154,7 +159,7 @@ export function PartyPeopleTab({
                 <span className="flex items-center gap-2">
                   <span
                     aria-hidden
-                    className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-medium"
+                    className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-[10px] font-medium"
                   >
                     {initials(link.contact_display_name)}
                   </span>
@@ -296,7 +301,9 @@ export function PartyPeopleTab({
                 createCrmPartyContactAction({
                   party_id: party.id,
                   contact: {
-                    display_name: person.name,
+                    first_name: person.firstName || null,
+                    last_name: person.lastName || null,
+                    display_name: joinPersonName(person.firstName, person.lastName),
                     email: person.email || null,
                     phone: person.phone || null,
                     job_title: person.jobTitle || null,
@@ -380,7 +387,7 @@ function LinkPersonDialog({
                 >
                   <span
                     aria-hidden
-                    className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-medium"
+                    className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-[10px] font-medium"
                   >
                     {initials(row.display_name)}
                   </span>
@@ -443,7 +450,8 @@ function NewPersonDialog({
   roles: Array<{ value: string; label: string }>;
   onClose: () => void;
   onSave: (person: {
-    name: string;
+    firstName: string;
+    lastName: string;
     role: string;
     email: string;
     phone: string;
@@ -452,7 +460,8 @@ function NewPersonDialog({
 }) {
   const t = useTranslations("modules.crm.ui");
   const [person, setPerson] = useState({
-    name: "",
+    firstName: "",
+    lastName: "",
     role: "primary",
     email: "",
     phone: "",
@@ -463,8 +472,9 @@ function NewPersonDialog({
     setPerson((current) => ({ ...current, [key]: value }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!person.name.trim()) return setError(t("card.personNameRequired"));
-    onSave({ ...person, name: person.name.trim() });
+    if (!joinPersonName(person.firstName, person.lastName))
+      return setError(t("card.personNameRequired"));
+    onSave({ ...person, firstName: person.firstName.trim(), lastName: person.lastName.trim() });
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -474,13 +484,25 @@ function NewPersonDialog({
             <DialogTitle>{t("card.newPerson")}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField id="np-name" label={t("form.personName")} required error={error}>
+            <FormField id="np-first" label={t("form.firstName")} required error={error}>
               <Input
-                id="np-name"
+                id="np-first"
                 autoFocus
-                value={person.name}
+                autoComplete="off"
+                value={person.firstName}
                 onChange={(event) => {
-                  set("name")(event.target.value);
+                  set("firstName")(event.target.value);
+                  setError(undefined);
+                }}
+              />
+            </FormField>
+            <FormField id="np-last" label={t("form.lastName")}>
+              <Input
+                id="np-last"
+                autoComplete="off"
+                value={person.lastName}
+                onChange={(event) => {
+                  set("lastName")(event.target.value);
                   setError(undefined);
                 }}
               />
@@ -802,16 +824,22 @@ export function PartyFinanceTab({
   party,
   canUpdate,
   mutate,
+  vat,
 }: {
   party: CrmPartyDetail;
   canUpdate: boolean;
   mutate: CardMutation;
+  /** VAT status with the registry refresh, from the card. */
+  vat: ReactNode;
 }) {
   const t = useTranslations("modules.crm.ui");
   const date = useDate();
   const [adding, setAdding] = useState(false);
   return (
     <div className="grid gap-4">
+      <Panel title={t("card.vatStatus")}>
+        <div className="text-sm">{vat}</div>
+      </Panel>
       <Panel
         title={t("card.bankAccounts")}
         action={
@@ -898,8 +926,6 @@ export function PartyFinanceTab({
           </dd>
           <dt className="text-xs text-muted-foreground">{t("form.currency")}</dt>
           <dd>{party.default_currency ?? "—"}</dd>
-          <dt className="text-xs text-muted-foreground">{t("form.vatStatus")}</dt>
-          <dd>{t(`vat.${party.vat_status ?? "unknown"}`)}</dd>
           <dt className="text-xs text-muted-foreground">{t("card.vatEu")}</dt>
           <dd>{party.vat_id ?? "—"}</dd>
         </dl>

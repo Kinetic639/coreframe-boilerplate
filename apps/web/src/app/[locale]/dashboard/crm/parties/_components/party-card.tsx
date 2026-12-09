@@ -8,7 +8,6 @@ import {
   ArchiveRestore,
   Check,
   Loader2,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -24,6 +23,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -36,6 +36,14 @@ import type { CrmPartyDetail, CrmPartyListRow } from "@/server/services/crm-part
 import { formatDateTime } from "@/lib/date-time/format";
 import { cn } from "@/lib/utils";
 import { CrmRecordHistory } from "../../_components/crm-history";
+import {
+  CardAvatar,
+  CardHeader,
+  CardMenuTrigger,
+  CardTabs,
+  Panel,
+  Row,
+} from "../../_components/crm-card";
 import { initials, vatTone, type CrmFormOptions } from "../../_components/crm-ui";
 import { partyDetailQuery, partyKeys } from "./parties-query";
 import type { PartyCardTab } from "./parties-state";
@@ -156,7 +164,6 @@ function PartyCardBody({
   onChanged: () => void;
 }) {
   const t = useTranslations("modules.crm.ui");
-  const locale = useLocale();
   const queryClient = useQueryClient();
   const [pending, startTransition] = useTransition();
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -216,210 +223,139 @@ function PartyCardBody({
     ...(can.history ? [{ id: "historia" as const, label: t("card.tabs.history") }] : []),
   ];
   const active = tabs.some((item) => item.id === tab) ? tab : "przeglad";
+  const hasLegalName = Boolean(party.legal_name && party.legal_name !== party.display_name);
   const archived = party.status === "archived";
-  const vat = party.vat_status ?? "unknown";
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={pending}>
       {/* --- header ------------------------------------------------------ */}
-      <div className="border-b px-4 pt-4 pb-3 sm:px-5">
-        <div className="flex flex-wrap items-start gap-3">
-          <div
-            aria-hidden
-            className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary/10 text-sm font-semibold text-primary"
-          >
-            {initials(party.display_name)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="mr-1 text-lg leading-tight font-semibold">{party.display_name}</h2>
-              {party.roles.map((role) => (
-                <Badge key={role} variant="secondary" className="font-normal">
-                  {t(`partyRoles.${role}`)}
-                </Badge>
-              ))}
-              {party.status !== "active" ? (
-                <Badge variant="outline" className="font-normal text-muted-foreground">
-                  {t(`card.status.${party.status}`)}
-                </Badge>
-              ) : null}
-            </div>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {[
-                party.legal_name && party.legal_name !== party.display_name
-                  ? party.legal_name
-                  : null,
-                party.tax_id ? `${t("form.taxId")} ${party.tax_id}` : null,
-                `#${party.counterparty_number}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+      <CardHeader
+        avatar={<CardAvatar initials={initials(party.display_name)} />}
+        title={party.display_name}
+        badges={
+          <>
+            {party.roles.map((role) => (
+              <Badge key={role} variant="secondary" className="font-normal">
+                {t(`partyRoles.${role}`)}
+              </Badge>
+            ))}
+            {party.status !== "active" ? (
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {t(`card.status.${party.status}`)}
+              </Badge>
+            ) : null}
+          </>
+        }
+        subtitle={hasLegalName ? party.legal_name : null}
+        menu={
+          can.update || can.archive ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <CardMenuTrigger label={t("card.more")} pending={pending} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {can.update && !archived ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={toUnsafeI18nHref(`${PARTIES_PATH}/${party.id}/edit`)}>
+                      <Pencil className="mr-2 size-4" />
+                      {t("card.edit")}
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {can.update && party.tax_id && !archived ? (
+                  <DropdownMenuItem disabled={pending} onSelect={refreshRegistry}>
+                    <RefreshCw className="mr-2 size-4" />
+                    {t("card.refreshRegistry")}
+                  </DropdownMenuItem>
+                ) : null}
+                {can.update && !archived ? (
+                  <DropdownMenuItem onSelect={() => setMergeOpen(true)}>
+                    <Merge className="mr-2 size-4" />
+                    {t("card.mergeWith")}
+                  </DropdownMenuItem>
+                ) : null}
+                {can.archive ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    {archived ? (
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          mutate(() => restoreCrmPartyAction(party.id), t("form.restored"))
+                        }
+                      >
+                        <ArchiveRestore className="mr-2 size-4" />
+                        {t("card.restore")}
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onSelect={() =>
+                          mutate(() => archiveCrmPartyAction(party.id), t("card.archived"))
+                        }
+                      >
+                        <Archive className="mr-2 size-4" />
+                        {t("card.archive")}
+                      </DropdownMenuItem>
+                    )}
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null
+        }
+        footer={
+          party.merged_from.length ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t("card.mergedFrom", {
+                names: party.merged_from.map((item) => item.display_name).join(", "),
+              })}
             </p>
-            <p className="mt-1 flex items-center gap-1.5 text-xs">
-              <span aria-hidden className={cn("size-2 rounded-full", vatTone(party.vat_status))} />
-              <span>{t(`vat.${vat}`)}</span>
-              {party.vat_status_checked_at ? (
-                <span className="text-muted-foreground">
-                  ·{" "}
-                  {t("card.checkedAt", {
-                    date: formatDateTime(party.vat_status_checked_at, locale, {
-                      dateStyle: "short",
-                    }),
-                  })}
-                </span>
-              ) : null}
-            </p>
-            <InlineTags
-              tags={party.tags}
-              suggestions={options.tags}
-              editable={can.update && !archived}
-              onSave={saveTags}
-            />
-          </div>
-          <div className="flex w-full shrink-0 items-center gap-1.5 sm:w-auto">
-            {can.update && party.tax_id && !archived ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8"
-                disabled={pending}
-                onClick={refreshRegistry}
-              >
-                {pending ? (
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="mr-1.5 size-3.5" />
-                )}
-                <span className="hidden sm:inline">{t("card.refreshRegistry")}</span>
-                <span className="sm:hidden">{t("card.refreshShort")}</span>
-              </Button>
-            ) : null}
-            {can.update && !archived ? (
-              <Button asChild size="sm" variant="outline" className="h-8">
-                <Link href={toUnsafeI18nHref(`${PARTIES_PATH}/${party.id}/edit`)}>
-                  <Pencil className="mr-1.5 size-3.5" />
-                  {t("card.edit")}
-                </Link>
-              </Button>
-            ) : null}
-            {can.archive ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="size-8 p-0"
-                    aria-label={t("card.more")}
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {can.update && !archived ? (
-                    <DropdownMenuItem onSelect={() => setMergeOpen(true)}>
-                      <Merge className="mr-2 size-4" />
-                      {t("card.mergeWith")}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {archived ? (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        mutate(() => restoreCrmPartyAction(party.id), t("form.restored"))
-                      }
-                    >
-                      <ArchiveRestore className="mr-2 size-4" />
-                      {t("card.restore")}
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      className="text-destructive focus:text-destructive"
-                      onSelect={() =>
-                        mutate(() => archiveCrmPartyAction(party.id), t("card.archived"))
-                      }
-                    >
-                      <Archive className="mr-2 size-4" />
-                      {t("card.archive")}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
-        </div>
-        {party.merged_from.length ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t("card.mergedFrom", {
-              names: party.merged_from.map((item) => item.display_name).join(", "),
-            })}
-          </p>
-        ) : null}
-
-        {/* --- summary strip ------------------------------------------- */}
-        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border text-xs sm:grid-cols-4">
-          <Fact label={t("form.manager")}>
-            {party.account_manager?.display_name ?? (
-              <span className="text-muted-foreground">{t("form.noManager")}</span>
-            )}
-          </Fact>
-          <Fact label={t("form.paymentDays")}>
-            {party.default_payment_days != null
-              ? t("form.days", { days: party.default_payment_days })
-              : "—"}
-          </Fact>
-          <Fact label={t("form.currency")}>{party.default_currency ?? "—"}</Fact>
-          <Fact label={t("card.lastDocument")}>
-            {party.recent_documents[0] ? (
-              <Link href={documentHref(party.recent_documents[0])} className="hover:underline">
-                {party.recent_documents[0].document_number ??
-                  party.recent_documents[0].draft_number ??
-                  "—"}
-              </Link>
-            ) : (
-              "—"
-            )}
-          </Fact>
-        </dl>
-      </div>
+          ) : null
+        }
+      >
+        <InlineTags
+          tags={party.tags}
+          suggestions={options.tags}
+          editable={can.update && !archived}
+          onSave={saveTags}
+        />
+      </CardHeader>
 
       {/* --- tabs -------------------------------------------------------- */}
-      <div
-        role="tablist"
-        aria-label={party.display_name}
-        className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b bg-background/95 px-3 backdrop-blur-sm sm:px-4"
-      >
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={active === item.id}
-            onClick={() => onTab(item.id)}
-            className={cn(
-              "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-[13px] transition-colors",
-              active === item.id
-                ? "border-primary font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {item.label}
-            {item.count ? (
-              <span className="rounded bg-muted px-1 text-[10px] tabular-nums text-muted-foreground">
-                {item.count}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <CardTabs label={party.display_name} tabs={tabs} active={active} onTab={onTab} />
 
       <div role="tabpanel" className="p-4 sm:p-5">
         {active === "przeglad" ? (
-          <PartyOverview party={party} onTab={onTab} />
+          <PartyOverview
+            party={party}
+            onTab={onTab}
+            vat={
+              <VatStatus
+                party={party}
+                canRefresh={can.update && Boolean(party.tax_id) && !archived}
+                pending={pending}
+                onRefresh={refreshRegistry}
+              />
+            }
+          />
         ) : active === "osoby" ? (
           <PartyPeopleTab party={party} options={options} canUpdate={can.update} mutate={mutate} />
         ) : active === "adresy" ? (
           <PartyAddressesTab party={party} canUpdate={can.update} mutate={mutate} />
         ) : active === "finanse" ? (
-          <PartyFinanceTab party={party} canUpdate={can.update} mutate={mutate} />
+          <PartyFinanceTab
+            party={party}
+            canUpdate={can.update}
+            mutate={mutate}
+            vat={
+              <VatStatus
+                party={party}
+                canRefresh={can.update && Boolean(party.tax_id) && !archived}
+                pending={pending}
+                onRefresh={refreshRegistry}
+              />
+            }
+          />
         ) : active === "dokumenty" ? (
           <PartyDocumentsTab party={party} />
         ) : active === "produkty" ? (
@@ -440,15 +376,6 @@ function PartyCardBody({
           }}
         />
       ) : null}
-    </div>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0 bg-muted/40 px-3 py-2">
-      <dt className="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</dt>
-      <dd className="mt-0.5 truncate font-medium">{children}</dd>
     </div>
   );
 }
@@ -547,9 +474,11 @@ function InlineTags({
 function PartyOverview({
   party,
   onTab,
+  vat,
 }: {
   party: CrmPartyDetail;
   onTab: (tab: PartyCardTab) => void;
+  vat: ReactNode;
 }) {
   const t = useTranslations("modules.crm.ui");
   const locale = useLocale();
@@ -575,6 +504,8 @@ function PartyOverview({
               {[party.tax_id, party.regon].filter(Boolean).join(" · ") || null}
             </Row>
             <Row label="KRS">{party.krs}</Row>
+            <Row label={t("card.vatStatus")}>{vat}</Row>
+            <Row label={t("card.defaultAddress")}>{address ? line(address) : null}</Row>
             <Row label={t("form.email")}>
               {party.email ? (
                 <a href={`mailto:${party.email}`} className="hover:underline">
@@ -603,7 +534,6 @@ function PartyOverview({
                 </a>
               ) : null}
             </Row>
-            <Row label={t("card.mainAddress")}>{address ? line(address) : null}</Row>
             {others.map((item) => (
               <Row key={item.id} label={t(`card.addressTypes.${item.address_type}`)}>
                 {line(item)}
@@ -667,7 +597,7 @@ function PartyOverview({
                 <li key={person.id} className="flex items-center gap-2.5">
                   <span
                     aria-hidden
-                    className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium"
+                    className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-medium"
                   >
                     {initials(person.contact_display_name)}
                   </span>
@@ -690,6 +620,22 @@ function PartyOverview({
           ) : (
             <p className="text-sm text-muted-foreground">{t("card.noPeople")}</p>
           )}
+          <div className="mt-3 flex items-center gap-2.5 border-t pt-3">
+            <span
+              aria-hidden
+              className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-[11px] font-medium text-primary"
+            >
+              {party.account_manager ? initials(party.account_manager.display_name) : "—"}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">
+                {party.account_manager?.display_name ?? (
+                  <span className="font-normal text-muted-foreground">{t("form.noManager")}</span>
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">{t("form.manager")}</span>
+            </span>
+          </div>
         </Panel>
         {party.notes ? (
           <Panel title={t("form.sections.notes")}>
@@ -712,35 +658,51 @@ export function roleLabel(
   return t.has(`personRoles.${role}`) ? t(`personRoles.${role}`) : role;
 }
 
-export function Panel({
-  title,
-  action,
-  children,
-  className,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("rounded-lg border bg-background", className)}>
-      <header className="flex items-center justify-between gap-2 border-b px-3.5 py-2">
-        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </h3>
-        {action}
-      </header>
-      <div className="p-3.5">{children}</div>
-    </section>
-  );
-}
+export { Panel };
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** VAT status from the registry, when it was checked, and a button to check again. */
+function VatStatus({
+  party,
+  canRefresh,
+  pending,
+  onRefresh,
+}: {
+  party: CrmPartyDetail;
+  canRefresh: boolean;
+  pending: boolean;
+  onRefresh: () => void;
+}) {
+  const t = useTranslations("modules.crm.ui");
+  const locale = useLocale();
   return (
-    <>
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 break-words">{children || "—"}</dd>
-    </>
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <span aria-hidden className={cn("size-2 rounded-full", vatTone(party.vat_status))} />
+      <span>{t(`vat.${party.vat_status ?? "unknown"}`)}</span>
+      {party.vat_status_checked_at ? (
+        <span className="text-xs text-muted-foreground">
+          {t("card.checkedAt", {
+            date: formatDateTime(party.vat_status_checked_at, locale, { dateStyle: "short" }),
+          })}
+        </span>
+      ) : null}
+      {canRefresh ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-7 text-muted-foreground"
+          disabled={pending}
+          aria-label={t("card.refreshRegistry")}
+          title={t("card.refreshRegistry")}
+          onClick={onRefresh}
+        >
+          {pending ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="size-3.5" />
+          )}
+        </Button>
+      ) : null}
+    </span>
   );
 }

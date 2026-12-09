@@ -14,6 +14,7 @@ import { vatTone } from "../../_components/crm-ui";
 import type { PartyList } from "./parties-query";
 import { partyHref, PARTY_PAGE_SIZES, type PartySort, type PartyState } from "./parties-state";
 import { formatDateTime } from "@/lib/date-time/format";
+import { ChipList } from "../../_components/chip-list";
 
 type Row = CrmPartyListRow;
 
@@ -27,6 +28,7 @@ const SORT_FIELD: Record<string, PartySort> = {
 
 export function partyColumnSet(labels: Record<string, string>): ColumnSet<string> {
   const ids = [
+    "number",
     "roles",
     "tax_id",
     "vat",
@@ -35,7 +37,6 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
     "manager",
     "phone",
     "email",
-    "number",
     "status",
     "kind",
     "country",
@@ -51,7 +52,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       tags: 180,
       manager: 160,
       country: 80,
-      number: 100,
+      number: 72,
       roles: 200,
       status: 120,
       kind: 140,
@@ -61,7 +62,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       created_at: 140,
       updated_at: 140,
     },
-    shownByDefault: ["roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
+    shownByDefault: ["number", "roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
     pinned: { id: "party", label: labels.column_party, width: 300 },
   };
 }
@@ -95,13 +96,10 @@ export function PartyRoles({
   labels: Record<string, string>;
 }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-1">
-      {row.roles.map((role) => (
-        <Badge key={role} variant="secondary" className="font-normal">
-          {labels[`role_${role}`]}
-        </Badge>
-      ))}
-    </span>
+    <ChipList
+      items={row.roles.map((role) => ({ key: role, label: labels[`role_${role}`] ?? role }))}
+      chipClassName="border-transparent bg-secondary text-secondary-foreground"
+    />
   );
 }
 
@@ -176,7 +174,11 @@ export function PartiesTable({
   const value = (row: Row, id: string): ReactNode => {
     switch (id) {
       case "number":
-        return <span className="font-mono text-xs">{row.counterparty_number}</span>;
+        return (
+          <span className="font-mono text-xs text-muted-foreground">
+            #{row.counterparty_number}
+          </span>
+        );
       case "roles":
         return <PartyRoles row={row} labels={labels} />;
       case "status":
@@ -199,17 +201,7 @@ export function PartiesTable({
       case "city":
         return row.city || "—";
       case "tags":
-        return row.tags.length ? (
-          <span className="flex min-w-0 flex-wrap gap-1">
-            {row.tags.map((tag) => (
-              <span key={tag} className="rounded-full border bg-muted/50 px-1.5 text-[11px]">
-                {tag}
-              </span>
-            ))}
-          </span>
-        ) : (
-          "—"
-        );
+        return <ChipList items={row.tags.map((tag) => ({ key: tag, label: tag }))} />;
       case "manager":
         return row.account_manager_user_id ? (managers[row.account_manager_user_id] ?? "—") : "—";
       case "country":
@@ -223,14 +215,11 @@ export function PartiesTable({
     }
   };
   const identity = (row: Row) => (
-    <span className="min-w-0">
-      <span className="block truncate text-[13px] font-medium" title={row.display_name}>
-        {row.display_name}
-      </span>
-      <span className="block truncate text-[11px] leading-4 font-normal text-muted-foreground">
-        <span className="font-mono">#{row.counterparty_number}</span>
-        {row.legal_name && row.legal_name !== row.display_name ? ` · ${row.legal_name}` : ""}
-      </span>
+    <span
+      className="block min-w-0 truncate text-[13px] font-medium"
+      title={row.legal_name ?? row.display_name}
+    >
+      {row.display_name}
     </span>
   );
   const empty = loading

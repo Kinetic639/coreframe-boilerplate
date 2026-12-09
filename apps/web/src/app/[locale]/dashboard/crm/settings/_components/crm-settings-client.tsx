@@ -166,7 +166,7 @@ export function CrmSettingsClient({
       ) : null}
 
       <Tabs value={tab} onValueChange={changeTab} className="grid gap-4">
-        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <div className="-mx-4 overflow-x-auto overflow-y-hidden px-4 md:mx-0 md:px-0">
           <TabsList className="w-max justify-start">
             {CRM_SETTINGS_TABS.map((key) => (
               <TabsTrigger key={key} value={key}>
