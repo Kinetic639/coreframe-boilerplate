@@ -4821,16 +4821,11 @@
       "titleSidebar": "Help Desk",
       "description": "Śledź, zarządzaj i rozwiązuj zgłoszenia, wnioski i zatwierdzenia z różnych modułów.",
       "items": {
-        "overview": "Przegląd",
         "tickets": "Zgłoszenia",
         "ticketTypes": "Typy zgłoszeń",
         "settings": "Ustawienia"
       },
       "pages": {
-        "overview": {
-          "title": "Help Desk",
-          "subtitle": "Śledź, zarządzaj i rozwiązuj wnioski i zgłoszenia w całej organizacji."
-        },
         "tickets": {
           "title": "Zgłoszenia",
           "subtitle": "Przeglądaj i zarządzaj wszystkimi zgłoszeniami."
@@ -5033,15 +5028,6 @@
         "form": {
           "noType": "Bez typu"
         }
-      },
-      "features": {
-        "tickets": "Zarządzanie zgłoszeniami",
-        "ticketTypes": "Typy zgłoszeń i przepływy pracy",
-        "crossModule": "Łączenie z innymi modułami",
-        "comments": "Komentarze i notatki",
-        "activity": "Dziennik aktywności",
-        "settings": "Ustawienia Help Desk",
-        "comingSoon": "Wkrótce"
       },
       "empty": {
         "noData": "Brak danych Help Desk",
@@ -6058,7 +6044,6 @@
       "titleSidebar": "CRM",
       "description": "Zarządzanie kontrahentami, dostawcami, klientami, wykonawcami i kontaktami",
       "items": {
-        "overview": "Przegląd",
         "parties": "Kontrahenci",
         "contacts": "Kontakty",
         "settings": "Ustawienia"
@@ -6609,32 +6594,6 @@
           "availability": "Dostępność",
           "online": "Dostępny teraz",
           "offline": "Niedostępny"
-        },
-        "overview": {
-          "title": "CRM",
-          "description": "Kontrahenci, dostawcy i osoby kontaktowe w jednym miejscu.",
-          "parties": "Kontrahenci",
-          "partiesCaption": "{count, plural, =0 {Brak nowych w 30 dni} one {# nowy w 30 dni} few {# nowych w 30 dni} other {# nowych w 30 dni}}",
-          "suppliers": "Dostawcy",
-          "suppliersCaption": "{count, plural, =0 {Brak klientów} one {# klient} few {# klientów} other {# klientów}}",
-          "contactsCaption": "Osoby u kontrahentów i w zespole",
-          "attention": "Wymagają uwagi",
-          "attentionCaption": "VAT: {vat} · bez NIP: {missing}",
-          "settings": "Ustawienia i import",
-          "settingsCaption": "Role, tagi, widoczność, CSV",
-          "unavailable": "Nie udało się wczytać podsumowania CRM. Odśwież stronę za chwilę.",
-          "vatTitle": "Status VAT",
-          "vatDescription": "Kontrahenci niezarejestrowani lub z błędnym NIP.",
-          "vatEmpty": "Wszyscy kontrahenci mają poprawny status VAT.",
-          "missingTitle": "Do uzupełnienia",
-          "missingDescription": "Dostawcy bez numeru NIP.",
-          "missingEmpty": "Każdy dostawca ma NIP.",
-          "newTitle": "Nowi kontrahenci",
-          "newDescription": "Dodani w ostatnich 30 dniach.",
-          "newEmpty": "Brak nowych kontrahentów w ostatnich 30 dniach.",
-          "deliveriesTitle": "Ostatnie dostawy",
-          "deliveriesDescription": "Przyjęcia od dostawców z magazynu.",
-          "deliveriesEmpty": "Brak przyjęć od dostawców."
         },
         "settings": {
           "title": "Ustawienia CRM",

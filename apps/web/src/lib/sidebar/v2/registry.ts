@@ -19,7 +19,6 @@ import {
   MODULE_WORKSHOP_ACCESS,
   WORKSHOP_READ,
   MODULE_HELPDESK_ACCESS,
-  HELPDESK_READ,
   HELPDESK_TICKETS_READ,
   HELPDESK_TICKET_TYPES_MANAGE,
   HELPDESK_SETTINGS_MANAGE,
@@ -233,17 +232,6 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
     },
     children: [
       {
-        id: "help-desk.overview",
-        title: "Overview",
-        titleKey: "modules.helpDesk.items.overview",
-        iconKey: "dashboard",
-        href: "/dashboard/help-desk",
-        match: { exact: "/dashboard/help-desk" },
-        visibility: {
-          requiresPermissions: [HELPDESK_READ],
-        },
-      },
-      {
         id: "help-desk.tickets",
         title: "Tickets",
         titleKey: "modules.helpDesk.items.tickets",
@@ -445,17 +433,6 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
       requiresPermissions: [MODULE_CRM_ACCESS],
     },
     children: [
-      {
-        id: "crm.overview",
-        title: "Overview",
-        titleKey: "modules.crm.items.overview",
-        iconKey: "dashboard",
-        href: "/dashboard/crm",
-        match: { exact: "/dashboard/crm" },
-        visibility: {
-          requiresPermissions: [CRM_READ],
-        },
-      },
       {
         id: "crm.parties",
         title: "Kontrahenci",
