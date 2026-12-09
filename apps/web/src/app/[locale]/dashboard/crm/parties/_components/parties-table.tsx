@@ -10,7 +10,6 @@ import { RowActions, RowActionLink } from "@/components/data-table/row-actions";
 import { Badge } from "@/components/ui/badge";
 import type { CrmPartyListRow } from "@/server/services/crm-parties.service";
 import { cn } from "@/lib/utils";
-import { vatTone } from "../../_components/crm-ui";
 import type { PartyList } from "./parties-query";
 import { partyHref, PARTY_PAGE_SIZES, type PartySort, type PartyState } from "./parties-state";
 import { formatDateTime } from "@/lib/date-time/format";
@@ -27,18 +26,13 @@ const SORT_FIELD: Record<string, PartySort> = {
 
 export function partyColumnSet(labels: Record<string, string>): ColumnSet<string> {
   const ids = [
-    "roles",
-    "tax_id",
-    "vat",
-    "city",
-    "tags",
-    "manager",
-    "phone",
-    "email",
     "number",
+    "roles",
     "status",
     "kind",
-    "country",
+    "tax_id",
+    "email",
+    "phone",
     "created_at",
     "updated_at",
   ];
@@ -46,13 +40,8 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
     ids,
     labels: Object.fromEntries(ids.map((id) => [id, labels[`column_${id}`]])),
     widths: {
-      vat: 130,
-      city: 140,
-      tags: 180,
-      manager: 160,
-      country: 80,
       number: 100,
-      roles: 200,
+      roles: 220,
       status: 120,
       kind: 140,
       tax_id: 140,
@@ -61,7 +50,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       created_at: 140,
       updated_at: 140,
     },
-    shownByDefault: ["roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
+    shownByDefault: ["number", "roles", "status", "tax_id", "email", "phone"],
     pinned: { id: "party", label: labels.column_party, width: 300 },
   };
 }
@@ -121,12 +110,7 @@ export function PartiesTable({
   onLayoutChange,
   onPreview,
   onPrefetch,
-  managers,
-  bulkActions,
 }: {
-  /** Account managers' names by user id. */
-  managers: Record<string, string>;
-  bulkActions?: (rows: Row[], clear: () => void) => ReactNode;
   data: PartyList;
   state: PartyState;
   path: string;
@@ -147,8 +131,7 @@ export function PartiesTable({
   onPrefetch: (id: string | null) => void;
 }) {
   const href = (patch: Partial<PartyState>) => partyHref(path, state, patch);
-  const rowHref = (row: Row) =>
-    href({ selected: state.selected === row.id ? null : row.id, karta: "przeglad" });
+  const rowHref = (row: Row) => href({ selected: state.selected === row.id ? null : row.id });
   const sortOf = (field: PartySort) => ({
     href: href({
       sort: field,
@@ -189,31 +172,6 @@ export function PartiesTable({
         return row.email || "—";
       case "phone":
         return row.phone || "—";
-      case "vat":
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs">
-            <span aria-hidden className={cn("size-2 rounded-full", vatTone(row.vat_status))} />
-            {labels[`vat_${row.vat_status ?? "unknown"}`]}
-          </span>
-        );
-      case "city":
-        return row.city || "—";
-      case "tags":
-        return row.tags.length ? (
-          <span className="flex min-w-0 flex-wrap gap-1">
-            {row.tags.map((tag) => (
-              <span key={tag} className="rounded-full border bg-muted/50 px-1.5 text-[11px]">
-                {tag}
-              </span>
-            ))}
-          </span>
-        ) : (
-          "—"
-        );
-      case "manager":
-        return row.account_manager_user_id ? (managers[row.account_manager_user_id] ?? "—") : "—";
-      case "country":
-        return row.country_code;
       case "created_at":
         return date(row.created_at);
       case "updated_at":
@@ -237,12 +195,7 @@ export function PartiesTable({
     ? labels.loading
     : error
       ? labels.loadError
-      : state.q ||
-          state.rola.length ||
-          state.status.length ||
-          state.tag.length ||
-          state.vat.length ||
-          state.opiekun.length
+      : state.q || state.rola.length || state.status.length
         ? labels.empty
         : labels.emptyAll;
   return (
@@ -269,9 +222,7 @@ export function PartiesTable({
       identity={identity}
       value={value}
       badge={(row) => <PartyStatus status={row.status} labels={labels} />}
-      cardHidden={["status", "number", "tags"]}
-      bulkActions={bulkActions}
-      exportName={labels.title}
+      cardHidden={["status", "number"]}
       actions={actions}
       cellClassName={(id) =>
         id === "email" || id === "phone" ? "text-muted-foreground" : undefined

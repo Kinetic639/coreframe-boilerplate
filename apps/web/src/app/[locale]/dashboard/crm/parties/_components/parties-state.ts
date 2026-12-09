@@ -26,25 +26,6 @@ export const PARTY_SORTS = [
 export type PartySort = (typeof PARTY_SORTS)[number];
 export const PARTY_ROLES = crmPartyRoleSchema.options;
 export const PARTY_STATUSES = crmPartyStatusSchema.options;
-/** The VAT filter's values: the registry's answers, and "never checked". */
-export const PARTY_VAT_FILTERS = [
-  "active",
-  "exempt",
-  "not_registered",
-  "invalid",
-  "unknown",
-] as const;
-/** The tabs of a counterparty's card (the `karta` parameter). */
-export const PARTY_CARD_TABS = [
-  "przeglad",
-  "osoby",
-  "adresy",
-  "finanse",
-  "dokumenty",
-  "produkty",
-  "historia",
-] as const;
-export type PartyCardTab = (typeof PARTY_CARD_TABS)[number];
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
@@ -61,13 +42,6 @@ export const partyParsers = {
   }),
   rola: parseAsArrayOf(parseAsStringLiteral(PARTY_ROLES)).withDefault([]),
   status: parseAsArrayOf(parseAsStringLiteral(PARTY_STATUSES)).withDefault([]),
-  tag: parseAsArrayOf(parseAsString).withDefault([]),
-  vat: parseAsArrayOf(parseAsStringLiteral(PARTY_VAT_FILTERS)).withDefault([]),
-  /** Account managers: their user ids. */
-  opiekun: parseAsArrayOf(parseAsString).withDefault([]),
-  kraj: parseAsArrayOf(parseAsString).withDefault([]),
-  /** The open card's tab. */
-  karta: parseAsStringLiteral(PARTY_CARD_TABS).withDefault("przeglad"),
 };
 
 export type PartyState = inferParserType<typeof partyParsers>;
@@ -88,10 +62,6 @@ export function partyListParams(state: PartyState): DataViewListParams {
     filters: {
       role: state.rola.length ? [...state.rola] : null,
       status: state.status.length ? [...state.status] : null,
-      tag: state.tag.length ? [...state.tag] : null,
-      vat: state.vat.length ? [...state.vat] : null,
-      manager: state.opiekun.length ? [...state.opiekun] : null,
-      country: state.kraj.length ? [...state.kraj] : null,
     },
   };
 }

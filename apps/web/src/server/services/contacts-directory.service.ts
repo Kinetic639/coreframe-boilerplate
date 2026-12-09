@@ -2,7 +2,6 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
-  ContactDirectoryParty,
   ContactDirectoryFilter,
   ContactDirectoryPage,
   ContactDirectoryRow,
@@ -84,43 +83,6 @@ export class ContactsDirectoryService {
     return { success: true, data: rows[0] ?? null };
   }
 
-  /** The counterparties of the page's contacts, in one query. */
-  private static async partiesOf(
-    supabase: SupabaseClient,
-    orgId: string,
-    rows: RpcRow[]
-  ): Promise<Map<string, ContactDirectoryParty[]>> {
-    const ids = [...new Set(rows.flatMap((row) => (row.contact_id ? [row.contact_id] : [])))];
-    const byContact = new Map<string, ContactDirectoryParty[]>();
-    if (!ids.length) return byContact;
-    const { data } = await supabase
-      .from("crm_party_contacts")
-      .select("contact_id, party_id, relationship_type, is_primary, crm_parties(display_name)")
-      .eq("organization_id", orgId)
-      .in("contact_id", ids)
-      .is("deleted_at", null)
-      .order("is_primary", { ascending: false });
-    for (const link of (data ?? []) as unknown as Array<{
-      contact_id: string;
-      party_id: string;
-      relationship_type: string;
-      is_primary: boolean;
-      crm_parties: { display_name: string } | { display_name: string }[] | null;
-    }>) {
-      const party = Array.isArray(link.crm_parties) ? link.crm_parties[0] : link.crm_parties;
-      if (!party) continue;
-      const list = byContact.get(link.contact_id) ?? [];
-      list.push({
-        party_id: link.party_id,
-        name: party.display_name,
-        relationship_type: link.relationship_type,
-        is_primary: link.is_primary,
-      });
-      byContact.set(link.contact_id, list);
-    }
-    return byContact;
-  }
-
   private static async withAvatars(
     supabase: SupabaseClient,
     orgId: string,
@@ -129,14 +91,10 @@ export class ContactsDirectoryService {
     const memberIds = rows.flatMap((row) =>
       row.kind === "member" && row.user_id ? [row.user_id] : []
     );
-    // Avatars and counterparties are read at the same time.
-    const [profiles, parties] = await Promise.all([
-      memberIds.length
-        ? OrgMemberPublicProfileService.listProfiles(supabase, orgId, memberIds)
-        : Promise.resolve(null),
-      this.partiesOf(supabase, orgId, rows),
-    ]);
-    const avatarByUser = new Map<string, string | null>(
+    const profiles = memberIds.length
+      ? await OrgMemberPublicProfileService.listProfiles(supabase, orgId, memberIds)
+      : null;
+    const avatarByUser = new Map(
       (profiles?.success ? profiles.data : []).map((profile) => [
         profile.user_id,
         profile.avatar_url,
@@ -149,7 +107,6 @@ export class ContactsDirectoryService {
       display_name: row.display_name.replace(/\s+/g, " ").trim(),
       avatar_url:
         row.kind === "member" && row.user_id ? (avatarByUser.get(row.user_id) ?? null) : null,
-      parties: row.contact_id ? (parties.get(row.contact_id) ?? []) : [],
     }));
   }
 }

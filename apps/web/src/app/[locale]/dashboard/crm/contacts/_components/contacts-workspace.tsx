@@ -4,17 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
 import { Plus, X } from "lucide-react";
-import { Link } from "@/i18n/navigation";
-import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { Button } from "@/components/ui/button";
 import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
 import type { ContactDirectoryPage, ContactDirectoryRow } from "@/lib/contacts/types";
-import type { CrmFormOptions } from "../../_components/crm-ui";
-import { isMemberDetail, MemberContactPanel } from "./contact-detail-panel";
-import { ContactCard as ExternalContactCard, type ContactCardPermissions } from "./contact-card";
-import { ContactsBulkActions } from "./contacts-bulk-actions";
+import type { CrmContactDetail } from "@/server/services/crm-contacts.service";
+import {
+  CreateContactDialog,
+  CrmContactDetailPanel,
+  isMemberDetail,
+  MemberContactPanel,
+  type ContactOrgMemberOption,
+} from "./contact-detail-panel";
 import { ContactKind, ContactsTable } from "./contacts-table";
 import { contactDetailQuery, contactKeys, contactListQuery } from "./contacts-query";
 import { contactHref, contactParsers, CONTACT_KINDS } from "./contacts-state";
@@ -46,9 +48,10 @@ export function ContactsWorkspace({
   widths,
   cookie,
   labels,
-  options,
+  memberOptions,
   canCreate,
-  can,
+  canUpdate,
+  canDelete,
 }: {
   orgId: string;
   path: string;
@@ -57,15 +60,17 @@ export function ContactsWorkspace({
   widths: ColumnWidths;
   cookie: string;
   labels: Record<string, string>;
-  options: CrmFormOptions;
+  memberOptions: ContactOrgMemberOption[];
   canCreate: boolean;
-  can: ContactCardPermissions;
+  canUpdate: boolean;
+  canDelete: boolean;
 }) {
   const queryClient = useQueryClient();
   const [state] = useQueryStates(contactParsers);
   const list = useQuery({ ...contactListQuery(orgId, state), placeholderData: keepPreviousData });
   const data = list.data ?? EMPTY_LIST;
   const [layout, setLayout] = useState(savedLayout);
+  const [createOpen, setCreateOpen] = useState(false);
 
   /** Same page, new address: Next keeps useSearchParams in step with it. */
   const navigate = useCallback((href: string) => {
@@ -175,11 +180,9 @@ export function ContactsWorkspace({
             <span className="text-xs tabular-nums text-muted-foreground">{data.totalCount}</span>
           </div>
           {canCreate ? (
-            <Button size="sm" asChild>
-              <Link href={toUnsafeI18nHref("/dashboard/crm/contacts/new")}>
-                <Plus className="mr-1.5 size-3.5" />
-                {labels.newContact}
-              </Link>
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="mr-1.5 size-3.5" />
+              {labels.newContact}
             </Button>
           ) : null}
         </header>
@@ -211,26 +214,13 @@ export function ContactsWorkspace({
             onRetry={() => void list.refetch()}
             onPreview={preview}
             onPrefetch={prefetchPreview}
-            bulkActions={(rows, clear) => (
-              <ContactsBulkActions
-                orgId={orgId}
-                rows={rows}
-                options={options}
-                canUpdate={can.update}
-                canLinkParties={can.linkParties}
-                onDone={() => {
-                  clear();
-                  refresh();
-                }}
-              />
-            )}
           />
           {state.selected ? (
             <aside
               aria-labelledby="crm-contact-panel-title"
               className="dt-list-panel fixed inset-y-0 right-0 z-[var(--z-modal)] flex w-full max-w-3xl flex-col overflow-hidden border-l bg-background shadow-2xl xl:static xl:z-auto xl:min-w-0 xl:flex-1 xl:max-w-none xl:shadow-none"
             >
-              <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-muted/40 px-3">
+              <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
                 <button
                   type="button"
                   onClick={() => preview(null)}
@@ -251,18 +241,26 @@ export function ContactsWorkspace({
                 contactKey={state.selected}
                 row={selectedRow}
                 labels={labels}
-                options={options}
-                can={can}
+                memberOptions={memberOptions}
+                canUpdate={canUpdate}
+                canDelete={canDelete}
                 onChanged={refresh}
-                onArchived={() => {
-                  refresh();
-                  preview(null);
-                }}
               />
             </aside>
           ) : null}
         </div>
       </section>
+
+      <CreateContactDialog
+        open={createOpen}
+        memberOptions={memberOptions}
+        onOpenChange={setCreateOpen}
+        onCreated={(contact: CrmContactDetail) => {
+          queryClient.setQueryData(contactKeys.detail(orgId, contact.id), contact);
+          refresh();
+          preview(contact.id);
+        }}
+      />
     </TableNavigationProvider>
   );
 }
@@ -273,20 +271,20 @@ function ContactCard({
   contactKey,
   row,
   labels,
-  options,
-  can,
+  memberOptions,
+  canUpdate,
+  canDelete,
   onChanged,
-  onArchived,
 }: {
   orgId: string;
   contactKey: string;
   /** The list's row of this contact, shown while its card comes. */
   row: ContactDirectoryRow | null;
   labels: Record<string, string>;
-  options: CrmFormOptions;
-  can: ContactCardPermissions;
+  memberOptions: ContactOrgMemberOption[];
+  canUpdate: boolean;
+  canDelete: boolean;
   onChanged: () => void;
-  onArchived: () => void;
 }) {
   const query = useQuery(contactDetailQuery(orgId, contactKey));
   if (query.isPending) {
@@ -320,22 +318,19 @@ function ContactCard({
       </div>
     );
   }
-  if (isMemberDetail(query.data)) {
-    return (
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <MemberContactPanel member={query.data} />
-      </div>
-    );
-  }
   return (
-    <ExternalContactCard
-      orgId={orgId}
-      contact={query.data}
-      row={row}
-      options={options}
-      can={can}
-      onChanged={onChanged}
-      onArchived={onArchived}
-    />
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      {isMemberDetail(query.data) ? (
+        <MemberContactPanel member={query.data} />
+      ) : (
+        <CrmContactDetailPanel
+          detail={query.data}
+          memberOptions={memberOptions}
+          canUpdate={canUpdate}
+          canDelete={canDelete}
+          onChanged={onChanged}
+        />
+      )}
+    </div>
   );
 }

@@ -39,14 +39,6 @@ export interface CrmPartyListRow {
   roles: CrmPartyRole[];
   created_at: string;
   updated_at: string;
-  /** The list's extra columns (the card has them too). */
-  country_code: string;
-  tags: string[];
-  vat_status: "active" | "exempt" | "not_registered" | "invalid" | null;
-  vat_status_checked_at: string | null;
-  account_manager_user_id: string | null;
-  /** The default (else first) address's city. */
-  city: string | null;
 }
 
 export interface CrmPartyContactLink {
@@ -279,16 +271,7 @@ type PartyRow = Omit<
   | "counts"
 > & {
   crm_party_roles?: RoleRow[] | RoleRow | null;
-  tags?: string[] | null;
-  crm_party_addresses?: AddressCityRow[] | null;
 };
-type AddressCityRow = { city: string | null; is_default: boolean; deleted_at: string | null };
-
-/** The default address's city, else the first live address's. */
-function cityFromRow(row: { crm_party_addresses?: AddressCityRow[] | null }): string | null {
-  const live = (row.crm_party_addresses ?? []).filter((item) => !item.deleted_at && item.city);
-  return (live.find((item) => item.is_default) ?? live[0])?.city ?? null;
-}
 
 const SORTABLE_FIELDS = new Set([
   "counterparty_number",
@@ -310,19 +293,6 @@ const PARTY_STATUSES = crmPartyStatusSchema.options;
 function listFilter<T extends string>(value: unknown, known: readonly T[]): T[] {
   const values = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
   return values.filter((item): item is T => known.includes(item as T));
-}
-
-const VAT_FILTERS = ["active", "exempt", "not_registered", "invalid", "unknown"] as const;
-const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
-
-/** A free-text filter's values (one or several), trimmed, at most 20. */
-function textFilter(value: unknown): string[] {
-  const values = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
-  return values
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter((item) => item && item.length <= 60 && !/[,()"\\]/.test(item))
-    .slice(0, 20);
 }
 
 function rolesFromRow(row: { crm_party_roles?: RoleRow[] | RoleRow | null }): CrmPartyRole[] {
@@ -371,9 +341,6 @@ function mapCard(row: CardRow): CrmPartyDetail {
     tags: row.tags ?? [],
     vat_status: row.vat_status ?? null,
     vat_status_checked_at: row.vat_status_checked_at ?? null,
-    city:
-      ((row.addresses ?? []).find((item) => item.is_default) ?? (row.addresses ?? [])[0])?.city ??
-      null,
     merged_into_party_id: row.merged_into_party_id ?? null,
     merged_from: row.merged_from ?? [],
     bank_accounts: row.bank_accounts ?? [],
@@ -415,12 +382,6 @@ function mapListRow(row: PartyRow): CrmPartyListRow {
     roles: rolesFromRow(row),
     created_at: row.created_at,
     updated_at: row.updated_at,
-    country_code: row.country_code ?? "PL",
-    tags: row.tags ?? [],
-    vat_status: row.vat_status ?? null,
-    vat_status_checked_at: row.vat_status_checked_at ?? null,
-    account_manager_user_id: row.account_manager_user_id ?? null,
-    city: cityFromRow(row),
   };
 }
 
@@ -442,7 +403,7 @@ export const CrmPartiesService = {
     let query = supabase
       .from("crm_parties")
       .select(
-        `id, organization_id, counterparty_number, party_kind, display_name, legal_name, tax_id, email, phone, status, created_at, updated_at, country_code, tags, vat_status, vat_status_checked_at, account_manager_user_id, crm_party_roles(role), crm_party_addresses(city, is_default, deleted_at)${
+        `id, organization_id, counterparty_number, party_kind, display_name, legal_name, tax_id, email, phone, status, created_at, updated_at, crm_party_roles(role)${
           roles.length ? ", role_match:crm_party_roles!inner(role)" : ""
         }`,
         { count: "exact" }
@@ -461,22 +422,6 @@ export const CrmPartiesService = {
     }
 
     if (roles.length) query = query.in("role_match.role", roles);
-    const tags = textFilter(params.filters?.tag);
-    if (tags.length) query = query.overlaps("tags", tags);
-    const vat = listFilter(params.filters?.vat, VAT_FILTERS);
-    if (vat.length) {
-      // "unknown": never checked; the rest are the registry's answers.
-      const known = vat.filter((value) => value !== "unknown");
-      const clauses = known.length ? [`vat_status.in.(${known.join(",")})`] : [];
-      if (vat.includes("unknown")) clauses.push("vat_status.is.null");
-      query = query.or(clauses.join(","));
-    }
-    const managers = textFilter(params.filters?.manager).filter((value) => UUID.test(value));
-    if (managers.length) query = query.in("account_manager_user_id", managers);
-    const countries = textFilter(params.filters?.country)
-      .map((value) => value.toUpperCase())
-      .filter((value) => /^[A-Z]{2}$/.test(value));
-    if (countries.length) query = query.in("country_code", countries);
     // Archived counterparties show only when the status filter asks for them.
     if (statuses.length) query = query.in("status", statuses);
     else query = query.neq("status", "archived");
@@ -679,19 +624,7 @@ export const CrmPartiesService = {
     });
 
     if (error) return { success: false, error: error.message };
-    const id = data as string;
-    // The registry's VAT answer, when the form fetched it, goes on as well.
-    if (input.vat_status !== undefined) {
-      await supabase
-        .from("crm_parties")
-        .update({
-          vat_status: input.vat_status,
-          vat_status_checked_at: input.vat_status_checked_at ?? new Date().toISOString(),
-        })
-        .eq("id", id)
-        .eq("organization_id", orgId);
-    }
-    return CrmPartiesService.getDetail(supabase, orgId, id);
+    return CrmPartiesService.getDetail(supabase, orgId, data as string);
   },
 
   async update(
