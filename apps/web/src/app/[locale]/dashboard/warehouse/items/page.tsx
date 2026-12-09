@@ -17,6 +17,7 @@ import {
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { createClient } from "@/utils/supabase/server";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
+import { WarehouseStockService } from "@/server/services/warehouse-stock.service";
 import { parseLayout, parseWidths } from "@/components/data-table/columns";
 import { Button } from "@/components/ui/button";
 import {
@@ -68,7 +69,9 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
   if (migration.changed || state.strona < 1)
     return redirectUrl(productHref(path, state, { strona: Math.max(1, state.strona) }));
   const supabase = await createClient("products.list-page");
-  const [productsResult, customFieldsResult] = await Promise.all([
+  // Jednostki and magazyny of the branch, for the filters "Jednostka" / "Magazyn".
+  const canReadStock = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ);
+  const [productsResult, customFieldsResult, unitsResult] = await Promise.all([
     InventoryProductsService.listProducts(
       supabase,
       context.app.activeOrgId,
@@ -76,7 +79,17 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
       context.app.activeBranchId
     ),
     InventoryProductsService.listCustomFields(supabase, context.app.activeOrgId, ["product"]),
+    canReadStock && context.app.activeBranchId
+      ? WarehouseStockService.documentUnits(
+          supabase,
+          context.app.activeOrgId,
+          context.app.activeBranchId
+        )
+      : Promise.resolve({ success: true as const, data: [] }),
   ]);
+  const warehouseUnits = unitsResult.success
+    ? unitsResult.data.filter((u) => u.warehouses.length > 0)
+    : [];
   const data = productsResult.success
     ? productsResult.data
     : { rows: [], totalCount: 0, page: state.strona, pageSize: state.wierszy };
@@ -129,6 +142,8 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
     close: pl ? "Zamknij szczegóły" : "Close details",
     info: pl ? "Informacje" : "Information",
     stock: pl ? "Stany" : "Stock",
+    warehouseUnit: pl ? "Jednostka" : "Unit",
+    warehouse: pl ? "Magazyn" : "Warehouse",
     sections: pl ? "Sekcje produktu" : "Product sections",
     tags: pl ? "Etykiety" : "Tags",
     search: pl ? "Szukaj nazwy lub SKU…" : "Search name or SKU…",
@@ -252,6 +267,7 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
           order={layout.map((column) => column.id)}
           customFields={customFields}
           labels={labels}
+          units={warehouseUnits}
         />
         <InventoryProductsWorkspace
           scope={scope}
@@ -269,7 +285,7 @@ export default async function WarehouseItemsPage({ searchParams }: PageProps = {
           )}
           productPathTemplate={productPath("__PRODUCT_ID__")}
           productEditPathTemplate={productPath("__PRODUCT_ID__", true)}
-          canReadStock={checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_READ)}
+          canReadStock={canReadStock}
           canReadSuppliers={checkPermission(context.user.permissionSnapshot, CRM_PARTIES_READ)}
           branchName={context.app.activeBranch?.name ?? null}
         />

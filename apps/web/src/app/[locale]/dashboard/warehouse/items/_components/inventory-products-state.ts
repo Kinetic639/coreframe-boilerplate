@@ -58,6 +58,12 @@ const parseAsDay = createParser({
   parse: (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null),
   serialize: (value: string) => value,
 });
+/** A uuid (anything else is dropped). */
+const parseAsUuid = createParser({
+  parse: (value) =>
+    /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value) ? value : null,
+  serialize: (value: string) => value,
+});
 /** Ready ranges of the "last change" filter. */
 export const CHANGED_WITHIN = ["7d", "30d", "90d"] as const;
 /**
@@ -104,6 +110,10 @@ export const productParsers = {
   r_do: parseAsFloat,
   b_od: parseAsFloat,
   b_do: parseAsFloat,
+  // Jednostka / magazyn AutoStacji: the quantities are those of the chosen
+  // magazyny, and only what is in them is listed (2026-12-09).
+  jednostka: parseAsArrayOf(parseAsUuid).withDefault([]),
+  magazyn: parseAsArrayOf(parseAsUuid).withDefault([]),
 };
 
 /** The first day of a ready "last change" range (days back from today, UTC). */
@@ -138,6 +148,8 @@ export function productListParams(state: ProductState): DataViewListParams {
       sku: state.sku.trim() ? state.sku.trim().slice(0, 100) : null,
       updated_from: state.zmiana_od ?? (state.zmiana ? changedSince(state.zmiana) : null),
       updated_to: state.zmiana_do ?? null,
+      warehouse_units: state.jednostka.length ? state.jednostka : null,
+      warehouses: state.magazyn.length ? state.magazyn : null,
       // Quantity sums are per product: their ranges apply to the grouped list.
       ...Object.fromEntries(
         QUANTITY_RANGES.flatMap((range) =>

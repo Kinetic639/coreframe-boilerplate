@@ -4627,8 +4627,15 @@
             "insufficient_stock": "Na lokalizacji brakuje stanu do wydania — sprawdź magazyn.",
             "invalid_input": "Nieprawidłowe dane wydania.",
             "unexpected": "Nie udało się wydać części. Spróbuj ponownie.",
-            "one_warehouse": "Jedno WU wydaje części z jednego magazynu. Zaznacz części z jednego magazynu i wydaj drugi magazyn osobno, albo najpierw przenieś części ruchem MM."
-          }
+            "one_warehouse": "Jedno WU wydaje części z jednego magazynu. Zaznacz części z jednego magazynu i wydaj drugi magazyn osobno, albo najpierw przenieś części ruchem MM.",
+            "warehouse_short": "W magazynie wydania jest za mało tej części. Najpierw przenieś ją do tego magazynu ruchem MM lub MMJ.",
+            "without_warehouse": "Ta część należy do magazynu, a wydanie nie wskazuje którego. Wydaj ją z jej magazynu albo najpierw przenieś ruchem MM."
+          },
+          "warehouseTitle": "Magazyn wydania",
+          "warehouseHint": "Jedno WU wydaje części z jednego magazynu. Części z innego magazynu wydaj osobno albo najpierw przenieś je ruchem MM lub MMJ.",
+          "warehouseSingle": "Wydanie z magazynu {warehouse}.",
+          "withoutWarehouse": "Bez magazynu",
+          "warehouseStock": "Magazyn {warehouse} ma {quantity} szt."
         },
         "import": {
           "cta": "Importuj zlecenia",
@@ -9814,11 +9821,12 @@
         "draftSeveralWarehouses": "Pozycje należą do kilku magazynów. Szkic ma jeden magazyn: zaksięguj od razu, a powstanie osobne PZ dla każdego magazynu.",
         "documentSeveralWarehouses": "Jeden dokument ma jeden magazyn. Pozycje z różnych magazynów wymagają osobnych dokumentów.",
         "mmOtherUnit": "MM przenosi tylko między magazynami jednej jednostki. Do innej jednostki użyj MMJ.",
-        "warehouseShort": "W magazynie źródłowym jest za mało tej części.",
+        "warehouseShort": "W magazynie źródłowym jest za mało tej części. Najpierw przenieś ją do tego magazynu ruchem MM lub MMJ.",
         "mmNoChange": "MM musi zmienić regał albo magazyn.",
         "warehouseRequired": "Wybierz magazyn dokumentu. Jeśli pozycje są z dostawy, magazyn z dokumentu nie jest skonfigurowany: dodaj go w Organizacja → Oddziały → Jednostki i magazyny.",
         "wuOneWarehouse": "Jedno WU wydaje części z jednego magazynu. Wydaj drugi magazyn osobno albo najpierw przenieś części ruchem MM.",
-        "counterpartyNotFound": "Wybranego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego."
+        "counterpartyNotFound": "Wybranego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego.",
+        "withoutWarehouse": "Ten towar należy do magazynu, a ruch nie wskazuje którego. Wybierz magazyn dokumentu."
       },
       "documentWarehouse": {
         "title": "Magazyn",
@@ -9858,7 +9866,10 @@
         "existing": "Ten NIP jest już w CRM. Wybrano istniejącego kontrahenta.",
         "notFound": "Nie znaleziono firmy z tym numerem. Wpisz dane ręcznie.",
         "vatNotActive": "Ta firma nie jest czynnym podatnikiem VAT."
-      }
+      },
+      "lineExceedsWarehouse": "Poz. {num} ({sku}): magazyn {warehouse} ma {avail}, a wydajesz {qty}. Najpierw przenieś brakujący towar do tego magazynu ruchem MM lub MMJ.",
+      "exceedsWarehouse": "Za mało w magazynie",
+      "colWarehouseStock": "Mag. {warehouse}"
     },
     "itemPicker": {
       "title": "Selektor pozycji WMS",

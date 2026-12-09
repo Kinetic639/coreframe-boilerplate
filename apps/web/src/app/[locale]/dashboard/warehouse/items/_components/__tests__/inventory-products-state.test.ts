@@ -23,6 +23,19 @@ describe("product table URL contract", () => {
       product_type: ["stocked", "service"],
     });
   });
+  it("passes the chosen jednostki and magazyny, dropping anything that is not an id", () => {
+    const unit = "11111111-1111-4111-8111-111111111111";
+    const warehouse = "22222222-2222-4222-8222-222222222222";
+    const state = loadProductState({ jednostka: `${unit},nope`, magazyn: warehouse });
+    expect(productListParams(state).filters).toMatchObject({
+      warehouse_units: [unit],
+      warehouses: [warehouse],
+    });
+    expect(productListParams(loadProductState({})).filters).toMatchObject({
+      warehouse_units: null,
+      warehouses: null,
+    });
+  });
   it("rejects unknown statuses and unsupported sort fields", () => {
     const state = loadProductState({
       status: "invalid",

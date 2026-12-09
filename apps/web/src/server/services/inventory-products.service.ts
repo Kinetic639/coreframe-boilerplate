@@ -1,4 +1,5 @@
 import { InventoryProductGroupsService } from "./inventory-product-groups.service";
+import { WarehouseStockService } from "./warehouse-stock.service";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -338,6 +339,139 @@ function enrichRowsFromJson(json: Partial<EnrichRows> | null | undefined): Enric
   };
 }
 
+/** The ids a list filter names (an array of uuids, or one). */
+function filterIds(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
+  return list.filter(
+    (id): id is string =>
+      typeof id === "string" &&
+      /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)
+  );
+}
+
+/**
+ * Stock of the chosen magazyny (filter "Jednostka" / "Magazyn", 2026-12-09)
+ * in the list's balance shape: on hand is what those magazyny hold, reserved
+ * what is reserved there, available the difference; blocked stock is not
+ * known per magazyn.
+ */
+async function readWarehouseBalances(
+  supabase: SupabaseClient,
+  orgId: string,
+  variantIds: string[],
+  warehouseIds: string[]
+): Promise<ServiceResult<BalanceRow[]>> {
+  if (variantIds.length === 0 || warehouseIds.length === 0) return { success: true, data: [] };
+  const [stock, reserved] = await Promise.all([
+    supabase
+      .from("inventory_warehouse_stock")
+      .select("variant_id, quantity")
+      .eq("organization_id", orgId)
+      .in("warehouse_id", warehouseIds)
+      .in("variant_id", variantIds),
+    supabase
+      .from("inventory_reservation_lines")
+      .select(
+        "variant_id, reserved_quantity, released_quantity, fulfilled_quantity, inventory_reservations!inner(status, deleted_at)"
+      )
+      .eq("organization_id", orgId)
+      .in("warehouse_id", warehouseIds)
+      .in("variant_id", variantIds)
+      .neq("inventory_reservations.status", "cancelled")
+      .is("inventory_reservations.deleted_at", null),
+  ]);
+  if (stock.error) return { success: false, error: stock.error.message };
+  if (reserved.error) return { success: false, error: reserved.error.message };
+  const onHand = new Map<string, number>();
+  for (const row of (stock.data ?? []) as Array<{ variant_id: string; quantity: number | string }>)
+    onHand.set(row.variant_id, (onHand.get(row.variant_id) ?? 0) + toNumber(row.quantity));
+  const held = new Map<string, number>();
+  for (const row of (reserved.data ?? []) as unknown as Array<{
+    variant_id: string;
+    reserved_quantity: number | string;
+    released_quantity: number | string;
+    fulfilled_quantity: number | string;
+  }>) {
+    const open =
+      toNumber(row.reserved_quantity) -
+      toNumber(row.released_quantity) -
+      toNumber(row.fulfilled_quantity);
+    if (open > 0) held.set(row.variant_id, (held.get(row.variant_id) ?? 0) + open);
+  }
+  return {
+    success: true,
+    data: [...new Set([...onHand.keys(), ...held.keys()])].map((variantId) => {
+      const quantity = onHand.get(variantId) ?? 0;
+      const reservedQuantity = held.get(variantId) ?? 0;
+      return {
+        variant_id: variantId,
+        on_hand_quantity: quantity,
+        available_quantity: quantity - reservedQuantity,
+        reserved_quantity: reservedQuantity,
+        allocated_quantity: 0,
+        blocked: 0,
+      };
+    }),
+  };
+}
+
+/** Products with stock or an open reservation in the chosen magazyny. */
+async function productIdsInWarehouses(
+  supabase: SupabaseClient,
+  orgId: string,
+  warehouseIds: string[]
+): Promise<ServiceResult<string[]>> {
+  const [stock, reserved] = await Promise.all([
+    supabase
+      .from("inventory_warehouse_stock")
+      .select("variant_id")
+      .eq("organization_id", orgId)
+      .in("warehouse_id", warehouseIds)
+      .neq("quantity", 0)
+      .limit(5000),
+    supabase
+      .from("inventory_reservation_lines")
+      .select(
+        "variant_id, reserved_quantity, released_quantity, fulfilled_quantity, inventory_reservations!inner(status, deleted_at)"
+      )
+      .eq("organization_id", orgId)
+      .in("warehouse_id", warehouseIds)
+      .neq("inventory_reservations.status", "cancelled")
+      .is("inventory_reservations.deleted_at", null)
+      .limit(5000),
+  ]);
+  if (stock.error) return { success: false, error: stock.error.message };
+  if (reserved.error) return { success: false, error: reserved.error.message };
+  const variantIds = new Set<string>(
+    ((stock.data ?? []) as Array<{ variant_id: string }>).map((row) => row.variant_id)
+  );
+  for (const row of (reserved.data ?? []) as unknown as Array<{
+    variant_id: string;
+    reserved_quantity: number | string;
+    released_quantity: number | string;
+    fulfilled_quantity: number | string;
+  }>) {
+    if (
+      toNumber(row.reserved_quantity) -
+        toNumber(row.released_quantity) -
+        toNumber(row.fulfilled_quantity) >
+      0
+    )
+      variantIds.add(row.variant_id);
+  }
+  if (variantIds.size === 0) return { success: true, data: [] };
+  const { data, error } = await supabase
+    .from("inventory_variants")
+    .select("product_id")
+    .eq("organization_id", orgId)
+    .in("id", [...variantIds]);
+  if (error) return { success: false, error: error.message };
+  return {
+    success: true,
+    data: [...new Set(((data ?? []) as Array<{ product_id: string }>).map((v) => v.product_id))],
+  };
+}
+
 /**
  * The list's extra rows in one request (inventory_products_enrich), or the
  * ten separate reads while the function is missing or fails.
@@ -419,6 +553,23 @@ export class InventoryProductsService {
   ): Promise<ServiceResult<PaginatedResult<InventoryProductListRow>>> {
     const groupVariants = params.filters.__group_variants !== false;
     const isVariantFilter = params.filters.is_variant;
+    // Filter "Jednostka" / "Magazyn": the list counts the stock of those
+    // magazyny instead of the branch, and shows only what is in them.
+    const scope = await WarehouseStockService.resolveScope(
+      supabase,
+      orgId,
+      branchId ?? null,
+      filterIds(params.filters.warehouse_units),
+      filterIds(params.filters.warehouses)
+    );
+    if (!scope.success) return { success: false, error: serviceError(scope) };
+    const warehouseIds = scope.data;
+    if (warehouseIds && warehouseIds.length === 0) {
+      return {
+        success: true,
+        data: { rows: [], totalCount: 0, page: params.page, pageSize: params.pageSize },
+      };
+    }
     let query = supabase
       .from("inventory_products")
       .select(PRODUCT_COLUMNS, { count: "exact" })
@@ -494,15 +645,28 @@ export class InventoryProductsService {
     const to = from + params.pageSize - 1;
     const shouldFlattenVariants = !groupVariants;
     if (shouldFlattenVariants) {
+      let onlyIds = filteredProductIds.data;
+      if (warehouseIds) {
+        const inWarehouses = await productIdsInWarehouses(supabase, orgId, warehouseIds);
+        if (!inWarehouses.success) return { success: false, error: serviceError(inWarehouses) };
+        onlyIds = intersectProductIds(onlyIds, inWarehouses.data);
+        if (onlyIds.length === 0) {
+          return {
+            success: true,
+            data: { rows: [], totalCount: 0, page: params.page, pageSize: params.pageSize },
+          };
+        }
+      }
       return InventoryProductsService.listUngroupedProductRows(
         supabase,
         orgId,
         params,
         branchId ?? null,
-        filteredProductIds.data,
+        onlyIds,
         from,
         to,
-        typeof isVariantFilter === "boolean" ? isVariantFilter : null
+        typeof isVariantFilter === "boolean" ? isVariantFilter : null,
+        warehouseIds
       );
     }
 
@@ -513,14 +677,20 @@ export class InventoryProductsService {
       : typeof params.filters.stock === "string" && params.filters.stock
         ? params.filters.stock
         : null;
-    if (STOCK_SORT_FIELDS.has(params.sort?.field ?? "") || stockFilter || columnFilters.ranges) {
+    if (
+      STOCK_SORT_FIELDS.has(params.sort?.field ?? "") ||
+      stockFilter ||
+      columnFilters.ranges ||
+      warehouseIds
+    ) {
       return InventoryProductsService.listProductsByStock(
         supabase,
         orgId,
         params,
         branchId ?? null,
         filteredProductIds.data,
-        stockFilter
+        stockFilter,
+        warehouseIds
       );
     }
 
@@ -552,7 +722,8 @@ export class InventoryProductsService {
     params: DataViewListParams,
     branchId: string | null,
     onlyIds: string[] | null,
-    stockFilter: string | null
+    stockFilter: string | null,
+    warehouseIds: string[] | null = null
   ): Promise<ServiceResult<PaginatedResult<InventoryProductListRow>>> {
     const list = (value: unknown) =>
       Array.isArray(value) && value.length
@@ -561,9 +732,11 @@ export class InventoryProductsService {
           ? [value]
           : null;
     const columns = productColumnFilters(params.filters);
+    // v3 sums the chosen magazyny; without that filter v2 is enough.
     const { data: page, error } = await (supabase as any).rpc(
-      "inventory_product_page_by_stock_v2",
+      warehouseIds ? "inventory_product_page_by_stock_v3" : "inventory_product_page_by_stock_v2",
       {
+        ...(warehouseIds ? { p_warehouse_ids: warehouseIds } : {}),
         p_org_id: orgId,
         p_branch_id: branchId,
         p_sort_field: params.sort?.field ?? null,
@@ -603,7 +776,8 @@ export class InventoryProductsService {
       supabase,
       orgId,
       (data ?? []) as ProductRow[],
-      branchId
+      branchId,
+      warehouseIds
     );
     if (!rows.success) return { success: false, error: serviceError(rows) };
     const position = new Map(ids.map((id, index) => [id, index]));
@@ -626,7 +800,8 @@ export class InventoryProductsService {
     filteredProductIds: string[] | null,
     from: number,
     to: number,
-    isVariantFilter: boolean | null
+    isVariantFilter: boolean | null,
+    warehouseIds: string[] | null = null
   ): Promise<ServiceResult<PaginatedResult<InventoryProductListRow>>> {
     const client = supabase as any;
     let indexQuery = client
@@ -717,7 +892,8 @@ export class InventoryProductsService {
       supabase,
       orgId,
       (productsData ?? []) as ProductRow[],
-      branchId
+      branchId,
+      warehouseIds
     );
     if (!enriched.success) return { success: false, error: serviceError(enriched) };
 
@@ -3204,7 +3380,9 @@ export class InventoryProductsService {
     supabase: SupabaseClient,
     orgId: string,
     products: ProductRow[],
-    branchId?: string | null
+    branchId?: string | null,
+    /** Count the stock of these magazyny instead of the branch's */
+    warehouseIds: string[] | null = null
   ): Promise<ServiceResult<InventoryProductListRow[]>> {
     if (products.length === 0) return { success: true, data: [] };
 
@@ -3212,6 +3390,16 @@ export class InventoryProductsService {
     const unitIds = [...new Set(products.map((p) => p.base_unit_id))];
     const raw = await readEnrichRows(supabase, orgId, productIds, unitIds, branchId ?? null);
     if (!raw.success) return { success: false, error: serviceError(raw) };
+    if (warehouseIds) {
+      const balances = await readWarehouseBalances(
+        supabase,
+        orgId,
+        raw.data.variants.map((variant) => variant.id),
+        warehouseIds
+      );
+      if (!balances.success) return { success: false, error: serviceError(balances) };
+      raw.data.balances = balances.data;
+    }
     return {
       success: true,
       data: InventoryProductsService.buildEnrichedProducts(products, raw.data),

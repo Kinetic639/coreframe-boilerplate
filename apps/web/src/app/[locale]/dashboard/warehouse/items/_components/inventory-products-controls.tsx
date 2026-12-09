@@ -8,6 +8,7 @@ import { FilterBar, type FilterField } from "@/components/data-table/filter-bar"
 import { Button } from "@/components/ui/button";
 import { exportInventoryProductsCsvAction } from "@/app/actions/warehouse/inventory";
 import type { InventoryCustomFieldDefinition } from "@/lib/warehouse/inventory-types";
+import type { DocumentUnit } from "@/server/services/warehouse-stock.service";
 import {
   CHANGED_WITHIN,
   productParsers,
@@ -36,11 +37,14 @@ export function ProductFilters({
   order,
   customFields,
   labels,
+  units = [],
 }: {
   scope: ProductsScope;
   order: string[];
   customFields: InventoryCustomFieldDefinition[];
   labels: Record<string, string>;
+  /** Jednostki and magazyny AutoStacji of the branch (none: no such filters) */
+  units?: DocumentUnit[];
 }) {
   // The list fetches its own rows: the address changes without a server render.
   const [state, setState] = useQueryStates(productParsers, { shallow: true, history: "push" });
@@ -57,7 +61,35 @@ export function ProductFilters({
   };
   // A filter for every column of the list (in the columns' order), each of
   // its kind: text contains, values to tick, a range of numbers or of days.
+  // Jednostka / magazyn: the magazyny listed are those of the chosen jednostki.
+  const chosenUnits = units.filter((u) => state.jednostka.includes(u.id));
+  const warehouseUnits = chosenUnits.length ? chosenUnits : units;
+  const warehouseFields: FilterField[] = units.length
+    ? [
+        {
+          kind: "list",
+          id: "jednostka",
+          label: labels.warehouseUnit,
+          options: units.map((u) => ({
+            value: u.id,
+            label: `${u.code}${u.name ? ` ${u.name}` : ""}`,
+          })),
+        },
+        {
+          kind: "list",
+          id: "magazyn",
+          label: labels.warehouse,
+          options: warehouseUnits.flatMap((u) =>
+            u.warehouses.map((w) => ({
+              value: w.id,
+              label: `${w.code}${w.name ? ` ${w.name}` : ""} (${u.code})`,
+            }))
+          ),
+        },
+      ]
+    : [];
   const fields: FilterField[] = [
+    ...warehouseFields,
     { kind: "text", id: "nazwa", label: labels.productColumn },
     { kind: "text", id: "sku", label: labels.sku },
     {
@@ -116,7 +148,7 @@ export function ProductFilters({
         resetOnChange={["strona", "selected", "tab"]}
         shallow
         pending={fetching}
-        order={["nazwa", ...order]}
+        order={["jednostka", "magazyn", "nazwa", ...order]}
         search={{ label: labels.search, placeholder: labels.search }}
       />
       <div className="dt-list-filter-extras">
