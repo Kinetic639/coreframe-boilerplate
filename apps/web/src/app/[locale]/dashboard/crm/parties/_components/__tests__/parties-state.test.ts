@@ -30,9 +30,23 @@ describe("counterparty list address", () => {
       page: 1,
       pageSize: 50,
       sort: { field: "counterparty_number", direction: "desc" },
-      filters: { role: ["client", "supplier"], status: ["active"] },
+      filters: {
+        role: ["client", "supplier"],
+        status: ["active"],
+        tag: null,
+        vat: null,
+        manager: null,
+        country: null,
+      },
     });
-    expect(partyListParams(loadPartyState({})).filters).toEqual({ role: null, status: null });
+    expect(partyListParams(loadPartyState({})).filters).toEqual({
+      role: null,
+      status: null,
+      tag: null,
+      vat: null,
+      manager: null,
+      country: null,
+    });
   });
 
   it("writes only what differs from the defaults", () => {

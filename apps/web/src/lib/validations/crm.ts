@@ -142,6 +142,9 @@ export const createCrmPartySchema = z.object({
   default_payment_days: z.number().int().min(0).max(365).nullable().optional(),
   default_currency: currencyCode.nullable().optional(),
   tags: tagsField.optional(),
+  /** The VAT status the registry answered (Biała lista, VIES), with when. */
+  vat_status: z.enum(["active", "exempt", "not_registered", "invalid"]).nullable().optional(),
+  vat_status_checked_at: z.string().datetime().nullable().optional(),
   /** Left out: the default roles from the CRM settings. */
   roles: z.array(crmPartyRoleSchema).min(1).optional(),
   addresses: z.array(crmPartyAddressFieldsSchema).max(20).default([]),
