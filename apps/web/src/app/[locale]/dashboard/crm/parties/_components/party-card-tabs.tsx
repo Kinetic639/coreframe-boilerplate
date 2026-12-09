@@ -1205,3 +1205,62 @@ export function PartyProductsTab({ party }: { party: CrmPartyDetail }) {
     </div>
   );
 }
+
+/** A head office's branches: each a counterparty with its own number. */
+export function PartyBranchesTab({ party, canAdd }: { party: CrmPartyDetail; canAdd: boolean }) {
+  const t = useTranslations("modules.crm.ui");
+  return (
+    <Panel
+      title={t("card.tabs.branches")}
+      action={
+        canAdd ? (
+          <Link
+            href={toUnsafeI18nHref(`/dashboard/crm/parties/new?parent=${party.id}`)}
+            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+          >
+            <Plus className="size-3" />
+            {t("card.addBranch")}
+          </Link>
+        ) : null
+      }
+    >
+      {party.branches.length ? (
+        <>
+          <ul className="divide-y">
+            {party.branches.map((branch) => (
+              <li key={branch.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+                <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">
+                  #{branch.counterparty_number}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <Link
+                    href={toUnsafeI18nHref(`/dashboard/crm/parties?selected=${branch.id}`)}
+                    className="block truncate text-sm font-medium hover:underline"
+                  >
+                    {branch.display_name}
+                  </Link>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {[branch.city, branch.phone].filter(Boolean).join(" · ") || "—"}
+                  </span>
+                </span>
+                {branch.status !== "active" ? (
+                  <span className="shrink-0 rounded border px-1.5 text-[11px] text-muted-foreground">
+                    {t(`card.status.${branch.status}`)}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <Link
+            href={toUnsafeI18nHref(`/dashboard/crm/parties?centrala=${party.id}`)}
+            className="mt-3 inline-block text-xs text-primary hover:underline"
+          >
+            {t("card.branchesOnList")}
+          </Link>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("card.noBranches")}</p>
+      )}
+    </Panel>
+  );
+}

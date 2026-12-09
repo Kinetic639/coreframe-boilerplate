@@ -24,6 +24,7 @@ export function PartyPicker({
   exclude = [],
   autoFocus,
   id,
+  headsOnly = false,
 }: {
   orgId: string;
   value: PickedParty | null;
@@ -32,6 +33,8 @@ export function PartyPicker({
   exclude?: string[];
   autoFocus?: boolean;
   id?: string;
+  /** Only counterparties that are not someone's branch (head office candidates). */
+  headsOnly?: boolean;
 }) {
   const t = useTranslations("modules.crm.ui");
   const [query, setQuery] = useState("");
@@ -56,13 +59,14 @@ export function PartyPicker({
       );
       if (!live) return;
       setLoading(false);
-      setRows(result.success ? result.data.rows : []);
+      const found = result.success ? result.data.rows : [];
+      setRows(headsOnly ? found.filter((row) => !row.parent_party_id) : found);
     }, 200);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [query, orgId, open]);
+  }, [query, orgId, open, headsOnly]);
 
   if (value) {
     return (

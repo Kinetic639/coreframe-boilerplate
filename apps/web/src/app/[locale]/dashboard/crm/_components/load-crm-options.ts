@@ -27,18 +27,30 @@ export const loadCrmMembers = cache(async (supabase: SupabaseClient, orgId: stri
     : [];
 });
 
+export const loadCrmBranches = cache(async (supabase: SupabaseClient, orgId: string) => {
+  const { data } = await supabase
+    .from("branches")
+    .select("id, name")
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .order("name");
+  return (data ?? []) as { id: string; name: string }[];
+});
+
 export async function loadCrmFormOptions(
   supabase: SupabaseClient,
   orgId: string
 ): Promise<CrmFormOptions> {
-  const [settings, members] = await Promise.all([
+  const [settings, members, branches] = await Promise.all([
     loadCrmSettings(supabase, orgId),
     loadCrmMembers(supabase, orgId),
+    loadCrmBranches(supabase, orgId),
   ]);
   return {
     members,
     tags: settings.tags,
     contactRoles: settings.contact_roles,
     defaultRoles: settings.default_party_roles,
+    branches,
   };
 }

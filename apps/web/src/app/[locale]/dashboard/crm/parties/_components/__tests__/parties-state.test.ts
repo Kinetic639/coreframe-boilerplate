@@ -37,6 +37,7 @@ describe("counterparty list address", () => {
         vat: null,
         manager: null,
         country: null,
+        parent: null,
       },
     });
     expect(partyListParams(loadPartyState({})).filters).toEqual({
@@ -46,7 +47,14 @@ describe("counterparty list address", () => {
       vat: null,
       manager: null,
       country: null,
+      parent: null,
     });
+  });
+
+  it("narrows the list to a head office and its branches", () => {
+    const state = loadPartyState({ centrala: ID });
+    expect(partyListParams(state).filters?.parent).toBe(ID);
+    expect(loadPartyState({ centrala: "nie-uuid" }).centrala).toBeNull();
   });
 
   it("writes only what differs from the defaults", () => {

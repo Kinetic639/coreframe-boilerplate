@@ -36,6 +36,8 @@ export interface CrmFormOptions {
   tags: string[];
   contactRoles: { key: string; label: string }[];
   defaultRoles: CrmPartyRole[];
+  /** The organization's own branches (a counterparty can stand for one). */
+  branches?: { id: string; name: string }[];
 }
 
 /** The colour of a VAT status dot. */
