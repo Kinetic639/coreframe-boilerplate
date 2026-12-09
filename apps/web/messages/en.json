@@ -6162,7 +6162,10 @@
           "crm_import_too_large": "The file is too large: import at most 2000 rows at a time.",
           "crm_import_unknown_role": "Unknown counterparty role. Use e.g. supplier, client, payer.",
           "crm_import_missing_name_column": "The file has no name column.",
-          "crm_import_no_branch": "Branch visibility needs an active branch."
+          "crm_import_no_branch": "Branch visibility needs an active branch.",
+          "crm_parent_is_branch": "This counterparty is already a branch, so it can't be a head office. Pick its head office.",
+          "crm_party_has_branches": "This counterparty has branches of its own, so it can't be another company's branch.",
+          "crm_own_branch_taken": "Another counterparty is already linked to this branch of the organization."
         }
       },
       "directory": {
@@ -6239,7 +6242,8 @@
             "payment": "Payments",
             "people": "People",
             "manager": "Account manager",
-            "notes": "Notes"
+            "notes": "Notes",
+            "structure": "Head office and branches"
           },
           "kind": "Kind",
           "kindOrganization": "Company",
@@ -6311,7 +6315,15 @@
           "vatStatus": "VAT status",
           "taxIdInvalid": "This tax ID has a wrong check digit. Check for a typo.",
           "firstName": "First name",
-          "lastName": "Last name"
+          "lastName": "Last name",
+          "parent": "Head office",
+          "parentHint": "Pick one if this counterparty is a branch of another company. A branch has its own number, address and people.",
+          "ownBranch": "Our organization's branch",
+          "ownBranchHint": "When this counterparty is one of your own branches, e.g. for documents between branches.",
+          "noOwnBranch": "— not applicable —",
+          "structureHint": "A head office and its branches are separate counterparties, each with its own number.",
+          "hasBranches": "This counterparty is the head office of {count, plural, one {# branch} other {# branches}}, so it can't be a branch itself.",
+          "addAsBranch": "Add as a branch of {name}"
         },
         "card": {
           "loading": "Loading…",
@@ -6327,7 +6339,8 @@
             "finance": "Finance",
             "documents": "Documents",
             "products": "Supplier products",
-            "history": "History"
+            "history": "History",
+            "branches": "Branches"
           },
           "status": {
             "active": "Active",
@@ -6429,7 +6442,13 @@
           "primarySupplier": "Primary supplier",
           "noProducts": "No products are assigned to this supplier yet.",
           "productsHint": "Assign a product's supplier on the product card in Warehouse.",
-          "vatStatus": "VAT status"
+          "vatStatus": "VAT status",
+          "branchBadge": "Branch",
+          "headOfficeBadge": "Head office",
+          "branchOf": "Branch of",
+          "addBranch": "Add branch",
+          "noBranches": "No branches.",
+          "branchesOnList": "Show the head office and branches on the list"
         },
         "bulk": {
           "addTag": "Add tag",
@@ -6620,6 +6639,10 @@
           "doneSummary": "Added: {created}, updated: {updated}, skipped: {skipped}, errors: {failed}.",
           "row": "Row {row}",
           "moreErrors": "…and {count} more"
+        },
+        "list": {
+          "branchesOf": "Head office and branches:",
+          "clearFilter": "Clear"
         }
       }
     },

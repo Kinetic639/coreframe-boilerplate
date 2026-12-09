@@ -47,6 +47,23 @@ export interface CrmPartyListRow {
   account_manager_user_id: string | null;
   /** The default (else first) address's city. */
   city: string | null;
+  /** The head office, when this counterparty is one of its branches. */
+  parent_party_id: string | null;
+  parent: CrmPartyRef | null;
+}
+
+/** A counterparty named in another one's card or row. */
+export interface CrmPartyRef {
+  id: string;
+  counterparty_number: number;
+  display_name: string;
+}
+
+/** One of a head office's branches (each a counterparty of its own). */
+export interface CrmPartyBranch extends CrmPartyRef {
+  status: "active" | "inactive" | "archived";
+  city: string | null;
+  phone: string | null;
 }
 
 export interface CrmPartyContactLink {
@@ -213,6 +230,11 @@ export interface CrmPartyDetail extends CrmPartyListRow {
   merged_into_party_id: string | null;
   /** Duplicates merged into this counterparty. */
   merged_from: CrmPartyMergedFrom[];
+  /** The organization's own branch this counterparty stands for. */
+  own_branch_id: string | null;
+  own_branch: { id: string; name: string } | null;
+  /** This head office's branches. */
+  branches: CrmPartyBranch[];
   bank_accounts: CrmPartyBankAccount[];
   contacts: CrmPartyContactLink[];
   addresses: CrmPartyAddress[];
@@ -271,6 +293,9 @@ type PartyRow = Omit<
   | "account_manager"
   | "merged_from"
   | "bank_accounts"
+  | "parent"
+  | "branches"
+  | "own_branch"
   | "tags"
   | "supplied_items"
   | "recent_documents"
@@ -281,6 +306,7 @@ type PartyRow = Omit<
   crm_party_roles?: RoleRow[] | RoleRow | null;
   tags?: string[] | null;
   crm_party_addresses?: AddressCityRow[] | null;
+  parent?: CrmPartyRef | CrmPartyRef[] | null;
 };
 type AddressCityRow = { city: string | null; is_default: boolean; deleted_at: string | null };
 
@@ -331,7 +357,10 @@ function rolesFromRow(row: { crm_party_roles?: RoleRow[] | RoleRow | null }): Cr
   return (Array.isArray(roles) ? roles : [roles]).map((item) => item.role);
 }
 
-type CardRow = Omit<CrmPartyDetail, "roles"> & { roles: CrmPartyRole[] | null };
+type CardRow = Omit<
+  CrmPartyDetail,
+  "roles" | "parent_party_id" | "parent" | "own_branch_id" | "own_branch" | "branches"
+> & { roles: CrmPartyRole[] | null };
 
 const EMPTY_COUNTS: CrmPartyCounts = {
   contacts: 0,
@@ -397,6 +426,11 @@ function mapCard(row: CardRow): CrmPartyDetail {
     recent_repair_orders: row.recent_repair_orders ?? [],
     recent_internal_orders: row.recent_internal_orders ?? [],
     counts: { ...EMPTY_COUNTS, ...(row.counts ?? {}) },
+    parent_party_id: null,
+    parent: null,
+    own_branch_id: null,
+    own_branch: null,
+    branches: [],
   };
 }
 
@@ -421,8 +455,19 @@ function mapListRow(row: PartyRow): CrmPartyListRow {
     vat_status_checked_at: row.vat_status_checked_at ?? null,
     account_manager_user_id: row.account_manager_user_id ?? null,
     city: cityFromRow(row),
+    parent_party_id: row.parent_party_id ?? null,
+    parent: one(row.parent),
   };
 }
+
+/** An embedded to-one row (PostgREST may give an object or a one-item list). */
+function one<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+const PARENT_EMBED =
+  "parent:crm_parties!crm_parties_parent_party_fkey(id, counterparty_number, display_name)";
 
 export const CrmPartiesService = {
   async listForDataView(
@@ -442,7 +487,7 @@ export const CrmPartiesService = {
     let query = supabase
       .from("crm_parties")
       .select(
-        `id, organization_id, counterparty_number, party_kind, display_name, legal_name, tax_id, email, phone, status, created_at, updated_at, country_code, tags, vat_status, vat_status_checked_at, account_manager_user_id, crm_party_roles(role), crm_party_addresses(city, is_default, deleted_at)${
+        `id, organization_id, counterparty_number, party_kind, display_name, legal_name, tax_id, email, phone, status, created_at, updated_at, country_code, tags, vat_status, vat_status_checked_at, account_manager_user_id, parent_party_id, ${PARENT_EMBED}, crm_party_roles(role), crm_party_addresses(city, is_default, deleted_at)${
           roles.length ? ", role_match:crm_party_roles!inner(role)" : ""
         }`,
         { count: "exact" }
@@ -457,8 +502,23 @@ export const CrmPartiesService = {
       const numeric = Number(search);
       if (/^\d+$/.test(search) && Number.isSafeInteger(numeric) && numeric > 0)
         clauses.push(`counterparty_number.eq.${numeric}`);
+      // A head office found by the search brings its branches along.
+      const { data: heads } = await supabase
+        .from("crm_parties")
+        .select("id")
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .is("parent_party_id", null)
+        .or(clauses.join(","))
+        .limit(50);
+      const headIds = (heads ?? []).map((item) => item.id as string);
+      if (headIds.length) clauses.push(`parent_party_id.in.(${headIds.join(",")})`);
       query = query.or(clauses.join(","));
     }
+
+    // "Branches of …": the head office and its branches.
+    const parent = textFilter(params.filters?.parent).find((value) => UUID.test(value));
+    if (parent) query = query.or(`id.eq.${parent},parent_party_id.eq.${parent}`);
 
     if (roles.length) query = query.in("role_match.role", roles);
     const tags = textFilter(params.filters?.tag);
@@ -509,14 +569,55 @@ export const CrmPartiesService = {
     // The whole card in one round trip: the party, its roles, account
     // manager, people, addresses, supplied products, latest documents and
     // counts. RLS applies as to plain queries.
-    const { data, error } = await supabase.rpc("crm_party_card", {
-      p_org: orgId,
-      p_party: partyId,
-    });
+    // Its head office, own branch and branches come alongside.
+    const [card, links, branches] = await Promise.all([
+      supabase.rpc("crm_party_card", { p_org: orgId, p_party: partyId }),
+      supabase
+        .from("crm_parties")
+        .select(
+          `parent_party_id, own_branch_id, ${PARENT_EMBED}, own_branch:branches!crm_parties_own_branch_fkey(id, name)`
+        )
+        .eq("organization_id", orgId)
+        .eq("id", partyId)
+        .maybeSingle(),
+      supabase
+        .from("crm_parties")
+        .select(
+          "id, counterparty_number, display_name, status, phone, crm_party_addresses(city, is_default, deleted_at)"
+        )
+        .eq("organization_id", orgId)
+        .eq("parent_party_id", partyId)
+        .is("deleted_at", null)
+        .order("counterparty_number")
+        .limit(200),
+    ]);
 
-    if (error) return { success: false, error: error.message };
-    if (!data) return { success: false, error: "crm_not_found" };
-    return { success: true, data: mapCard(data as CardRow) };
+    if (card.error) return { success: false, error: card.error.message };
+    if (!card.data) return { success: false, error: "crm_not_found" };
+    const detail = mapCard(card.data as CardRow);
+    const link = links.data as {
+      parent_party_id: string | null;
+      own_branch_id: string | null;
+      parent?: CrmPartyRef | CrmPartyRef[] | null;
+      own_branch?: { id: string; name: string } | { id: string; name: string }[] | null;
+    } | null;
+    detail.parent_party_id = link?.parent_party_id ?? null;
+    detail.parent = one(link?.parent);
+    detail.own_branch_id = link?.own_branch_id ?? null;
+    detail.own_branch = one(link?.own_branch);
+    detail.branches = (
+      (branches.data ?? []) as Array<
+        Omit<CrmPartyBranch, "city"> & { crm_party_addresses?: AddressCityRow[] | null }
+      >
+    ).map((row) => ({
+      id: row.id,
+      counterparty_number: row.counterparty_number,
+      display_name: row.display_name,
+      status: row.status,
+      phone: row.phone ?? null,
+      city: cityFromRow(row),
+    }));
+    return { success: true, data: detail };
   },
 
   async searchSuppliers(
@@ -680,6 +781,18 @@ export const CrmPartiesService = {
 
     if (error) return { success: false, error: error.message };
     const id = data as string;
+    // The head office and own branch go on right after (the trigger checks them).
+    if (input.parent_party_id || input.own_branch_id) {
+      const { error: linkError } = await supabase
+        .from("crm_parties")
+        .update({
+          parent_party_id: input.parent_party_id ?? null,
+          own_branch_id: input.own_branch_id ?? null,
+        })
+        .eq("id", id)
+        .eq("organization_id", orgId);
+      if (linkError) return { success: false, error: linkError.message };
+    }
     // The registry's VAT answer, when the form fetched it, goes on as well.
     if (input.vat_status !== undefined) {
       await supabase

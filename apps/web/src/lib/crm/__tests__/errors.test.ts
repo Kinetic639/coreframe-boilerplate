@@ -6,6 +6,14 @@ describe("crmErrorCode", () => {
   it("passes through codes raised by the CRM database functions", () => {
     expect(crmErrorCode("crm_party_not_supplier")).toBe("crm_party_not_supplier");
     expect(crmErrorCode("ERROR: crm_supplier_in_use")).toBe("crm_supplier_in_use");
+    expect(crmErrorCode("crm_parent_is_branch")).toBe("crm_parent_is_branch");
+    expect(crmErrorCode("crm_party_has_branches")).toBe("crm_party_has_branches");
+  });
+
+  it("tells a taken own branch from other duplicates", () => {
+    expect(
+      crmErrorCode('duplicate key value violates unique constraint "crm_parties_own_branch_unique"')
+    ).toBe("crm_own_branch_taken");
   });
 
   it("recognises Postgres messages", () => {

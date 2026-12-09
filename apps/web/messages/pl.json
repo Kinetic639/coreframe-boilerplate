@@ -6242,7 +6242,10 @@
           "crm_import_too_large": "Plik jest za duży: zaimportuj najwyżej 2000 wierszy naraz.",
           "crm_import_unknown_role": "Nieznana rola kontrahenta. Użyj np. dostawca, klient, płatnik.",
           "crm_import_missing_name_column": "W pliku brakuje kolumny z nazwą.",
-          "crm_import_no_branch": "Widoczność „oddział” wymaga wybranego oddziału."
+          "crm_import_no_branch": "Widoczność „oddział” wymaga wybranego oddziału.",
+          "crm_parent_is_branch": "Ten kontrahent jest już oddziałem, więc nie może być centralą. Wybierz jego centralę.",
+          "crm_party_has_branches": "Ten kontrahent ma własne oddziały, więc nie może być oddziałem innej firmy.",
+          "crm_own_branch_taken": "Inny kontrahent jest już przypisany do tego oddziału organizacji."
         }
       },
       "directory": {
@@ -6319,7 +6322,8 @@
             "payment": "Płatności",
             "people": "Osoby",
             "manager": "Opiekun",
-            "notes": "Notatki"
+            "notes": "Notatki",
+            "structure": "Centrala i oddziały"
           },
           "kind": "Rodzaj",
           "kindOrganization": "Firma",
@@ -6391,7 +6395,15 @@
           "vatStatus": "Status VAT",
           "taxIdInvalid": "Ten NIP ma błędną cyfrę kontrolną. Sprawdź, czy nie ma literówki.",
           "firstName": "Imię",
-          "lastName": "Nazwisko"
+          "lastName": "Nazwisko",
+          "parent": "Centrala",
+          "parentHint": "Wybierz, jeśli ten kontrahent jest oddziałem innej firmy. Oddział ma własny numer, adres i osoby.",
+          "ownBranch": "Oddział naszej organizacji",
+          "ownBranchHint": "Gdy ten kontrahent to jeden z Twoich oddziałów, np. do dokumentów między oddziałami.",
+          "noOwnBranch": "— nie dotyczy —",
+          "structureHint": "Centrala i oddziały to osobni kontrahenci, każdy z własnym numerem.",
+          "hasBranches": "Ten kontrahent jest centralą {count, plural, one {# oddziału} few {# oddziałów} other {# oddziałów}}, więc sam nie może być oddziałem.",
+          "addAsBranch": "Dodaj jako oddział firmy {name}"
         },
         "card": {
           "loading": "Wczytywanie…",
@@ -6407,7 +6419,8 @@
             "finance": "Finanse",
             "documents": "Dokumenty",
             "products": "Produkty dostawcy",
-            "history": "Historia"
+            "history": "Historia",
+            "branches": "Oddziały"
           },
           "status": {
             "active": "Aktywny",
@@ -6509,7 +6522,13 @@
           "primarySupplier": "Główny dostawca",
           "noProducts": "Ten dostawca nie ma jeszcze przypisanych produktów.",
           "productsHint": "Dostawcę produktu przypiszesz na karcie produktu w Magazynie.",
-          "vatStatus": "Status VAT"
+          "vatStatus": "Status VAT",
+          "branchBadge": "Oddział",
+          "headOfficeBadge": "Centrala",
+          "branchOf": "Oddział firmy",
+          "addBranch": "Dodaj oddział",
+          "noBranches": "Brak oddziałów.",
+          "branchesOnList": "Pokaż centralę i oddziały na liście"
         },
         "bulk": {
           "addTag": "Dodaj tag",
@@ -6700,6 +6719,10 @@
           "doneSummary": "Dodano: {created}, zaktualizowano: {updated}, pominięto: {skipped}, błędy: {failed}.",
           "row": "Wiersz {row}",
           "moreErrors": "…i {count} więcej"
+        },
+        "list": {
+          "branchesOf": "Centrala i oddziały:",
+          "clearFilter": "Wyczyść"
         }
       }
     },

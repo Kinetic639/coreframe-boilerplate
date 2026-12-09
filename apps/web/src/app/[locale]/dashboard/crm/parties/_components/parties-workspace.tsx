@@ -237,6 +237,24 @@ export function PartiesWorkspace({
             search={{ label: labels.search, placeholder: labels.search }}
           />
         </div>
+        {state.centrala ? (
+          <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5 text-xs md:px-4">
+            <span className="min-w-0 truncate">
+              {labels.branchesOf}{" "}
+              <span className="font-medium">
+                {data.rows.find((row) => row.id === state.centrala)?.display_name ?? "…"}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => navigate(partyHref(path, state, { centrala: null, strona: 1 }))}
+            >
+              <X className="size-3" />
+              {labels.clearFilter}
+            </button>
+          </div>
+        ) : null}
         <div className="flex min-h-0 min-w-0 flex-1">
           <PartiesTable
             data={data}

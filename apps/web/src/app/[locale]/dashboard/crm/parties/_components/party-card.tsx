@@ -8,6 +8,7 @@ import {
   ArchiveRestore,
   Check,
   Loader2,
+  GitBranch,
   Pencil,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ import {
   CardMenuTrigger,
   CardTabs,
   Panel,
+  PersonLine,
   Row,
 } from "../../_components/crm-card";
 import { initials, vatTone, type CrmFormOptions } from "../../_components/crm-ui";
@@ -49,6 +51,7 @@ import { partyDetailQuery, partyKeys } from "./parties-query";
 import type { PartyCardTab } from "./parties-state";
 import {
   PartyAddressesTab,
+  PartyBranchesTab,
   PartyDocumentsTab,
   PartyFinanceTab,
   PartyPeopleTab,
@@ -204,6 +207,9 @@ function PartyCardBody({
   const tabs: Array<{ id: PartyCardTab; label: string; count?: number }> = [
     { id: "przeglad", label: t("card.tabs.overview") },
     { id: "osoby", label: t("card.tabs.people"), count: party.contacts.length },
+    ...(party.branches.length
+      ? [{ id: "oddzialy" as const, label: t("card.tabs.branches"), count: party.branches.length }]
+      : []),
     { id: "adresy", label: t("card.tabs.addresses"), count: party.addresses.length },
     { id: "finanse", label: t("card.tabs.finance") },
     {
@@ -239,6 +245,15 @@ function PartyCardBody({
                 {t(`partyRoles.${role}`)}
               </Badge>
             ))}
+            {party.parent ? (
+              <Badge variant="outline" className="font-normal">
+                {t("card.branchBadge")}
+              </Badge>
+            ) : party.branches.length ? (
+              <Badge variant="outline" className="font-normal">
+                {t("card.headOfficeBadge")}
+              </Badge>
+            ) : null}
             {party.status !== "active" ? (
               <Badge variant="outline" className="font-normal text-muted-foreground">
                 {t(`card.status.${party.status}`)}
@@ -246,7 +261,22 @@ function PartyCardBody({
             ) : null}
           </>
         }
-        subtitle={hasLegalName ? party.legal_name : null}
+        subtitle={
+          party.parent ? (
+            <>
+              {t("card.branchOf")}{" "}
+              <Link
+                href={toUnsafeI18nHref(`${PARTIES_PATH}?selected=${party.parent.id}`)}
+                className="font-medium text-foreground hover:underline"
+              >
+                {party.parent.display_name}
+              </Link>{" "}
+              · #{party.parent.counterparty_number}
+            </>
+          ) : hasLegalName ? (
+            party.legal_name
+          ) : null
+        }
         menu={
           can.update || can.archive ? (
             <DropdownMenu>
@@ -259,6 +289,14 @@ function PartyCardBody({
                     <Link href={toUnsafeI18nHref(`${PARTIES_PATH}/${party.id}/edit`)}>
                       <Pencil className="mr-2 size-4" />
                       {t("card.edit")}
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {can.update && !archived && !party.parent ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={toUnsafeI18nHref(`${PARTIES_PATH}/new?parent=${party.id}`)}>
+                      <GitBranch className="mr-2 size-4" />
+                      {t("card.addBranch")}
                     </Link>
                   </DropdownMenuItem>
                 ) : null}
@@ -340,6 +378,8 @@ function PartyCardBody({
           />
         ) : active === "osoby" ? (
           <PartyPeopleTab party={party} options={options} canUpdate={can.update} mutate={mutate} />
+        ) : active === "oddzialy" ? (
+          <PartyBranchesTab party={party} canAdd={can.update && !archived} />
         ) : active === "adresy" ? (
           <PartyAddressesTab party={party} canUpdate={can.update} mutate={mutate} />
         ) : active === "finanse" ? (
@@ -505,6 +545,22 @@ function PartyOverview({
             </Row>
             <Row label="KRS">{party.krs}</Row>
             <Row label={t("card.vatStatus")}>{vat}</Row>
+            {party.parent ? (
+              <Row label={t("form.parent")}>
+                <Link
+                  href={toUnsafeI18nHref(`${PARTIES_PATH}?selected=${party.parent.id}`)}
+                  className="hover:underline"
+                >
+                  {party.parent.display_name}
+                </Link>{" "}
+                <span className="text-xs text-muted-foreground">
+                  #{party.parent.counterparty_number}
+                </span>
+              </Row>
+            ) : null}
+            {party.own_branch ? (
+              <Row label={t("form.ownBranch")}>{party.own_branch.name}</Row>
+            ) : null}
             <Row label={t("card.defaultAddress")}>{address ? line(address) : null}</Row>
             <Row label={t("form.email")}>
               {party.email ? (
@@ -637,6 +693,41 @@ function PartyOverview({
             </span>
           </div>
         </Panel>
+        {party.branches.length ? (
+          <Panel
+            title={t("card.tabs.branches")}
+            action={
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline"
+                onClick={() => onTab("oddzialy")}
+              >
+                {t("card.manage")}
+              </button>
+            }
+          >
+            <ul className="grid gap-2.5">
+              {party.branches.slice(0, 5).map((branch) => (
+                <li key={branch.id}>
+                  <PersonLine
+                    initials={initials(branch.display_name)}
+                    name={
+                      <Link
+                        href={toUnsafeI18nHref(`${PARTIES_PATH}?selected=${branch.id}`)}
+                        className="hover:underline"
+                      >
+                        {branch.display_name}
+                      </Link>
+                    }
+                    detail={[`#${branch.counterparty_number}`, branch.city]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ) : null}
         {party.notes ? (
           <Panel title={t("form.sections.notes")}>
             <p className="text-sm whitespace-pre-line">{party.notes}</p>
