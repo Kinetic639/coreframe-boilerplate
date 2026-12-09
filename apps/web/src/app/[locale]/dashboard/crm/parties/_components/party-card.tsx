@@ -216,6 +216,7 @@ function PartyCardBody({
     ...(can.history ? [{ id: "historia" as const, label: t("card.tabs.history") }] : []),
   ];
   const active = tabs.some((item) => item.id === tab) ? tab : "przeglad";
+  const hasLegalName = Boolean(party.legal_name && party.legal_name !== party.display_name);
   const archived = party.status === "archived";
 
   return (
@@ -230,22 +231,32 @@ function PartyCardBody({
             {initials(party.display_name)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="mr-1 text-lg leading-tight font-semibold">{party.display_name}</h2>
-              {party.roles.map((role) => (
-                <Badge key={role} variant="secondary" className="font-normal">
-                  {t(`partyRoles.${role}`)}
-                </Badge>
-              ))}
-              {party.status !== "active" ? (
-                <Badge variant="outline" className="font-normal text-muted-foreground">
-                  {t(`card.status.${party.status}`)}
-                </Badge>
+            {/* Name and legal name together are as tall as the avatar. */}
+            <div
+              className={cn(
+                "flex min-h-11 flex-col",
+                hasLegalName ? "justify-between" : "justify-center"
+              )}
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="mr-1 text-lg leading-tight font-semibold">{party.display_name}</h2>
+                {party.roles.map((role) => (
+                  <Badge key={role} variant="secondary" className="font-normal">
+                    {t(`partyRoles.${role}`)}
+                  </Badge>
+                ))}
+                {party.status !== "active" ? (
+                  <Badge variant="outline" className="font-normal text-muted-foreground">
+                    {t(`card.status.${party.status}`)}
+                  </Badge>
+                ) : null}
+              </div>
+              {hasLegalName ? (
+                <p className="truncate text-xs leading-4 text-muted-foreground">
+                  {party.legal_name}
+                </p>
               ) : null}
             </div>
-            {party.legal_name && party.legal_name !== party.display_name ? (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{party.legal_name}</p>
-            ) : null}
             <InlineTags
               tags={party.tags}
               suggestions={options.tags}
