@@ -2,6 +2,10 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  CRM_CONTACTS_READ,
+  CRM_CONTACTS_UPDATE,
+  CRM_PARTIES_READ,
+  CRM_PARTIES_UPDATE,
   HELPDESK_TICKETS_MANAGE,
   HELPDESK_TICKETS_READ,
   MESSAGES_USE,
@@ -16,6 +20,37 @@ import {
   PLANNING_TASKS_READ,
   PLANNING_TASKS_UPDATE,
 } from "@/lib/constants/permissions";
+
+/** A CRM record's comments: the record must be live and in the organization. */
+function crmTarget(
+  type: string,
+  table: "crm_parties" | "crm_contacts",
+  read: string,
+  moderate: string
+): CommentTargetDescriptor {
+  return {
+    type,
+    requiredReadPermission: read,
+    requiredCommentPermission: read,
+    requiredAttachmentPermission: read,
+    requiredModeratePermission: moderate,
+    async validate({ supabase, targetId, orgId }) {
+      // RLS: a contact the person may not see is not found.
+      const { data, error } = await supabase
+        .from(table)
+        .select("id, organization_id, deleted_at")
+        .eq("id", targetId)
+        .maybeSingle();
+      if (error || !data) return { valid: false, organizationId: null, error: "NOT_FOUND" };
+      const row = data as { organization_id: string; deleted_at: string | null };
+      if (row.deleted_at !== null)
+        return { valid: false, organizationId: null, error: "SOFT_DELETED" };
+      if (row.organization_id !== orgId)
+        return { valid: false, organizationId: null, error: "WRONG_ORG" };
+      return { valid: true, organizationId: orgId };
+    },
+  };
+}
 
 export interface CommentTargetValidationResult {
   valid: boolean;
@@ -55,6 +90,10 @@ export interface CommentTargetDescriptor {
 }
 
 export const COMMENT_TARGET_REGISTRY: Readonly<Record<string, CommentTargetDescriptor>> = {
+  // Database access: can_access_comment_target branches "crm.party" / "crm.contact"
+  // (migration 20261228090000).
+  "crm.party": crmTarget("crm.party", "crm_parties", CRM_PARTIES_READ, CRM_PARTIES_UPDATE),
+  "crm.contact": crmTarget("crm.contact", "crm_contacts", CRM_CONTACTS_READ, CRM_CONTACTS_UPDATE),
   "helpdesk.ticket": {
     type: "helpdesk.ticket",
     requiredReadPermission: HELPDESK_TICKETS_READ,

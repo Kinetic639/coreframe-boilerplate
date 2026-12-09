@@ -6,14 +6,11 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   Archive,
   ArchiveRestore,
-  Check,
   Loader2,
   GitBranch,
   Pencil,
-  Plus,
   RefreshCw,
   Merge,
-  X,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { Link } from "@/i18n/navigation";
@@ -33,6 +30,7 @@ import {
   restoreCrmPartyAction,
   updateCrmPartyAction,
 } from "@/app/actions/crm";
+import { CommentsThread } from "@/components/features/comments";
 import type { CrmPartyDetail, CrmPartyListRow } from "@/server/services/crm-parties.service";
 import { formatDateTime } from "@/lib/date-time/format";
 import { cn } from "@/lib/utils";
@@ -42,6 +40,7 @@ import {
   CardHeader,
   CardMenuTrigger,
   CardTabs,
+  InlineTags,
   Panel,
   PersonLine,
   Row,
@@ -226,6 +225,7 @@ function PartyCardBody({
           },
         ]
       : []),
+    { id: "komentarze", label: t("card.tabs.comments") },
     ...(can.history ? [{ id: "historia" as const, label: t("card.tabs.history") }] : []),
   ];
   const active = tabs.some((item) => item.id === tab) ? tab : "przeglad";
@@ -400,6 +400,20 @@ function PartyCardBody({
           <PartyDocumentsTab party={party} />
         ) : active === "produkty" ? (
           <PartyProductsTab party={party} />
+        ) : active === "komentarze" ? (
+          <CommentsThread
+            targetType="crm.party"
+            targetId={party.id}
+            density="compact"
+            composer="top"
+            showTitle={false}
+            labels={{
+              title: t("card.comments.title"),
+              empty: t("card.comments.empty"),
+              placeholder: t("card.comments.placeholder"),
+              submit: t("card.comments.submit"),
+            }}
+          />
         ) : (
           <CrmRecordHistory tableName="crm_parties" recordId={party.id} />
         )}
@@ -415,96 +429,6 @@ function PartyCardBody({
             onChanged();
           }}
         />
-      ) : null}
-    </div>
-  );
-}
-
-/** Tags shown as chips; "+ tag" opens a field in place, Enter saves. */
-function InlineTags({
-  tags,
-  suggestions,
-  editable,
-  onSave,
-}: {
-  tags: string[];
-  suggestions: string[];
-  editable: boolean;
-  onSave: (tags: string[]) => void;
-}) {
-  const t = useTranslations("modules.crm.ui");
-  const [adding, setAdding] = useState(false);
-  const [text, setText] = useState("");
-  const listId = "party-card-tag-suggestions";
-  if (!tags.length && !editable) return null;
-  const add = () => {
-    const value = text.trim().slice(0, 40);
-    setText("");
-    setAdding(false);
-    if (value && !tags.includes(value)) onSave([...tags, value]);
-  };
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-1">
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2 py-0.5 text-[11px]"
-        >
-          {tag}
-          {editable ? (
-            <button
-              type="button"
-              aria-label={t("form.removeTag", { tag })}
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => onSave(tags.filter((item) => item !== tag))}
-            >
-              <X className="size-3" />
-            </button>
-          ) : null}
-        </span>
-      ))}
-      {editable ? (
-        adding ? (
-          <span className="inline-flex items-center gap-1">
-            <input
-              autoFocus
-              list={listId}
-              value={text}
-              maxLength={40}
-              aria-label={t("form.tags")}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  add();
-                }
-                if (event.key === "Escape") {
-                  event.stopPropagation();
-                  setAdding(false);
-                }
-              }}
-              onBlur={add}
-              className="h-6 w-28 rounded-full border bg-background px-2 text-[11px] outline-none focus:ring-2 focus:ring-ring"
-            />
-            <datalist id={listId}>
-              {suggestions
-                .filter((item) => !tags.includes(item))
-                .map((item) => (
-                  <option key={item} value={item} />
-                ))}
-            </datalist>
-            <Check className="size-3 text-muted-foreground" aria-hidden />
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-0.5 rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground hover:border-solid hover:text-foreground"
-          >
-            <Plus className="size-3" />
-            {t("card.tag")}
-          </button>
-        )
       ) : null}
     </div>
   );
