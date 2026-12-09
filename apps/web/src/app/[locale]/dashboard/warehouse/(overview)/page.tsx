@@ -1,15 +1,10 @@
-import { getTranslations } from "next-intl/server";
-import { Warehouse } from "lucide-react";
-import { WarehousePlaceholderPage } from "../_components/warehouse-placeholder-page";
+import { redirect } from "@/i18n/navigation";
+import { getLocale } from "next-intl/server";
 
-export default async function WarehousePage() {
-  const t = await getTranslations("modules.warehouse");
-
-  return (
-    <WarehousePlaceholderPage
-      title={t("title")}
-      description={t("placeholder.moduleShell")}
-      Icon={Warehouse}
-    />
-  );
+/**
+ * The warehouse has no start page of its own: its address (used by QR pages
+ * and old bookmarks) opens the items list, which checks access itself.
+ */
+export default async function WarehouseIndexPage() {
+  return redirect({ href: "/dashboard/warehouse/items", locale: await getLocale() });
 }

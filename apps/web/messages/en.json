@@ -2852,8 +2852,7 @@
           "adjustments": {
             "title": "Stock Adjustments",
             "single": "Single Adjustment"
-          },
-          "warehouseStock": "AS warehouse stock"
+          }
         },
         "locations": "Locations",
         "audits": "Stock Audits",
@@ -3240,8 +3239,7 @@
         "putaway": "Putaway",
         "reservations": "Reservations",
         "blocks": "Blocked stock",
-        "reservationsAndBlocks": "Reservations and blocks",
-        "internalOrders": "Internal orders"
+        "documents": "Documents"
       },
       "partnerTypes": {
         "vendor": "Supplier",
@@ -3255,8 +3253,7 @@
         "goHome": "Go home"
       },
       "placeholder": {
-        "comingSoon": "This section is coming soon.",
-        "moduleShell": "This placeholder is intentionally part of the Warehouse V2 module shell."
+        "comingSoon": "This section is coming soon."
       },
       "containers": {
         "back": "Back to repair order",
@@ -3924,6 +3921,12 @@
           "save": "Save",
           "saved": "Branch codes saved"
         }
+      },
+      "documentsTabs": {
+        "label": "Warehouse documents",
+        "movements": "Movements",
+        "internalOrders": "Internal orders (ZW)",
+        "reservations": "Reservations and blocks"
       }
     },
     "teams": {
@@ -4748,16 +4751,11 @@
       "titleSidebar": "Help Desk",
       "description": "Track, manage, and resolve cross-module requests, tickets, and approvals in one place.",
       "items": {
-        "overview": "Overview",
         "tickets": "Tickets",
         "ticketTypes": "Ticket Types",
         "settings": "Settings"
       },
       "pages": {
-        "overview": {
-          "title": "Help Desk",
-          "subtitle": "Track, manage, and resolve requests, tickets, and approvals across your organisation."
-        },
         "tickets": {
           "title": "Tickets",
           "subtitle": "View and manage all support tickets."
@@ -4960,15 +4958,6 @@
         "form": {
           "noType": "No type"
         }
-      },
-      "features": {
-        "tickets": "Ticket Management",
-        "ticketTypes": "Ticket Types & Workflows",
-        "crossModule": "Cross-Module Linking",
-        "comments": "Comments & Notes",
-        "activity": "Activity Log",
-        "settings": "Help Desk Settings",
-        "comingSoon": "Coming soon"
       },
       "empty": {
         "noData": "No help desk data available",
@@ -5985,7 +5974,6 @@
       "titleSidebar": "CRM",
       "description": "Manage counterparties, suppliers, clients, contractors, and contacts",
       "items": {
-        "overview": "Overview",
         "parties": "Counterparties",
         "contacts": "Contacts",
         "settings": "Settings"
@@ -6543,32 +6531,6 @@
           "availability": "Availability",
           "online": "Available now",
           "offline": "Away"
-        },
-        "overview": {
-          "title": "CRM",
-          "description": "Counterparties, suppliers and contacts in one place.",
-          "parties": "Counterparties",
-          "partiesCaption": "{count, plural, =0 {None new in 30 days} one {# new in 30 days} other {# new in 30 days}}",
-          "suppliers": "Suppliers",
-          "suppliersCaption": "{count, plural, =0 {No clients} one {# client} other {# clients}}",
-          "contactsCaption": "People at counterparties and in your team",
-          "attention": "Needs attention",
-          "attentionCaption": "VAT: {vat} · no tax ID: {missing}",
-          "settings": "Settings and import",
-          "settingsCaption": "Roles, tags, visibility, CSV",
-          "unavailable": "Could not load the CRM summary. Refresh the page in a moment.",
-          "vatTitle": "VAT status",
-          "vatDescription": "Counterparties not registered or with an invalid tax ID.",
-          "vatEmpty": "All counterparties have a valid VAT status.",
-          "missingTitle": "To complete",
-          "missingDescription": "Suppliers without a tax ID.",
-          "missingEmpty": "Every supplier has a tax ID.",
-          "newTitle": "New counterparties",
-          "newDescription": "Added in the last 30 days.",
-          "newEmpty": "No new counterparties in the last 30 days.",
-          "deliveriesTitle": "Recent deliveries",
-          "deliveriesDescription": "Goods receipts from suppliers.",
-          "deliveriesEmpty": "No supplier receipts yet."
         },
         "settings": {
           "title": "CRM settings",
@@ -7128,7 +7090,6 @@
         "account": "Account",
         "dashboard": "Dashboard",
         "adminPanel": "Admin Panel",
-        "diagnostics": "Diagnostics",
         "logOut": "Log out",
         "reportFeedback": "Report a bug or idea"
       }
@@ -10957,25 +10918,6 @@
           "no_permission": "Not in catalog — no permission"
         }
       }
-    },
-    "warehouseStockReport": {
-      "title": "AutoStacja warehouse stock",
-      "description": "How much of each part belongs to which AS warehouse of this branch, whatever the shelf. To compare with AutoStacja warehouse by warehouse.",
-      "unit": "Unit",
-      "warehouse": "Warehouse",
-      "search": "Part",
-      "searchPlaceholder": "Part number or name",
-      "all": "All",
-      "apply": "Show",
-      "sku": "Part number",
-      "name": "Name",
-      "quantity": "Quantity",
-      "positions": "{count, plural, one {# line} other {# lines}}",
-      "pieces": "{qty} pcs",
-      "without": "No warehouse",
-      "empty": "No stock for these filters.",
-      "loadError": "Could not load the stock.",
-      "noBranch": "Choose a branch."
     },
     "svwmsCounterparty": {
       "title": "SVWMS import: PZ counterparty",

@@ -114,6 +114,12 @@ export interface SidebarItem {
   /** Active route matching rules */
   match?: SidebarMatchRules;
 
+  /**
+   * More path prefixes that also mark the item active: one item standing for
+   * several pages shown as tabs (e.g. warehouse Documents).
+   */
+  alsoMatches?: readonly string[];
+
   /** Visibility rules (if missing, item is always visible) */
   visibility?: SidebarVisibilityRules;
 

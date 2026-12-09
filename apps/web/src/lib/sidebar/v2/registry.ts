@@ -19,7 +19,6 @@ import {
   MODULE_WORKSHOP_ACCESS,
   WORKSHOP_READ,
   MODULE_HELPDESK_ACCESS,
-  HELPDESK_READ,
   HELPDESK_TICKETS_READ,
   HELPDESK_TICKET_TYPES_MANAGE,
   HELPDESK_SETTINGS_MANAGE,
@@ -103,23 +102,15 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
       // Flat list (no Inventory / Purchases sub-groups): movements, putaway and
       // items sit directly under Warehouse. Stock per location is on the item's page.
       {
+        // Documents: movements, internal orders (ZW) and reservations / blocks,
+        // one item with a tab per list (see WarehouseDocumentsTabs).
         id: "warehouse.inventory.movements",
-        title: "Stock Movements",
-        titleKey: "modules.warehouse.items.inventory.movements",
+        title: "Documents",
+        titleKey: "modules.warehouse.items.documents",
         iconKey: "transfers",
         href: "/dashboard/warehouse/inventory/movements",
         match: { startsWith: "/dashboard/warehouse/inventory/movements" },
-        visibility: {
-          requiresPermissions: [WAREHOUSE_INVENTORY_READ],
-        },
-      },
-      {
-        id: "warehouse.inventory.warehouse-stock",
-        title: "AutoStacja warehouses",
-        titleKey: "modules.warehouse.items.inventory.warehouseStock",
-        iconKey: "warehouse",
-        href: "/dashboard/warehouse/inventory/warehouse-stock",
-        match: { startsWith: "/dashboard/warehouse/inventory/warehouse-stock" },
+        alsoMatches: ["/dashboard/warehouse/internal-orders", "/dashboard/warehouse/reservations"],
         visibility: {
           requiresPermissions: [WAREHOUSE_INVENTORY_READ],
         },
@@ -131,30 +122,6 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
         iconKey: "truck",
         href: "/dashboard/warehouse/putaway",
         match: { startsWith: "/dashboard/warehouse/putaway" },
-        visibility: {
-          requiresPermissions: [WAREHOUSE_INVENTORY_READ],
-        },
-      },
-      {
-        // Reservations (R) and blocks (B): one screen, a tab each.
-        id: "warehouse.reservations",
-        title: "Reservations and blocks",
-        titleKey: "modules.warehouse.items.reservationsAndBlocks",
-        iconKey: "bookmark",
-        href: "/dashboard/warehouse/reservations",
-        match: { startsWith: "/dashboard/warehouse/reservations" },
-        visibility: {
-          requiresPermissions: [WAREHOUSE_INVENTORY_READ],
-        },
-      },
-      {
-        // Internal orders (ZW): under repair orders or for another branch.
-        id: "warehouse.internal-orders",
-        title: "Internal orders",
-        titleKey: "modules.warehouse.items.internalOrders",
-        iconKey: "clipboard",
-        href: "/dashboard/warehouse/internal-orders",
-        match: { startsWith: "/dashboard/warehouse/internal-orders" },
         visibility: {
           requiresPermissions: [WAREHOUSE_INVENTORY_READ],
         },
@@ -232,17 +199,6 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
       requiresPermissions: [MODULE_HELPDESK_ACCESS],
     },
     children: [
-      {
-        id: "help-desk.overview",
-        title: "Overview",
-        titleKey: "modules.helpDesk.items.overview",
-        iconKey: "dashboard",
-        href: "/dashboard/help-desk",
-        match: { exact: "/dashboard/help-desk" },
-        visibility: {
-          requiresPermissions: [HELPDESK_READ],
-        },
-      },
       {
         id: "help-desk.tickets",
         title: "Tickets",
@@ -445,17 +401,6 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
       requiresPermissions: [MODULE_CRM_ACCESS],
     },
     children: [
-      {
-        id: "crm.overview",
-        title: "Overview",
-        titleKey: "modules.crm.items.overview",
-        iconKey: "dashboard",
-        href: "/dashboard/crm",
-        match: { exact: "/dashboard/crm" },
-        visibility: {
-          requiresPermissions: [CRM_READ],
-        },
-      },
       {
         id: "crm.parties",
         title: "Kontrahenci",

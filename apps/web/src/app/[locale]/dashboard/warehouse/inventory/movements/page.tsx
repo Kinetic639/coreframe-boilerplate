@@ -34,6 +34,7 @@ import {
   movementListParams,
 } from "./_components/inventory-movements-state";
 import "@/components/data-table/ambra-list.css";
+import { WarehouseDocumentsTabs } from "@/components/warehouse/warehouse-documents-tabs";
 
 type PageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -158,6 +159,7 @@ export default async function WarehouseInventoryMovementsPage({ searchParams }: 
   if (!branchId) {
     return (
       <section className="flex flex-col rounded-lg border bg-background">
+        <WarehouseDocumentsTabs className="m-3 mb-0" />
         {header(null)}
         <p className="px-4 py-12 text-center text-sm text-muted-foreground">{labels.noBranch}</p>
       </section>
@@ -216,6 +218,7 @@ export default async function WarehouseInventoryMovementsPage({ searchParams }: 
 
   return (
     <div className="flex flex-col gap-3">
+      <WarehouseDocumentsTabs />
       {transfers?.success ? (
         <BranchTransfers transfers={transfers.data} canOperate={canOperate} />
       ) : null}

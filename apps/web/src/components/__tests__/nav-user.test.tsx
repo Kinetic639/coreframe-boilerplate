@@ -80,12 +80,11 @@ describe("NavUser", () => {
     fireEvent.click(screen.getByRole("button", { name: /home/i }));
     fireEvent.click(screen.getByRole("button", { name: /account/i }));
     fireEvent.click(screen.getByRole("button", { name: /admin panel/i }));
-    fireEvent.click(screen.getByRole("button", { name: /diagnostics/i }));
 
     expect(mockPush).toHaveBeenNthCalledWith(1, "/dashboard/start");
     expect(mockPush).toHaveBeenNthCalledWith(2, "/dashboard/account");
     expect(mockPush).toHaveBeenNthCalledWith(3, "/admin");
-    expect(mockPush).toHaveBeenNthCalledWith(4, "/dashboard/diagnostics");
+    expect(screen.queryByRole("button", { name: /diagnostics/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /log out/i })).toBeInTheDocument();
   });
 
