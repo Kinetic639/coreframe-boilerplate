@@ -208,9 +208,9 @@ export function ContactCard({
             className={cn("group relative shrink-0", can.update && "cursor-pointer")}
             title={can.update ? t("contact.changePhoto") : undefined}
           >
-            <CardAvatar initials={initials(contact.display_name)} src={avatar.data} round>
+            <CardAvatar initials={initials(contact.display_name)} src={avatar.data}>
               {can.update ? (
-                <span className="absolute inset-0 hidden place-items-center bg-black/40 text-white group-hover:grid">
+                <span className="absolute inset-0 hidden place-items-center rounded-lg bg-black/40 text-white group-hover:grid">
                   <Camera className="size-4" />
                 </span>
               ) : null}

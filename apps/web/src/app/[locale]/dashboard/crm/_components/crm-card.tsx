@@ -65,14 +65,12 @@ export function CardHeader({
 export function CardAvatar({
   initials,
   src,
-  round = false,
   className,
   children,
   badge,
 }: {
   initials: string;
   src?: string | null;
-  round?: boolean;
   className?: string;
   children?: ReactNode;
   /** Drawn over the avatar's edge (not clipped), e.g. an online dot. */
@@ -82,7 +80,7 @@ export function CardAvatar({
     <span
       className={cn(
         "relative grid size-11 shrink-0 place-items-center overflow-hidden bg-primary/10 text-sm font-semibold text-primary",
-        round ? "rounded-full" : "rounded-lg",
+        "rounded-lg",
         className
       )}
     >
@@ -253,7 +251,7 @@ export function ReachValue({
   );
 }
 
-/** A small round initials avatar with a name and a line under it (lists in panels). */
+/** A small initials avatar with a name and a line under it (lists in panels). */
 export function PersonLine({
   initials,
   name,
@@ -272,7 +270,7 @@ export function PersonLine({
       <span
         aria-hidden
         className={cn(
-          "grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-medium",
+          "grid size-8 shrink-0 place-items-center rounded-md text-[11px] font-medium",
           tone === "primary" ? "bg-primary/10 text-primary" : "bg-muted"
         )}
       >

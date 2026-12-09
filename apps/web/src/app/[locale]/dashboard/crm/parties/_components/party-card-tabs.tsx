@@ -159,7 +159,7 @@ export function PartyPeopleTab({
                 <span className="flex items-center gap-2">
                   <span
                     aria-hidden
-                    className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-medium"
+                    className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-[10px] font-medium"
                   >
                     {initials(link.contact_display_name)}
                   </span>
@@ -387,7 +387,7 @@ function LinkPersonDialog({
                 >
                   <span
                     aria-hidden
-                    className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-medium"
+                    className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-[10px] font-medium"
                   >
                     {initials(row.display_name)}
                   </span>

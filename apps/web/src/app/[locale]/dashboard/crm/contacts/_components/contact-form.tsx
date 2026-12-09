@@ -561,7 +561,7 @@ export function ContactForm({
             <div className="rounded-xl border bg-background p-3 shadow-sm">
               <p className="mb-2 text-xs text-muted-foreground">{t("contact.previewTitle")}</p>
               <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">
                   {initials(name || "?")}
                 </span>
                 <div className="min-w-0">

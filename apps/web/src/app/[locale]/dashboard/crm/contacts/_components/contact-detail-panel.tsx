@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Download, MessageSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,14 +74,13 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
           <CardAvatar
             initials={memberInitials(member)}
             src={member.avatar_url}
-            round
             badge={
               chat ? (
                 <span
                   aria-hidden
                   className={cn(
-                    "absolute right-0 bottom-0 size-3 rounded-full ring-2 ring-background",
-                    online ? "bg-emerald-500" : "bg-muted-foreground/40"
+                    "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-[3px] ring-2 ring-background",
+                    online ? "bg-emerald-600" : "bg-muted-foreground/40"
                   )}
                 />
               ) : null
@@ -102,23 +102,37 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
         }
         subtitle={[member.job_title, member.branch_name].filter(Boolean).join(" · ") || null}
         menu={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <CardMenuTrigger label={tu("card.more")} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {messageable ? (
-                <DropdownMenuItem onSelect={() => void startChat?.(member.user_id as string)}>
-                  <MessageSquare className="mr-2 size-4" />
-                  {t("directory.messageMember")}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {messageable ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="size-8 p-0"
+                aria-label={t("directory.messageMember")}
+                title={t("directory.messageMember")}
+                onClick={() => void startChat?.(member.user_id as string)}
+              >
+                <MessageSquare className="size-4" />
+              </Button>
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <CardMenuTrigger label={tu("card.more")} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {messageable ? (
+                  <DropdownMenuItem onSelect={() => void startChat?.(member.user_id as string)}>
+                    <MessageSquare className="mr-2 size-4" />
+                    {t("directory.messageMember")}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem onSelect={vcard}>
+                  <Download className="mr-2 size-4" />
+                  {tu("contact.vcard")}
                 </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem onSelect={vcard}>
-                <Download className="mr-2 size-4" />
-                {tu("contact.vcard")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         }
       />
 
@@ -149,7 +163,7 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
                       <span
                         aria-hidden
                         className={cn(
-                          "size-2 rounded-full",
+                          "size-2 rounded-[2px]",
                           online ? "bg-emerald-500" : "bg-muted-foreground/40"
                         )}
                       />

@@ -597,7 +597,7 @@ function PartyOverview({
                 <li key={person.id} className="flex items-center gap-2.5">
                   <span
                     aria-hidden
-                    className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium"
+                    className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-medium"
                   >
                     {initials(person.contact_display_name)}
                   </span>
@@ -623,7 +623,7 @@ function PartyOverview({
           <div className="mt-3 flex items-center gap-2.5 border-t pt-3">
             <span
               aria-hidden
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-medium text-primary"
+              className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-[11px] font-medium text-primary"
             >
               {party.account_manager ? initials(party.account_manager.display_name) : "—"}
             </span>
