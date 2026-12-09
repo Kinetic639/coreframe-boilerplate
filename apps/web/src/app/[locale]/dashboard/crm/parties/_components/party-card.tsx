@@ -574,6 +574,7 @@ function PartyOverview({
             <Row label={t("card.taxIdRegon")}>
               {[party.tax_id, party.regon].filter(Boolean).join(" · ") || null}
             </Row>
+            <Row label={t("card.defaultAddress")}>{address ? line(address) : null}</Row>
             <Row label="KRS">{party.krs}</Row>
             <Row label={t("form.email")}>
               {party.email ? (
@@ -603,7 +604,6 @@ function PartyOverview({
                 </a>
               ) : null}
             </Row>
-            <Row label={t("card.mainAddress")}>{address ? line(address) : null}</Row>
             {others.map((item) => (
               <Row key={item.id} label={t(`card.addressTypes.${item.address_type}`)}>
                 {line(item)}
