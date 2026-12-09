@@ -35,9 +35,9 @@ export default function QRNotFoundPage() {
               </Link>
             </Button>
             <Button asChild variant="outline" className="flex-1">
-              <Link href="/dashboard/warehouse/labels">
+              <Link href="/dashboard/organization/qr-codes">
                 <Search className="mr-2 h-4 w-4" />
-                Open Labels
+                Open QR codes
               </Link>
             </Button>
           </div>

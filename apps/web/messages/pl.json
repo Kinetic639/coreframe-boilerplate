@@ -3226,8 +3226,7 @@
         "goHome": "Idź do strony głównej"
       },
       "placeholder": {
-        "comingSoon": "Ta sekcja będzie wkrótce dostępna.",
-        "moduleShell": "Ten placeholder jest celową częścią szkieletu Warehouse V2."
+        "comingSoon": "Ta sekcja będzie wkrótce dostępna."
       },
       "containers": {
         "back": "Wróć do zlecenia",
@@ -7153,7 +7152,6 @@
         "account": "Konto",
         "dashboard": "Panel",
         "adminPanel": "Panel administracyjny",
-        "diagnostics": "Diagnostyka",
         "logOut": "Wyloguj się",
         "reportFeedback": "Zgłoś błąd lub propozycję"
       }

@@ -56,22 +56,12 @@ const ORGANIZATION = {
 };
 
 /**
- * Sidebar pages that are still "coming soon" placeholders. They stay in the
- * sidebar but are left out of search results until they work.
+ * Addresses that only redirect elsewhere. They are left out of search results
+ * so a search lands on the real page.
  */
 export const SEARCH_EXCLUDED_HREFS: ReadonlySet<string> = new Set([
   "/dashboard/warehouse",
-  "/dashboard/warehouse/purchases",
-  "/dashboard/warehouse/deliveries",
-  "/dashboard/warehouse/suppliers",
-  "/dashboard/warehouse/inventory/adjustments",
-  "/dashboard/warehouse/scanning/delivery",
-  "/dashboard/warehouse/labels",
-  "/dashboard/warehouse/alerts",
-  "/dashboard/warehouse/clients",
-  "/dashboard/warehouse/sales",
   "/dashboard/warehouse/sales-orders",
-  "/dashboard/warehouse/purchase-orders",
 ]);
 
 /** Search keywords for sidebar items, keyed by sidebar item id */

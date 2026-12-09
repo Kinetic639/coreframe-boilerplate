@@ -3255,8 +3255,7 @@
         "goHome": "Go home"
       },
       "placeholder": {
-        "comingSoon": "This section is coming soon.",
-        "moduleShell": "This placeholder is intentionally part of the Warehouse V2 module shell."
+        "comingSoon": "This section is coming soon."
       },
       "containers": {
         "back": "Back to repair order",
@@ -7073,7 +7072,6 @@
         "account": "Account",
         "dashboard": "Dashboard",
         "adminPanel": "Admin Panel",
-        "diagnostics": "Diagnostics",
         "logOut": "Log out",
         "reportFeedback": "Report a bug or idea"
       }
