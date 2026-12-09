@@ -8,6 +8,8 @@ import { cn } from "./lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 import { SavedViewsMenu } from "./saved-views-menu";
+import { MemberAvatar } from "@/components/planning/member-avatar";
+import { NobodyAvatar } from "@/components/people/person-picker";
 
 // A portal table's filter bar (bookings, clients): the
 // search, folded to a magnifier until used; a chip per filter (a click
@@ -20,13 +22,28 @@ export interface FilterChoice {
   name: string;
 }
 
+/**
+ * A value of a list filter. `avatar` shows a person's avatar beside it (or an
+ * empty circle for "nobody"), so people filters look as people do elsewhere.
+ */
+export interface FilterOption {
+  value: string;
+  label: string;
+  avatar?:
+    | { userId: string; name?: string | null; email?: string | null; src?: string | null }
+    | "nobody";
+}
+
+/** A list long enough to need its own search box. */
+const SEARCHABLE_FROM = 9;
+
 /** A filter of several values at once (checkboxes), in one list param. */
 export interface ListFilterField {
   kind: "list";
   /** Its key in the address (`status=a,b`), a list parser's. */
   id: string;
   label: string;
-  options: { value: string; label: string }[];
+  options: FilterOption[];
   /** One value at most (radios): the list's source filters by one only. */
   single?: boolean;
 }
@@ -108,7 +125,7 @@ interface Field {
   label: string;
   /** A range of dates (one ready range, or days of its own), or a list. */
   dates: boolean;
-  options: { value: string; label: string }[];
+  options: FilterOption[];
   /** The values chosen (none: not filtered). */
   chosen: string[];
   /** A date field's own days. */
@@ -119,6 +136,15 @@ interface Field {
   range?: { min: number | null; max: number | null };
   config: FilterField;
 }
+
+/** Lower case without accents, so "lodz" finds "Łódź". */
+const foldText = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .toLowerCase();
 
 /** `1 250,5` */
 const shortNumber = (value: number, locale: string) => value.toLocaleString(locale);
@@ -553,6 +579,7 @@ function FieldValues({
   onRange: (min: number | null, max: number | null) => void;
 }) {
   const t = useTranslations("dataTable.filters");
+  const [query, setQuery] = useState("");
   if (field.config.kind === "text") {
     return (
       <form
@@ -635,10 +662,30 @@ function FieldValues({
     onOwnRange(first, last);
   };
   const radio = field.dates || (field.config.kind === "list" && field.config.single === true);
+  const searchable = !field.dates && field.options.length >= SEARCHABLE_FROM;
+  const needle = foldText(query.trim());
+  const shown = needle
+    ? field.options.filter((option) => foldText(option.label).includes(needle))
+    : field.options;
   return (
     <div>
-      <ul aria-label={t("values", { label: field.label })} className="grid gap-px" role="group">
-        {field.options.map((option) => {
+      {searchable ? (
+        <input
+          aria-label={t("searchValues", { label: field.label })}
+          className={`${INPUT} mb-1 w-full`}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+          placeholder={t("searchValues", { label: field.label })}
+          type="search"
+          value={query}
+        />
+      ) : null}
+      <ul
+        aria-label={t("values", { label: field.label })}
+        className={`grid gap-px${searchable ? " max-h-72 overflow-y-auto" : ""}`}
+        role="group"
+      >
+        {shown.map((option) => {
           const checked = field.chosen.includes(option.value);
           return (
             <li key={option.value}>
@@ -650,6 +697,19 @@ function FieldValues({
                 type="button"
               >
                 <Box checked={checked} round={radio} />
+                {option.avatar === "nobody" ? (
+                  <NobodyAvatar className="h-5 w-5" />
+                ) : option.avatar ? (
+                  <MemberAvatar
+                    userId={option.avatar.userId}
+                    name={option.avatar.name}
+                    email={option.avatar.email}
+                    src={option.avatar.src}
+                    className="h-5 w-5"
+                    fallbackClassName="text-[9px]"
+                    disabledPopover
+                  />
+                ) : null}
                 <span className="truncate">{option.label}</span>
               </button>
             </li>

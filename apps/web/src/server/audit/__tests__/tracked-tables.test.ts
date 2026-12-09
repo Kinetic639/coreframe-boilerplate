@@ -34,6 +34,18 @@ function publicTables(sqls: string[]): Set<string> {
   return out;
 }
 
+/** Tables whose last statement in the migrations is a DROP (gone for good). */
+function droppedTables(sqls: string[]): Set<string> {
+  const exists = new Map<string, boolean>();
+  const re =
+    /(create|drop)\s+table\s+(?:if\s+(?:not\s+)?exists\s+)?(?:"?public"?\.)?"?([a-z_0-9]+)"?/gi;
+  for (const sql of sqls) {
+    for (const m of sql.matchAll(re))
+      exists.set(m[2].toLowerCase(), m[1].toLowerCase() === "create");
+  }
+  return new Set([...exists].filter(([, alive]) => !alive).map(([table]) => table));
+}
+
 /** Tables enrolled by audit.enable_tracking, directly or via the enrolment array. */
 function enrolledTables(sqls: string[]): Set<string> {
   const out = new Set<string>();
@@ -62,6 +74,7 @@ function enrolledTables(sqls: string[]): Set<string> {
 describe("audit trail table coverage", () => {
   const sqls = readMigrations();
   const tracked = new Set<string>(TRACKED_TABLES);
+  const dropped = droppedTables(sqls);
 
   it("finds the public tables (migrations and generated types)", () => {
     // Guards the parsers: an empty set would let every other check pass.
@@ -70,7 +83,7 @@ describe("audit trail table coverage", () => {
 
   it("decides every public table: tracked or untracked with a reason", () => {
     const undecided = [...publicTables(sqls)].filter(
-      (t) => !tracked.has(t) && !(t in UNTRACKED_TABLES)
+      (t) => !dropped.has(t) && !tracked.has(t) && !(t in UNTRACKED_TABLES)
     );
     expect(
       undecided,
@@ -85,7 +98,7 @@ describe("audit trail table coverage", () => {
   it("enrols every tracked table in a migration, and nothing else", () => {
     const enrolled = enrolledTables(sqls);
     expect([...tracked].filter((t) => !enrolled.has(t))).toEqual([]);
-    expect([...enrolled].filter((t) => !tracked.has(t))).toEqual([]);
+    expect([...enrolled].filter((t) => !tracked.has(t) && !dropped.has(t))).toEqual([]);
   });
 
   it("gives every untracked table a reason", () => {

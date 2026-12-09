@@ -270,12 +270,17 @@ export const CRM_WILDCARD = "crm.*" as const;
 export const CRM_READ = "crm.read" as const;
 export const CRM_PARTIES_READ = "crm.parties.read" as const;
 export const CRM_PARTIES_CREATE = "crm.parties.create" as const;
+// Narrow create-only grant for warehouse staff: add a counterparty from a
+// warehouse document (PZ). Granted to roles that create movements.
+export const CRM_PARTIES_QUICK_CREATE = "crm.parties.quick_create" as const;
 export const CRM_PARTIES_UPDATE = "crm.parties.update" as const;
 export const CRM_PARTIES_DELETE = "crm.parties.delete" as const;
 export const CRM_CONTACTS_READ = "crm.contacts.read" as const;
 export const CRM_CONTACTS_CREATE = "crm.contacts.create" as const;
 export const CRM_CONTACTS_UPDATE = "crm.contacts.update" as const;
 export const CRM_CONTACTS_DELETE = "crm.contacts.delete" as const;
+/** Change CRM settings: default roles, tags, person roles, contact visibility. */
+export const CRM_SETTINGS_MANAGE = "crm.settings.manage" as const;
 
 // VMI Client Portal Permissions (org-scoped — Professional/Enterprise)
 // vmi.*                  — wildcard for org_owner; compiler expands to concrete VMI slugs
@@ -451,12 +456,14 @@ export type PermissionSlug =
   | typeof CRM_READ
   | typeof CRM_PARTIES_READ
   | typeof CRM_PARTIES_CREATE
+  | typeof CRM_PARTIES_QUICK_CREATE
   | typeof CRM_PARTIES_UPDATE
   | typeof CRM_PARTIES_DELETE
   | typeof CRM_CONTACTS_READ
   | typeof CRM_CONTACTS_CREATE
   | typeof CRM_CONTACTS_UPDATE
   | typeof CRM_CONTACTS_DELETE
+  | typeof CRM_SETTINGS_MANAGE
   | typeof MODULE_VMI_ACCESS
   | typeof VMI_WILDCARD
   | typeof VMI_READ
@@ -597,12 +604,14 @@ export const ALL_PERMISSION_SLUGS: PermissionSlug[] = [
   CRM_READ,
   CRM_PARTIES_READ,
   CRM_PARTIES_CREATE,
+  CRM_PARTIES_QUICK_CREATE,
   CRM_PARTIES_UPDATE,
   CRM_PARTIES_DELETE,
   CRM_CONTACTS_READ,
   CRM_CONTACTS_CREATE,
   CRM_CONTACTS_UPDATE,
   CRM_CONTACTS_DELETE,
+  CRM_SETTINGS_MANAGE,
   MODULE_VMI_ACCESS,
   VMI_WILDCARD,
   VMI_READ,

@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PersonField } from "@/components/people";
 import { TASK_PRIORITIES } from "@/lib/validations/planning";
 import type { CreateTaskInput } from "@/lib/validations/planning";
 import { taskDueFields } from "@/lib/planning/task-due";
@@ -106,6 +107,7 @@ export function CalendarQuickTaskDialog({
 }: CalendarQuickTaskDialogProps) {
   const t = useTranslations("modules.planning.calendar");
   const tTasks = useTranslations("modules.planning.tasks");
+  const tPeople = useTranslations("components.people");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [hasTime, setHasTime] = useState(false);
@@ -232,22 +234,18 @@ export function CalendarQuickTaskDialog({
             </Label>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
+          <div className="grid grid-cols-2 items-start gap-3">
+            <div className="grid min-w-0 gap-2">
               <Label htmlFor="quick-task-assignee">{tTasks("assignee")}</Label>
-              <Select value={assignee} onValueChange={setAssignee}>
-                <SelectTrigger id="quick-task-assignee">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">{tTasks("unassigned")}</SelectItem>
-                  {people.map((member) => (
-                    <SelectItem key={member.user_id} value={member.user_id}>
-                      {member.name ?? member.email ?? member.user_id}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PersonField
+                id="quick-task-assignee"
+                people={people}
+                value={assignee === "none" ? null : assignee}
+                onChange={(userId) => setAssignee(userId ?? "none")}
+                currentUserId={currentUserId}
+                note={canAssign ? null : tPeople("onlyYou")}
+                title={tTasks("assignee")}
+              />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="quick-task-priority">{tTasks("priority")}</Label>

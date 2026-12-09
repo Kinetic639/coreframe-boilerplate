@@ -32,7 +32,8 @@ vi.mock("@/server/services/crm-parties.service", () => ({
     getDetail: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    softDelete: vi.fn(),
+    archive: vi.fn(),
+    restore: vi.fn(),
     linkContact: vi.fn(),
     unlinkContact: vi.fn(),
     addAddress: vi.fn(),
@@ -50,18 +51,44 @@ vi.mock("@/server/services/crm-contacts.service", () => ({
   },
 }));
 
+vi.mock("@/server/services/crm-dashboard.service", () => ({
+  CrmDashboardService: { get: vi.fn() },
+}));
+
+vi.mock("@/server/services/crm-settings.service", () => ({
+  CrmSettingsService: { get: vi.fn(), getOrDefaults: vi.fn(), save: vi.fn() },
+}));
+
+vi.mock("@/server/services/crm-import-export.service", () => ({
+  CrmImportExportService: {
+    exportParties: vi.fn(),
+    exportContacts: vi.fn(),
+    importParties: vi.fn(),
+    importContacts: vi.fn(),
+  },
+}));
+
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { entitlements, mapEntitlementError } from "@/server/guards/entitlements-guards";
 import { CrmPartiesService } from "@/server/services/crm-parties.service";
 import { CrmContactsService } from "@/server/services/crm-contacts.service";
+import { CrmDashboardService } from "@/server/services/crm-dashboard.service";
+import { CrmSettingsService } from "@/server/services/crm-settings.service";
+import { CrmImportExportService } from "@/server/services/crm-import-export.service";
 import {
+  exportCrmPartiesCsvAction,
+  getCrmContactVCardAction,
+  importCrmContactsAction,
+  importCrmPartiesAction,
+  previewCrmPartiesImportAction,
+  updateCrmSettingsAction,
   addCrmPartyAddressAction,
   createCrmContactAction,
   createCrmPartyAction,
   deleteCrmContactAction,
   deleteCrmPartyAddressAction,
-  deleteCrmPartyAction,
+  archiveCrmPartyAction,
   getCrmOverviewAction,
   getCrmContactAvatarSignedUrlAction,
   getCrmPartyLogoSignedUrlAction,
@@ -255,24 +282,35 @@ describe("CRM server actions", () => {
     );
   });
 
-  it("soft-deletes parties through the service", async () => {
+  it("archives parties through the service", async () => {
     vi.mocked(loadDashboardContextV2).mockResolvedValue(
       makeContext(["crm.parties.delete"]) as never
     );
-    vi.mocked(CrmPartiesService.softDelete).mockResolvedValue({
+    vi.mocked(CrmPartiesService.archive).mockResolvedValue({
       success: true,
-      data: undefined,
-    });
+      data: { id: PARTY_ID, display_name: "Supplier" },
+    } as never);
 
-    const result = await deleteCrmPartyAction(PARTY_ID);
+    const result = await archiveCrmPartyAction(PARTY_ID);
 
-    expect(result).toEqual({ success: true, data: undefined });
-    expect(CrmPartiesService.softDelete).toHaveBeenCalledWith(
+    expect(result.success).toBe(true);
+    expect(CrmPartiesService.archive).toHaveBeenCalledWith(
       expect.anything(),
       ORG_ID,
       USER_ID,
       PARTY_ID
     );
+  });
+
+  it("refuses to archive without the delete permission", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.parties.update"]) as never
+    );
+
+    const result = await archiveCrmPartyAction(PARTY_ID);
+
+    expect(result).toEqual({ success: false, error: "Insufficient permissions" });
+    expect(CrmPartiesService.archive).not.toHaveBeenCalled();
   });
 
   it("links contacts to parties through the service after validation", async () => {
@@ -407,20 +445,223 @@ describe("CRM server actions", () => {
     );
   });
 
-  it("returns overview counts from party and contact services", async () => {
+  it("returns overview counts from the dashboard query", async () => {
     vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(["crm.read"]) as never);
-    vi.mocked(CrmPartiesService.listForDataView).mockResolvedValue({
+    vi.mocked(CrmDashboardService.get).mockResolvedValue({
       success: true,
-      data: { rows: [], totalCount: 12, page: 1, pageSize: 1 },
-    } as never);
-    vi.mocked(CrmContactsService.listForDataView).mockResolvedValue({
-      success: true,
-      data: { rows: [], totalCount: 6, page: 1, pageSize: 1 },
+      data: { parties: 12, contacts: 6 },
     } as never);
 
     const result = await getCrmOverviewAction();
 
     expect(result).toEqual({ success: true, data: { parties: 12, contacts: 6 } });
+    expect(CrmDashboardService.get).toHaveBeenCalledWith(expect.anything(), ORG_ID);
+  });
+
+  it("gives a new party the default roles from the CRM settings", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.parties.create"]) as never
+    );
+    vi.mocked(CrmSettingsService.getOrDefaults).mockResolvedValue({
+      default_party_roles: ["supplier"],
+    } as never);
+    vi.mocked(CrmPartiesService.create).mockResolvedValue({
+      success: true,
+      data: { id: PARTY_ID, display_name: "Hurtownia" },
+    } as never);
+
+    const result = await createCrmPartyAction({ display_name: "Hurtownia" } as never);
+
+    expect(result.success).toBe(true);
+    expect(CrmPartiesService.create).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      expect.objectContaining({ roles: ["supplier"] })
+    );
+  });
+
+  it("gives a new person the default visibility from the CRM settings", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.contacts.create"]) as never
+    );
+    vi.mocked(CrmSettingsService.getOrDefaults).mockResolvedValue({
+      default_contact_visibility: "private",
+    } as never);
+    vi.mocked(CrmContactsService.create).mockResolvedValue({
+      success: true,
+      data: { id: CONTACT_ID, display_name: "Anna", branch_id: null },
+    } as never);
+
+    await createCrmContactAction({ display_name: "Anna" } as never);
+
+    expect(CrmContactsService.create).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      BRANCH_ID,
+      expect.objectContaining({ visibility_scope: "private" })
+    );
+  });
+
+  it("saves CRM settings only with the settings permission", async () => {
+    const settings = {
+      default_party_roles: ["client"],
+      default_contact_visibility: "organization",
+      tags: ["VIP"],
+      contact_roles: [{ key: "x_serwis", label: "Serwis" }],
+      private_contacts_visible_to: "managers",
+      branch_contacts_visible_to: "branch",
+    } as const;
+
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(["crm.read"]) as never);
+    expect(await updateCrmSettingsAction(settings as never)).toEqual({
+      success: false,
+      error: "Insufficient permissions",
+    });
+
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.settings.manage"]) as never
+    );
+    vi.mocked(CrmSettingsService.save).mockResolvedValue({
+      success: true,
+      data: settings,
+    } as never);
+    const result = await updateCrmSettingsAction(settings as never);
+
+    expect(result.success).toBe(true);
+    expect(CrmSettingsService.save).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      USER_ID,
+      expect.objectContaining({ contact_roles: [{ key: "x_serwis", label: "Serwis" }] })
+    );
+  });
+
+  it("exports counterparties as a CSV file", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(["crm.parties.read"]) as never);
+    vi.mocked(CrmImportExportService.exportParties).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          counterparty_number: 7,
+          display_name: "Detto",
+          legal_name: null,
+          party_kind: "organization",
+          tax_id: "2345432342",
+          vat_id: null,
+          regon: null,
+          krs: null,
+          email: null,
+          phone: "+48 600",
+          website: null,
+          roles: ["supplier"],
+          status: "active",
+          tags: [],
+          country_code: "PL",
+          default_payment_days: 14,
+          default_currency: "PLN",
+          address: null,
+          notes: null,
+        },
+      ],
+    } as never);
+
+    const result = await exportCrmPartiesCsvAction();
+
+    expect(result.success).toBe(true);
+    if (!("data" in result)) return;
+    expect(result.data.rows).toBe(1);
+    expect(result.data.filename).toMatch(/^kontrahenci-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(result.data.csv).toContain("7;Detto;;organization;2345432342");
+  });
+
+  it("previews a counterparty import without saving", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.parties.create"]) as never
+    );
+    vi.mocked(CrmSettingsService.getOrDefaults).mockResolvedValue({
+      default_party_roles: ["client"],
+    } as never);
+
+    const result = await previewCrmPartiesImportAction({
+      csv: "Nazwa;NIP\nDetto;2345432342\nZły;1234567890\n",
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: expect.objectContaining({ total: 2, ready: 1, summary: null }),
+    });
+    expect(CrmImportExportService.importParties).not.toHaveBeenCalled();
+  });
+
+  it("imports counterparties and hides database messages of failed rows", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.parties.create"]) as never
+    );
+    vi.mocked(CrmSettingsService.getOrDefaults).mockResolvedValue({
+      default_party_roles: ["client"],
+    } as never);
+    vi.mocked(CrmImportExportService.importParties).mockResolvedValue({
+      success: true,
+      data: {
+        created: 0,
+        updated: 0,
+        skipped: 0,
+        failed: 1,
+        results: [{ row: 2, status: "error", error: 'violates check constraint "x"' }],
+      },
+    } as never);
+
+    const result = await importCrmPartiesAction({ csv: "Nazwa\nDetto\n" });
+
+    expect(CrmImportExportService.importParties).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      [expect.objectContaining({ row: 2, roles: ["client"] })],
+      "skip"
+    );
+    if (!("data" in result)) throw new Error("expected data");
+    expect(result.data.summary?.results[0].error).toBe("crm_invalid");
+  });
+
+  it("refuses an updating import without the update permission", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.contacts.create"]) as never
+    );
+
+    const result = await importCrmContactsAction({ csv: "Nazwa\nAnna\n", on_duplicate: "update" });
+
+    expect(result).toEqual({ success: false, error: "Insufficient permissions" });
+    expect(CrmImportExportService.importContacts).not.toHaveBeenCalled();
+  });
+
+  it("returns a person as a vCard", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(
+      makeContext(["crm.contacts.read"]) as never
+    );
+    vi.mocked(CrmContactsService.getDetail).mockResolvedValue({
+      success: true,
+      data: {
+        id: CONTACT_ID,
+        display_name: "Anna Łąka",
+        first_name: "Anna",
+        last_name: "Łąka",
+        email: "anna@example.com",
+        phone: null,
+        mobile: "600100200",
+        job_title: null,
+        notes: null,
+        parties: [{ party_display_name: "Detto", is_primary: true }],
+      },
+    } as never);
+
+    const result = await getCrmContactVCardAction(CONTACT_ID);
+
+    if (!("data" in result)) throw new Error("expected data");
+    expect(result.data.filename).toBe("Anna-Laka.vcf");
+    expect(result.data.vcard).toContain("ORG:Detto");
+    expect(result.data.vcard).toContain("TEL;TYPE=CELL:600100200");
   });
 
   it("updates contacts through the service with server-owned org and user context", async () => {

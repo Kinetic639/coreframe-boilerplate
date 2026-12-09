@@ -8,6 +8,7 @@ import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import {
+  AUDIT_EVENTS_READ,
   CRM_PARTIES_CREATE,
   CRM_PARTIES_DELETE,
   CRM_PARTIES_READ,
@@ -16,6 +17,7 @@ import {
 import { CrmPartiesService } from "@/server/services/crm-parties.service";
 import { parseLayout, parseWidths } from "@/components/data-table/columns";
 import { partyKeys } from "./_components/parties-query";
+import { loadCrmFormOptions } from "../_components/load-crm-options";
 import { partyColumnSet } from "./_components/parties-table";
 import { PartiesWorkspace } from "./_components/parties-workspace";
 import {
@@ -25,6 +27,7 @@ import {
   partyListParams,
   PARTY_ROLES,
   PARTY_STATUSES,
+  PARTY_VAT_FILTERS,
 } from "./_components/parties-state";
 import "@/components/data-table/ambra-list.css";
 
@@ -72,7 +75,16 @@ export default async function CrmPartiesPage({ searchParams }: PageProps = {}) {
 
   const orgId = context.app.activeOrgId;
   const supabase = await createClient();
-  const result = await CrmPartiesService.listForDataView(supabase, orgId, partyListParams(state));
+  // The list's page, the form options (managers, tags) and the open card are
+  // read at once: one round trip of the slowest, not of all three.
+  const [result, options, selected, tv] = await Promise.all([
+    CrmPartiesService.listForDataView(supabase, orgId, partyListParams(state)),
+    loadCrmFormOptions(supabase, orgId),
+    state.selected
+      ? CrmPartiesService.getDetail(supabase, orgId, state.selected)
+      : Promise.resolve(null),
+    getTranslations("modules.crm.ui"),
+  ]);
   if (result.success) {
     const lastPage = Math.max(1, Math.ceil(result.data.totalCount / state.wierszy));
     if (state.strona > lastPage) {
@@ -80,10 +92,13 @@ export default async function CrmPartiesPage({ searchParams }: PageProps = {}) {
     }
   }
 
-  // The first page goes straight into the list's cache (no request on the
-  // client); a failed read is left to the client, which retries.
+  // The first page and the open card go straight into the cache (no request
+  // on the client); a failed read is left to the client, which retries.
   const queryClient = new QueryClient();
   if (result.success) queryClient.setQueryData(partyKeys.list(orgId, state), result.data);
+  if (selected?.success) {
+    queryClient.setQueryData(partyKeys.detail(orgId, selected.data.id), selected.data);
+  }
 
   const pl = locale === "pl";
   const labels: Record<string, string> = {
@@ -98,6 +113,11 @@ export default async function CrmPartiesPage({ searchParams }: PageProps = {}) {
     column_tax_id: t("fields.taxId"),
     column_email: t("fields.email"),
     column_phone: t("fields.phone"),
+    column_vat: tv("form.vatStatus"),
+    column_city: tv("form.city"),
+    column_tags: tv("form.tags"),
+    column_manager: tv("form.manager"),
+    column_country: tv("form.country"),
     column_created_at: pl ? "Utworzono" : "Created",
     column_updated_at: pl ? "Zaktualizowano" : "Updated",
     kind_organization: t("partyKinds.organization"),
@@ -112,10 +132,14 @@ export default async function CrmPartiesPage({ searchParams }: PageProps = {}) {
     retry: t("errors.tryAgain"),
     loading: pl ? "Wczytywanie…" : "Loading…",
     countSuffix: pl ? "kontrahentów" : "counterparties",
+    keysHint: tv("card.keysHint"),
+    openFull: tv("card.openFull"),
   };
+  for (const vat of PARTY_VAT_FILTERS) labels[`vat_${vat}`] = tv(`vatShort.${vat}`);
   for (const role of PARTY_ROLES) labels[`role_${role}`] = t(`roles.${role}`);
   for (const status of PARTY_STATUSES) labels[`status_${status}`] = t(`status.${status}`);
 
+  const snapshot = context.user.permissionSnapshot;
   const set = partyColumnSet(labels);
   const cookie = `ambra_crm_parties_${context.user.user.id}_${orgId}`;
   const jar = await cookies();
@@ -132,9 +156,13 @@ export default async function CrmPartiesPage({ searchParams }: PageProps = {}) {
         widths={widths}
         cookie={cookie}
         labels={labels}
-        canCreate={checkPermission(context.user.permissionSnapshot, CRM_PARTIES_CREATE)}
-        canUpdate={checkPermission(context.user.permissionSnapshot, CRM_PARTIES_UPDATE)}
-        canDelete={checkPermission(context.user.permissionSnapshot, CRM_PARTIES_DELETE)}
+        options={options}
+        canCreate={checkPermission(snapshot, CRM_PARTIES_CREATE)}
+        can={{
+          update: checkPermission(snapshot, CRM_PARTIES_UPDATE),
+          archive: checkPermission(snapshot, CRM_PARTIES_DELETE),
+          history: checkPermission(snapshot, AUDIT_EVENTS_READ),
+        }}
       />
     </HydrationBoundary>
   );

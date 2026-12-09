@@ -1820,7 +1820,7 @@ export function InventoryProductCreateClient({
           </div>
         </aside>
 
-        <div className="grid min-w-0 content-start gap-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
           <header className="grid gap-1">
             <h1 className="text-2xl font-semibold">{t("title")}</h1>
             <p className="text-sm text-muted-foreground">{tf("intro")}</p>
@@ -2250,7 +2250,7 @@ export function InventoryProductCreateClient({
             id="section-variants"
             tabIndex={-1}
             aria-labelledby="section-variants-title"
-            className="grid scroll-mt-20 gap-4 rounded-xl border bg-background p-5 shadow-sm"
+            className="grid min-w-0 scroll-mt-20 grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border bg-background p-5 shadow-sm"
           >
             <div className="flex items-start gap-3">
               <Switch

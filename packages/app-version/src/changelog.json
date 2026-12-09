@@ -1,5 +1,42 @@
 [
   {
+    "version": "1.15.1",
+    "date": "2026-12-09",
+    "groups": [
+      {
+        "kind": "patch",
+        "items": [
+          "Formularze produktu, kontrahenta i osoby kontaktowej mieszczą się na ekranie telefonu: pola nie wychodzą już poza ekran i nie trzeba przewijać w bok."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.15.0",
+    "date": "2026-12-09",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Nowe widoki CRM. Lista kontrahentów to teraz tabela z filtrami (rola, status VAT, tag, opiekun), akcjami zbiorczymi (tag, opiekun, scalanie, archiwizacja) i kartą kontrahenta z zakładkami: przegląd, osoby, adresy, finanse, dokumenty, produkty i historia. Kartę można otworzyć obok listy albo na całej stronie. Kontrahenta i osobę kontaktową dodaje się i edytuje w nowych formularzach na osobnej stronie, w tym samym stylu co formularz produktu. Lista kontaktów pokazuje kontrahentów danej osoby, a karta kontaktu pozwala zadzwonić, wysłać e-mail, pobrać vCard, zmienić widoczność i podpiąć osobę do kontrahenta. Panel CRM wygląda jak strona startowa i pokazuje liczby, status VAT, braki NIP, nowych kontrahentów i ostatnie dostawy. Ustawienia CRM mają zakładki: domyślne role i widoczność, widoczność osób, tagi, własne role osób oraz import i eksport CSV ze sprawdzeniem pliku przed zapisem.",
+          "Wybór osób wygląda i działa tak samo w całej aplikacji. W formularzach zadań, edytorze zadania, checklistach i ich szablonach, kalendarzu (uczestnicy, nieobecności, filtr osoby), zgłoszeniach, udostępnianiu tablic i kontaktach CRM jest teraz jedno pole z wyszukiwaniem, avatarami, imieniem i nazwiskiem oraz adresem e-mail. Na górze listy jesteś Ty, a obok pola jest skrót „Przypisz do mnie”. Na telefonie lista otwiera się od dołu ekranu. Filtry osób na listach i tablicach pokazują avatary, a przy dłuższej liście mają wyszukiwarkę. Karta dodana szybko na tablicy jest od razu przypisana do Ciebie, tak jak zadania tworzone w innych miejscach.",
+          "Kontrahenci: archiwizacja nie usuwa już kontrahenta. Zarchiwizowany znika z listy i wyboru, ale zostaje w filtrze „Zarchiwizowany” i można go przywrócić, zmieniając status na aktywny. Karta kontrahenta wczytuje się jednym zapytaniem razem z osobami, adresami, dostarczanymi produktami i ostatnimi dokumentami magazynowymi. Pod spodem doszły: opiekun kontrahenta, pracownicy organizacji jako osoby kontrahenta, dodanie nowej osoby od razu przy kontrahencie, zmiana roli osoby i edycja adresu bez usuwania. Nowe widoki tych funkcji pojawią się razem z nowym wyglądem kontrahentów.",
+          "Kontrahenci: NIP z błędną cyfrą kontrolną nie zapisze się, a zamiast błędu pojawi się podpowiedź, że to literówka. Doszły pod spodem: pobieranie danych firmy po NIP z Białej listy VAT (nazwa, adres, REGON, KRS, status VAT, rachunki) i po numerze VAT UE z VIES, z zapamiętaniem odpowiedzi na dobę i pilnowaniem dziennego limitu ministerstwa; wykrywanie duplikatów po NIP i podobnej nazwie; scalanie duplikatów z przeniesieniem osób, adresów, rachunków i produktów; nowe pola (kraj, termin płatności, waluta, tagi, rachunki bankowe) oraz codzienne sprawdzanie statusu VAT dostawców po włączeniu harmonogramu. Przyciski tych funkcji pojawią się razem z nowym wyglądem kontrahentów.",
+          "Ustawienia, import i eksport w CRM: organizacja ustala domyślne role nowego kontrahenta, domyślną widoczność nowej osoby, słownik tagów i własne role osób przy kontrahencie, a także to, czy zarządzający CRM widzą kontakty prywatne i czy kontakty oddziałowe widzi cała organizacja. Kontrahentów i osoby można wyeksportować do CSV (otwiera się w Excelu) i zaimportować z CSV z podglądem błędów; ten sam NIP lub e-mail jest pomijany albo uzupełniany. Pulpit CRM pobiera dane jednym zapytaniem (nowi kontrahenci, dostawcy bez NIP, problemy z VAT, ostatnie dostawy), a osobę można pobrać jako wizytówkę vCard.",
+          "Kontrahenci w procesach: magazynier może dodać nowego kontrahenta prosto z PZ (NIP, dane z Białej listy VAT, adres), bez pełnych uprawnień do CRM. Ten sam NIP nie tworzy drugiego kontrahenta, tylko wybiera istniejącego. Dokumenty magazynowe, zlecenia napraw i zamówienia wewnętrzne są powiązane z kontrahentem z CRM (zlecenia same po dokładnej nazwie klienta), a karta kontrahenta pokazuje jego zlecenia. Stary rejestr dostawców został przeniesiony do CRM. Naprawiono też PZ księgowany od razu, który tracił kontrahenta i dane dostawcy."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Kontrahenci i kontakty: osobę odpiętą od kontrahenta i usuniętego dostawcę produktu można znów dodać bez błędu. Nowy kontrahent, zmiana jego ról, podpięcie głównej osoby i ustawienie głównego dostawcy produktu zapisują się w całości albo wcale. Zamiast technicznych komunikatów bazy danych widać czytelne wyjaśnienie, np. że kontrahenta nie można pozbawić roli dostawcy, póki dostarcza produkty. Wyszukiwanie na listach kontrahentów i kontaktów działa szybciej i poprawnie traktuje znaki % i \\_.",
+          "Naprawiono listę kontrahentów, która pokazywała błąd „Nie udało się załadować danych CRM”, oraz inne miejsca odczytujące role, osoby i adresy kontrahenta.",
+          "Kontrahenci: poprawka wdrożenia szybkiego dodawania kontrahenta z PZ, które nie mogło się wgrać przy roli właściciela organizacji."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.14.0",
     "date": "2026-12-08",
     "groups": [

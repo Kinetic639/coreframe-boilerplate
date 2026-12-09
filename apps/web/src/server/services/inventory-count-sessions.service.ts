@@ -221,32 +221,18 @@ export class InventoryCountSessionsService {
     supabase: SupabaseClient,
     orgId: string
   ): Promise<ServiceResult<Array<{ id: string; name: string }>>> {
-    const [legacyResult, crmResult] = await Promise.all([
-      supabase
-        .from("inventory_suppliers")
-        .select("id, name")
-        .eq("organization_id", orgId)
-        .eq("status", "active")
-        .is("deleted_at", null)
-        .order("name", { ascending: true }),
-      supabase
-        .from("crm_party_roles")
-        .select("party_id, crm_parties!inner(id, display_name, status, deleted_at)")
-        .eq("organization_id", orgId)
-        .eq("role", "supplier")
-        .eq("crm_parties.organization_id", orgId)
-        .eq("crm_parties.status", "active")
-        .is("crm_parties.deleted_at", null),
-    ]);
+    const crmResult = await supabase
+      .from("crm_party_roles")
+      .select("party_id, crm_parties!inner(id, display_name, status, deleted_at)")
+      .eq("organization_id", orgId)
+      .eq("role", "supplier")
+      .eq("crm_parties.organization_id", orgId)
+      .eq("crm_parties.status", "active")
+      .is("crm_parties.deleted_at", null);
 
-    if (legacyResult.error) return { success: false, error: errorMessage(legacyResult.error) };
     if (crmResult.error) return { success: false, error: errorMessage(crmResult.error) };
 
     const suppliersById = new Map<string, { id: string; name: string }>();
-    for (const supplier of (legacyResult.data ?? []) as Array<{ id: string; name: string }>) {
-      suppliersById.set(supplier.id, supplier);
-    }
-
     for (const role of (crmResult.data ?? []) as Array<{
       party_id: string;
       crm_parties?:
@@ -271,17 +257,6 @@ export class InventoryCountSessionsService {
     orgId: string,
     supplierId: string
   ): Promise<string | null> {
-    const { data: legacySupplier, error: legacyError } = await supabase
-      .from("inventory_suppliers")
-      .select("name")
-      .eq("id", supplierId)
-      .eq("organization_id", orgId)
-      .maybeSingle();
-
-    if (!legacyError && legacySupplier) {
-      return ((legacySupplier as { name?: string | null }).name ?? null) || null;
-    }
-
     const { data: crmParty } = await supabase
       .from("crm_parties")
       .select("display_name, crm_party_roles!inner(role)")

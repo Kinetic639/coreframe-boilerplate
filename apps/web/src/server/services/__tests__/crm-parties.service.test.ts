@@ -10,6 +10,8 @@ const USER_ID = "22222222-2222-4222-8222-222222222222";
 const PARTY_ID = "33333333-3333-4333-8333-333333333333";
 const CONTACT_LINK_ID = "44444444-4444-4444-8444-444444444444";
 const ADDRESS_ID = "55555555-5555-4555-8555-555555555555";
+const CONTACT_ID = "66666666-6666-4666-8666-666666666666";
+const MEMBER_ID = "77777777-7777-4777-8777-777777777777";
 
 type Operation = {
   table: string;
@@ -42,6 +44,37 @@ function createPartyRow() {
   };
 }
 
+function createCardRow() {
+  const party: Partial<ReturnType<typeof createPartyRow>> = createPartyRow();
+  delete party.crm_party_roles;
+  return {
+    ...party,
+    roles: ["supplier"],
+    account_manager_user_id: null,
+    account_manager: null,
+    contacts: [
+      {
+        id: CONTACT_LINK_ID,
+        party_id: PARTY_ID,
+        contact_id: CONTACT_ID,
+        relationship_type: "sales",
+        is_primary: true,
+        notes: null,
+        contact_display_name: "Jan Kowalski",
+        contact_email: "jan@example.com",
+        contact_phone: null,
+        contact_mobile: null,
+        contact_job_title: "Handlowiec",
+        contact_linked_user_id: null,
+      },
+    ],
+    addresses: [],
+    supplied_items: [],
+    recent_documents: [],
+    counts: { contacts: 1, addresses: 0, supplied_items: 0, documents: 0 },
+  };
+}
+
 function createChain(table: string, operations: Operation[]) {
   const chain = {
     data: null as unknown,
@@ -50,6 +83,11 @@ function createChain(table: string, operations: Operation[]) {
     currentAction: "",
     select(...args: unknown[]) {
       operations.push({ table, action: "select", args });
+      if (chain.currentAction === "update") chain.data = [{ id: PARTY_ID }];
+      return chain;
+    },
+    neq(...args: unknown[]) {
+      operations.push({ table, action: "neq", args });
       return chain;
     },
     insert(payload: unknown) {
@@ -132,7 +170,12 @@ function createSupabaseMock() {
   return {
     operations,
     client: {
-      rpc: vi.fn().mockResolvedValue({ data: 81, error: null }),
+      rpc: vi.fn(
+        async (name: string): Promise<{ data: unknown; error: { message: string } | null }> =>
+          name === "crm_party_card"
+            ? { data: createCardRow(), error: null }
+            : { data: 81, error: null }
+      ),
       from: vi.fn((table: string) => {
         const chain = createChain(table, operations);
         if (table === "crm_party_contacts" || table === "crm_party_addresses") {
@@ -205,9 +248,7 @@ describe("CrmPartiesService", () => {
       args: ["status", ["active"]],
     });
     const or = supabase.operations.find((op) => op.table === "crm_parties" && op.action === "or");
-    expect(or?.args?.[0]).toBe(
-      'display_name.ilike."%a,b\\"\\%%",legal_name.ilike."%a,b\\"\\%%",tax_id.ilike."%a,b\\"\\%%",email.ilike."%a,b\\"\\%%"'
-    );
+    expect(or?.args?.[0]).toBe('search_text.ilike."%a,b\\"\\%%"');
     expect(supabase.operations).toContainEqual({
       table: "crm_parties",
       action: "range",
@@ -233,42 +274,90 @@ describe("CrmPartiesService", () => {
     expect(supabase.operations.some((op) => op.action === "in")).toBe(false);
   });
 
-  it("assigns counterparty numbers server-side through the database RPC", async () => {
+  it("creates the party, its number and its roles in one database transaction", async () => {
     const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: PARTY_ID, error: null });
 
     const result = await CrmPartiesService.create(supabase.client as never, ORG_ID, USER_ID, {
       party_kind: "organization",
       display_name: "Ambra Supplier",
       status: "active",
-      roles: ["supplier"],
+      roles: ["supplier", "supplier", "client"],
     });
 
     expect(result.success).toBe(true);
     expect(supabase.client.rpc).toHaveBeenCalledWith(
-      "reserve_organization_entity_number",
+      "crm_create_party",
       expect.objectContaining({
-        org_id: ORG_ID,
-        entity_type: "crm_party",
-        entity_id: expect.any(String),
+        p_org: ORG_ID,
+        p_party: expect.objectContaining({ display_name: "Ambra Supplier", status: "active" }),
+        p_roles: ["supplier", "client"],
       })
     );
-    const insert = supabase.operations.find(
-      (op) => op.table === "crm_parties" && op.action === "insert"
-    );
-    expect(insert?.payload).toEqual(
-      expect.objectContaining({
-        organization_id: ORG_ID,
-        counterparty_number: 81,
-        created_by: USER_ID,
-        updated_by: USER_ID,
-      })
-    );
+    expect(
+      supabase.operations.some(
+        (op) =>
+          (op.table === "crm_parties" || op.table === "crm_party_roles") && op.action === "insert"
+      )
+    ).toBe(false);
   });
 
-  it("soft-deletes parties instead of issuing hard deletes", async () => {
+  it("returns the database refusal when roles cannot be set and leaves the party untouched", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "crm_supplier_in_use" },
+    });
+
+    const result = await CrmPartiesService.update(supabase.client as never, ORG_ID, USER_ID, {
+      id: PARTY_ID,
+      display_name: "Renamed",
+      roles: ["client"],
+    });
+
+    expect(result).toEqual({ success: false, error: "crm_supplier_in_use" });
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_set_party_roles", {
+      p_org: ORG_ID,
+      p_party: PARTY_ID,
+      p_roles: ["client"],
+    });
+    expect(
+      supabase.operations.some((op) => op.table === "crm_parties" && op.action === "update")
+    ).toBe(false);
+    expect(
+      supabase.operations.some((op) => op.table === "crm_party_roles" && op.action === "delete")
+    ).toBe(false);
+  });
+
+  it("links a contact through the database function that handles re-linking and primary", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: CONTACT_LINK_ID, error: null });
+
+    const result = await CrmPartiesService.linkContact(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      contact_id: CONTACT_LINK_ID,
+      relationship_type: "primary",
+      is_primary: true,
+    });
+
+    expect(result.success).toBe(true);
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_link_party_contact", {
+      p_org: ORG_ID,
+      p_party: PARTY_ID,
+      p_contact: CONTACT_LINK_ID,
+      p_relationship: "primary",
+      p_is_primary: true,
+      p_notes: null,
+    });
+    expect(
+      supabase.operations.some((op) => op.table === "crm_party_contacts" && op.action === "insert")
+    ).toBe(false);
+  });
+
+  it("archives a party by status so it can be restored, never by deleting it", async () => {
     const supabase = createSupabaseMock();
 
-    const result = await CrmPartiesService.softDelete(
+    const result = await CrmPartiesService.archive(
       supabase.client as never,
       ORG_ID,
       USER_ID,
@@ -282,8 +371,315 @@ describe("CrmPartiesService", () => {
     const update = supabase.operations.find(
       (op) => op.table === "crm_parties" && op.action === "update"
     );
-    expect(update?.payload).toEqual(
-      expect.objectContaining({ updated_by: USER_ID, status: "archived" })
+    expect(update?.payload).toEqual({ updated_by: USER_ID, status: "archived" });
+    expect(update?.payload).not.toHaveProperty("deleted_at");
+  });
+
+  it("restores an archived party to active", async () => {
+    const supabase = createSupabaseMock();
+
+    const result = await CrmPartiesService.restore(
+      supabase.client as never,
+      ORG_ID,
+      USER_ID,
+      PARTY_ID
+    );
+
+    expect(result.success).toBe(true);
+    const update = supabase.operations.find(
+      (op) => op.table === "crm_parties" && op.action === "update"
+    );
+    expect(update?.payload).toEqual({ updated_by: USER_ID, status: "active" });
+  });
+
+  it("hides archived parties from the list unless the status filter asks for them", async () => {
+    const plain = createSupabaseMock();
+    await CrmPartiesService.listForDataView(plain.client as never, ORG_ID, {
+      page: 1,
+      pageSize: 20,
+      search: "",
+      filters: {},
+      sort: null,
+    });
+    expect(plain.operations).toContainEqual({
+      table: "crm_parties",
+      action: "neq",
+      args: ["status", "archived"],
+    });
+
+    const archived = createSupabaseMock();
+    await CrmPartiesService.listForDataView(archived.client as never, ORG_ID, {
+      page: 1,
+      pageSize: 20,
+      search: "",
+      filters: { status: ["archived"] },
+      sort: null,
+    });
+    expect(archived.operations.some((op) => op.action === "neq")).toBe(false);
+    expect(archived.operations).toContainEqual({
+      table: "crm_parties",
+      action: "in",
+      args: ["status", ["archived"]],
+    });
+  });
+
+  it("reads the whole party card in one database call", async () => {
+    const supabase = createSupabaseMock();
+
+    const result = await CrmPartiesService.getDetail(supabase.client as never, ORG_ID, PARTY_ID);
+
+    expect(supabase.client.rpc).toHaveBeenCalledTimes(1);
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_party_card", {
+      p_org: ORG_ID,
+      p_party: PARTY_ID,
+    });
+    expect(supabase.client.from).not.toHaveBeenCalled();
+    expect(result.success && result.data.roles).toEqual(["supplier"]);
+    expect(result.success && result.data.contacts[0]).toEqual(
+      expect.objectContaining({ contact_job_title: "Handlowiec", is_primary: true })
+    );
+    expect(result.success && result.data.counts.contacts).toBe(1);
+  });
+
+  it("reports a missing party card as not found", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: null, error: null });
+
+    const result = await CrmPartiesService.getDetail(supabase.client as never, ORG_ID, PARTY_ID);
+
+    expect(result).toEqual({ success: false, error: "crm_not_found" });
+  });
+
+  it("creates the party with its addresses and people in the same call", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: PARTY_ID, error: null });
+
+    await CrmPartiesService.create(supabase.client as never, ORG_ID, USER_ID, {
+      party_kind: "organization",
+      display_name: "Ambra Supplier",
+      status: "active",
+      roles: ["supplier"],
+      account_manager_user_id: MEMBER_ID,
+      addresses: [{ address_type: "registered", is_default: true, city: "Kraków" }],
+      contacts: [
+        { contact_id: CONTACT_ID, relationship_type: "sales", is_primary: true },
+        { user_id: MEMBER_ID, relationship_type: "technical", is_primary: false },
+      ],
+    });
+
+    expect(supabase.client.rpc).toHaveBeenCalledWith(
+      "crm_create_party",
+      expect.objectContaining({
+        p_party: expect.objectContaining({ account_manager_user_id: MEMBER_ID }),
+        p_addresses: [expect.objectContaining({ city: "Kraków", is_default: true })],
+        p_contacts: [
+          expect.objectContaining({ contact_id: CONTACT_ID }),
+          expect.objectContaining({ user_id: MEMBER_ID }),
+        ],
+      })
+    );
+  });
+
+  it("saves a new and a changed address through one database function", async () => {
+    const supabase = createSupabaseMock();
+
+    await CrmPartiesService.addAddress(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      address_type: "billing",
+      is_default: true,
+      city: "Gdańsk",
+    });
+    await CrmPartiesService.updateAddress(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      address_id: ADDRESS_ID,
+      address_type: "shipping",
+      is_default: false,
+      city: "Gdynia",
+    });
+
+    expect(supabase.client.rpc).toHaveBeenCalledWith(
+      "crm_save_party_address",
+      expect.objectContaining({
+        p_address_id: null,
+        p_address: expect.objectContaining({ city: "Gdańsk", is_default: true }),
+      })
+    );
+    expect(supabase.client.rpc).toHaveBeenCalledWith(
+      "crm_save_party_address",
+      expect.objectContaining({
+        p_address_id: ADDRESS_ID,
+        p_address: expect.objectContaining({ city: "Gdynia", address_type: "shipping" }),
+      })
+    );
+    expect(
+      supabase.operations.some((op) => op.table === "crm_party_addresses" && op.action === "insert")
+    ).toBe(false);
+  });
+
+  it("changes a person's role and primary flag on the party", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: PARTY_ID, error: null });
+
+    const result = await CrmPartiesService.updateContactLink(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      link_id: CONTACT_LINK_ID,
+      relationship_type: "billing",
+      is_primary: true,
+    });
+
+    expect(result.success).toBe(true);
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_update_party_contact", {
+      p_org: ORG_ID,
+      p_link: CONTACT_LINK_ID,
+      p_relationship: "billing",
+      p_is_primary: true,
+      p_notes: null,
+    });
+  });
+
+  it("adds a new person and links them in one call", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: CONTACT_ID, error: null });
+
+    const result = await CrmPartiesService.createContact(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      contact: { first_name: "Jan", last_name: "Kowalski", email: "jan@example.com" },
+      relationship_type: "sales",
+      is_primary: true,
+    });
+
+    expect(result.success && result.data.contactId).toBe(CONTACT_ID);
+    expect(supabase.client.rpc).toHaveBeenCalledWith(
+      "crm_create_party_contact",
+      expect.objectContaining({
+        p_party: PARTY_ID,
+        p_contact: expect.objectContaining({ first_name: "Jan" }),
+        p_relationship: "sales",
+        p_is_primary: true,
+      })
+    );
+    expect(
+      supabase.operations.some((op) => op.table === "crm_contacts" && op.action === "insert")
+    ).toBe(false);
+  });
+
+  it("links an employee through the function that creates their contact once", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: CONTACT_ID, error: null });
+
+    const result = await CrmPartiesService.linkMember(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      user_id: MEMBER_ID,
+      relationship_type: "technical",
+      is_primary: false,
+    });
+
+    expect(result.success && result.data.contactId).toBe(CONTACT_ID);
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_link_member_to_party", {
+      p_org: ORG_ID,
+      p_party: PARTY_ID,
+      p_user: MEMBER_ID,
+      p_relationship: "technical",
+      p_is_primary: false,
+    });
+  });
+
+  it("searches employees and reports usage through database functions", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc
+      .mockResolvedValueOnce({
+        data: [
+          {
+            user_id: MEMBER_ID,
+            display_name: "Anna Nowak",
+            email: "anna@example.com",
+            avatar_url: null,
+            contact_id: null,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          supplied_items: 14,
+          documents: 3,
+          draft_documents: 1,
+          repair_orders: 2,
+          default_receipt_supplier: true,
+        },
+        error: null,
+      });
+
+    const members = await CrmPartiesService.searchOrgMembers(
+      supabase.client as never,
+      ORG_ID,
+      "  ann ",
+      10
+    );
+    const usage = await CrmPartiesService.getUsage(supabase.client as never, ORG_ID, PARTY_ID);
+
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_search_org_members", {
+      p_org: ORG_ID,
+      p_query: "ann",
+      p_limit: 10,
+    });
+    expect(members.success && members.data[0].display_name).toBe("Anna Nowak");
+    expect(usage).toEqual({
+      success: true,
+      data: {
+        supplied_items: 14,
+        documents: 3,
+        draft_documents: 1,
+        repair_orders: 2,
+        internal_orders: 0,
+        purchase_orders: 0,
+        default_receipt_supplier: true,
+      },
+    });
+  });
+
+  it("finds duplicates, merges and saves bank accounts through database functions", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: [{ id: PARTY_ID, reason: "tax_id", similarity: 0.9 }],
+      error: null,
+    });
+
+    const duplicates = await CrmPartiesService.findDuplicates(supabase.client as never, ORG_ID, {
+      tax_id: "PL 526-104-08-28",
+      name: "Hurtownia",
+    });
+    await CrmPartiesService.merge(supabase.client as never, ORG_ID, {
+      target_id: PARTY_ID,
+      source_id: CONTACT_ID,
+    });
+    await CrmPartiesService.saveBankAccount(supabase.client as never, ORG_ID, {
+      party_id: PARTY_ID,
+      account_number: "61109010140000071219812874",
+      is_default: true,
+    });
+
+    expect(duplicates.success && duplicates.data[0].reason).toBe("tax_id");
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_find_party_duplicates", {
+      p_org: ORG_ID,
+      p_tax_id: "PL 526-104-08-28",
+      p_name: "Hurtownia",
+      p_exclude: null,
+    });
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_merge_parties", {
+      p_org: ORG_ID,
+      p_target: PARTY_ID,
+      p_source: CONTACT_ID,
+    });
+    expect(supabase.client.rpc).toHaveBeenCalledWith(
+      "crm_save_party_bank_account",
+      expect.objectContaining({
+        p_id: null,
+        p_account: expect.objectContaining({
+          account_number: "61109010140000071219812874",
+          is_default: true,
+        }),
+      })
     );
   });
 
@@ -410,8 +806,22 @@ describe("CrmPartiesService", () => {
     ).toBe(true);
   });
 
-  it("looks up a CRM party by plain integer counterparty number", async () => {
+  it("looks up a CRM party by plain integer counterparty number in one call", async () => {
     const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: {
+        id: PARTY_ID,
+        counterparty_number: 81,
+        display_name: "Ambra Supplier",
+        legal_name: "Ambra Supplier sp. z o.o.",
+        tax_id: "1234567890",
+        email: "supplier@example.com",
+        phone: null,
+        status: "active",
+        address: null,
+      },
+      error: null,
+    });
 
     const result = await CrmPartiesService.lookupByCounterpartyNumber(
       supabase.client as never,
@@ -427,17 +837,69 @@ describe("CrmPartiesService", () => {
         display_name: "Ambra Supplier",
         legal_name: "Ambra Supplier sp. z o.o.",
         tax_id: "1234567890",
+        address: null,
       }),
     });
-    expect(supabase.operations).toContainEqual({
-      table: "crm_parties",
-      action: "eq",
-      args: ["organization_id", ORG_ID],
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_lookup_party_by_number", {
+      p_org: ORG_ID,
+      p_number: 81,
     });
-    expect(supabase.operations).toContainEqual({
-      table: "crm_parties",
-      action: "eq",
-      args: ["counterparty_number", 81],
+    expect(supabase.client.from).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing counterparty number as not found", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({ data: null, error: null });
+
+    const result = await CrmPartiesService.lookupByCounterpartyNumber(
+      supabase.client as never,
+      ORG_ID,
+      999
+    );
+
+    expect(result).toEqual({ success: false, error: "Counterparty not found" });
+  });
+
+  it("quick-creates a counterparty through the database function", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: { party_id: PARTY_ID, created: false },
+      error: null,
     });
+
+    const result = await CrmPartiesService.quickCreate(supabase.client as never, ORG_ID, {
+      party_kind: "organization",
+      display_name: "Hurtownia",
+      tax_id: "5261040828",
+      role: "supplier",
+      address: { street: "Prosta", city: "Warszawa" },
+    });
+
+    expect(supabase.client.rpc).toHaveBeenCalledWith("crm_quick_create_party", {
+      p_org: ORG_ID,
+      p_party: { party_kind: "organization", display_name: "Hurtownia", tax_id: "5261040828" },
+      p_address: { street: "Prosta", city: "Warszawa" },
+      p_role: "supplier",
+    });
+    expect(result).toEqual({
+      success: true,
+      data: { party_id: PARTY_ID, created: false, display_name: "Hurtownia" },
+    });
+  });
+
+  it("passes the database error of a quick create on", async () => {
+    const supabase = createSupabaseMock();
+    supabase.client.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "crm_party_archived" },
+    });
+
+    const result = await CrmPartiesService.quickCreate(supabase.client as never, ORG_ID, {
+      party_kind: "organization",
+      display_name: "Hurtownia",
+      role: "client",
+    });
+
+    expect(result).toEqual({ success: false, error: "crm_party_archived" });
   });
 });

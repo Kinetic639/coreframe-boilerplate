@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Building, Check, Loader2, Pencil, Search, User } from "lucide-react";
+import { Building, Check, Loader2, Pencil, Plus, Search, User } from "lucide-react";
 import { toast } from "react-toastify";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,9 @@ import {
 } from "@/app/actions/warehouse/inventory";
 import type { MovementPartyDetails } from "@/lib/warehouse/inventory-types";
 import type { OrganizationEntityNumberLookup } from "@/server/services/organization.service";
+import { usePermissions } from "@/hooks/v2/use-permissions";
+import { CRM_PARTIES_CREATE, CRM_PARTIES_QUICK_CREATE } from "@/lib/constants/permissions";
+import { MovementQuickCreateParty } from "./movement-quick-create-party";
 
 export type SupplierFields = {
   name: string;
@@ -494,7 +497,11 @@ function OrganizationEntitySearchDialog({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [results, setResults] = useState<OrganizationEntityNumberLookup[]>([]);
   const [isLoading, startTransition] = useTransition();
+  const [creating, setCreating] = useState(false);
   const entityTypesKey = entityTypes.join(",");
+  const { can } = usePermissions();
+  const canQuickCreate =
+    entityTypes.includes("crm_party") && (can(CRM_PARTIES_QUICK_CREATE) || can(CRM_PARTIES_CREATE));
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 300);
@@ -506,6 +513,7 @@ function OrganizationEntitySearchDialog({
       setQuery("");
       setDebouncedQuery("");
       setResults([]);
+      setCreating(false);
       return;
     }
     startTransition(async () => {
@@ -538,84 +546,124 @@ function OrganizationEntitySearchDialog({
       <DialogContent className="sm:max-w-md p-0 gap-0">
         <div className="px-4 py-3 border-b">
           <DialogTitle className="text-xs uppercase font-bold tracking-widest flex items-center gap-2">
-            <Search className="h-4 w-4" />
-            {title}
+            {creating ? <Plus className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+            {creating ? t("quickCreateTitle") : title}
           </DialogTitle>
         </div>
-        <div className="p-3 border-b">
-          <div className="relative">
-            <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" />
-            <Input
-              placeholder={placeholder}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-9 pl-10 text-sm"
-              autoFocus
-            />
-          </div>
-        </div>
-        <div className="max-h-[300px] overflow-y-auto">
-          {isLoading ? (
-            <div className="py-8 flex items-center justify-center">
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        {creating ? (
+          <MovementQuickCreateParty
+            initialName={/^(PL)?\d[\d\s-]*$/i.test(query.trim()) ? "" : query.trim()}
+            initialTaxId={/^(PL)?\d[\d\s-]*$/i.test(query.trim()) ? query.trim() : ""}
+            onCreated={onSelect}
+            onCancel={() => setCreating(false)}
+          />
+        ) : (
+          <>
+            <div className="p-3 border-b">
+              <div className="relative">
+                <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" />
+                <Input
+                  placeholder={placeholder}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="h-9 pl-10 text-sm"
+                  autoFocus
+                />
+              </div>
             </div>
-          ) : results.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground space-y-2">
-              <p>{debouncedQuery ? t("searchEntityEmpty") : t("searchEntityHint")}</p>
-              {entityTypes.includes("crm_party") && (
-                <Link
-                  href={"/dashboard/crm/parties" as any}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block font-semibold text-primary hover:underline"
-                >
-                  {t("addCounterpartyInCrm")}
-                </Link>
+            <div className="max-h-[300px] overflow-y-auto">
+              {isLoading ? (
+                <div className="py-8 flex items-center justify-center">
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                </div>
+              ) : results.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground space-y-2">
+                  <p>{debouncedQuery ? t("searchEntityEmpty") : t("searchEntityHint")}</p>
+                  {canQuickCreate ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setCreating(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {t("addNewCounterparty")}
+                    </Button>
+                  ) : (
+                    entityTypes.includes("crm_party") && (
+                      <Link
+                        href={"/dashboard/crm/parties" as any}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-block font-semibold text-primary hover:underline"
+                      >
+                        {t("addCounterpartyInCrm")}
+                      </Link>
+                    )
+                  )}
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {results.map((lookup) => {
+                    const isBranch = lookup.entity_type === "branch";
+                    const name = isBranch
+                      ? lookup.branch.name
+                      : (lookup.party.legal_name ?? lookup.party.display_name);
+                    const secondary = isBranch
+                      ? lookup.branch.slug
+                      : [lookup.party.tax_id, lookup.party.phone].filter(Boolean).join(" · ");
+
+                    return (
+                      <button
+                        key={`${lookup.entity_type}-${lookup.entity_number}`}
+                        type="button"
+                        className="w-full px-4 py-2.5 text-left hover:bg-muted/50 transition flex items-center justify-between gap-3"
+                        onClick={() => onSelect(lookup)}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-sm border bg-muted text-xs font-bold">
+                            {lookup.entity_number}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <div className="truncate text-sm font-semibold">{name}</div>
+                              <Badge variant="secondary" className="h-5 text-[10px]">
+                                {isBranch ? t("entityBranch") : t("entityContractor")}
+                              </Badge>
+                            </div>
+                            {secondary && (
+                              <div className="text-xs text-muted-foreground font-mono">
+                                {secondary}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-xs text-primary font-semibold shrink-0">
+                          {t("selectAndFill")}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
-          ) : (
-            <div className="divide-y">
-              {results.map((lookup) => {
-                const isBranch = lookup.entity_type === "branch";
-                const name = isBranch
-                  ? lookup.branch.name
-                  : (lookup.party.legal_name ?? lookup.party.display_name);
-                const secondary = isBranch
-                  ? lookup.branch.slug
-                  : [lookup.party.tax_id, lookup.party.phone].filter(Boolean).join(" · ");
-
-                return (
-                  <button
-                    key={`${lookup.entity_type}-${lookup.entity_number}`}
-                    type="button"
-                    className="w-full px-4 py-2.5 text-left hover:bg-muted/50 transition flex items-center justify-between gap-3"
-                    onClick={() => onSelect(lookup)}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-sm border bg-muted text-xs font-bold">
-                        {lookup.entity_number}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <div className="truncate text-sm font-semibold">{name}</div>
-                          <Badge variant="secondary" className="h-5 text-[10px]">
-                            {isBranch ? t("entityBranch") : t("entityContractor")}
-                          </Badge>
-                        </div>
-                        {secondary && (
-                          <div className="text-xs text-muted-foreground font-mono">{secondary}</div>
-                        )}
-                      </div>
-                    </div>
-                    <span className="text-xs text-primary font-semibold shrink-0">
-                      {t("selectAndFill")}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+            {canQuickCreate && results.length > 0 && (
+              <div className="border-t p-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start gap-1.5 text-xs"
+                  onClick={() => setCreating(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t("addNewCounterparty")}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

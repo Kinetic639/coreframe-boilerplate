@@ -8,14 +8,18 @@ import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import {
+  AUDIT_EVENTS_READ,
   CRM_CONTACTS_CREATE,
   CRM_CONTACTS_DELETE,
   CRM_CONTACTS_READ,
   CRM_CONTACTS_UPDATE,
-  MEMBERS_READ,
+  CRM_PARTIES_UPDATE,
 } from "@/lib/constants/permissions";
 import { ContactsDirectoryService } from "@/server/services/contacts-directory.service";
-import { OrgMembersService } from "@/server/services/organization.service";
+import { CrmContactsService } from "@/server/services/crm-contacts.service";
+import { isMemberKey } from "@/lib/contacts/types";
+import { loadCrmFormOptions } from "../_components/load-crm-options";
+import { CRM_PERSON_ROLES } from "../_components/crm-ui";
 import { parseLayout, parseWidths } from "@/components/data-table/columns";
 import { contactKeys } from "./_components/contacts-query";
 import { contactColumnSet } from "./_components/contacts-table";
@@ -72,13 +76,15 @@ export default async function CrmContactsPage({ searchParams }: PageProps = {}) 
 
   const orgId = context.app.activeOrgId;
   const supabase = await createClient();
-  const canReadMembers = checkPermission(context.user.permissionSnapshot, MEMBERS_READ);
-  const [result, membersResult] = await Promise.all([
+  // The list's page, the form options and the open card at once.
+  const [result, options, selected, tv] = await Promise.all([
     // Employees (from their profiles) + external contacts in one list
     ContactsDirectoryService.list(supabase, orgId, contactListParams(state)),
-    canReadMembers
-      ? OrgMembersService.listMembers(supabase, orgId)
-      : Promise.resolve({ success: true as const, data: [] }),
+    loadCrmFormOptions(supabase, orgId),
+    state.selected && !isMemberKey(state.selected)
+      ? CrmContactsService.getDetail(supabase, orgId, state.selected)
+      : Promise.resolve(null),
+    getTranslations("modules.crm.ui"),
   ]);
   if (result.success) {
     const lastPage = Math.max(1, Math.ceil(result.data.totalCount / state.wierszy));
@@ -91,19 +97,9 @@ export default async function CrmContactsPage({ searchParams }: PageProps = {}) 
   // client); a failed read is left to the client, which retries.
   const queryClient = new QueryClient();
   if (result.success) queryClient.setQueryData(contactKeys.list(orgId, state), result.data);
-
-  const memberOptions = membersResult.success
-    ? membersResult.data
-        .filter((member) => member.status === "active")
-        .map((member) => {
-          const name = [member.user_first_name, member.user_last_name].filter(Boolean).join(" ");
-          return {
-            userId: member.user_id,
-            label: name || member.user_email || member.user_id,
-            email: member.user_email,
-          };
-        })
-    : [];
+  if (selected?.success) {
+    queryClient.setQueryData(contactKeys.detail(orgId, selected.data.id), selected.data);
+  }
 
   const pl = locale === "pl";
   const labels: Record<string, string> = {
@@ -116,6 +112,10 @@ export default async function CrmContactsPage({ searchParams }: PageProps = {}) 
     column_phone: t("fields.phone"),
     column_job_title: t("fields.jobTitle"),
     column_branch: t("directory.branchField"),
+    column_parties: tv("parties"),
+    column_role: tv("form.personRole"),
+    column_visibility: tv("contact.whoSeesShort"),
+    kind_party: tv("contact.kindParty"),
     kind_member: t("directory.kinds.member"),
     kind_external: t("directory.kinds.external"),
     filter_member: t("directory.kindFilter.member"),
@@ -134,7 +134,10 @@ export default async function CrmContactsPage({ searchParams }: PageProps = {}) 
     loading: pl ? "Wczytywanie…" : "Loading…",
     countSuffix: pl ? "kontaktów" : "contacts",
   };
+  for (const role of CRM_PERSON_ROLES) labels[`role_${role}`] = tv(`personRoles.${role}`);
+  for (const role of options.contactRoles) labels[`role_${role.key}`] = role.label;
 
+  const snapshot = context.user.permissionSnapshot;
   const set = contactColumnSet(labels);
   const cookie = `ambra_crm_contacts_${context.user.user.id}_${orgId}`;
   const jar = await cookies();
@@ -151,10 +154,14 @@ export default async function CrmContactsPage({ searchParams }: PageProps = {}) 
         widths={widths}
         cookie={cookie}
         labels={labels}
-        memberOptions={memberOptions}
-        canCreate={checkPermission(context.user.permissionSnapshot, CRM_CONTACTS_CREATE)}
-        canUpdate={checkPermission(context.user.permissionSnapshot, CRM_CONTACTS_UPDATE)}
-        canDelete={checkPermission(context.user.permissionSnapshot, CRM_CONTACTS_DELETE)}
+        options={options}
+        canCreate={checkPermission(snapshot, CRM_CONTACTS_CREATE)}
+        can={{
+          update: checkPermission(snapshot, CRM_CONTACTS_UPDATE),
+          archive: checkPermission(snapshot, CRM_CONTACTS_DELETE),
+          linkParties: checkPermission(snapshot, CRM_PARTIES_UPDATE),
+          history: checkPermission(snapshot, AUDIT_EVENTS_READ),
+        }}
       />
     </HydrationBoundary>
   );
