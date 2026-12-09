@@ -1853,6 +1853,33 @@ export async function getWarehouseStockAction(rawInput: unknown) {
   }
 }
 
+const productAvailabilitySchema = z.object({ productId: z.string().uuid() });
+
+/**
+ * Zakładka Dostępność (2026-12-09): one product on every branch of the
+ * organization, per magazyn. Needs stock read; the database function checks it
+ * again for the organization.
+ */
+export async function getProductAvailabilityAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_INVENTORY_READ)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = productAvailabilitySchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: "Invalid input" };
+    const supabase = await createClient("products.availability");
+    return WarehouseStockService.productAvailability(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.productId
+    );
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
 export async function listInventoryBalancesAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();

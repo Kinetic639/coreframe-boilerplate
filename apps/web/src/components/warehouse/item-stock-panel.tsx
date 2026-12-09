@@ -10,6 +10,8 @@ import {
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { ItemStockActions, STOCK_CHANGED_EVENT } from "./stock-commitments";
 import { StockByLocationTable } from "./stock-by-location-table";
+import { StockViewSwitch } from "./stock-view-switch";
+import { WarehouseStockSection } from "./warehouse-stock-section";
 
 /**
  * The item's stock per location with every reservation and block behind it,
@@ -21,6 +23,8 @@ const LOAD_TIMEOUT_MS = 20_000;
 export function ItemStockPanel({ productId, showSku }: { productId: string; showSku: boolean }) {
   const t = useTranslations("modules.warehouse.stockCommitments");
   const tStock = useTranslations("warehouseInventory.detail.stockByLocation");
+  const tWarehouse = useTranslations("warehouseInventory.detail.warehouseStock");
+  const tViews = useTranslations("warehouseInventory.detail.stockViews");
   const tc = useTranslations("warehouseInventory.common");
   const tList = useTranslations("warehouseInventory.list");
   const tCommon = useTranslations("common");
@@ -73,7 +77,7 @@ export function ItemStockPanel({ productId, showSku }: { productId: string; show
     <section className="grid gap-3 rounded-md border p-4" data-testid="item-stock-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">{tStock("title")}</h3>
+          <h3 className="text-sm font-semibold">{tViews("title")}</h3>
           <p className="text-xs text-muted-foreground">{t("breakdown.hint")}</p>
         </div>
         {state.status === "ready" && state.data.canOperate ? (
@@ -111,28 +115,56 @@ export function ItemStockPanel({ productId, showSku }: { productId: string; show
           ) : null}
         </p>
       ) : (
-        <StockByLocationTable
-          rows={state.data.rows}
-          reservations={state.data.reservations}
-          blocks={state.data.blocks}
-          showSku={showSku}
-          locale={locale}
-          canOperate={state.data.canOperate}
-          branchId={state.data.branchId}
+        <StockViewSwitch
           labels={{
-            title: tStock("title"),
-            empty: tStock("empty"),
-            sku: tc("sku"),
-            location: tc("location"),
-            onHand: tList("onHand"),
-            available: t("states.available"),
-            reserved: t("states.reserved"),
-            blocked: t("states.blocked"),
-            avgCost: tStock("avgCost"),
-            value: tStock("value"),
-            lastMovement: tStock("lastMovement"),
-            total: tStock("total"),
+            warehouses: tViews("warehouses"),
+            locations: tViews("locations"),
+            switch: tViews("switch"),
           }}
+          warehouses={
+            <WarehouseStockSection
+              framed={false}
+              variants={state.data.warehouses ?? []}
+              showSku={showSku}
+              labels={{
+                title: tWarehouse("title"),
+                hint: tWarehouse("hint"),
+                unit: tWarehouse("unit"),
+                warehouse: tWarehouse("warehouse"),
+                quantity: tWarehouse("quantity"),
+                reserved: tWarehouse("reserved"),
+                available: tWarehouse("available"),
+                without: tWarehouse("without"),
+                withoutHint: tWarehouse("withoutHint"),
+                empty: tWarehouse("empty"),
+              }}
+            />
+          }
+          locations={
+            <StockByLocationTable
+              rows={state.data.rows}
+              reservations={state.data.reservations}
+              blocks={state.data.blocks}
+              showSku={showSku}
+              locale={locale}
+              canOperate={state.data.canOperate}
+              branchId={state.data.branchId}
+              labels={{
+                title: tStock("title"),
+                empty: tStock("empty"),
+                sku: tc("sku"),
+                location: tc("location"),
+                onHand: tList("onHand"),
+                available: t("states.available"),
+                reserved: t("states.reserved"),
+                blocked: t("states.blocked"),
+                avgCost: tStock("avgCost"),
+                value: tStock("value"),
+                lastMovement: tStock("lastMovement"),
+                total: tStock("total"),
+              }}
+            />
+          }
         />
       )}
     </section>

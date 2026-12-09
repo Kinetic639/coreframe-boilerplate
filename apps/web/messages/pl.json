@@ -9572,7 +9572,16 @@
         "warehouse": "Magazyn",
         "quantity": "Ilość",
         "without": "Bez magazynu",
-        "withoutHint": "Stan sprzed podziału na magazyny albo z dostaw, w których dokument nie wskazał magazynu."
+        "withoutHint": "Stan sprzed podziału na magazyny albo z dostaw, w których dokument nie wskazał magazynu.",
+        "reserved": "Zarezerwowane",
+        "available": "Dostępne",
+        "empty": "Ta część nie jest przypisana do żadnego magazynu w tym oddziale."
+      },
+      "stockViews": {
+        "title": "Stany w oddziale",
+        "warehouses": "Według magazynów",
+        "locations": "Według lokalizacji",
+        "switch": "Widok stanów"
       }
     },
     "inventory": {
@@ -11245,6 +11254,7 @@
         "overview": "Przegląd",
         "variants": "Warianty",
         "stock": "Stany",
+        "availability": "Dostępność",
         "suppliers": "Dostawcy"
       },
       "sections": "Sekcje karty produktu",
@@ -11560,6 +11570,19 @@
         "hide": "Mniej szczegółów",
         "summary": "zdjęcia, pola, stan początkowy, jednostki, wymiary, dostawcy, księgowość, opis"
       }
+    },
+    "availability": {
+      "hint": "Stany tej części we wszystkich oddziałach organizacji, z podziałem na magazyny. Widać tylko liczby, bez dokumentów innych oddziałów.",
+      "branch": "Oddział / magazyn",
+      "onHand": "Na stanie",
+      "reserved": "Zarezerwowane",
+      "available": "Dostępne",
+      "yours": "(Twój oddział)",
+      "withoutWarehouse": "Bez magazynu",
+      "empty": "Tej części nie ma w żadnym oddziale.",
+      "loading": "Wczytywanie dostępności…",
+      "loadError": "Nie udało się wczytać dostępności.",
+      "retry": "Spróbuj ponownie"
     }
   },
   "warehouseReports": {

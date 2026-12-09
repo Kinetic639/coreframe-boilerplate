@@ -114,6 +114,27 @@ export interface WarehouseReport {
   withoutWarehouse: { positions: number; quantity: number };
 }
 
+/** One branch on the Dostępność tab: totals and the magazyn rows. */
+export interface BranchAvailability {
+  branchId: string;
+  branchName: string;
+  onHand: number;
+  available: number;
+  reserved: number;
+  blocked: number;
+  warehouses: Array<{
+    warehouseId: string;
+    warehouseCode: string;
+    warehouseName: string | null;
+    unitCode: string;
+    onHand: number;
+    reserved: number;
+    available: number;
+  }>;
+  /** Pieces of the branch not booked to any magazyn */
+  withoutWarehouse: number;
+}
+
 export class WarehouseStockService {
   /** Stock per AutoStacja magazyn of the branch, filtered by jednostka, magazyn or part. */
   static async report(
@@ -508,6 +529,90 @@ export class WarehouseStockService {
       const booked = rows.reduce((sum, r) => sum + r.quantity, 0);
       out.set(variantId, { rows, onHand, withoutWarehouse: Math.max(0, onHand - booked) });
     }
+    return { success: true, data: out };
+  }
+
+  /**
+   * Zakładka Dostępność: what every branch of the organization holds of one
+   * product, per magazyn (2026-12-09). Read through a SECURITY DEFINER function,
+   * so anyone who may read stock in any branch sees the numbers of all of them,
+   * and nothing else. Variants are summed.
+   */
+  static async productAvailability(
+    supabase: SupabaseClient,
+    orgId: string,
+    productId: string
+  ): Promise<ServiceResult<BranchAvailability[]>> {
+    const { data, error } = await supabase.rpc("inventory_product_branch_availability", {
+      p_org_id: orgId,
+      p_product_id: productId,
+    });
+    if (error) return { success: false, error: error.message };
+    type Row = {
+      branch_id: string;
+      branch_name: string | null;
+      warehouse_id: string | null;
+      warehouse_code: string | null;
+      warehouse_name: string | null;
+      unit_code: string | null;
+      on_hand: number | string;
+      reserved: number | string;
+      blocked: number | string;
+      available: number | string;
+    };
+    const byBranch = new Map<string, BranchAvailability>();
+    for (const r of (data ?? []) as Row[]) {
+      let branch = byBranch.get(r.branch_id);
+      if (!branch) {
+        branch = {
+          branchId: r.branch_id,
+          branchName: r.branch_name ?? "",
+          onHand: 0,
+          available: 0,
+          reserved: 0,
+          blocked: 0,
+          warehouses: [],
+          withoutWarehouse: 0,
+        };
+        byBranch.set(r.branch_id, branch);
+      }
+      const onHand = Number(r.on_hand);
+      const reserved = Number(r.reserved);
+      const available = Number(r.available);
+      if (!r.warehouse_id) {
+        branch.onHand += onHand;
+        branch.reserved += reserved;
+        branch.blocked += Number(r.blocked);
+        branch.available += available;
+        continue;
+      }
+      const existing = branch.warehouses.find((w) => w.warehouseId === r.warehouse_id);
+      if (existing) {
+        existing.onHand += onHand;
+        existing.reserved += reserved;
+        existing.available += available;
+      } else {
+        branch.warehouses.push({
+          warehouseId: r.warehouse_id,
+          warehouseCode: r.warehouse_code ?? "",
+          warehouseName: r.warehouse_name,
+          unitCode: r.unit_code ?? "",
+          onHand,
+          reserved,
+          available,
+        });
+      }
+    }
+    const out = [...byBranch.values()];
+    for (const branch of out) {
+      const booked = branch.warehouses.reduce((sum, w) => sum + w.onHand, 0);
+      branch.withoutWarehouse = Math.max(0, branch.onHand - booked);
+      branch.warehouses.sort(
+        (a, b) =>
+          a.unitCode.localeCompare(b.unitCode) || a.warehouseCode.localeCompare(b.warehouseCode)
+      );
+    }
+    out.sort((a, b) => a.branchName.localeCompare(b.branchName, "pl"));
     return { success: true, data: out };
   }
 
