@@ -54,6 +54,7 @@ export function useMovementSubmission(
       if (error === "document_several_warehouses") return t("errors.documentSeveralWarehouses");
       if (/one jednostka/i.test(error)) return t("errors.mmOtherUnit");
       if (/The magazyn holds only/i.test(error)) return t("errors.warehouseShort");
+      if (/Stock without magazyn holds only/i.test(error)) return t("errors.withoutWarehouse");
       if (/A document has one magazyn/i.test(error)) return t("errors.documentSeveralWarehouses");
       if (/changes the shelf or the magazyn/i.test(error)) return t("errors.mmNoChange");
       return error;

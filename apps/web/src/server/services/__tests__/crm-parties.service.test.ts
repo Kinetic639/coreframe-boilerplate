@@ -423,7 +423,23 @@ describe("CrmPartiesService", () => {
     });
   });
 
-  it("reads the whole party card in one database call", async () => {
+  it("narrows the list to a head office and its branches", async () => {
+    const supabase = createSupabaseMock();
+    await CrmPartiesService.listForDataView(supabase.client as never, ORG_ID, {
+      page: 1,
+      pageSize: 20,
+      search: "",
+      filters: { parent: PARTY_ID },
+      sort: null,
+    });
+    expect(supabase.operations).toContainEqual({
+      table: "crm_parties",
+      action: "or",
+      args: [`id.eq.${PARTY_ID},parent_party_id.eq.${PARTY_ID}`],
+    });
+  });
+
+  it("reads the party card in one call, with its head office and branches alongside", async () => {
     const supabase = createSupabaseMock();
 
     const result = await CrmPartiesService.getDetail(supabase.client as never, ORG_ID, PARTY_ID);
@@ -433,7 +449,9 @@ describe("CrmPartiesService", () => {
       p_org: ORG_ID,
       p_party: PARTY_ID,
     });
-    expect(supabase.client.from).not.toHaveBeenCalled();
+    // Only the head office / own branch and the branches list, read in parallel.
+    expect(supabase.client.from).toHaveBeenCalledTimes(2);
+    expect(supabase.client.from).toHaveBeenCalledWith("crm_parties");
     expect(result.success && result.data.roles).toEqual(["supplier"]);
     expect(result.success && result.data.contacts[0]).toEqual(
       expect.objectContaining({ contact_job_title: "Handlowiec", is_primary: true })

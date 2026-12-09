@@ -122,6 +122,45 @@ describe("RepairOrderIssue", () => {
     expect(h.refresh).not.toHaveBeenCalled();
   });
 
+  it("issues one magazyn at a time: the parts of another magazyn wait for their own WU", async () => {
+    h.list.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          ...candidates[0],
+          warehouse: { id: "w315", code: "315", name: null, unitCode: "3332" },
+          warehouseStock: 0,
+        },
+        {
+          ...candidates[1],
+          warehouse: { id: "w515", code: "515", name: null, unitCode: "3252" },
+          warehouseStock: 30,
+        },
+      ],
+    });
+    h.issue.mockResolvedValue({
+      success: true,
+      data: { movementId: "m1", documentNumber: "WU(515)/1/26/3252", lineCount: 1 },
+    });
+    render(<RepairOrderIssue repairOrderId="ro1" zlNumber="184213" canOperate />);
+    fireEvent.click(screen.getByTestId("issue-open"));
+    await waitFor(() => expect(screen.getAllByTestId("issue-warehouse")).toHaveLength(2));
+
+    // First magazyn: only its part, and it shows that 315 holds none of it.
+    expect(screen.getAllByTestId("issue-row")).toHaveLength(1);
+    expect(screen.getByTestId("issue-row-warehouse-stock")).toHaveClass("text-destructive");
+
+    fireEvent.click(screen.getAllByTestId("issue-warehouse")[1]);
+    expect(screen.getAllByTestId("issue-row")).toHaveLength(1);
+    expect(screen.getByTestId("issue-group-tickoff")).toHaveTextContent("WHT005263");
+    fireEvent.change(screen.getByTestId("issue-recipient"), { target: { value: "Jan" } });
+    fireEvent.click(screen.getByTestId("issue-confirm"));
+    await waitFor(() => expect(h.issue).toHaveBeenCalled());
+    expect(h.issue.mock.calls[0][0].lines).toEqual([
+      { kind: "reservation", sourceId: "rl2", repairOrderLineId: "rol2", quantity: 20 },
+    ]);
+  });
+
   it("explains when nothing is ready to issue", async () => {
     h.list.mockResolvedValue({ success: true, data: [] });
     render(<RepairOrderIssue repairOrderId="ro1" zlNumber="184213" canOperate />);

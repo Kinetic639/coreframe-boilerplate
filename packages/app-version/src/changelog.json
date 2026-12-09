@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.16.0",
+    "date": "2026-12-09",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "CRM: kontakty zewnętrzne mają tagi (w nagłówku karty i w formularzu kontaktu), a karty kontaktu zewnętrznego i kontrahenta mają nową zakładkę „Komentarze”, tak jak towary i zadania.",
+          "Karta towaru: zakładka Stany pokazuje teraz najpierw stany według jednostek i magazynów (na stanie, zarezerwowane, dostępne, plus „bez magazynu”), a stany według lokalizacji są pod przełącznikiem. Działa to także w podglądzie towaru z listy. Nowa zakładka Dostępność pokazuje stany tej części we wszystkich oddziałach organizacji, z podziałem na magazyny.",
+          "Kontrahent może być oddziałem innego kontrahenta (centrali). Każdy oddział ma własny numer, adres i osoby. Na karcie centrali jest zakładka „Oddziały” z przyciskiem „Dodaj oddział”, a nowy oddział dostaje dane firmy z centrali. Na liście kontrahentów jest kolumna „Centrala”, wyszukanie centrali pokazuje też jej oddziały, a jednym kliknięciem można zawęzić listę do centrali i jej oddziałów. Przy tym samym NIP formularz proponuje „Dodaj jako oddział”. Kontrahenta można też powiązać z oddziałem własnej organizacji.",
+          "Wydanie towaru idzie z jednego magazynu i tylko do jego stanu. Baza odrzuca WU, korektę PZ i inne rozchody większe niż stan wybranego magazynu, nawet gdy oddział jako całość ma towar: brakującą część trzeba najpierw przenieść ruchem MM lub MMJ. Okno „Wydaj części” pokazuje magazyn i jego stan przy każdej części i wydaje jeden magazyn naraz, „Nowy ruch” pokazuje stan magazynu dokumentu przy pozycjach, przy MMJ najpierw wybiera się oddział docelowy, potem jego jednostkę i magazyn, a lista produktów ma filtry „Jednostka” i „Magazyn”, które przeliczają ilości na wybrane magazyny."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Naprawiono listę i kartę kontrahenta po dodaniu oddziałów: lista znów się wczytuje, a kolumna „Centrala” jest widoczna domyślnie."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.15.2",
     "date": "2026-12-09",
     "groups": [

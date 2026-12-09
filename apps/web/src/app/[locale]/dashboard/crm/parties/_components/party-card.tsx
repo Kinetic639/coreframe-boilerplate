@@ -6,13 +6,11 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   Archive,
   ArchiveRestore,
-  Check,
   Loader2,
+  GitBranch,
   Pencil,
-  Plus,
   RefreshCw,
   Merge,
-  X,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { Link } from "@/i18n/navigation";
@@ -32,6 +30,7 @@ import {
   restoreCrmPartyAction,
   updateCrmPartyAction,
 } from "@/app/actions/crm";
+import { CommentsThread } from "@/components/features/comments";
 import type { CrmPartyDetail, CrmPartyListRow } from "@/server/services/crm-parties.service";
 import { formatDateTime } from "@/lib/date-time/format";
 import { cn } from "@/lib/utils";
@@ -41,7 +40,9 @@ import {
   CardHeader,
   CardMenuTrigger,
   CardTabs,
+  InlineTags,
   Panel,
+  PersonLine,
   Row,
 } from "../../_components/crm-card";
 import { initials, vatTone, type CrmFormOptions } from "../../_components/crm-ui";
@@ -49,6 +50,7 @@ import { partyDetailQuery, partyKeys } from "./parties-query";
 import type { PartyCardTab } from "./parties-state";
 import {
   PartyAddressesTab,
+  PartyBranchesTab,
   PartyDocumentsTab,
   PartyFinanceTab,
   PartyPeopleTab,
@@ -204,6 +206,9 @@ function PartyCardBody({
   const tabs: Array<{ id: PartyCardTab; label: string; count?: number }> = [
     { id: "przeglad", label: t("card.tabs.overview") },
     { id: "osoby", label: t("card.tabs.people"), count: party.contacts.length },
+    ...(party.branches.length
+      ? [{ id: "oddzialy" as const, label: t("card.tabs.branches"), count: party.branches.length }]
+      : []),
     { id: "adresy", label: t("card.tabs.addresses"), count: party.addresses.length },
     { id: "finanse", label: t("card.tabs.finance") },
     {
@@ -220,6 +225,7 @@ function PartyCardBody({
           },
         ]
       : []),
+    { id: "komentarze", label: t("card.tabs.comments") },
     ...(can.history ? [{ id: "historia" as const, label: t("card.tabs.history") }] : []),
   ];
   const active = tabs.some((item) => item.id === tab) ? tab : "przeglad";
@@ -239,6 +245,15 @@ function PartyCardBody({
                 {t(`partyRoles.${role}`)}
               </Badge>
             ))}
+            {party.parent ? (
+              <Badge variant="outline" className="font-normal">
+                {t("card.branchBadge")}
+              </Badge>
+            ) : party.branches.length ? (
+              <Badge variant="outline" className="font-normal">
+                {t("card.headOfficeBadge")}
+              </Badge>
+            ) : null}
             {party.status !== "active" ? (
               <Badge variant="outline" className="font-normal text-muted-foreground">
                 {t(`card.status.${party.status}`)}
@@ -246,7 +261,22 @@ function PartyCardBody({
             ) : null}
           </>
         }
-        subtitle={hasLegalName ? party.legal_name : null}
+        subtitle={
+          party.parent ? (
+            <>
+              {t("card.branchOf")}{" "}
+              <Link
+                href={toUnsafeI18nHref(`${PARTIES_PATH}?selected=${party.parent.id}`)}
+                className="font-medium text-foreground hover:underline"
+              >
+                {party.parent.display_name}
+              </Link>{" "}
+              · #{party.parent.counterparty_number}
+            </>
+          ) : hasLegalName ? (
+            party.legal_name
+          ) : null
+        }
         menu={
           can.update || can.archive ? (
             <DropdownMenu>
@@ -259,6 +289,14 @@ function PartyCardBody({
                     <Link href={toUnsafeI18nHref(`${PARTIES_PATH}/${party.id}/edit`)}>
                       <Pencil className="mr-2 size-4" />
                       {t("card.edit")}
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {can.update && !archived && !party.parent ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={toUnsafeI18nHref(`${PARTIES_PATH}/new?parent=${party.id}`)}>
+                      <GitBranch className="mr-2 size-4" />
+                      {t("card.addBranch")}
                     </Link>
                   </DropdownMenuItem>
                 ) : null}
@@ -340,6 +378,8 @@ function PartyCardBody({
           />
         ) : active === "osoby" ? (
           <PartyPeopleTab party={party} options={options} canUpdate={can.update} mutate={mutate} />
+        ) : active === "oddzialy" ? (
+          <PartyBranchesTab party={party} canAdd={can.update && !archived} />
         ) : active === "adresy" ? (
           <PartyAddressesTab party={party} canUpdate={can.update} mutate={mutate} />
         ) : active === "finanse" ? (
@@ -360,6 +400,20 @@ function PartyCardBody({
           <PartyDocumentsTab party={party} />
         ) : active === "produkty" ? (
           <PartyProductsTab party={party} />
+        ) : active === "komentarze" ? (
+          <CommentsThread
+            targetType="crm.party"
+            targetId={party.id}
+            density="compact"
+            composer="top"
+            showTitle={false}
+            labels={{
+              title: t("card.comments.title"),
+              empty: t("card.comments.empty"),
+              placeholder: t("card.comments.placeholder"),
+              submit: t("card.comments.submit"),
+            }}
+          />
         ) : (
           <CrmRecordHistory tableName="crm_parties" recordId={party.id} />
         )}
@@ -375,96 +429,6 @@ function PartyCardBody({
             onChanged();
           }}
         />
-      ) : null}
-    </div>
-  );
-}
-
-/** Tags shown as chips; "+ tag" opens a field in place, Enter saves. */
-function InlineTags({
-  tags,
-  suggestions,
-  editable,
-  onSave,
-}: {
-  tags: string[];
-  suggestions: string[];
-  editable: boolean;
-  onSave: (tags: string[]) => void;
-}) {
-  const t = useTranslations("modules.crm.ui");
-  const [adding, setAdding] = useState(false);
-  const [text, setText] = useState("");
-  const listId = "party-card-tag-suggestions";
-  if (!tags.length && !editable) return null;
-  const add = () => {
-    const value = text.trim().slice(0, 40);
-    setText("");
-    setAdding(false);
-    if (value && !tags.includes(value)) onSave([...tags, value]);
-  };
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-1">
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2 py-0.5 text-[11px]"
-        >
-          {tag}
-          {editable ? (
-            <button
-              type="button"
-              aria-label={t("form.removeTag", { tag })}
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => onSave(tags.filter((item) => item !== tag))}
-            >
-              <X className="size-3" />
-            </button>
-          ) : null}
-        </span>
-      ))}
-      {editable ? (
-        adding ? (
-          <span className="inline-flex items-center gap-1">
-            <input
-              autoFocus
-              list={listId}
-              value={text}
-              maxLength={40}
-              aria-label={t("form.tags")}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  add();
-                }
-                if (event.key === "Escape") {
-                  event.stopPropagation();
-                  setAdding(false);
-                }
-              }}
-              onBlur={add}
-              className="h-6 w-28 rounded-full border bg-background px-2 text-[11px] outline-none focus:ring-2 focus:ring-ring"
-            />
-            <datalist id={listId}>
-              {suggestions
-                .filter((item) => !tags.includes(item))
-                .map((item) => (
-                  <option key={item} value={item} />
-                ))}
-            </datalist>
-            <Check className="size-3 text-muted-foreground" aria-hidden />
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-0.5 rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground hover:border-solid hover:text-foreground"
-          >
-            <Plus className="size-3" />
-            {t("card.tag")}
-          </button>
-        )
       ) : null}
     </div>
   );
@@ -505,6 +469,22 @@ function PartyOverview({
             </Row>
             <Row label="KRS">{party.krs}</Row>
             <Row label={t("card.vatStatus")}>{vat}</Row>
+            {party.parent ? (
+              <Row label={t("form.parent")}>
+                <Link
+                  href={toUnsafeI18nHref(`${PARTIES_PATH}?selected=${party.parent.id}`)}
+                  className="hover:underline"
+                >
+                  {party.parent.display_name}
+                </Link>{" "}
+                <span className="text-xs text-muted-foreground">
+                  #{party.parent.counterparty_number}
+                </span>
+              </Row>
+            ) : null}
+            {party.own_branch ? (
+              <Row label={t("form.ownBranch")}>{party.own_branch.name}</Row>
+            ) : null}
             <Row label={t("card.defaultAddress")}>{address ? line(address) : null}</Row>
             <Row label={t("form.email")}>
               {party.email ? (
@@ -637,6 +617,41 @@ function PartyOverview({
             </span>
           </div>
         </Panel>
+        {party.branches.length ? (
+          <Panel
+            title={t("card.tabs.branches")}
+            action={
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline"
+                onClick={() => onTab("oddzialy")}
+              >
+                {t("card.manage")}
+              </button>
+            }
+          >
+            <ul className="grid gap-2.5">
+              {party.branches.slice(0, 5).map((branch) => (
+                <li key={branch.id}>
+                  <PersonLine
+                    initials={initials(branch.display_name)}
+                    name={
+                      <Link
+                        href={toUnsafeI18nHref(`${PARTIES_PATH}?selected=${branch.id}`)}
+                        className="hover:underline"
+                      >
+                        {branch.display_name}
+                      </Link>
+                    }
+                    detail={[`#${branch.counterparty_number}`, branch.city]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ) : null}
         {party.notes ? (
           <Panel title={t("form.sections.notes")}>
             <p className="text-sm whitespace-pre-line">{party.notes}</p>

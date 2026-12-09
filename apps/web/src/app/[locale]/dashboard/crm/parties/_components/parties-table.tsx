@@ -33,6 +33,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
     "tax_id",
     "vat",
     "city",
+    "parent",
     "tags",
     "manager",
     "phone",
@@ -49,6 +50,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
     widths: {
       vat: 130,
       city: 140,
+      parent: 180,
       tags: 180,
       manager: 160,
       country: 80,
@@ -62,7 +64,17 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       created_at: 140,
       updated_at: 140,
     },
-    shownByDefault: ["number", "roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
+    shownByDefault: [
+      "number",
+      "roles",
+      "tax_id",
+      "vat",
+      "city",
+      "parent",
+      "tags",
+      "manager",
+      "phone",
+    ],
     pinned: { id: "party", label: labels.column_party, width: 300 },
   };
 }
@@ -200,6 +212,17 @@ export function PartiesTable({
         );
       case "city":
         return row.city || "—";
+      case "parent":
+        return row.parent ? (
+          <span className="flex min-w-0 items-center gap-1.5" title={row.parent.display_name}>
+            <span className="truncate">{row.parent.display_name}</span>
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+              #{row.parent.counterparty_number}
+            </span>
+          </span>
+        ) : (
+          "—"
+        );
       case "tags":
         return <ChipList items={row.tags.map((tag) => ({ key: tag, label: tag }))} />;
       case "manager":

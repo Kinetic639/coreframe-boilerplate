@@ -252,6 +252,18 @@ Ze zrzutu „Kartoteka dokumentów magazynowych” AS (jednostka Seat 3252):
 - **Lista ruchów:** kolumna „Magazyn” (kod magazynu i jednostki) oraz filtry „Jednostka”, „Magazyn” i „Rodzaj” (filtr rodzaju wcześniej nie działał).
 - **Raport „Stany magazynów AS”** (Magazyn → Stany magazynów AS, `/dashboard/warehouse/inventory/warehouse-stock`): każda część w każdym magazynie oddziału, filtr po jednostce, magazynie i części, sumy na magazyn oraz pozycja „Bez magazynu”. Służy do porównania z AutoStacją magazyn po magazynie.
 
+### Wydanie tylko z jednego magazynu i do jego stanu: 2026-12-09
+
+Decyzja właściciela produktu: **jedno wydanie = jeden magazyn**. Jeśli towaru nie ma w magazynie wydania, najpierw robi się ruch MM (w jednostce) albo MMJ (z innej jednostki). Nie ma wydania z kilku magazynów naraz.
+
+- **Baza pilnuje stanu magazynu przy każdym rozchodzie**, a nie tylko przy MM i MMJ-: WU, KPZ, storno i niedobór z inwentaryzacji z magazynem nie mogą zejść poniżej zera w tym magazynie. Wyjątek: przeniesienie między regałami tego samego magazynu (MM bez magazynu docelowego, rozlokowanie), bo nie zmienia stanu magazynu.
+- **KPZ** wydaje z magazynu korygowanego PZ (linia niesie magazyn, numer `KPZ(magazyn)/…`).
+- **Rozchód bez magazynu** w oddziale z magazynami może zabrać tylko towar „Bez magazynu” (stan oddziału minus suma magazynów). Zwrot i likwidacja z blokady (122, 551) oraz niedobór z inwentaryzacji (402) nie mają jeszcze wyboru magazynu, więc tej reguły na razie nie dotyczą.
+- **Okno „Wydaj części”** (WU ze zlecenia): części pogrupowane po magazynie rezerwacji, wybiera się jeden magazyn, przy części widać stan tego magazynu.
+- **„Nowy ruch”**: przy rozchodzie kolumna „Mag. 315” ze stanem magazynu dokumentu i błąd, gdy ilość go przekracza.
+- **Lista produktów**: filtry „Jednostka” i „Magazyn”. Ilości są wtedy liczone dla wybranych magazynów (stan z `inventory_warehouse_stock`, rezerwacje z linii rezerwacji tych magazynów, „Zablokowane” = 0, bo blokady nie mają magazynu), a lista pokazuje tylko produkty z towarem lub rezerwacją w tych magazynach (`inventory_product_page_by_stock_v3`).
+- Migracja `20261229090000_warehouse_issue_from_stock.sql`, test `151_warehouse_issue_from_stock_test.sql`.
+
 ## 10. Pytania otwarte
 
 1. Wzór „pierwsza cyfra magazynu = jednostka” jest **możliwy, niepotwierdzony**. Ambra go **nie zakłada**: przypisanie magazynu do jednostki zawsze idzie z konfiguracji. Wzór służy tylko do podpowiedzi przy dodawaniu („515 wygląda na Seat 3252”).

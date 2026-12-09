@@ -138,6 +138,10 @@ export const createCrmPartySchema = z.object({
   status: crmPartyStatusSchema.default("active"),
   notes: optionalTrimmed,
   account_manager_user_id: z.string().uuid().nullable().optional(),
+  /** The head office when this counterparty is one of its branches. */
+  parent_party_id: z.string().uuid().nullable().optional(),
+  /** The organization's own branch this counterparty stands for. */
+  own_branch_id: z.string().uuid().nullable().optional(),
   country_code: countryCode.optional(),
   default_payment_days: z.number().int().min(0).max(365).nullable().optional(),
   default_currency: currencyCode.nullable().optional(),
@@ -175,6 +179,8 @@ export const createCrmContactSchema = z.object({
   avatar_storage_path: optionalTrimmed,
   job_title: optionalTrimmed,
   notes: optionalTrimmed,
+  /** External contacts only (employees have none). */
+  tags: tagsField.optional(),
 });
 
 export const updateCrmContactSchema = createCrmContactSchema.partial().extend({

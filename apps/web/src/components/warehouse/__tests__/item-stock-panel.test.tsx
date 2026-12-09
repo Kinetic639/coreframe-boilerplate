@@ -5,7 +5,7 @@
  * loaded on the client, an explicit error when it cannot be read, and a
  * reload after a reservation / block operation.
  */
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ load: vi.fn() }));
@@ -38,6 +38,11 @@ vi.mock("@/hooks/queries/warehouse", () => ({ useWarehouseLocationsQuery: () => 
 
 import { ItemStockPanel } from "../item-stock-panel";
 import { STOCK_CHANGED_EVENT } from "../stock-commitments";
+
+/** The panel opens on the magazyn view; the location table is one click away. */
+async function openLocations() {
+  fireEvent.click(await screen.findByTestId("stock-view-locations"));
+}
 
 const row = {
   id: "b1",
@@ -72,6 +77,7 @@ describe("ItemStockPanel", () => {
       data: { branchId: "br", canOperate: false, rows: [row], reservations: [], blocks: [] },
     });
     render(<ItemStockPanel productId="p1" showSku={false} />);
+    await openLocations();
     expect(await screen.findByTestId("stock-location-row")).toBeTruthy();
     expect(h.load).toHaveBeenCalledWith({
       productId: "p1",
@@ -100,6 +106,7 @@ describe("ItemStockPanel", () => {
     act(() => {
       error.querySelector("button")!.click();
     });
+    await openLocations();
     expect(await screen.findByTestId("stock-location-row")).toBeTruthy();
     expect(h.load).toHaveBeenCalledTimes(2);
   });
@@ -110,10 +117,50 @@ describe("ItemStockPanel", () => {
       data: { branchId: "br", canOperate: false, rows: [row], reservations: [], blocks: [] },
     });
     render(<ItemStockPanel productId="p1" showSku={false} />);
+    await openLocations();
     await screen.findByTestId("stock-location-row");
     act(() => {
       window.dispatchEvent(new Event(STOCK_CHANGED_EVENT));
     });
     await waitFor(() => expect(h.load).toHaveBeenCalledTimes(2));
+  });
+
+  it("opens on stock per magazyn with reserved and free pieces", async () => {
+    h.load.mockResolvedValue({
+      success: true,
+      data: {
+        branchId: "br",
+        canOperate: false,
+        rows: [row],
+        reservations: [],
+        blocks: [],
+        warehouses: [
+          {
+            variantId: "v1",
+            sku: null,
+            rows: [
+              {
+                warehouseId: "w1",
+                warehouseCode: "115",
+                warehouseName: null,
+                unitCode: "11",
+                unitName: null,
+                quantity: 5,
+                reserved: 2,
+              },
+            ],
+            withoutWarehouse: 7,
+            withoutWarehouseReserved: 0,
+          },
+        ],
+      },
+    });
+    render(<ItemStockPanel productId="p1" showSku={false} />);
+    const wh = await screen.findByTestId("warehouse-stock-row");
+    expect(wh.textContent).toContain("115");
+    expect(wh.textContent).toContain("5");
+    expect(wh.textContent).toContain("3");
+    expect(screen.getByTestId("warehouse-stock-without").textContent).toContain("7");
+    expect(screen.queryByTestId("stock-location-row")).toBeNull();
   });
 });

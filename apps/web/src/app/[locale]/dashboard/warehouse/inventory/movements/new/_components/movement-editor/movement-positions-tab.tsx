@@ -29,6 +29,8 @@ type Props = {
   onUpdateLineQty: (key: string, val: string) => void;
   onSrcLocChange: (val: string) => void;
   onDstLocChange: (val: string) => void;
+  /** An issue: what the document's magazyn holds of each part (2026-12-09) */
+  warehouseStock?: { code: string; byVariant: Record<string, number> } | null;
 };
 
 const MovementLineRow = React.memo(function MovementLineRow({
@@ -38,6 +40,8 @@ const MovementLineRow = React.memo(function MovementLineRow({
   onUpdateQty,
   onRemove,
   importedLinesLocked,
+  showWarehouseStock,
+  inWarehouse,
 }: {
   line: LineDraft;
   idx: number;
@@ -45,11 +49,15 @@ const MovementLineRow = React.memo(function MovementLineRow({
   onUpdateQty: (key: string, val: string) => void;
   onRemove: (key: string) => void;
   importedLinesLocked: boolean;
+  showWarehouseStock: boolean;
+  /** What the document's magazyn holds of this part (undefined: not read yet) */
+  inWarehouse: number | undefined;
 }) {
   const t = useTranslations("warehouseInventory.movementEditor");
   const q = Number(line.quantity) || 0;
   const overLimit = is801 && line.on_hand_at_source !== null && q > line.on_hand_at_source;
-  const hasError = q <= 0 || overLimit;
+  const overWarehouse = inWarehouse !== undefined && q > inWarehouse;
+  const hasError = q <= 0 || overLimit || overWarehouse;
   const orderNumber = line.note?.replace(/^Zlecenie:\s*/i, "") ?? "";
   const lineLocked = line.origin === "imported" && importedLinesLocked;
   return (
@@ -72,6 +80,17 @@ const MovementLineRow = React.memo(function MovementLineRow({
       {is801 && (
         <td className="py-2 px-3 text-center font-mono text-muted-foreground">
           {line.on_hand_at_source ?? "—"}
+        </td>
+      )}
+      {showWarehouseStock && (
+        <td
+          className={cn(
+            "py-2 px-3 text-center font-mono",
+            overWarehouse ? "text-destructive font-semibold" : "text-muted-foreground"
+          )}
+          data-testid="line-warehouse-stock"
+        >
+          {inWarehouse ?? "…"}
         </td>
       )}
       <td className="py-2 px-3">
@@ -108,6 +127,11 @@ const MovementLineRow = React.memo(function MovementLineRow({
         {overLimit && (
           <span className="text-xs text-destructive font-semibold block text-center mt-0.5">
             {t("exceedsAvailable")}
+          </span>
+        )}
+        {!overLimit && overWarehouse && (
+          <span className="text-xs text-destructive font-semibold block text-center mt-0.5">
+            {t("exceedsWarehouse")}
           </span>
         )}
         {q <= 0 && (
@@ -149,6 +173,7 @@ export const MovementPositionsTab = React.memo(function MovementPositionsTab({
   onUpdateLineQty,
   onSrcLocChange,
   onDstLocChange,
+  warehouseStock = null,
 }: Props) {
   const t = useTranslations("warehouseInventory.movementEditor");
   const locLabel = (loc: LocationOption) => (loc.code ? `${loc.code} — ${loc.name}` : loc.name);
@@ -312,6 +337,11 @@ export const MovementPositionsTab = React.memo(function MovementPositionsTab({
                   <th className="py-2.5 px-3">{t("colProductBrand")}</th>
                   <th className="py-2.5 px-3 text-center w-16">{t("colUnit")}</th>
                   {is801 && <th className="py-2.5 px-3 text-center w-20">{t("colAvail")}</th>}
+                  {warehouseStock && (
+                    <th className="py-2.5 px-3 text-center w-24">
+                      {t("colWarehouseStock", { warehouse: warehouseStock.code })}
+                    </th>
+                  )}
                   <th className="py-2.5 px-3 text-center w-28">{t("colQuantity")}</th>
                   <th className="py-2.5 px-3 w-44 font-mono text-left">Zlecenie / Order</th>
                   <th className="py-2.5 px-3 text-center w-12" />
@@ -327,6 +357,8 @@ export const MovementPositionsTab = React.memo(function MovementPositionsTab({
                     onUpdateQty={onUpdateLineQty}
                     onRemove={onRemoveLine}
                     importedLinesLocked={importedLinesLocked}
+                    showWarehouseStock={Boolean(warehouseStock)}
+                    inWarehouse={warehouseStock?.byVariant[line.variant_id]}
                   />
                 ))}
               </tbody>

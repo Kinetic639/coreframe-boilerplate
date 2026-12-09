@@ -36,5 +36,5 @@ export default async function CrmEditPartyPage({ params }: { params: Promise<{ i
     loadCrmFormOptions(supabase, orgId),
   ]);
   if (!party.success) notFound();
-  return <PartyForm mode="edit" party={party.data} options={options} />;
+  return <PartyForm mode="edit" party={party.data} options={options} orgId={orgId} />;
 }

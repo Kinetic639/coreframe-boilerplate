@@ -39,6 +39,16 @@ function qty(value: number) {
   return Number.isInteger(value) ? String(value) : value.toString();
 }
 
+/** The magazyn a candidate is issued from; "" for parts without magazyn. */
+function whKey(c: IssueCandidate) {
+  return c.warehouse?.id ?? "";
+}
+
+function whLabel(c: IssueCandidate) {
+  if (!c.warehouse) return null;
+  return c.warehouse.unitCode ? `${c.warehouse.code} · ${c.warehouse.unitCode}` : c.warehouse.code;
+}
+
 function locLabel(c: IssueCandidate) {
   if (!c.location) return "—";
   return c.location.code && c.location.name
@@ -63,6 +73,8 @@ export function RepairOrderIssue({ repairOrderId, zlNumber, canOperate }: Props)
   const [recipient, setRecipient] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // One WU issues from one magazyn: the magazyn chosen here.
+  const [warehouseChoice, setWarehouseChoice] = useState<string | null>(null);
   // Keep the load effect keyed on the order only, not on the translator.
   const loadErrorMessage = useRef(t("loadError"));
   loadErrorMessage.current = t("loadError");
@@ -80,6 +92,7 @@ export function RepairOrderIssue({ repairOrderId, zlNumber, canOperate }: Props)
           return;
         }
         setCandidates(result.data);
+        setWarehouseChoice(result.data[0] ? whKey(result.data[0]) : null);
         setSelection(
           Object.fromEntries(
             result.data.map((c) => [key(c), { checked: true, quantity: qty(c.outstanding) }])
@@ -92,21 +105,36 @@ export function RepairOrderIssue({ repairOrderId, zlNumber, canOperate }: Props)
     };
   }, [open, repairOrderId]);
 
-  const prepare = candidates.filter((c) => c.kind === "allocation");
-  const tickOff = candidates.filter((c) => c.kind === "reservation");
+  // The magazyny of the candidates, in order of first appearance.
+  const warehouses = useMemo(() => {
+    const seen = new Map<string, { key: string; label: string | null; count: number }>();
+    for (const c of candidates) {
+      const k = whKey(c);
+      const entry = seen.get(k) ?? { key: k, label: whLabel(c), count: 0 };
+      entry.count += 1;
+      seen.set(k, entry);
+    }
+    return [...seen.values()];
+  }, [candidates]);
+  const activeWarehouse = warehouses.some((w) => w.key === warehouseChoice)
+    ? warehouseChoice
+    : (warehouses[0]?.key ?? null);
+  const visible = candidates.filter((c) => whKey(c) === activeWarehouse);
+  const prepare = visible.filter((c) => c.kind === "allocation");
+  const tickOff = visible.filter((c) => c.kind === "reservation");
 
   const chosen = useMemo(
     () =>
-      candidates.flatMap((c) => {
+      visible.flatMap((c) => {
         const sel = selection[key(c)];
         const n = Number((sel?.quantity ?? "").replace(",", "."));
         return sel?.checked && Number.isFinite(n) && n > 0 && n <= c.outstanding
           ? [{ c, quantity: n }]
           : [];
       }),
-    [candidates, selection]
+    [visible, selection]
   );
-  const invalidQty = candidates.some((c) => {
+  const invalidQty = visible.some((c) => {
     const sel = selection[key(c)];
     if (!sel?.checked) return false;
     const n = Number(sel.quantity.replace(",", "."));
@@ -179,6 +207,21 @@ export function RepairOrderIssue({ repairOrderId, zlNumber, canOperate }: Props)
               ? t("fromContainers", { containers: c.containers.join(", "), location: locLabel(c) })
               : t("fromLocation", { location: locLabel(c) })}
           </p>
+          {c.warehouse && c.warehouseStock != null ? (
+            <p
+              className={
+                c.warehouseStock < c.outstanding
+                  ? "text-destructive text-[11px]"
+                  : "text-muted-foreground text-[11px]"
+              }
+              data-testid="issue-row-warehouse-stock"
+            >
+              {t("warehouseStock", {
+                warehouse: c.warehouse.code,
+                quantity: qty(c.warehouseStock),
+              })}
+            </p>
+          ) : null}
         </div>
         <Input
           value={sel.quantity}
@@ -219,6 +262,34 @@ export function RepairOrderIssue({ repairOrderId, zlNumber, canOperate }: Props)
             </p>
           ) : (
             <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto">
+              {warehouses.length > 1 && (
+                <section className="flex flex-col gap-1.5" data-testid="issue-warehouses">
+                  <h3 className="text-sm font-semibold">{t("warehouseTitle")}</h3>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup">
+                    {warehouses.map((w) => (
+                      <Button
+                        key={w.key || "none"}
+                        type="button"
+                        size="sm"
+                        variant={w.key === activeWarehouse ? "default" : "outline"}
+                        role="radio"
+                        aria-checked={w.key === activeWarehouse}
+                        onClick={() => setWarehouseChoice(w.key)}
+                        data-testid="issue-warehouse"
+                      >
+                        {w.label ?? t("withoutWarehouse")}
+                        <span className="ml-1.5 tabular-nums opacity-70">{w.count}</span>
+                      </Button>
+                    ))}
+                  </div>
+                  <p className="text-muted-foreground text-xs">{t("warehouseHint")}</p>
+                </section>
+              )}
+              {warehouses.length === 1 && warehouses[0].label ? (
+                <p className="text-muted-foreground text-xs" data-testid="issue-warehouse-single">
+                  {t("warehouseSingle", { warehouse: warehouses[0].label })}
+                </p>
+              ) : null}
               {prepare.length > 0 && (
                 <section className="flex flex-col gap-2" data-testid="issue-group-prepare">
                   <h3 className="text-sm font-semibold">{t("groupPrepare")}</h3>

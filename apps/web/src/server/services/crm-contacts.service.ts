@@ -26,6 +26,7 @@ export interface CrmContactListRow {
 export interface CrmContactDetail extends CrmContactListRow {
   avatar_storage_path: string | null;
   notes: string | null;
+  tags: string[];
   parties: Array<{
     id: string;
     party_id: string;
@@ -36,7 +37,7 @@ export interface CrmContactDetail extends CrmContactListRow {
   }>;
 }
 
-type ContactRow = Omit<CrmContactDetail, "parties">;
+type ContactRow = Omit<CrmContactDetail, "parties" | "tags"> & { tags?: string[] | null };
 
 const SORTABLE_FIELDS = new Set(["display_name", "visibility_scope", "created_at", "updated_at"]);
 
@@ -121,7 +122,7 @@ export const CrmContactsService = {
     const { data, error } = await supabase
       .from("crm_contacts")
       .select(
-        "id, organization_id, linked_user_id, visibility_scope, owner_user_id, branch_id, display_name, first_name, last_name, email, phone, mobile, avatar_storage_path, job_title, notes, created_at, updated_at"
+        "id, organization_id, linked_user_id, visibility_scope, owner_user_id, branch_id, display_name, first_name, last_name, email, phone, mobile, avatar_storage_path, job_title, notes, tags, created_at, updated_at"
       )
       .eq("id", contactId)
       .eq("organization_id", orgId)
@@ -166,6 +167,7 @@ export const CrmContactsService = {
         ...mapListRow(contact),
         avatar_storage_path: contact.avatar_storage_path,
         notes: contact.notes,
+        tags: contact.tags ?? [],
         parties,
       },
     };
@@ -198,6 +200,7 @@ export const CrmContactsService = {
         phone: input.phone ?? null,
         mobile: input.mobile ?? null,
         avatar_storage_path: input.avatar_storage_path ?? null,
+        ...(input.tags?.length ? { tags: input.tags } : {}),
         job_title: input.job_title ?? null,
         notes: input.notes ?? null,
         created_by: userId,

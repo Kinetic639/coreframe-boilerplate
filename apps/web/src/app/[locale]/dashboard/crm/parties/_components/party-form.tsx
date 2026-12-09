@@ -22,6 +22,7 @@ import {
   lookupCrmRegistryAction,
   restoreCrmPartyAction,
   updateCrmPartyAction,
+  getCrmPartyDetailAction,
 } from "@/app/actions/crm";
 import type { CrmPartyDetail, CrmPartyDuplicate } from "@/server/services/crm-parties.service";
 import type { CrmPartyRole } from "@/lib/validations/crm";
@@ -29,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { taxIdProblem } from "@/lib/crm/tax-id";
 import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { TagInput } from "../../_components/tag-input";
+import { PartyPicker, type PickedParty } from "../../_components/party-picker";
 import {
   CRM_PARTY_ROLES,
   CRM_PERSON_ROLES,
@@ -38,7 +40,15 @@ import {
 
 type Kind = "organization" | "individual";
 type Vat = CrmPartyDetail["vat_status"];
-type SectionId = "basic" | "contact" | "address" | "payment" | "people" | "manager" | "notes";
+type SectionId =
+  | "basic"
+  | "structure"
+  | "contact"
+  | "address"
+  | "payment"
+  | "people"
+  | "manager"
+  | "notes";
 
 interface PersonRow {
   key: number;
@@ -69,10 +79,15 @@ export function PartyForm({
   mode,
   party,
   options,
+  orgId,
+  parentParty,
 }: {
   mode: "create" | "edit";
   party?: CrmPartyDetail;
   options: CrmFormOptions;
+  orgId: string;
+  /** A new branch of this head office: its data fills the form. */
+  parentParty?: CrmPartyDetail | null;
 }) {
   const t = useTranslations("modules.crm.ui");
   const router = useRouter();
@@ -82,17 +97,24 @@ export function PartyForm({
   const listHref = "/dashboard/crm/parties";
 
   const address = party?.addresses.find((item) => item.is_default) ?? party?.addresses[0];
+  // A new branch starts with its head office's company data.
+  const head = creating ? parentParty : null;
   const [kind, setKind] = useState<Kind>(party?.party_kind ?? "organization");
   const [country, setCountry] = useState(party?.country_code ?? "PL");
-  const [taxId, setTaxId] = useState(party?.tax_id ?? "");
+  const [taxId, setTaxId] = useState(party?.tax_id ?? head?.tax_id ?? "");
   const [name, setName] = useState(party?.display_name ?? "");
-  const [legalName, setLegalName] = useState(party?.legal_name ?? "");
-  const [regon, setRegon] = useState(party?.regon ?? "");
-  const [krs, setKrs] = useState(party?.krs ?? "");
+  const [legalName, setLegalName] = useState(party?.legal_name ?? head?.legal_name ?? "");
+  const [regon, setRegon] = useState(party?.regon ?? head?.regon ?? "");
+  const [krs, setKrs] = useState(party?.krs ?? head?.krs ?? "");
   const [roles, setRoles] = useState<CrmPartyRole[]>(
-    party?.roles ?? (options.defaultRoles.length ? options.defaultRoles : ["client"])
+    party?.roles ??
+      (head?.roles.length
+        ? head.roles
+        : options.defaultRoles.length
+          ? options.defaultRoles
+          : ["client"])
   );
-  const [tags, setTags] = useState<string[]>(party?.tags ?? []);
+  const [tags, setTags] = useState<string[]>(party?.tags ?? head?.tags ?? []);
   const [email, setEmail] = useState(party?.email ?? "");
   const [phone, setPhone] = useState(party?.phone ?? "");
   const [website, setWebsite] = useState(party?.website ?? "");
@@ -101,20 +123,38 @@ export function PartyForm({
   );
   const [postalCode, setPostalCode] = useState(address?.postal_code ?? "");
   const [city, setCity] = useState(address?.city ?? "");
-  const [paymentDays, setPaymentDays] = useState(
-    party?.default_payment_days != null ? String(party.default_payment_days) : ""
+  const [paymentDays, setPaymentDays] = useState(() => {
+    const days = party ? party.default_payment_days : head?.default_payment_days;
+    return days != null ? String(days) : "";
+  });
+  const [currency, setCurrency] = useState(
+    party?.default_currency ?? head?.default_currency ?? "PLN"
   );
-  const [currency, setCurrency] = useState(party?.default_currency ?? "PLN");
   const [iban, setIban] = useState("");
   const [ibanVerified, setIbanVerified] = useState(false);
   const [people, setPeople] = useState<PersonRow[]>([]);
-  const [manager, setManager] = useState(party?.account_manager_user_id ?? "");
+  const [manager, setManager] = useState(
+    party?.account_manager_user_id ?? head?.account_manager_user_id ?? ""
+  );
   const [notes, setNotes] = useState(party?.notes ?? "");
   const [addAnother, setAddAnother] = useState(false);
   const [registry, setRegistry] = useState<Registry | null>(null);
   const [looking, setLooking] = useState(false);
   const [duplicates, setDuplicates] = useState<CrmPartyDuplicate[]>([]);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
+  const [parent, setParent] = useState<PickedParty | null>(() => {
+    const head = party?.parent ?? parentParty ?? null;
+    return head
+      ? {
+          id: head.id,
+          display_name: head.display_name,
+          counterparty_number: head.counterparty_number,
+          tax_id: party?.parent ? null : (parentParty?.tax_id ?? null),
+        }
+      : null;
+  });
+  const [ownBranch, setOwnBranch] = useState(party?.own_branch_id ?? "");
+  const hasBranches = (party?.branches.length ?? 0) > 0;
   const personKey = useRef(0);
 
   const customPaymentDays = paymentDays !== "" && !PAYMENT_PRESETS.includes(paymentDays as "7");
@@ -129,6 +169,32 @@ export function PartyForm({
     ],
     [options.contactRoles, t]
   );
+
+  // --- head office ------------------------------------------------------------
+  /** Picks the head office; on a new counterparty its company data fills the empty fields. */
+  const chooseParent = (picked: PickedParty | null) => {
+    setParent(picked);
+    setErrors((current) => ({ ...current, parent: undefined }));
+    if (!picked || !creating) return;
+    startTransition(async () => {
+      const result = await getCrmPartyDetailAction(picked.id, orgId);
+      if (!result.success) return;
+      const data = result.data;
+      setTaxId((value) => value || data.tax_id || "");
+      setLegalName((value) => value || data.legal_name || "");
+      setRegon((value) => value || data.regon || "");
+      setKrs((value) => value || data.krs || "");
+      setTags((value) => (value.length ? value : data.tags));
+      setRoles((value) => (data.roles.length ? data.roles : value));
+      setPaymentDays(
+        (value) =>
+          value || (data.default_payment_days != null ? String(data.default_payment_days) : "")
+      );
+      setCurrency((value) => (value && value !== "PLN" ? value : data.default_currency || value));
+      setManager((value) => value || data.account_manager_user_id || "");
+      setDuplicates((current) => current.filter((item) => item.id !== picked.id));
+    });
+  };
 
   // --- registry and duplicates ---------------------------------------------
   const checkDuplicates = async (next: { taxId?: string; name?: string }) => {
@@ -242,6 +308,12 @@ export function PartyForm({
   }> = [
     { id: "basic", label: t("form.sections.basic"), status: status("basic", Boolean(name.trim())) },
     {
+      id: "structure",
+      label: t("form.sections.structure"),
+      status: status("structure", Boolean(parent || ownBranch)),
+      optional: true,
+    },
+    {
       id: "contact",
       label: t("form.sections.contact"),
       status: status("contact", Boolean(email || phone)),
@@ -319,6 +391,7 @@ export function PartyForm({
     setNotes("");
     setRegistry(null);
     setDuplicates([]);
+    setOwnBranch("");
     window.scrollTo({ top: 0 });
   };
 
@@ -343,6 +416,8 @@ export function PartyForm({
       default_currency: currency || null,
       tags,
       roles,
+      parent_party_id: hasBranches ? null : (parent?.id ?? null),
+      own_branch_id: ownBranch || null,
       ...(registry
         ? { vat_status: registry.vat_status, vat_status_checked_at: registry.checked_at }
         : {}),
@@ -610,6 +685,25 @@ export function PartyForm({
                       </Link>
                       {item.status === "archived" ? ` (${t("form.inArchive")})` : ""}
                     </span>
+                    {item.reason === "tax_id" &&
+                    item.status !== "archived" &&
+                    creating &&
+                    parent?.id !== item.id ? (
+                      <button
+                        type="button"
+                        className="text-primary underline underline-offset-2"
+                        onClick={() =>
+                          chooseParent({
+                            id: item.id,
+                            display_name: item.display_name,
+                            counterparty_number: item.counterparty_number,
+                            tax_id: item.tax_id,
+                          })
+                        }
+                      >
+                        {t("form.addAsBranch", { name: item.display_name })}
+                      </button>
+                    ) : null}
                     {item.status === "archived" && creating ? (
                       <button
                         type="button"
@@ -717,6 +811,50 @@ export function PartyForm({
                 removeLabel={(tag) => t("form.removeTag", { tag })}
               />
             </FormField>
+          </FormCard>
+
+          <FormCard
+            id="structure"
+            title={t("form.sections.structure")}
+            hint={t("form.structureHint")}
+          >
+            {hasBranches ? (
+              <p className="text-sm text-muted-foreground">
+                {t("form.hasBranches", { count: party?.branches.length ?? 0 })}
+              </p>
+            ) : (
+              <FormField id="party-parent" label={t("form.parent")} hint={t("form.parentHint")}>
+                <PartyPicker
+                  id="party-parent"
+                  orgId={orgId}
+                  value={parent}
+                  onChange={chooseParent}
+                  exclude={party ? [party.id] : []}
+                  headsOnly
+                />
+              </FormField>
+            )}
+            {options.branches?.length ? (
+              <FormField
+                id="party-own-branch"
+                label={t("form.ownBranch")}
+                hint={t("form.ownBranchHint")}
+              >
+                <select
+                  id="party-own-branch"
+                  value={ownBranch}
+                  onChange={(event) => setOwnBranch(event.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm shadow-sm"
+                >
+                  <option value="">{t("form.noOwnBranch")}</option>
+                  {options.branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            ) : null}
           </FormCard>
 
           <FormCard id="contact" title={t("form.sections.contact")}>
@@ -1028,6 +1166,7 @@ export function PartyForm({
                   value={roles.map((role) => t(`partyRoles.${role}`)).join(", ") || "—"}
                 />
                 <Summary label={t("form.taxId")} value={taxId.trim() || "—"} />
+                {parent ? <Summary label={t("form.parent")} value={parent.display_name} /> : null}
                 <Summary
                   label={t("form.vatStatus")}
                   value={

@@ -38,10 +38,12 @@ export const PARTY_VAT_FILTERS = [
 export const PARTY_CARD_TABS = [
   "przeglad",
   "osoby",
+  "oddzialy",
   "adresy",
   "finanse",
   "dokumenty",
   "produkty",
+  "komentarze",
   "historia",
 ] as const;
 export type PartyCardTab = (typeof PARTY_CARD_TABS)[number];
@@ -66,6 +68,11 @@ export const partyParsers = {
   /** Account managers: their user ids. */
   opiekun: parseAsArrayOf(parseAsString).withDefault([]),
   kraj: parseAsArrayOf(parseAsString).withDefault([]),
+  /** A head office: the list shows it and its branches. */
+  centrala: createParser({
+    parse: (value) => (UUID.test(value) ? value : null),
+    serialize: (value: string) => value,
+  }),
   /** The open card's tab. */
   karta: parseAsStringLiteral(PARTY_CARD_TABS).withDefault("przeglad"),
 };
@@ -92,6 +99,7 @@ export function partyListParams(state: PartyState): DataViewListParams {
       vat: state.vat.length ? [...state.vat] : null,
       manager: state.opiekun.length ? [...state.opiekun] : null,
       country: state.kraj.length ? [...state.kraj] : null,
+      parent: state.centrala ?? null,
     },
   };
 }

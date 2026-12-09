@@ -4627,8 +4627,15 @@
             "insufficient_stock": "Na lokalizacji brakuje stanu do wydania — sprawdź magazyn.",
             "invalid_input": "Nieprawidłowe dane wydania.",
             "unexpected": "Nie udało się wydać części. Spróbuj ponownie.",
-            "one_warehouse": "Jedno WU wydaje części z jednego magazynu. Zaznacz części z jednego magazynu i wydaj drugi magazyn osobno, albo najpierw przenieś części ruchem MM."
-          }
+            "one_warehouse": "Jedno WU wydaje części z jednego magazynu. Zaznacz części z jednego magazynu i wydaj drugi magazyn osobno, albo najpierw przenieś części ruchem MM.",
+            "warehouse_short": "W magazynie wydania jest za mało tej części. Najpierw przenieś ją do tego magazynu ruchem MM lub MMJ.",
+            "without_warehouse": "Ta część należy do magazynu, a wydanie nie wskazuje którego. Wydaj ją z jej magazynu albo najpierw przenieś ruchem MM."
+          },
+          "warehouseTitle": "Magazyn wydania",
+          "warehouseHint": "Jedno WU wydaje części z jednego magazynu. Części z innego magazynu wydaj osobno albo najpierw przenieś je ruchem MM lub MMJ.",
+          "warehouseSingle": "Wydanie z magazynu {warehouse}.",
+          "withoutWarehouse": "Bez magazynu",
+          "warehouseStock": "Magazyn {warehouse} ma {quantity} szt."
         },
         "import": {
           "cta": "Importuj zlecenia",
@@ -6242,7 +6249,10 @@
           "crm_import_too_large": "Plik jest za duży: zaimportuj najwyżej 2000 wierszy naraz.",
           "crm_import_unknown_role": "Nieznana rola kontrahenta. Użyj np. dostawca, klient, płatnik.",
           "crm_import_missing_name_column": "W pliku brakuje kolumny z nazwą.",
-          "crm_import_no_branch": "Widoczność „oddział” wymaga wybranego oddziału."
+          "crm_import_no_branch": "Widoczność „oddział” wymaga wybranego oddziału.",
+          "crm_parent_is_branch": "Ten kontrahent jest już oddziałem, więc nie może być centralą. Wybierz jego centralę.",
+          "crm_party_has_branches": "Ten kontrahent ma własne oddziały, więc nie może być oddziałem innej firmy.",
+          "crm_own_branch_taken": "Inny kontrahent jest już przypisany do tego oddziału organizacji."
         }
       },
       "directory": {
@@ -6319,7 +6329,8 @@
             "payment": "Płatności",
             "people": "Osoby",
             "manager": "Opiekun",
-            "notes": "Notatki"
+            "notes": "Notatki",
+            "structure": "Centrala i oddziały"
           },
           "kind": "Rodzaj",
           "kindOrganization": "Firma",
@@ -6391,7 +6402,15 @@
           "vatStatus": "Status VAT",
           "taxIdInvalid": "Ten NIP ma błędną cyfrę kontrolną. Sprawdź, czy nie ma literówki.",
           "firstName": "Imię",
-          "lastName": "Nazwisko"
+          "lastName": "Nazwisko",
+          "parent": "Centrala",
+          "parentHint": "Wybierz, jeśli ten kontrahent jest oddziałem innej firmy. Oddział ma własny numer, adres i osoby.",
+          "ownBranch": "Oddział naszej organizacji",
+          "ownBranchHint": "Gdy ten kontrahent to jeden z Twoich oddziałów, np. do dokumentów między oddziałami.",
+          "noOwnBranch": "— nie dotyczy —",
+          "structureHint": "Centrala i oddziały to osobni kontrahenci, każdy z własnym numerem.",
+          "hasBranches": "Ten kontrahent jest centralą {count, plural, one {# oddziału} few {# oddziałów} other {# oddziałów}}, więc sam nie może być oddziałem.",
+          "addAsBranch": "Dodaj jako oddział firmy {name}"
         },
         "card": {
           "loading": "Wczytywanie…",
@@ -6407,7 +6426,9 @@
             "finance": "Finanse",
             "documents": "Dokumenty",
             "products": "Produkty dostawcy",
-            "history": "Historia"
+            "history": "Historia",
+            "branches": "Oddziały",
+            "comments": "Komentarze"
           },
           "status": {
             "active": "Aktywny",
@@ -6509,7 +6530,19 @@
           "primarySupplier": "Główny dostawca",
           "noProducts": "Ten dostawca nie ma jeszcze przypisanych produktów.",
           "productsHint": "Dostawcę produktu przypiszesz na karcie produktu w Magazynie.",
-          "vatStatus": "Status VAT"
+          "vatStatus": "Status VAT",
+          "branchBadge": "Oddział",
+          "headOfficeBadge": "Centrala",
+          "branchOf": "Oddział firmy",
+          "addBranch": "Dodaj oddział",
+          "noBranches": "Brak oddziałów.",
+          "branchesOnList": "Pokaż centralę i oddziały na liście",
+          "comments": {
+            "title": "Komentarze",
+            "empty": "Nie ma jeszcze komentarzy. Napisz pierwszy, np. ustalenia z rozmowy.",
+            "placeholder": "Napisz komentarz…",
+            "submit": "Dodaj komentarz"
+          }
         },
         "bulk": {
           "addTag": "Dodaj tag",
@@ -6700,6 +6733,10 @@
           "doneSummary": "Dodano: {created}, zaktualizowano: {updated}, pominięto: {skipped}, błędy: {failed}.",
           "row": "Wiersz {row}",
           "moreErrors": "…i {count} więcej"
+        },
+        "list": {
+          "branchesOf": "Centrala i oddziały:",
+          "clearFilter": "Wyczyść"
         }
       }
     },
@@ -9535,7 +9572,16 @@
         "warehouse": "Magazyn",
         "quantity": "Ilość",
         "without": "Bez magazynu",
-        "withoutHint": "Stan sprzed podziału na magazyny albo z dostaw, w których dokument nie wskazał magazynu."
+        "withoutHint": "Stan sprzed podziału na magazyny albo z dostaw, w których dokument nie wskazał magazynu.",
+        "reserved": "Zarezerwowane",
+        "available": "Dostępne",
+        "empty": "Ta część nie jest przypisana do żadnego magazynu w tym oddziale."
+      },
+      "stockViews": {
+        "title": "Stany w oddziale",
+        "warehouses": "Według magazynów",
+        "locations": "Według lokalizacji",
+        "switch": "Widok stanów"
       }
     },
     "inventory": {
@@ -9791,11 +9837,12 @@
         "draftSeveralWarehouses": "Pozycje należą do kilku magazynów. Szkic ma jeden magazyn: zaksięguj od razu, a powstanie osobne PZ dla każdego magazynu.",
         "documentSeveralWarehouses": "Jeden dokument ma jeden magazyn. Pozycje z różnych magazynów wymagają osobnych dokumentów.",
         "mmOtherUnit": "MM przenosi tylko między magazynami jednej jednostki. Do innej jednostki użyj MMJ.",
-        "warehouseShort": "W magazynie źródłowym jest za mało tej części.",
+        "warehouseShort": "W magazynie źródłowym jest za mało tej części. Najpierw przenieś ją do tego magazynu ruchem MM lub MMJ.",
         "mmNoChange": "MM musi zmienić regał albo magazyn.",
         "warehouseRequired": "Wybierz magazyn dokumentu. Jeśli pozycje są z dostawy, magazyn z dokumentu nie jest skonfigurowany: dodaj go w Organizacja → Oddziały → Jednostki i magazyny.",
         "wuOneWarehouse": "Jedno WU wydaje części z jednego magazynu. Wydaj drugi magazyn osobno albo najpierw przenieś części ruchem MM.",
-        "counterpartyNotFound": "Wybranego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego."
+        "counterpartyNotFound": "Wybranego kontrahenta nie ma już w CRM albo jest nieaktywny. Wybierz innego.",
+        "withoutWarehouse": "Ten towar należy do magazynu, a ruch nie wskazuje którego. Wybierz magazyn dokumentu."
       },
       "documentWarehouse": {
         "title": "Magazyn",
@@ -9808,7 +9855,9 @@
         "fromMatcher": "Pozycje z dostawy mają magazyn z dokumentów (115, 315…). Jeśli jest ich kilka, przy księgowaniu powstanie osobne PZ dla każdego magazynu.",
         "transferTarget": "Jednostka i magazyn docelowy",
         "chooseTarget": "Wybierz jednostkę i magazyn",
-        "transferTargetHint": "Inna jednostka, także w tym samym oddziale. W obrębie jednej jednostki części przenosi MM."
+        "transferTargetHint": "Inna jednostka, także w tym samym oddziale. W obrębie jednej jednostki części przenosi MM.",
+        "transferBranch": "Oddział docelowy",
+        "chooseBranch": "Wybierz oddział…"
       },
       "warehouseRequired": "Wybierz magazyn dokumentu.",
       "transferTargetRequired": "Wybierz jednostkę i magazyn docelowy MMJ.",
@@ -9835,7 +9884,10 @@
         "existing": "Ten NIP jest już w CRM. Wybrano istniejącego kontrahenta.",
         "notFound": "Nie znaleziono firmy z tym numerem. Wpisz dane ręcznie.",
         "vatNotActive": "Ta firma nie jest czynnym podatnikiem VAT."
-      }
+      },
+      "lineExceedsWarehouse": "Poz. {num} ({sku}): magazyn {warehouse} ma {avail}, a wydajesz {qty}. Najpierw przenieś brakujący towar do tego magazynu ruchem MM lub MMJ.",
+      "exceedsWarehouse": "Za mało w magazynie",
+      "colWarehouseStock": "Mag. {warehouse}"
     },
     "itemPicker": {
       "title": "Selektor pozycji WMS",
@@ -11202,6 +11254,7 @@
         "overview": "Przegląd",
         "variants": "Warianty",
         "stock": "Stany",
+        "availability": "Dostępność",
         "suppliers": "Dostawcy"
       },
       "sections": "Sekcje karty produktu",
@@ -11517,6 +11570,19 @@
         "hide": "Mniej szczegółów",
         "summary": "zdjęcia, pola, stan początkowy, jednostki, wymiary, dostawcy, księgowość, opis"
       }
+    },
+    "availability": {
+      "hint": "Stany tej części we wszystkich oddziałach organizacji, z podziałem na magazyny. Widać tylko liczby, bez dokumentów innych oddziałów.",
+      "branch": "Oddział / magazyn",
+      "onHand": "Na stanie",
+      "reserved": "Zarezerwowane",
+      "available": "Dostępne",
+      "yours": "(Twój oddział)",
+      "withoutWarehouse": "Bez magazynu",
+      "empty": "Tej części nie ma w żadnym oddziale.",
+      "loading": "Wczytywanie dostępności…",
+      "loadError": "Nie udało się wczytać dostępności.",
+      "retry": "Spróbuj ponownie"
     }
   },
   "warehouseReports": {

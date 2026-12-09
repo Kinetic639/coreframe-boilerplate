@@ -38,8 +38,9 @@ import {
 import { ProductHandling } from "./product-handling";
 import { QuickEditProp } from "./product-quick-edit";
 import { ProductStockSummary } from "./product-stock-summary";
+import { ProductAvailability } from "./product-availability";
 
-export type ProductCardTab = "info" | "variants" | "stock" | "suppliers";
+export type ProductCardTab = "info" | "variants" | "stock" | "availability" | "suppliers";
 
 /**
  * The one product card: the list's preview panel and the product's own page
@@ -98,7 +99,12 @@ export function ProductCard({
     ...(hasVariants
       ? [{ key: "variants" as const, label: `${t("tabs.variants")} (${detail.variants.length})` }]
       : []),
-    ...(canReadStock ? [{ key: "stock" as const, label: t("tabs.stock") }] : []),
+    ...(canReadStock
+      ? [
+          { key: "stock" as const, label: t("tabs.stock") },
+          { key: "availability" as const, label: t("tabs.availability") },
+        ]
+      : []),
     ...(canReadSuppliers
       ? [
           {
@@ -186,6 +192,9 @@ export function ProductCard({
             <VariantList detail={detail} customFields={customFields} />
           ) : null}
           {activeTab === "stock" ? stock : null}
+          {activeTab === "availability" ? (
+            <ProductAvailability productId={detail.id} unit={detail.unit_code ?? ""} />
+          ) : null}
           {activeTab === "suppliers" ? (
             <SupplierList
               loading={suppliers.isPending}
