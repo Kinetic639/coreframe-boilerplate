@@ -122,6 +122,8 @@ export interface ReservationLineView extends ActiveReservationLine {
   internalOrderId?: string | null;
   internalOrderNumber?: string | null;
   internalOrderDestination?: string | null;
+  /** The magazyn the reservation holds stock of (null: not booked to one). */
+  warehouseId?: string | null;
 }
 
 /** A repair-order line that still needs a part (reserve / transfer target). */
@@ -400,8 +402,8 @@ export class InventoryReservationsService {
     let query = supabase
       .from("inventory_reservation_lines")
       .select(
-        `id, reservation_id, repair_order_line_id, variant_id, location_id, reserved_quantity,
-         released_quantity, fulfilled_quantity, created_at,
+        `id, reservation_id, repair_order_line_id, variant_id, location_id, warehouse_id,
+         reserved_quantity, released_quantity, fulfilled_quantity, created_at,
          inventory_reservations!inner(reservation_number, status, deleted_at),
          inventory_allocation_lines(allocated_quantity, fulfilled_quantity),
          inventory_variants(sku, product_id, inventory_products!inventory_variants_product_fk(name, inventory_units(code))),
@@ -445,6 +447,7 @@ export class InventoryReservationsService {
             repairOrderLineId: (row.repair_order_line_id as string | null) ?? null,
             variantId: String(row.variant_id),
             locationId: String(row.location_id),
+            warehouseId: (row.warehouse_id as string | null) ?? null,
             openQuantity:
               num(row.reserved_quantity) - num(row.released_quantity) - num(row.fulfilled_quantity),
             allocatedQuantity: allocations.reduce(

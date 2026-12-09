@@ -23,7 +23,11 @@ import { InventoryReservationsService } from "@/server/services/inventory-reserv
 import { InventoryBlocksService } from "@/server/services/inventory-blocks.service";
 import { ItemStockActions } from "@/components/warehouse/stock-commitments";
 import { StockByLocationTable } from "@/components/warehouse/stock-by-location-table";
-import { WarehouseStockSection } from "@/components/warehouse/warehouse-stock-section";
+import {
+  WarehouseStockSection,
+  withWarehouseReservations,
+} from "@/components/warehouse/warehouse-stock-section";
+import { StockViewSwitch } from "@/components/warehouse/stock-view-switch";
 import { WarehouseStockService } from "@/server/services/warehouse-stock.service";
 import { UUID_RE } from "@/lib/mentions";
 import { loadRecordHistory } from "@/server/audit/record-history";
@@ -48,6 +52,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     tCommit,
     tCard,
     tChanges,
+    tViews,
   ] = await Promise.all([
     getLocale(),
     loadDashboardContextV2(),
@@ -59,6 +64,7 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
     getTranslations("modules.warehouse.stockCommitments"),
     getTranslations("warehouseInventory.card"),
     getTranslations("recordHistory"),
+    getTranslations("warehouseInventory.detail.stockViews"),
   ]);
 
   if (!context?.app.activeOrgId) return redirect({ href: "/sign-in", locale });
@@ -151,17 +157,22 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
   const blockLines = blocksResult?.success ? blocksResult.data : [];
   const warehouseStockById = stockBundle?.warehouse.success ? stockBundle.warehouse.data : null;
   const warehouseStock = warehouseStockById
-    ? product.variants.map((variant) => {
-        const stock = warehouseStockById.get(variant.id);
-        return stock
-          ? {
-              variantId: variant.id,
-              sku: variant.sku ?? null,
-              rows: stock.rows,
-              withoutWarehouse: stock.withoutWarehouse,
-            }
-          : null;
-      })
+    ? withWarehouseReservations(
+        product.variants.flatMap((variant) => {
+          const stock = warehouseStockById.get(variant.id);
+          return stock
+            ? [
+                {
+                  variantId: variant.id,
+                  sku: variant.sku ?? null,
+                  rows: stock.rows,
+                  withoutWarehouse: stock.withoutWarehouse,
+                },
+              ]
+            : [];
+        }),
+        reservationLines
+      )
     : [];
   const branchName = context.app.activeBranch?.name ?? "";
 
@@ -209,46 +220,60 @@ export default async function WarehouseItemDetailPage({ params }: PageProps) {
             <p className="text-sm text-destructive">{tCommit("pages.loadError")}</p>
           ) : null}
           {stockResult && !stockResult.success ? null : (
-            <StockByLocationTable
-              rows={stockRows}
-              reservations={reservationLines}
-              blocks={blockLines}
-              showSku={hasVisibleVariants}
-              locale={locale}
-              canOperate={canOperateStock}
-              branchId={activeBranchId}
+            <StockViewSwitch
               labels={{
-                title: tStock("title"),
-                empty: activeBranchId ? tStock("empty") : tStock("noBranch"),
-                sku: tc("sku"),
-                location: tc("location"),
-                onHand: tList("onHand"),
-                available: tCommit("states.available"),
-                reserved: tCommit("states.reserved"),
-                blocked: tCommit("states.blocked"),
-                avgCost: tStock("avgCost"),
-                value: tStock("value"),
-                lastMovement: tStock("lastMovement"),
-                total: tStock("total"),
+                warehouses: tViews("warehouses"),
+                locations: tViews("locations"),
+                switch: tViews("switch"),
               }}
+              warehouses={
+                <WarehouseStockSection
+                  framed={false}
+                  variants={warehouseStock}
+                  showSku={hasVisibleVariants}
+                  labels={{
+                    title: tWarehouseStock("title"),
+                    hint: tWarehouseStock("hint"),
+                    unit: tWarehouseStock("unit"),
+                    warehouse: tWarehouseStock("warehouse"),
+                    quantity: tWarehouseStock("quantity"),
+                    reserved: tWarehouseStock("reserved"),
+                    available: tWarehouseStock("available"),
+                    without: tWarehouseStock("without"),
+                    withoutHint: tWarehouseStock("withoutHint"),
+                    empty: tWarehouseStock("empty"),
+                  }}
+                />
+              }
+              locations={
+                <StockByLocationTable
+                  rows={stockRows}
+                  reservations={reservationLines}
+                  blocks={blockLines}
+                  showSku={hasVisibleVariants}
+                  locale={locale}
+                  canOperate={canOperateStock}
+                  branchId={activeBranchId}
+                  labels={{
+                    title: tStock("title"),
+                    empty: activeBranchId ? tStock("empty") : tStock("noBranch"),
+                    sku: tc("sku"),
+                    location: tc("location"),
+                    onHand: tList("onHand"),
+                    available: tCommit("states.available"),
+                    reserved: tCommit("states.reserved"),
+                    blocked: tCommit("states.blocked"),
+                    avgCost: tStock("avgCost"),
+                    value: tStock("value"),
+                    lastMovement: tStock("lastMovement"),
+                    total: tStock("total"),
+                  }}
+                />
+              }
             />
           )}
         </section>
       ) : null}
-
-      <WarehouseStockSection
-        variants={warehouseStock.filter((v): v is NonNullable<typeof v> => v !== null)}
-        showSku={hasVisibleVariants}
-        labels={{
-          title: tWarehouseStock("title"),
-          hint: tWarehouseStock("hint"),
-          unit: tWarehouseStock("unit"),
-          warehouse: tWarehouseStock("warehouse"),
-          quantity: tWarehouseStock("quantity"),
-          without: tWarehouseStock("without"),
-          withoutHint: tWarehouseStock("withoutHint"),
-        }}
-      />
     </div>
   );
 

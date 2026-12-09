@@ -9489,7 +9489,16 @@
         "warehouse": "Warehouse",
         "quantity": "Quantity",
         "without": "No warehouse",
-        "withoutHint": "Stock from before the split into warehouses, or from deliveries whose document named no warehouse."
+        "withoutHint": "Stock from before the split into warehouses, or from deliveries whose document named no warehouse.",
+        "reserved": "Reserved",
+        "available": "Available",
+        "empty": "This part is not booked to any warehouse in this branch."
+      },
+      "stockViews": {
+        "title": "Stock in the branch",
+        "warehouses": "By warehouse",
+        "locations": "By location",
+        "switch": "Stock view"
       }
     },
     "inventory": {
@@ -11162,6 +11171,7 @@
         "overview": "Overview",
         "variants": "Variants",
         "stock": "Stock",
+        "availability": "Availability",
         "suppliers": "Suppliers"
       },
       "sections": "Product card sections",
@@ -11477,6 +11487,19 @@
         "hide": "Fewer details",
         "summary": "photos, fields, opening stock, units, dimensions, suppliers, accounting, description"
       }
+    },
+    "availability": {
+      "hint": "Stock of this part in every branch of the organization, per warehouse. Only the numbers, without other branches' documents.",
+      "branch": "Branch / warehouse",
+      "onHand": "On hand",
+      "reserved": "Reserved",
+      "available": "Available",
+      "yours": "(your branch)",
+      "withoutWarehouse": "No warehouse",
+      "empty": "No branch holds this part.",
+      "loading": "Loading availability…",
+      "loadError": "Could not load availability.",
+      "retry": "Try again"
     }
   },
   "warehouseReports": {
