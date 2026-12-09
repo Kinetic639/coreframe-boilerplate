@@ -2852,8 +2852,7 @@
           "adjustments": {
             "title": "Stock Adjustments",
             "single": "Single Adjustment"
-          },
-          "warehouseStock": "AS warehouse stock"
+          }
         },
         "locations": "Locations",
         "audits": "Stock Audits",
@@ -10885,25 +10884,6 @@
           "no_permission": "Not in catalog — no permission"
         }
       }
-    },
-    "warehouseStockReport": {
-      "title": "AutoStacja warehouse stock",
-      "description": "How much of each part belongs to which AS warehouse of this branch, whatever the shelf. To compare with AutoStacja warehouse by warehouse.",
-      "unit": "Unit",
-      "warehouse": "Warehouse",
-      "search": "Part",
-      "searchPlaceholder": "Part number or name",
-      "all": "All",
-      "apply": "Show",
-      "sku": "Part number",
-      "name": "Name",
-      "quantity": "Quantity",
-      "positions": "{count, plural, one {# line} other {# lines}}",
-      "pieces": "{qty} pcs",
-      "without": "No warehouse",
-      "empty": "No stock for these filters.",
-      "loadError": "Could not load the stock.",
-      "noBranch": "Choose a branch."
     },
     "svwmsCounterparty": {
       "title": "SVWMS import: PZ counterparty",

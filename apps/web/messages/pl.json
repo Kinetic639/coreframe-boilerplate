@@ -2807,8 +2807,7 @@
           "adjustments": {
             "title": "Korekty stanów",
             "single": "Pojedyncza korekta"
-          },
-          "warehouseStock": "Stany magazynów AS"
+          }
         },
         "locations": "Lokalizacje",
         "audits": "Inwentaryzacje",
@@ -10968,25 +10967,6 @@
           "no_permission": "Brak w katalogu — brak uprawnień"
         }
       }
-    },
-    "warehouseStockReport": {
-      "title": "Stany magazynów AutoStacji",
-      "description": "Ile każdej części należy do którego magazynu AS w tym oddziale, niezależnie od regału. Do porównania z AutoStacją magazyn po magazynie.",
-      "unit": "Jednostka",
-      "warehouse": "Magazyn",
-      "search": "Część",
-      "searchPlaceholder": "Numer lub nazwa części",
-      "all": "Wszystkie",
-      "apply": "Pokaż",
-      "sku": "Numer części",
-      "name": "Nazwa",
-      "quantity": "Ilość",
-      "positions": "{count, plural, one {# pozycja} few {# pozycje} other {# pozycji}}",
-      "pieces": "{qty} szt.",
-      "without": "Bez magazynu",
-      "empty": "Brak stanu dla wybranych filtrów.",
-      "loadError": "Nie udało się wczytać stanów.",
-      "noBranch": "Wybierz oddział."
     },
     "svwmsCounterparty": {
       "title": "Import SVWMS: kontrahent PZ",
