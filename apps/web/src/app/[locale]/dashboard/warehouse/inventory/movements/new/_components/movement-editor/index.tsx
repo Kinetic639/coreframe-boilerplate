@@ -26,6 +26,7 @@ import {
   DocumentWarehouseSection,
   useDocumentUnits,
   useTransferTargets,
+  useWarehouseStock,
 } from "./document-warehouse-section";
 
 export type { MovementFormInitialValues } from "./types";
@@ -98,6 +99,20 @@ export function MovementDocumentForm({
     (!isEdit || warehouseTouched);
   const transferTargetMissing = isUnitTransfer && hasWarehouses && !destinationWarehouseId;
 
+  // An issue takes only what its magazyn holds (2026-12-09): every movement
+  // out of a magazyn, except moving parts between shelves of one magazyn.
+  const takesFromWarehouse =
+    form.requiresSourceLocation && (!form.is801 || Boolean(destinationWarehouseId));
+  const warehouseStockByVariant = useWarehouseStock(
+    takesFromWarehouse ? warehouseId : null,
+    form.lines.map((line) => line.variant_id)
+  );
+  const warehouseCode =
+    documentUnits?.flatMap((u) => u.warehouses).find((w) => w.id === warehouseId)?.code ?? "";
+  const warehouseStock = warehouseStockByVariant
+    ? { code: warehouseCode, byVariant: warehouseStockByVariant }
+    : null;
+
   // PZ/KPZ: the counterparty comes from the CRM (decision 2026-11-29).
   const counterpartyMissing =
     movementRequiresCrmCounterparty(form.typeCode) &&
@@ -117,7 +132,8 @@ export function MovementDocumentForm({
     form.lines,
     changesWarehouse,
     { warehouseMissing, transferTargetMissing },
-    counterpartyMissing
+    counterpartyMissing,
+    warehouseStock
   );
   const { isPending, submit, transferPrompt, confirmTransfer, cancelTransferPrompt } =
     useMovementSubmission(
@@ -314,6 +330,7 @@ export function MovementDocumentForm({
               onUpdateLineQty={form.updateLineQty}
               onSrcLocChange={form.handleSrcChange}
               onDstLocChange={form.setDstLoc}
+              warehouseStock={warehouseStock}
             />
           )}
         </div>

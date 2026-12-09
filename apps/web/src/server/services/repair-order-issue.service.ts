@@ -30,6 +30,20 @@ export interface IssueCandidate {
   containers: string[];
   /** The internal order (ZW) the part was reserved under, when it was. */
   internalOrderNumber?: string | null;
+  /**
+   * The AutoStacja magazyn the part is reserved in (null: without magazyn).
+   * One WU issues from one magazyn.
+   */
+  warehouse?: IssueWarehouse | null;
+  /** What that magazyn holds of the part right now (null: not known). */
+  warehouseStock?: number | null;
+}
+
+export interface IssueWarehouse {
+  id: string;
+  code: string;
+  name: string | null;
+  unitCode: string | null;
 }
 
 export type IssueError =
@@ -39,6 +53,8 @@ export type IssueError =
   | "recipient_required"
   | "insufficient_stock"
   | "one_warehouse"
+  | "warehouse_short"
+  | "without_warehouse"
   | "unexpected";
 
 export interface IssueResult {
@@ -54,6 +70,9 @@ function mapIssueError(error: { code?: string; message: string }): IssueError {
   if (/only .* left to issue/i.test(message)) return "not_enough";
   // U3: one WU = one magazyn
   if (/A WU issues parts of one magazyn/i.test(message)) return "one_warehouse";
+  // 2026-12-09: nothing leaves a magazyn that it does not hold
+  if (/The magazyn holds only/i.test(message)) return "warehouse_short";
+  if (/Stock without magazyn holds only/i.test(message)) return "without_warehouse";
   if (error.code === "P0003") return "insufficient_stock";
   if (error.code === "P0002") return "not_found";
   return "unexpected";
@@ -84,7 +103,7 @@ export class RepairOrderIssueService {
     // (one REZ per order line) name it in the header only. Both count.
     const lineIds = lines.map((l) => l.id);
     const lineColumns =
-      "id, reservation_id, repair_order_line_id, variant_id, location_id, reserved_quantity, released_quantity, fulfilled_quantity, internal_order_line_id";
+      "id, reservation_id, repair_order_line_id, variant_id, location_id, reserved_quantity, released_quantity, fulfilled_quantity, internal_order_line_id, warehouse_id";
     const [byLine, legacy] = await Promise.all([
       supabase
         .from("inventory_reservation_lines")
@@ -114,6 +133,7 @@ export class RepairOrderIssueService {
       released_quantity: number;
       fulfilled_quantity: number;
       internal_order_line_id?: string | null;
+      warehouse_id?: string | null;
     };
     const rolByResLine = new Map<string, string>();
     const resLineById = new Map<string, ResLine>();
@@ -257,6 +277,64 @@ export class RepairOrderIssueService {
 
     const withZw = (number: string | null) => (number ? { internalOrderNumber: number } : {});
 
+    // The magazyn of each reserved part and what that magazyn holds of it.
+    const warehouseIds = [
+      ...new Set(resLines.map((r) => r.warehouse_id).filter((id): id is string => !!id)),
+    ];
+    const [{ data: whRows }, { data: stockRows }] = await Promise.all([
+      warehouseIds.length
+        ? supabase
+            .from("unit_warehouses")
+            .select("id, code, name, branch_warehouses!unit_warehouses_unit_id_fkey(code)")
+            .in("id", warehouseIds)
+        : Promise.resolve({ data: [] }),
+      warehouseIds.length && variantIds.length
+        ? supabase
+            .from("inventory_warehouse_stock")
+            .select("warehouse_id, variant_id, quantity")
+            .in("warehouse_id", warehouseIds)
+            .in("variant_id", variantIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+    const warehouseById = new Map<string, IssueWarehouse>(
+      (
+        (whRows ?? []) as unknown as Array<{
+          id: string;
+          code: string;
+          name: string | null;
+          branch_warehouses: { code: string } | Array<{ code: string }> | null;
+        }>
+      ).map((w) => [
+        w.id,
+        {
+          id: w.id,
+          code: w.code,
+          name: w.name,
+          unitCode:
+            (Array.isArray(w.branch_warehouses) ? w.branch_warehouses[0] : w.branch_warehouses)
+              ?.code ?? null,
+        },
+      ])
+    );
+    const stockByKey = new Map(
+      (
+        (stockRows ?? []) as Array<{
+          warehouse_id: string;
+          variant_id: string;
+          quantity: number | string;
+        }>
+      ).map((r) => [`${r.warehouse_id}:${r.variant_id}`, Number(r.quantity)])
+    );
+    const warehouseOf = (resLineId: string | null | undefined, variantId: string) => {
+      const whId = resLineId ? resLineById.get(resLineId)?.warehouse_id : null;
+      const warehouse = whId ? warehouseById.get(whId) : undefined;
+      if (!warehouse) return {};
+      return {
+        warehouse,
+        warehouseStock: stockByKey.get(`${warehouse.id}:${variantId}`) ?? 0,
+      };
+    };
+
     const candidates: IssueCandidate[] = [];
     for (const a of allocLines) {
       const outstanding = Number(a.allocated_quantity) - Number(a.fulfilled_quantity);
@@ -274,6 +352,7 @@ export class RepairOrderIssueService {
         location: locById.get(a.location_id) ?? null,
         containers: containersByAlloc.get(a.id) ?? [],
         ...withZw(zwOf(a.reservation_line_id)),
+        ...warehouseOf(a.reservation_line_id, a.variant_id),
       });
     }
     for (const r of resLines) {
@@ -292,6 +371,7 @@ export class RepairOrderIssueService {
         location: locById.get(r.location_id) ?? null,
         containers: [],
         ...withZw(zwOf(r.id)),
+        ...warehouseOf(r.id, r.variant_id),
       });
     }
     return { success: true, data: candidates };

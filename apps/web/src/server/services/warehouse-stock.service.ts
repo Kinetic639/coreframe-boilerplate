@@ -511,6 +511,65 @@ export class WarehouseStockService {
     return { success: true, data: out };
   }
 
+  /** What one magazyn of the branch holds of each given part (0 when nothing). */
+  static async inWarehouse(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string,
+    warehouseId: string,
+    variantIds: string[]
+  ): Promise<ServiceResult<Record<string, number>>> {
+    const out: Record<string, number> = Object.fromEntries(variantIds.map((id) => [id, 0]));
+    if (variantIds.length === 0) return { success: true, data: out };
+    const { data, error } = await supabase
+      .from("inventory_warehouse_stock")
+      .select("variant_id, quantity")
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .eq("warehouse_id", warehouseId)
+      .in("variant_id", variantIds);
+    if (error) return { success: false, error: error.message };
+    for (const row of (data ?? []) as Array<{ variant_id: string; quantity: number | string }>) {
+      out[row.variant_id] = Number(row.quantity);
+    }
+    return { success: true, data: out };
+  }
+
+  /**
+   * The magazyny a products-list filter names: the chosen magazyny, or else
+   * every magazyn of the chosen jednostki. Only magazyny of the branch count.
+   * null when the filter names none.
+   */
+  static async resolveScope(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string | null,
+    unitIds: string[],
+    warehouseIds: string[]
+  ): Promise<ServiceResult<string[] | null>> {
+    if (unitIds.length === 0 && warehouseIds.length === 0) return { success: true, data: null };
+    let query = supabase
+      .from("unit_warehouses")
+      .select("id, unit_id")
+      .eq("organization_id", orgId)
+      .is("deleted_at", null);
+    if (branchId) query = query.eq("branch_id", branchId);
+    query = warehouseIds.length > 0 ? query.in("id", warehouseIds) : query.in("unit_id", unitIds);
+    const { data, error } = await query;
+    if (error) return { success: false, error: error.message };
+    const rows = (data ?? []) as Array<{ id: string; unit_id: string }>;
+    // Both chosen: the magazyny that are also in the chosen jednostki.
+    const allowedUnits = new Set(unitIds);
+    return {
+      success: true,
+      data: rows
+        .filter(
+          (r) => warehouseIds.length === 0 || unitIds.length === 0 || allowedUnits.has(r.unit_id)
+        )
+        .map((r) => r.id),
+    };
+  }
+
   /** How much of a part each magazyn of the branch holds, and what is not booked to one. */
   static async forVariant(
     supabase: SupabaseClient,
