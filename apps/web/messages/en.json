@@ -6502,6 +6502,32 @@
           "primaryHere": "primary person",
           "noParties": "Not linked to any counterparty.",
           "kindParty": "Counterparty person"
+        },
+        "overview": {
+          "title": "CRM",
+          "description": "Counterparties, suppliers and contacts in one place.",
+          "parties": "Counterparties",
+          "partiesCaption": "{count, plural, =0 {None new in 30 days} one {# new in 30 days} other {# new in 30 days}}",
+          "suppliers": "Suppliers",
+          "suppliersCaption": "{count, plural, =0 {No clients} one {# client} other {# clients}}",
+          "contactsCaption": "People at counterparties and in your team",
+          "attention": "Needs attention",
+          "attentionCaption": "VAT: {vat} · no tax ID: {missing}",
+          "settings": "Settings and import",
+          "settingsCaption": "Roles, tags, visibility, CSV",
+          "unavailable": "Could not load the CRM summary. Refresh the page in a moment.",
+          "vatTitle": "VAT status",
+          "vatDescription": "Counterparties not registered or with an invalid tax ID.",
+          "vatEmpty": "All counterparties have a valid VAT status.",
+          "missingTitle": "To complete",
+          "missingDescription": "Suppliers without a tax ID.",
+          "missingEmpty": "Every supplier has a tax ID.",
+          "newTitle": "New counterparties",
+          "newDescription": "Added in the last 30 days.",
+          "newEmpty": "No new counterparties in the last 30 days.",
+          "deliveriesTitle": "Recent deliveries",
+          "deliveriesDescription": "Goods receipts from suppliers.",
+          "deliveriesEmpty": "No supplier receipts yet."
         }
       }
     },
