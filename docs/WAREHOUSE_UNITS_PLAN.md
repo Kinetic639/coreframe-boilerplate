@@ -262,7 +262,7 @@ Decyzja właściciela produktu: **jedno wydanie = jeden magazyn**. Jeśli towaru
 - **Okno „Wydaj części”** (WU ze zlecenia): części pogrupowane po magazynie rezerwacji, wybiera się jeden magazyn, przy części widać stan tego magazynu.
 - **„Nowy ruch”**: przy rozchodzie kolumna „Mag. 315” ze stanem magazynu dokumentu i błąd, gdy ilość go przekracza.
 - **Lista produktów**: filtry „Jednostka” i „Magazyn”. Ilości są wtedy liczone dla wybranych magazynów (stan z `inventory_warehouse_stock`, rezerwacje z linii rezerwacji tych magazynów, „Zablokowane” = 0, bo blokady nie mają magazynu), a lista pokazuje tylko produkty z towarem lub rezerwacją w tych magazynach (`inventory_product_page_by_stock_v3`).
-- Migracja `20261228090000_warehouse_issue_from_stock.sql`, test `151_warehouse_issue_from_stock_test.sql`.
+- Migracja `20261229090000_warehouse_issue_from_stock.sql`, test `151_warehouse_issue_from_stock_test.sql`.
 
 ## 10. Pytania otwarte
 
