@@ -1804,7 +1804,7 @@ export function InventoryProductCreateClient({
 
       <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_280px]">
         <aside className="hidden lg:block">
-          <div className="sticky top-6 grid gap-4">
+          <div className="sticky top-6 grid grid-cols-[minmax(0,1fr)] gap-4">
             <SectionNav
               title={t("title")}
               optionalLabel={tf("optional")}
@@ -2928,8 +2928,8 @@ export function InventoryProductCreateClient({
           </div>
         </div>
 
-        <aside className="hidden xl:block">
-          <div className="sticky top-6 grid gap-4">
+        <aside className="hidden min-w-0 xl:block">
+          <div className="sticky top-6 grid grid-cols-[minmax(0,1fr)] gap-4">
             <div className="rounded-xl border bg-background p-3 shadow-sm">
               <p className="mb-2 text-xs text-muted-foreground">{tf("preview.title")}</p>
               <div className="flex items-center gap-3">

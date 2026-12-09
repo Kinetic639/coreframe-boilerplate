@@ -58,3 +58,26 @@ export function initials(name: string | null | undefined) {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
+
+/** "Ewa Maria Wróbel" → first "Ewa Maria", last "Wróbel" (older records saved one name). */
+export function splitPersonName(name: string): { first: string; last: string } {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return { first: parts[0] ?? "", last: "" };
+  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
+}
+
+/** A person's first and last name as saved, or split from the full name when both are empty. */
+export function personNameParts(person: {
+  first_name?: string | null;
+  last_name?: string | null;
+  display_name?: string | null;
+}): { first: string; last: string } {
+  if (person.first_name || person.last_name)
+    return { first: person.first_name ?? "", last: person.last_name ?? "" };
+  return splitPersonName(person.display_name ?? "");
+}
+
+/** The full name shown on lists and cards: "Ewa Wróbel". */
+export function joinPersonName(first: string, last: string): string {
+  return [first.trim(), last.trim()].filter(Boolean).join(" ");
+}

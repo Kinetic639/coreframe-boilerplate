@@ -6309,7 +6309,9 @@
           "previewTitle": "Preview",
           "summary": "Summary",
           "vatStatus": "VAT status",
-          "taxIdInvalid": "This tax ID has a wrong check digit. Check for a typo."
+          "taxIdInvalid": "This tax ID has a wrong check digit. Check for a typo.",
+          "firstName": "First name",
+          "lastName": "Last name"
         },
         "card": {
           "loading": "Loading…",
@@ -6380,7 +6382,7 @@
           "alreadyLinked": "already linked",
           "noResults": "No results.",
           "link": "Link",
-          "personNameRequired": "Enter the full name.",
+          "personNameRequired": "Enter a first or last name.",
           "jobTitle": "Job title",
           "default": "default",
           "delete": "Delete",
@@ -6426,7 +6428,8 @@
           "leadTime": "Lead time",
           "primarySupplier": "Primary supplier",
           "noProducts": "No products are assigned to this supplier yet.",
-          "productsHint": "Assign a product's supplier on the product card in Warehouse."
+          "productsHint": "Assign a product's supplier on the product card in Warehouse.",
+          "vatStatus": "VAT status"
         },
         "bulk": {
           "addTag": "Add tag",
@@ -6462,7 +6465,7 @@
           "addAnother": "Then add another",
           "introCreate": "Only the full name is required. The contact can be linked to a counterparty right away.",
           "introEdit": "The person's data. Change the counterparties they belong to on their card.",
-          "nameRequired": "Enter the full name.",
+          "nameRequired": "Enter a first or last name.",
           "created": "Contact {name} added.",
           "linkFailed": "Could not link to counterparties: {count}",
           "emailTaken": "\"{name}\" already has this email.",
@@ -6501,7 +6504,12 @@
           "archived": "Contact archived.",
           "primaryHere": "primary person",
           "noParties": "Not linked to any counterparty.",
-          "kindParty": "Counterparty person"
+          "kindParty": "Counterparty person",
+          "writeEmail": "Write an e-mail",
+          "profile": "Employee profile",
+          "availability": "Availability",
+          "online": "Available now",
+          "offline": "Away"
         },
         "overview": {
           "title": "CRM",
