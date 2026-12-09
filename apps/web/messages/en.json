@@ -6428,7 +6428,8 @@
           "leadTime": "Lead time",
           "primarySupplier": "Primary supplier",
           "noProducts": "No products are assigned to this supplier yet.",
-          "productsHint": "Assign a product's supplier on the product card in Warehouse."
+          "productsHint": "Assign a product's supplier on the product card in Warehouse.",
+          "vatStatus": "VAT status"
         },
         "bulk": {
           "addTag": "Add tag",

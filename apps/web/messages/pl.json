@@ -6508,7 +6508,8 @@
           "leadTime": "Czas dostawy",
           "primarySupplier": "Główny dostawca",
           "noProducts": "Ten dostawca nie ma jeszcze przypisanych produktów.",
-          "productsHint": "Dostawcę produktu przypiszesz na karcie produktu w Magazynie."
+          "productsHint": "Dostawcę produktu przypiszesz na karcie produktu w Magazynie.",
+          "vatStatus": "Status VAT"
         },
         "bulk": {
           "addTag": "Dodaj tag",

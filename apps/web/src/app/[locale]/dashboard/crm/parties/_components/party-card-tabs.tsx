@@ -824,16 +824,22 @@ export function PartyFinanceTab({
   party,
   canUpdate,
   mutate,
+  vat,
 }: {
   party: CrmPartyDetail;
   canUpdate: boolean;
   mutate: CardMutation;
+  /** VAT status with the registry refresh, from the card. */
+  vat: ReactNode;
 }) {
   const t = useTranslations("modules.crm.ui");
   const date = useDate();
   const [adding, setAdding] = useState(false);
   return (
     <div className="grid gap-4">
+      <Panel title={t("card.vatStatus")}>
+        <div className="text-sm">{vat}</div>
+      </Panel>
       <Panel
         title={t("card.bankAccounts")}
         action={
@@ -920,8 +926,6 @@ export function PartyFinanceTab({
           </dd>
           <dt className="text-xs text-muted-foreground">{t("form.currency")}</dt>
           <dd>{party.default_currency ?? "—"}</dd>
-          <dt className="text-xs text-muted-foreground">{t("form.vatStatus")}</dt>
-          <dd>{t(`vat.${party.vat_status ?? "unknown"}`)}</dd>
           <dt className="text-xs text-muted-foreground">{t("card.vatEu")}</dt>
           <dd>{party.vat_id ?? "—"}</dd>
         </dl>
