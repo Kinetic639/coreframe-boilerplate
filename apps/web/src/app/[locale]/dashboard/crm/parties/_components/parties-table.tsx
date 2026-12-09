@@ -27,6 +27,7 @@ const SORT_FIELD: Record<string, PartySort> = {
 
 export function partyColumnSet(labels: Record<string, string>): ColumnSet<string> {
   const ids = [
+    "number",
     "roles",
     "tax_id",
     "vat",
@@ -35,7 +36,6 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
     "manager",
     "phone",
     "email",
-    "number",
     "status",
     "kind",
     "country",
@@ -51,7 +51,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       tags: 180,
       manager: 160,
       country: 80,
-      number: 100,
+      number: 72,
       roles: 200,
       status: 120,
       kind: 140,
@@ -61,7 +61,7 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       created_at: 140,
       updated_at: 140,
     },
-    shownByDefault: ["roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
+    shownByDefault: ["number", "roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
     pinned: { id: "party", label: labels.column_party, width: 300 },
   };
 }
@@ -176,7 +176,11 @@ export function PartiesTable({
   const value = (row: Row, id: string): ReactNode => {
     switch (id) {
       case "number":
-        return <span className="font-mono text-xs">{row.counterparty_number}</span>;
+        return (
+          <span className="font-mono text-xs text-muted-foreground">
+            #{row.counterparty_number}
+          </span>
+        );
       case "roles":
         return <PartyRoles row={row} labels={labels} />;
       case "status":
@@ -223,14 +227,11 @@ export function PartiesTable({
     }
   };
   const identity = (row: Row) => (
-    <span className="min-w-0">
-      <span className="block truncate text-[13px] font-medium" title={row.display_name}>
-        {row.display_name}
-      </span>
-      <span className="block truncate text-[11px] leading-4 font-normal text-muted-foreground">
-        <span className="font-mono">#{row.counterparty_number}</span>
-        {row.legal_name && row.legal_name !== row.display_name ? ` · ${row.legal_name}` : ""}
-      </span>
+    <span
+      className="block min-w-0 truncate text-[13px] font-medium"
+      title={row.legal_name ?? row.display_name}
+    >
+      {row.display_name}
     </span>
   );
   const empty = loading
