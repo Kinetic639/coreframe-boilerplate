@@ -38,7 +38,7 @@ export function FormCard({
       aria-labelledby={`section-${id}-title`}
       data-saves-at-once={savesAtOnce ? "" : undefined}
       className={cn(
-        "grid scroll-mt-20 gap-4 rounded-xl border bg-background p-5 shadow-sm focus:outline-none",
+        "grid min-w-0 scroll-mt-20 grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border bg-background p-5 shadow-sm focus:outline-none",
         className
       )}
     >
