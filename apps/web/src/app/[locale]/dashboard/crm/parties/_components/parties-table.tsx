@@ -14,6 +14,7 @@ import { vatTone } from "../../_components/crm-ui";
 import type { PartyList } from "./parties-query";
 import { partyHref, PARTY_PAGE_SIZES, type PartySort, type PartyState } from "./parties-state";
 import { formatDateTime } from "@/lib/date-time/format";
+import { ChipList } from "../../_components/chip-list";
 
 type Row = CrmPartyListRow;
 
@@ -95,13 +96,10 @@ export function PartyRoles({
   labels: Record<string, string>;
 }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-1">
-      {row.roles.map((role) => (
-        <Badge key={role} variant="secondary" className="font-normal">
-          {labels[`role_${role}`]}
-        </Badge>
-      ))}
-    </span>
+    <ChipList
+      items={row.roles.map((role) => ({ key: role, label: labels[`role_${role}`] ?? role }))}
+      chipClassName="border-transparent bg-secondary text-secondary-foreground"
+    />
   );
 }
 
@@ -203,17 +201,7 @@ export function PartiesTable({
       case "city":
         return row.city || "—";
       case "tags":
-        return row.tags.length ? (
-          <span className="flex min-w-0 flex-wrap gap-1">
-            {row.tags.map((tag) => (
-              <span key={tag} className="rounded-full border bg-muted/50 px-1.5 text-[11px]">
-                {tag}
-              </span>
-            ))}
-          </span>
-        ) : (
-          "—"
-        );
+        return <ChipList items={row.tags.map((tag) => ({ key: tag, label: tag }))} />;
       case "manager":
         return row.account_manager_user_id ? (managers[row.account_manager_user_id] ?? "—") : "—";
       case "country":
