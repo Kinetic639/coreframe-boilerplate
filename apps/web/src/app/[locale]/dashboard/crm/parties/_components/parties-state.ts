@@ -43,6 +43,7 @@ export const PARTY_CARD_TABS = [
   "finanse",
   "dokumenty",
   "produkty",
+  "komentarze",
   "historia",
 ] as const;
 export type PartyCardTab = (typeof PARTY_CARD_TABS)[number];

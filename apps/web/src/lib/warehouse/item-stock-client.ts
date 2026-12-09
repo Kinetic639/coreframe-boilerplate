@@ -1,3 +1,4 @@
+import type { WarehouseStockSectionVariant } from "@/components/warehouse/warehouse-stock-section";
 import type { InventoryBalanceListRow } from "@/lib/warehouse/inventory-types";
 import type { ReservationLineView } from "@/server/services/inventory-reservations.service";
 import type { BlockLineView } from "@/server/services/inventory-blocks.service";
@@ -8,6 +9,8 @@ export type ItemStockBreakdown = {
   rows: InventoryBalanceListRow[];
   reservations: ReservationLineView[];
   blocks: BlockLineView[];
+  /** Per jednostka and magazyn, with the reservations booked to each. */
+  warehouses?: WarehouseStockSectionVariant[];
 };
 
 export type ItemStockResult =

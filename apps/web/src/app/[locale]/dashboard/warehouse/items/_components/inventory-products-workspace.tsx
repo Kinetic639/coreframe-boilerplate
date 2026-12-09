@@ -97,8 +97,10 @@ export function InventoryProductsWorkspace({
   );
 
   const preview = useCallback(
-    (selected: string | null, tab: "info" | "variants" | "stock" | "suppliers" = "info") =>
-      navigate(productHref(path, state, { selected, tab })),
+    (
+      selected: string | null,
+      tab: "info" | "variants" | "stock" | "availability" | "suppliers" = "info"
+    ) => navigate(productHref(path, state, { selected, tab })),
     [navigate, path, state]
   );
 

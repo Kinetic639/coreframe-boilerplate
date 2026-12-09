@@ -183,6 +183,47 @@ describe("RepairOrderIssueService.listCandidates", () => {
     expect(result).toEqual({ success: false, error: "Failed to load reservations" });
   });
 
+  it("names the magazyn of each reserved part and what that magazyn holds (one WU = one magazyn)", async () => {
+    const supabase = client((table) => {
+      if (table === "inventory_reservation_lines") {
+        return [
+          {
+            id: "rl2",
+            reservation_id: "rez-order",
+            repair_order_line_id: "rol2",
+            variant_id: "v2",
+            location_id: "prz",
+            reserved_quantity: 2,
+            released_quantity: 0,
+            fulfilled_quantity: 0,
+            warehouse_id: "w315",
+          },
+        ];
+      }
+      if (table === "unit_warehouses") {
+        return [
+          { id: "w315", code: "315", name: "blacharnia", branch_warehouses: { code: "3332" } },
+        ];
+      }
+      if (table === "inventory_warehouse_stock") {
+        return [{ warehouse_id: "w315", variant_id: "v2", quantity: 1 }];
+      }
+      return shared(table);
+    });
+
+    const result = await RepairOrderIssueService.listCandidates(supabase, "ro1");
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0].warehouse).toEqual({
+      id: "w315",
+      code: "315",
+      name: "blacharnia",
+      unitCode: "3332",
+    });
+    expect(result.data[0].warehouseStock).toBe(1);
+  });
+
   it("returns nothing when the order has no lines", async () => {
     const result = await RepairOrderIssueService.listCandidates(
       client(() => []),

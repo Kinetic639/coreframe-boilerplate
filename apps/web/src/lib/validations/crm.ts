@@ -179,6 +179,8 @@ export const createCrmContactSchema = z.object({
   avatar_storage_path: optionalTrimmed,
   job_title: optionalTrimmed,
   notes: optionalTrimmed,
+  /** External contacts only (employees have none). */
+  tags: tagsField.optional(),
 });
 
 export const updateCrmContactSchema = createCrmContactSchema.partial().extend({

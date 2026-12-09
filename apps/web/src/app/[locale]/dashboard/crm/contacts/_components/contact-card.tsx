@@ -37,8 +37,10 @@ import {
   linkCrmContactToPartyAction,
   unlinkCrmContactFromPartyAction,
   updateCrmPartyContactLinkAction,
+  updateCrmContactAction,
   uploadCrmContactAvatarAction,
 } from "@/app/actions/crm";
+import { CommentsThread } from "@/components/features/comments";
 import type { CrmContactDetail } from "@/server/services/crm-contacts.service";
 import type { ContactDirectoryRow } from "@/lib/contacts/types";
 import type { CrmContactVisibility } from "@/lib/validations/crm";
@@ -49,6 +51,7 @@ import {
   CardHeader,
   CardMenuTrigger,
   CardTabs,
+  InlineTags,
   Panel,
   PersonLine,
   ReachValue,
@@ -67,7 +70,7 @@ export interface ContactCardPermissions {
   history: boolean;
 }
 
-type ContactCardTab = "przeglad" | "kontrahenci" | "historia";
+type ContactCardTab = "przeglad" | "kontrahenci" | "komentarze" | "historia";
 
 /** Saves a text file the browser downloads (a vCard here). */
 export function downloadText(name: string, text: string, type = "text/vcard") {
@@ -192,6 +195,7 @@ export function ContactCard({
   const tabs = [
     { id: "przeglad" as const, label: t("card.tabs.overview") },
     { id: "kontrahenci" as const, label: t("parties"), count: contact.parties.length },
+    { id: "komentarze" as const, label: t("card.tabs.comments") },
     ...(can.history ? [{ id: "historia" as const, label: t("card.tabs.history") }] : []),
   ];
   const active = tabs.some((item) => item.id === tab) ? tab : "przeglad";
@@ -303,7 +307,14 @@ export function ContactCard({
             </DropdownMenuContent>
           </DropdownMenu>
         }
-      />
+      >
+        <InlineTags
+          tags={contact.tags}
+          suggestions={options.tags}
+          editable={can.update}
+          onSave={(tags) => save(() => updateCrmContactAction({ id: contact.id, tags }))}
+        />
+      </CardHeader>
 
       <CardTabs label={contact.display_name} tabs={tabs} active={active} onTab={setTab} />
 
@@ -549,6 +560,20 @@ export function ContactCard({
               </div>
             ) : null}
           </Panel>
+        ) : active === "komentarze" ? (
+          <CommentsThread
+            targetType="crm.contact"
+            targetId={contact.id}
+            density="compact"
+            composer="top"
+            showTitle={false}
+            labels={{
+              title: t("card.comments.title"),
+              empty: t("card.comments.empty"),
+              placeholder: t("card.comments.placeholder"),
+              submit: t("card.comments.submit"),
+            }}
+          />
         ) : (
           <CrmRecordHistory tableName="crm_contacts" recordId={contact.id} />
         )}

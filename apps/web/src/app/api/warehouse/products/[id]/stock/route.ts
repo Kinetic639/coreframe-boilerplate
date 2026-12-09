@@ -11,6 +11,8 @@ import {
   type BlockLineView,
 } from "@/server/services/inventory-blocks.service";
 import type { ItemStockBreakdown } from "@/lib/warehouse/item-stock-client";
+import { WarehouseStockService } from "@/server/services/warehouse-stock.service";
+import { withWarehouseReservations } from "@/components/warehouse/warehouse-stock-section";
 
 export const dynamic = "force-dynamic";
 
@@ -63,18 +65,34 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (!stock.success) return json({ success: false, error: "failed" }, 500);
 
   const variantIds = [...new Set(stock.data.map((row) => row.variant_id))];
-  const [reservations, blocks] = variantIds.length
+  const [reservations, blocks, warehouse] = variantIds.length
     ? await Promise.all([
         InventoryReservationsService.listActiveDetailed(supabase, orgId, branchId, { variantIds }),
         InventoryBlocksService.listActiveDetailed(supabase, orgId, branchId, { variantIds }),
+        WarehouseStockService.forVariants(supabase, orgId, branchId, variantIds),
       ])
     : [
         { success: true as const, data: [] as ReservationLineView[] },
         { success: true as const, data: [] as BlockLineView[] },
+        null,
       ];
   if (!reservations.success || !blocks.success) {
     return json({ success: false, error: "failed" }, 500);
   }
+  // A failed magazyn read leaves the location view working.
+  const skuOf = new Map(stock.data.map((row) => [row.variant_id, row.sku ?? null]));
+  const warehouses =
+    warehouse && warehouse.success
+      ? withWarehouseReservations(
+          [...warehouse.data.entries()].map(([variantId, v]) => ({
+            variantId,
+            sku: skuOf.get(variantId) ?? null,
+            rows: v.rows,
+            withoutWarehouse: v.withoutWarehouse,
+          })),
+          reservations.data
+        )
+      : undefined;
 
   const data: ItemStockBreakdown = {
     branchId,
@@ -82,6 +100,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     rows: stock.data,
     reservations: reservations.data,
     blocks: blocks.data,
+    warehouses,
   };
   return json({ success: true, data });
 }

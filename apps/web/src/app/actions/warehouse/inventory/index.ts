@@ -1820,6 +1820,66 @@ export async function listDocumentWarehousesAction() {
   }
 }
 
+const warehouseStockSchema = z.object({
+  warehouseId: z.string().uuid(),
+  variantIds: z.array(z.string().uuid()).max(500),
+});
+
+/**
+ * What one magazyn of the active branch holds of the given parts (2026-12-09):
+ * an issue may take only that much, the editor shows it per line.
+ */
+export async function getWarehouseStockAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_INVENTORY_READ)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const branch = requireActiveBranch(auth);
+    if (!branch.success) return branch;
+    const parsed = warehouseStockSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: "Invalid input" };
+    const supabase = await createClient("products.warehouse-stock");
+    return WarehouseStockService.inWarehouse(
+      supabase,
+      auth.context.app.activeOrgId,
+      branch.branchId,
+      parsed.data.warehouseId,
+      parsed.data.variantIds
+    );
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+const productAvailabilitySchema = z.object({ productId: z.string().uuid() });
+
+/**
+ * Zakładka Dostępność (2026-12-09): one product on every branch of the
+ * organization, per magazyn. Needs stock read; the database function checks it
+ * again for the organization.
+ */
+export async function getProductAvailabilityAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_INVENTORY_READ)) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const parsed = productAvailabilitySchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false as const, error: "Invalid input" };
+    const supabase = await createClient("products.availability");
+    return WarehouseStockService.productAvailability(
+      supabase,
+      auth.context.app.activeOrgId,
+      parsed.data.productId
+    );
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
 export async function listInventoryBalancesAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();

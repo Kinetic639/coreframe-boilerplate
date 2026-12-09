@@ -19,7 +19,9 @@ export function useMovementValidation(
     transferTargetMissing: false,
   },
   /** A PZ/KPZ names no counterparty from the CRM yet */
-  counterpartyMissing = false
+  counterpartyMissing = false,
+  /** An issue: what the document's magazyn holds of each part (2026-12-09) */
+  warehouseStock: { code: string; byVariant: Record<string, number> } | null = null
 ): ValidationResult {
   const t = useTranslations("warehouseInventory.movementEditor");
   return useMemo(() => {
@@ -53,6 +55,17 @@ export function useMovementValidation(
         positionErrors.push(
           t("lineExceedsAvailable", { num: i + 1, sku: l.sku, qty: q, avail: l.on_hand_at_source })
         );
+      const inWarehouse = warehouseStock?.byVariant[l.variant_id];
+      if (inWarehouse !== undefined && q > inWarehouse)
+        positionErrors.push(
+          t("lineExceedsWarehouse", {
+            num: i + 1,
+            sku: l.sku,
+            qty: q,
+            avail: inWarehouse,
+            warehouse: warehouseStock!.code,
+          })
+        );
     });
 
     const allErrors = [...documentErrors, ...positionErrors];
@@ -70,6 +83,7 @@ export function useMovementValidation(
     warehouse.warehouseMissing,
     warehouse.transferTargetMissing,
     counterpartyMissing,
+    warehouseStock,
     t,
   ]);
 }

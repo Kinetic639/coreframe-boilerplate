@@ -64,7 +64,17 @@ export function partyColumnSet(labels: Record<string, string>): ColumnSet<string
       created_at: 140,
       updated_at: 140,
     },
-    shownByDefault: ["number", "roles", "tax_id", "vat", "city", "tags", "manager", "phone"],
+    shownByDefault: [
+      "number",
+      "roles",
+      "tax_id",
+      "vat",
+      "city",
+      "parent",
+      "tags",
+      "manager",
+      "phone",
+    ],
     pinned: { id: "party", label: labels.column_party, width: 300 },
   };
 }
