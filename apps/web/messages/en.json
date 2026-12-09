@@ -3239,8 +3239,7 @@
         "putaway": "Putaway",
         "reservations": "Reservations",
         "blocks": "Blocked stock",
-        "reservationsAndBlocks": "Reservations and blocks",
-        "internalOrders": "Internal orders"
+        "documents": "Documents"
       },
       "partnerTypes": {
         "vendor": "Supplier",
@@ -3922,6 +3921,12 @@
           "save": "Save",
           "saved": "Branch codes saved"
         }
+      },
+      "documentsTabs": {
+        "label": "Warehouse documents",
+        "movements": "Movements",
+        "internalOrders": "Internal orders (ZW)",
+        "reservations": "Reservations and blocks"
       }
     },
     "teams": {

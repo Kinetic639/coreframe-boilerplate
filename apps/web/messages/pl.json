@@ -3210,8 +3210,7 @@
         "putaway": "Do rozlokowania",
         "reservations": "Rezerwacje",
         "blocks": "Blokady",
-        "reservationsAndBlocks": "Rezerwacje i blokady",
-        "internalOrders": "Zamówienia wewnętrzne"
+        "documents": "Dokumenty"
       },
       "partnerTypes": {
         "vendor": "Dostawca",
@@ -3893,6 +3892,12 @@
           "save": "Zapisz",
           "saved": "Zapisano kody oddziału"
         }
+      },
+      "documentsTabs": {
+        "label": "Dokumenty magazynowe",
+        "movements": "Ruchy",
+        "internalOrders": "Zamówienia wewnętrzne (ZW)",
+        "reservations": "Rezerwacje i blokady"
       }
     },
     "teams": {
