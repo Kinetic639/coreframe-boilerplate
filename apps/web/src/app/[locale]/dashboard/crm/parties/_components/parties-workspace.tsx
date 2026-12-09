@@ -3,16 +3,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
-import { Plus, X } from "lucide-react";
+import { Maximize2, Plus, X } from "lucide-react";
+import { Link } from "@/i18n/navigation";
+import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { Button } from "@/components/ui/button";
 import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
-import type { CrmPartyDetail, CrmPartyListRow } from "@/server/services/crm-parties.service";
-import { CreatePartyDialog, CrmPartyDetailPanel } from "./party-detail-panel";
-import { PartiesTable, PartyRoles, PartyStatus } from "./parties-table";
+import type { CrmPartyListRow } from "@/server/services/crm-parties.service";
+import type { CrmFormOptions } from "../../_components/crm-ui";
+import { PartiesTable } from "./parties-table";
+import { PartiesBulkActions } from "./parties-bulk-actions";
+import { PartyCard, type PartyCardPermissions } from "./party-card";
 import { partyDetailQuery, partyKeys, partyListQuery, type PartyList } from "./parties-query";
-import { partyHref, partyParsers, PARTY_ROLES, PARTY_STATUSES } from "./parties-state";
+import {
+  partyHref,
+  partyParsers,
+  PARTY_ROLES,
+  PARTY_STATUSES,
+  PARTY_VAT_FILTERS,
+  type PartyCardTab,
+} from "./parties-state";
 
 /** How long the pointer rests on a row before its card is fetched. */
 const HOVER_INTENT_MS = 150;
@@ -21,10 +32,9 @@ const EMPTY_LIST: PartyList = { rows: [], totalCount: 0, page: 1, pageSize: 50 }
 
 /**
  * The counterparties section: the title bar, the filters, and the list with
- * its side panel. The address is the one state: every change only pushes a
- * new address, and the list answers from its cache (the server put the first
- * page there) or fetches just its rows. A change to a counterparty drops the
- * section's cache.
+ * the card beside it. The address is the one state: every change only pushes
+ * a new address, and the list answers from its cache (the server put the
+ * first page, and the open card, there) or fetches just its rows.
  */
 export function PartiesWorkspace({
   orgId,
@@ -34,9 +44,9 @@ export function PartiesWorkspace({
   widths,
   cookie,
   labels,
+  options,
   canCreate,
-  canUpdate,
-  canDelete,
+  can,
 }: {
   orgId: string;
   path: string;
@@ -45,27 +55,36 @@ export function PartiesWorkspace({
   widths: ColumnWidths;
   cookie: string;
   labels: Record<string, string>;
+  options: CrmFormOptions;
   canCreate: boolean;
-  canUpdate: boolean;
-  canDelete: boolean;
+  can: PartyCardPermissions;
 }) {
   const queryClient = useQueryClient();
   const [state] = useQueryStates(partyParsers);
   const list = useQuery({ ...partyListQuery(orgId, state), placeholderData: keepPreviousData });
   const data = list.data ?? EMPTY_LIST;
   const [layout, setLayout] = useState(savedLayout);
-  const [createOpen, setCreateOpen] = useState(false);
+  const managers = useMemo(
+    () =>
+      Object.fromEntries(options.members.map((member) => [member.user_id, member.display_name])),
+    [options.members]
+  );
 
   /** Same page, new address: Next keeps useSearchParams in step with it. */
   const navigate = useCallback((href: string) => {
     window.history.pushState(null, "", href);
   }, []);
   const preview = useCallback(
-    (selected: string | null) => navigate(partyHref(path, state, { selected })),
+    (selected: string | null) => navigate(partyHref(path, state, { selected, karta: "przeglad" })),
     [navigate, path, state]
   );
+  const openTab = useCallback(
+    (karta: PartyCardTab) =>
+      window.history.replaceState(null, "", partyHref(path, state, { karta })),
+    [path, state]
+  );
   const refresh = useCallback(
-    () => void queryClient.invalidateQueries({ queryKey: partyKeys.all(orgId) }),
+    () => void queryClient.invalidateQueries({ queryKey: [...partyKeys.all(orgId), "list"] }),
     [queryClient, orgId]
   );
 
@@ -147,15 +166,43 @@ export function PartiesWorkspace({
     },
     {
       kind: "list",
+      id: "vat",
+      label: labels.column_vat,
+      options: PARTY_VAT_FILTERS.map((value) => ({ value, label: labels[`vat_${value}`] })),
+    },
+    ...(options.tags.length
+      ? [
+          {
+            kind: "list" as const,
+            id: "tag",
+            label: labels.column_tags,
+            options: options.tags.map((value) => ({ value, label: value })),
+          },
+        ]
+      : []),
+    ...(options.members.length
+      ? [
+          {
+            kind: "list" as const,
+            id: "opiekun",
+            label: labels.column_manager,
+            options: options.members.map((member) => ({
+              value: member.user_id,
+              label: member.display_name,
+            })),
+          },
+        ]
+      : []),
+    {
+      kind: "list",
       id: "status",
       label: labels.column_status,
       options: PARTY_STATUSES.map((value) => ({ value, label: labels[`status_${value}`] })),
     },
   ];
   // The filter ids that are not columns sit where their column is.
-  const order = ["party", ...layout.map((column) => column.id)].map((id) =>
-    id === "roles" ? "rola" : id
-  );
+  const filterOf: Record<string, string> = { roles: "rola", tags: "tag", manager: "opiekun" };
+  const order = ["party", ...layout.map((column) => column.id)].map((id) => filterOf[id] ?? id);
 
   const selectedRow = useMemo<CrmPartyListRow | null>(
     () => data.rows.find((row) => row.id === state.selected) ?? null,
@@ -171,9 +218,11 @@ export function PartiesWorkspace({
             <span className="text-xs tabular-nums text-muted-foreground">{data.totalCount}</span>
           </div>
           {canCreate ? (
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 size-3.5" />
-              {labels.newParty}
+            <Button size="sm" asChild>
+              <Link href={toUnsafeI18nHref("/dashboard/crm/parties/new")}>
+                <Plus className="mr-1.5 size-3.5" />
+                {labels.newParty}
+              </Link>
             </Button>
           ) : null}
         </header>
@@ -199,19 +248,33 @@ export function PartiesWorkspace({
             widths={widths}
             cookie={cookie}
             labels={labels}
+            managers={managers}
             loading={list.isPending}
             refreshing={list.isFetching && !list.isPending}
             error={list.isError ? list.error.message : null}
             onRetry={() => void list.refetch()}
             onPreview={preview}
             onPrefetch={prefetchPreview}
+            bulkActions={(rows, clear) => (
+              <PartiesBulkActions
+                orgId={orgId}
+                rows={rows}
+                options={options}
+                can={can}
+                labels={labels}
+                onDone={() => {
+                  clear();
+                  void queryClient.invalidateQueries({ queryKey: partyKeys.all(orgId) });
+                }}
+              />
+            )}
           />
           {state.selected ? (
             <aside
               aria-labelledby="crm-party-panel-title"
               className="dt-list-panel fixed inset-y-0 right-0 z-[var(--z-modal)] flex w-full max-w-3xl flex-col overflow-hidden border-l bg-background shadow-2xl xl:static xl:z-auto xl:min-w-0 xl:flex-1 xl:max-w-none xl:shadow-none"
             >
-              <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+              <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-muted/40 px-3">
                 <button
                   type="button"
                   onClick={() => preview(null)}
@@ -222,99 +285,36 @@ export function PartiesWorkspace({
                   <span className="hidden sm:inline">{labels.title}</span>
                 </button>
                 <span className="text-muted-foreground/50">/</span>
-                <span id="crm-party-panel-title" className="truncate text-sm">
+                <span id="crm-party-panel-title" className="min-w-0 flex-1 truncate text-sm">
                   {selectedRow?.display_name ?? labels.loading}
                 </span>
+                <span className="hidden text-[11px] text-muted-foreground lg:inline">
+                  {labels.keysHint}
+                </span>
+                <Link
+                  href={toUnsafeI18nHref(`/dashboard/crm/parties/${state.selected}`)}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title={labels.openFull}
+                >
+                  <Maximize2 className="size-3.5" />
+                  <span className="hidden md:inline">{labels.openFull}</span>
+                </Link>
               </header>
               <PartyCard
                 key={state.selected}
                 orgId={orgId}
                 id={state.selected}
                 row={selectedRow}
-                labels={labels}
-                canUpdate={canUpdate}
-                canDelete={canDelete}
+                options={options}
+                can={can}
+                tab={state.karta}
+                onTab={openTab}
                 onChanged={refresh}
               />
             </aside>
           ) : null}
         </div>
       </section>
-
-      <CreatePartyDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={(party: CrmPartyDetail) => {
-          queryClient.setQueryData(partyKeys.detail(orgId, party.id), party);
-          refresh();
-          preview(party.id);
-        }}
-      />
     </TableNavigationProvider>
-  );
-}
-
-/** A counterparty's card in the side panel: fetched by its id. */
-function PartyCard({
-  orgId,
-  id,
-  row,
-  labels,
-  canUpdate,
-  canDelete,
-  onChanged,
-}: {
-  orgId: string;
-  id: string;
-  /** The list's row of this counterparty, shown while its card comes. */
-  row: CrmPartyListRow | null;
-  labels: Record<string, string>;
-  canUpdate: boolean;
-  canDelete: boolean;
-  onChanged: () => void;
-}) {
-  const query = useQuery(partyDetailQuery(orgId, id));
-  if (query.isPending) {
-    return (
-      <div className="space-y-4 p-6" aria-busy="true" aria-label={labels.loading}>
-        {row ? (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-semibold">{row.display_name}</h2>
-              <PartyStatus status={row.status} labels={labels} />
-            </div>
-            <PartyRoles row={row} labels={labels} />
-          </div>
-        ) : (
-          <div className="h-6 w-1/2 animate-pulse rounded bg-muted" />
-        )}
-        {[0, 1, 2, 3, 4].map((key) => (
-          <div key={key} className="h-4 animate-pulse rounded bg-muted" />
-        ))}
-      </div>
-    );
-  }
-  if (query.isError) {
-    return (
-      <div className="grid flex-1 place-items-center p-8 text-center text-sm">
-        <div>
-          <p className="text-destructive">{labels.notFound}</p>
-          <button className="mt-3 underline" type="button" onClick={() => query.refetch()}>
-            {labels.retry}
-          </button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <CrmPartyDetailPanel
-        detail={query.data}
-        orgId={orgId}
-        canUpdate={canUpdate}
-        canDelete={canDelete}
-        onChanged={onChanged}
-      />
-    </div>
   );
 }

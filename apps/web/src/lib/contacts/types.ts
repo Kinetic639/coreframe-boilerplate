@@ -26,6 +26,15 @@ export interface ContactDirectoryRow {
   /** Signed for employees; null for external contacts (signed on demand) */
   avatar_url: string | null;
   visibility_scope: "private" | "branch" | "organization" | null;
+  /** Counterparties the contact is a person of (external contacts and advisors). */
+  parties?: ContactDirectoryParty[];
+}
+
+export interface ContactDirectoryParty {
+  party_id: string;
+  name: string;
+  relationship_type: string;
+  is_primary: boolean;
 }
 
 export interface ContactDirectoryPage {
