@@ -385,7 +385,7 @@ function PartyCardBody({
       <div
         role="tablist"
         aria-label={party.display_name}
-        className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b bg-background/95 px-3 backdrop-blur-sm sm:px-4"
+        className="sticky top-0 z-10 flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] border-b bg-background/95 px-3 backdrop-blur-sm sm:px-4"
       >
         {tabs.map((item) => (
           <button

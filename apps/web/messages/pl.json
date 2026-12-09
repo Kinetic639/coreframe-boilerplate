@@ -6389,7 +6389,9 @@
           "previewTitle": "Podgląd",
           "summary": "Podsumowanie",
           "vatStatus": "Status VAT",
-          "taxIdInvalid": "Ten NIP ma błędną cyfrę kontrolną. Sprawdź, czy nie ma literówki."
+          "taxIdInvalid": "Ten NIP ma błędną cyfrę kontrolną. Sprawdź, czy nie ma literówki.",
+          "firstName": "Imię",
+          "lastName": "Nazwisko"
         },
         "card": {
           "loading": "Wczytywanie…",
@@ -6460,7 +6462,7 @@
           "alreadyLinked": "już podpięta",
           "noResults": "Brak wyników.",
           "link": "Podepnij",
-          "personNameRequired": "Podaj imię i nazwisko.",
+          "personNameRequired": "Podaj imię lub nazwisko.",
           "jobTitle": "Stanowisko",
           "default": "domyślny",
           "delete": "Usuń",
@@ -6542,7 +6544,7 @@
           "addAnother": "Potem dodaj kolejny",
           "introCreate": "Wymagane jest tylko imię i nazwisko. Kontakt można od razu podpiąć do kontrahenta.",
           "introEdit": "Dane osoby. Kontrahentów, do których jest podpięta, zmienisz na jej karcie.",
-          "nameRequired": "Podaj imię i nazwisko.",
+          "nameRequired": "Podaj imię lub nazwisko.",
           "created": "Dodano kontakt {name}.",
           "linkFailed": "Nie udało się podpiąć do kontrahentów: {count}",
           "emailTaken": "Ten e-mail ma już osoba „{name}”.",

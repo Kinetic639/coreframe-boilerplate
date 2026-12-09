@@ -24,7 +24,13 @@ import {
 } from "@/app/actions/crm";
 import type { CrmContactDetail, CrmContactListRow } from "@/server/services/crm-contacts.service";
 import type { CrmContactVisibility } from "@/lib/validations/crm";
-import { CRM_PERSON_ROLES, initials, type CrmFormOptions } from "../../_components/crm-ui";
+import {
+  CRM_PERSON_ROLES,
+  initials,
+  joinPersonName,
+  personNameParts,
+  type CrmFormOptions,
+} from "../../_components/crm-ui";
 import { PartyPicker, type PickedParty } from "../../_components/party-picker";
 
 type SectionId = "basic" | "contact" | "parties" | "visibility" | "notes";
@@ -38,13 +44,6 @@ interface PartyRow {
 
 const LIST = "/dashboard/crm/contacts";
 const VISIBILITIES: CrmContactVisibility[] = ["private", "branch", "organization"];
-
-/** "Ewa Maria Wróbel" → first "Ewa Maria", last "Wróbel". */
-function splitName(name: string) {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length < 2) return { first: parts[0] || null, last: null };
-  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
-}
 
 /**
  * An external contact's form, in the product form's layout: new (with the
@@ -73,7 +72,10 @@ export function ContactForm({
   const [pending, startTransition] = useTransition();
   const creating = mode === "create";
 
-  const [name, setName] = useState(contact?.display_name ?? "");
+  const initialName = contact ? personNameParts(contact) : { first: "", last: "" };
+  const [firstName, setFirstName] = useState(initialName.first);
+  const [lastName, setLastName] = useState(initialName.last);
+  const name = joinPersonName(firstName, lastName);
   const [jobTitle, setJobTitle] = useState(contact?.job_title ?? "");
   const [email, setEmail] = useState(contact?.email ?? "");
   const [phone, setPhone] = useState(contact?.phone ?? "");
@@ -161,7 +163,8 @@ export function ContactForm({
   };
 
   const reset = () => {
-    setName("");
+    setFirstName("");
+    setLastName("");
     setJobTitle("");
     setEmail("");
     setPhone("");
@@ -181,11 +184,10 @@ export function ContactForm({
       return;
     }
     setErrors({});
-    const { first, last } = splitName(name);
     const fields = {
-      display_name: name.trim(),
-      first_name: first,
-      last_name: last,
+      display_name: name,
+      first_name: firstName.trim() || null,
+      last_name: lastName.trim() || null,
       job_title: jobTitle.trim() || null,
       email: email.trim() || null,
       phone: phone.trim() || null,
@@ -303,7 +305,7 @@ export function ContactForm({
 
       <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_280px]">
         <aside className="hidden lg:block">
-          <div className="sticky top-6 grid gap-4">
+          <div className="sticky top-6 grid grid-cols-[minmax(0,1fr)] gap-4">
             <SectionNav
               title={creating ? t("contact.new") : t("contact.edit")}
               optionalLabel={t("form.optional")}
@@ -332,18 +334,30 @@ export function ContactForm({
           <FormCard id="basic" title={t("form.sections.basic")}>
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField
-                id="contact-name"
-                label={t("form.personName")}
+                id="contact-first-name"
+                label={t("form.firstName")}
                 required
                 error={errors.name}
               >
                 <Input
-                  id="contact-name"
+                  id="contact-first-name"
                   autoFocus={creating}
-                  value={name}
+                  autoComplete="off"
+                  value={firstName}
                   aria-invalid={Boolean(errors.name)}
                   onChange={(event) => {
-                    setName(event.target.value);
+                    setFirstName(event.target.value);
+                    if (errors.name) setErrors({});
+                  }}
+                />
+              </FormField>
+              <FormField id="contact-last-name" label={t("form.lastName")}>
+                <Input
+                  id="contact-last-name"
+                  autoComplete="off"
+                  value={lastName}
+                  onChange={(event) => {
+                    setLastName(event.target.value);
                     if (errors.name) setErrors({});
                   }}
                 />
@@ -542,8 +556,8 @@ export function ContactForm({
           </div>
         </div>
 
-        <aside className="hidden xl:block">
-          <div className="sticky top-6 grid gap-4">
+        <aside className="hidden min-w-0 xl:block">
+          <div className="sticky top-6 grid grid-cols-[minmax(0,1fr)] gap-4">
             <div className="rounded-xl border bg-background p-3 shadow-sm">
               <p className="mb-2 text-xs text-muted-foreground">{t("contact.previewTitle")}</p>
               <div className="flex items-center gap-3">
@@ -596,8 +610,8 @@ export function ContactForm({
 function Summary({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="truncate text-right">{value}</dd>
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-right">{value}</dd>
     </div>
   );
 }

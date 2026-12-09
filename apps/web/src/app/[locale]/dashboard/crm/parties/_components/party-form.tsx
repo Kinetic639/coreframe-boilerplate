@@ -29,7 +29,12 @@ import { cn } from "@/lib/utils";
 import { taxIdProblem } from "@/lib/crm/tax-id";
 import { toUnsafeI18nHref } from "@/lib/i18n/unsafe-href";
 import { TagInput } from "../../_components/tag-input";
-import { CRM_PARTY_ROLES, CRM_PERSON_ROLES, type CrmFormOptions } from "../../_components/crm-ui";
+import {
+  CRM_PARTY_ROLES,
+  CRM_PERSON_ROLES,
+  joinPersonName,
+  type CrmFormOptions,
+} from "../../_components/crm-ui";
 
 type Kind = "organization" | "individual";
 type Vat = CrmPartyDetail["vat_status"];
@@ -37,7 +42,8 @@ type SectionId = "basic" | "contact" | "address" | "payment" | "people" | "manag
 
 interface PersonRow {
   key: number;
-  name: string;
+  firstName: string;
+  lastName: string;
   role: string;
   phone: string;
   email: string;
@@ -381,10 +387,12 @@ export function PartyForm({
             ]
           : [],
         contacts: people
-          .filter((person) => person.name.trim())
+          .filter((person) => joinPersonName(person.firstName, person.lastName))
           .map((person, index) => ({
             contact: {
-              display_name: person.name.trim(),
+              first_name: person.firstName.trim() || null,
+              last_name: person.lastName.trim() || null,
+              display_name: joinPersonName(person.firstName, person.lastName),
               phone: person.phone.trim() || null,
               email: person.email.trim() || null,
             },
@@ -485,7 +493,7 @@ export function PartyForm({
 
       <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_280px]">
         <aside className="hidden lg:block">
-          <div className="sticky top-6 grid gap-4">
+          <div className="sticky top-6 grid grid-cols-[minmax(0,1fr)] gap-4">
             <SectionNav
               title={creating ? t("form.newParty") : t("form.editParty")}
               optionalLabel={t("form.optional")}
@@ -877,11 +885,20 @@ export function PartyForm({
                   key={person.key}
                   className="relative grid gap-2 rounded-lg border bg-muted/20 p-3 pr-11 sm:grid-cols-2"
                 >
-                  <FormField id={`person-${person.key}-name`} label={t("form.personName")}>
+                  <FormField id={`person-${person.key}-first`} label={t("form.firstName")}>
                     <Input
-                      id={`person-${person.key}-name`}
-                      value={person.name}
-                      onChange={(event) => updatePerson(index, { name: event.target.value })}
+                      id={`person-${person.key}-first`}
+                      autoComplete="off"
+                      value={person.firstName}
+                      onChange={(event) => updatePerson(index, { firstName: event.target.value })}
+                    />
+                  </FormField>
+                  <FormField id={`person-${person.key}-last`} label={t("form.lastName")}>
+                    <Input
+                      id={`person-${person.key}-last`}
+                      autoComplete="off"
+                      value={person.lastName}
+                      onChange={(event) => updatePerson(index, { lastName: event.target.value })}
                     />
                   </FormField>
                   <FormField id={`person-${person.key}-role`} label={t("form.personRole")}>
@@ -931,7 +948,14 @@ export function PartyForm({
                 onClick={() =>
                   setPeople((current) => [
                     ...current,
-                    { key: ++personKey.current, name: "", role: "primary", phone: "", email: "" },
+                    {
+                      key: ++personKey.current,
+                      firstName: "",
+                      lastName: "",
+                      role: "primary",
+                      phone: "",
+                      email: "",
+                    },
                   ])
                 }
                 className="inline-flex items-center gap-1 justify-self-start text-sm text-primary hover:underline"
@@ -980,8 +1004,8 @@ export function PartyForm({
           </div>
         </div>
 
-        <aside className="hidden xl:block">
-          <div className="sticky top-6 grid gap-4">
+        <aside className="hidden min-w-0 xl:block">
+          <div className="sticky top-6 grid grid-cols-[minmax(0,1fr)] gap-4">
             <div className="rounded-xl border bg-background p-3 shadow-sm">
               <p className="mb-2 text-xs text-muted-foreground">{t("form.previewTitle")}</p>
               <div className="flex items-center gap-3">
@@ -1022,7 +1046,10 @@ export function PartyForm({
                 {creating ? (
                   <Summary
                     label={t("form.sections.people")}
-                    value={String(people.filter((person) => person.name.trim()).length)}
+                    value={String(
+                      people.filter((person) => joinPersonName(person.firstName, person.lastName))
+                        .length
+                    )}
                   />
                 ) : null}
               </dl>
@@ -1051,8 +1078,8 @@ const SECTION_OF: Record<string, SectionId> = {
 function Summary({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="truncate text-right">{value}</dd>
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-right">{value}</dd>
     </div>
   );
 }

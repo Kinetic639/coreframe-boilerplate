@@ -1,0 +1,5 @@
+---
+"@repo/app-version": patch
+---
+
+Osoby kontaktowe mają teraz osobne pola „Imię” i „Nazwisko” w formularzu kontaktu, w formularzu kontrahenta i w oknie „Nowa osoba” na karcie kontrahenta. Poprawiono też prawą kolumnę formularzy (długa nazwa prawna nie wychodzi już poza ekran) i usunięto zbędny suwak z paska zakładek na karcie kontrahenta.
