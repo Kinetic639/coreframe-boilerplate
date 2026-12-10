@@ -13069,7 +13069,8 @@
         "remove": "Remove device {name}",
         "unknown": "Unknown device",
         "name": "{browser} on {os}"
-      }
+      },
+      "replied": "{name} replied to your message"
     }
   },
   "avatarCrop": {

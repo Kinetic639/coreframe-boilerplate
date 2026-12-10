@@ -165,8 +165,12 @@ export function useNotificationsRealtime(
           const notification = payload as AppNotification;
           if (!notification?.id || notification.organization_id !== orgId) return;
           // "Assigned" is decided by the database (reloaded below); "mentions" by the type
+          // (mentions and replies to my chat messages)
           patchLists(queryClient, orgId, (data, filter) =>
-            filter === "assigned" || (filter === "mentions" && notification.type !== "mention")
+            filter === "assigned" ||
+            (filter === "mentions" &&
+              notification.type !== "mention" &&
+              notification.type !== "reply")
               ? data
               : prependNotification(data, notification)
           );

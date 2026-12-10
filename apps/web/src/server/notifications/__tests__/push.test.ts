@@ -83,6 +83,18 @@ describe("buildPushPayload", () => {
     });
   });
 
+  it("a reply to my message says so and opens at the reply", async () => {
+    const direct = await buildPushPayload(chat({ reply_to_me: true }));
+    expect(direct.title).toBe("Kacper S odpowiedział(a) na Twoją wiadomość");
+    expect(direct.body).toBe("ej napisz coś");
+    expect(direct.url).toBe("/dashboard/messages?c=c1&m=m1");
+    const group = await buildPushPayload(
+      chat({ reply_to_me: true, conversation_kind: "group", conversation_name: "Magazyn" })
+    );
+    expect(group.title).toBe("Kacper S odpowiedział(a) na Twoją wiadomość");
+    expect(group.body).toBe("Magazyn\n„ej napisz coś”");
+  });
+
   it("a group message in English: group name as title, author in the body", async () => {
     const payload = await buildPushPayload(
       chat(
