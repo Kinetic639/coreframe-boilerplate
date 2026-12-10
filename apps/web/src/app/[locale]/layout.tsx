@@ -11,6 +11,18 @@ import { ToastListener } from "@/components/toast-listener";
 import type { Metadata, Viewport } from "next";
 import { ThemeColorSync } from "@/components/pwa/theme-color-sync";
 import { DisplayTimeZoneSync } from "@/lib/date-time/display-time-zone-sync";
+import { Noto_Color_Emoji } from "next/font/google";
+
+// Emoji the system font lacks (newer ones on Windows show as an empty square):
+// a last fallback after the system emoji fonts. Google splits it into small
+// unicode ranges, so only the emoji on screen are downloaded.
+const emojiFont = Noto_Color_Emoji({
+  weight: "400",
+  subsets: ["emoji"],
+  variable: "--font-emoji",
+  display: "swap",
+  preload: false,
+});
 
 type Props = {
   children: ReactNode;
@@ -59,7 +71,7 @@ export default async function RootLayout({ children, params }: Props) {
   const messages = await getMessages();
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} className={emojiFont.variable} suppressHydrationWarning>
       <body className="bg-background font-sans text-foreground">
         <NuqsAdapter>
           <NextIntlClientProvider messages={messages}>

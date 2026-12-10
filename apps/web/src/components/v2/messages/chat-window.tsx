@@ -22,7 +22,6 @@ import { useChatWindowsStore, type ChatWindowState } from "@/lib/stores/v2/chat-
 import { ChatAvatar } from "./chat-avatar";
 import { ChatComposer, type ChatComposerHandle } from "./chat-composer";
 import { usePersonStatus } from "@/components/v2/presence/presence-provider";
-import { PeerStatusHint } from "@/components/v2/presence/peer-status-hint";
 import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatPeoplePopover } from "./chat-people-popover";
 import { useChat } from "./chat-provider";
@@ -95,9 +94,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
     ? detail.data.members.filter((m) => !m.left_at)
     : (summary?.members ?? []);
   const memberCount = detail.data ? activeMembers.length : (summary?.member_count ?? 0);
-  const status = isGroup
-    ? t("window.members", { count: memberCount })
-    : statusText.line(peerStatus);
+  const status = isGroup ? t("window.members", { count: memberCount }) : statusText.own(peerStatus);
   const unread = !!summary && summary.unread_count > 0 && !summary.muted;
 
   return (
@@ -125,7 +122,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
           initials={source ? conversationInitials(source, meId) : "…"}
           src={source ? conversationAvatarUrl(source, meId) : null}
           group={isGroup}
-          status={peer ? peerStatus.availability : undefined}
+          status={peer ? peerStatus : undefined}
           size={22}
           ringClassName="ring-background"
         />
@@ -139,30 +136,32 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
           >
             {title}
           </button>
-          <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
-            {summary?.muted ? (
-              <BellOff className="size-2.5 shrink-0" aria-label={t("page.muted")} />
-            ) : null}
-            {isGroup ? (
-              <ChatPeoplePopover
-                people={activeMembers}
-                title={t("window.membersList")}
-                showStatus
-                side="top"
-              >
-                <span className="truncate">{status}</span>
-              </ChatPeoplePopover>
-            ) : (
-              <button
-                type="button"
-                onClick={() => toggleCollapsed(conversationId)}
-                className="truncate text-left"
-                tabIndex={-1}
-              >
-                {status}
-              </button>
-            )}
-          </span>
+          {status || summary?.muted ? (
+            <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
+              {summary?.muted ? (
+                <BellOff className="size-2.5 shrink-0" aria-label={t("page.muted")} />
+              ) : null}
+              {isGroup ? (
+                <ChatPeoplePopover
+                  people={activeMembers}
+                  title={t("window.membersList")}
+                  showStatus
+                  side="top"
+                >
+                  <span className="truncate">{status}</span>
+                </ChatPeoplePopover>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => toggleCollapsed(conversationId)}
+                  className="truncate text-left"
+                  tabIndex={-1}
+                >
+                  {status}
+                </button>
+              )}
+            </span>
+          ) : null}
         </div>
         <ChatWindowOptions
           conversationId={conversationId}
@@ -202,9 +201,6 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
             onEdit={(message) => composerRef.current?.edit(message)}
             onReply={(message) => composerRef.current?.reply(message)}
           />
-          {peer ? (
-            <PeerStatusHint userId={peer.user_id} name={title} className="mx-1.5 mt-1" />
-          ) : null}
           <ChatComposer
             ref={composerRef}
             conversationId={conversationId}

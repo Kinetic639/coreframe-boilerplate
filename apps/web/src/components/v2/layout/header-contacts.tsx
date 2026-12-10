@@ -215,11 +215,11 @@ function ContactRow({
 
   return (
     <li className="flex items-center gap-2.5 px-3 py-2" data-kind={row.kind}>
-      <span title={status ? statusText.line(status) : undefined} className="flex shrink-0">
+      <span className="flex shrink-0">
         <ChatAvatar
           initials={memberInitials(row)}
           src={row.avatar_url}
-          status={status?.availability}
+          status={status ?? undefined}
           size={28}
           ringClassName="ring-background"
         />

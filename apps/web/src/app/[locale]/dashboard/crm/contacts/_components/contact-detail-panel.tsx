@@ -83,6 +83,8 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
               presence && member.user_id ? (
                 <StatusMark
                   availability={status.availability}
+                  until={status.until}
+                  tooltip
                   size={10}
                   className="absolute -right-0.5 -bottom-0.5 ring-2 ring-background"
                 />
@@ -160,13 +162,8 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
           <div className="grid min-w-0 content-start gap-4">
             <Panel title={tu("contact.profile")}>
               <Rows>
-                {presence && member.user_id ? (
-                  <Row label={tu("contact.availability")}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <StatusMark availability={status.availability} />
-                      {statusText.line(status)}
-                    </span>
-                  </Row>
+                {presence && member.user_id && statusText.own(status) ? (
+                  <Row label={tu("contact.status")}>{statusText.own(status)}</Row>
                 ) : null}
               </Rows>
               <p

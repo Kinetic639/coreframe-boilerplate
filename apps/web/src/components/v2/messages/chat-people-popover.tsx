@@ -141,7 +141,7 @@ export function ChatPeoplePopover({
                   <ChatAvatar
                     initials={memberInitials(person)}
                     src={person.avatar_url}
-                    status={showStatus ? status.availability : undefined}
+                    status={showStatus ? status : undefined}
                     size={22}
                     ringClassName="ring-popover"
                   />
@@ -151,19 +151,9 @@ export function ChatPeoplePopover({
                         ? `${memberName(person)} (${t("window.you")})`
                         : memberName(person)}
                     </span>
-                    {showStatus ? (
-                      <span
-                        className={cn(
-                          "block text-[10px]",
-                          "truncate",
-                          status.availability === "available"
-                            ? "text-emerald-700 dark:text-emerald-500"
-                            : status.availability === "dnd"
-                              ? "text-red-700 dark:text-red-400"
-                              : "text-muted-foreground"
-                        )}
-                      >
-                        {statusText.line(status)}
+                    {showStatus && statusText.own(status) ? (
+                      <span className="block truncate text-[10px] text-muted-foreground">
+                        {statusText.own(status)}
                       </span>
                     ) : null}
                   </span>

@@ -134,6 +134,7 @@ export function MessagesBar() {
                         src={conversationAvatarUrl(conversation, meId)}
                         group={conversation.kind === "group"}
                         status={peerStatus(conversation)}
+                        statusTooltip={false}
                       />
                       {conversation.unread_count > 0 && !conversation.muted ? (
                         <ChatCountBadge

@@ -48,7 +48,7 @@ export function ConversationRow({
         initials={conversationInitials(conversation, meId)}
         src={conversationAvatarUrl(conversation, meId)}
         group={conversation.kind === "group"}
-        status={peer ? peerStatus.availability : undefined}
+        status={peer ? peerStatus : undefined}
         ringClassName={ringClassName}
       />
       <span className="min-w-0 flex-1">
