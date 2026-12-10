@@ -22,6 +22,12 @@ import {
   Heading2,
   Heading3,
   RemoveFormatting,
+  ListChecks,
+  Table,
+  Rows3,
+  Columns3,
+  Trash2,
+  PanelTop,
 } from "lucide-react";
 import { Toggle } from "./ui/toggle";
 import { Separator } from "./ui/separator";
@@ -50,6 +56,14 @@ export const DEFAULT_TOOLBAR_LABELS: RichTextToolbarLabels = {
   undo: "Undo",
   redo: "Redo",
   linkPrompt: "URL",
+  taskList: "Checklist",
+  insertTable: "Insert table",
+  addRowAfter: "Add row below",
+  addColumnAfter: "Add column right",
+  deleteRow: "Delete row",
+  deleteColumn: "Delete column",
+  deleteTable: "Delete table",
+  toggleHeaderRow: "Header row",
 };
 
 interface RichTextToolbarProps {
@@ -90,6 +104,9 @@ function ToolbarSeparator() {
 
 export function RichTextToolbar({ editor, mode, disabled, labels, sticky }: RichTextToolbarProps) {
   const t = { ...DEFAULT_TOOLBAR_LABELS, ...labels };
+  const rich = mode !== "simple";
+  const documentMode = mode === "document";
+  const inTable = documentMode && editor.isActive("table");
   const setLink = () => {
     const prev = editor.getAttributes("link").href as string | undefined;
     const url = window.prompt(t.linkPrompt, prev ?? "https://");
@@ -111,7 +128,7 @@ export function RichTextToolbar({ editor, mode, disabled, labels, sticky }: Rich
         disabled && "opacity-50 pointer-events-none"
       )}
     >
-      {mode === "full" && (
+      {rich && (
         <>
           <ToolbarButton
             label={t.heading1}
@@ -160,7 +177,7 @@ export function RichTextToolbar({ editor, mode, disabled, labels, sticky }: Rich
         <Underline className="h-3.5 w-3.5" />
       </ToolbarButton>
 
-      {mode === "full" && (
+      {rich && (
         <>
           <ToolbarButton
             label={t.strikethrough}
@@ -195,8 +212,17 @@ export function RichTextToolbar({ editor, mode, disabled, labels, sticky }: Rich
       >
         <ListOrdered className="h-3.5 w-3.5" />
       </ToolbarButton>
+      {documentMode && (
+        <ToolbarButton
+          label={t.taskList}
+          active={editor.isActive("taskList")}
+          onClick={() => editor.chain().focus().toggleTaskList().run()}
+        >
+          <ListChecks className="h-3.5 w-3.5" />
+        </ToolbarButton>
+      )}
 
-      {mode === "full" && (
+      {rich && (
         <>
           <ToolbarButton
             label={t.blockquote}
@@ -221,7 +247,69 @@ export function RichTextToolbar({ editor, mode, disabled, labels, sticky }: Rich
         <Link className="h-3.5 w-3.5" />
       </ToolbarButton>
 
-      {mode === "full" && (
+      {documentMode && (
+        <>
+          <ToolbarSeparator />
+          <ToolbarButton
+            label={t.insertTable}
+            active={inTable}
+            disabled={inTable}
+            onClick={() =>
+              editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+            }
+          >
+            <Table className="h-3.5 w-3.5" />
+          </ToolbarButton>
+          {inTable && (
+            <>
+              <ToolbarButton
+                label={t.addRowAfter}
+                active={false}
+                onClick={() => editor.chain().focus().addRowAfter().run()}
+              >
+                <Rows3 className="h-3.5 w-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
+                label={t.addColumnAfter}
+                active={false}
+                onClick={() => editor.chain().focus().addColumnAfter().run()}
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
+                label={t.toggleHeaderRow}
+                active={false}
+                onClick={() => editor.chain().focus().toggleHeaderRow().run()}
+              >
+                <PanelTop className="h-3.5 w-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
+                label={t.deleteRow}
+                active={false}
+                onClick={() => editor.chain().focus().deleteRow().run()}
+              >
+                <Rows3 className="h-3.5 w-3.5 text-destructive" />
+              </ToolbarButton>
+              <ToolbarButton
+                label={t.deleteColumn}
+                active={false}
+                onClick={() => editor.chain().focus().deleteColumn().run()}
+              >
+                <Columns3 className="h-3.5 w-3.5 text-destructive" />
+              </ToolbarButton>
+              <ToolbarButton
+                label={t.deleteTable}
+                active={false}
+                onClick={() => editor.chain().focus().deleteTable().run()}
+              >
+                <Trash2 className="h-3.5 w-3.5 text-destructive" />
+              </ToolbarButton>
+            </>
+          )}
+        </>
+      )}
+
+      {rich && (
         <>
           <ToolbarSeparator />
           <ToolbarButton

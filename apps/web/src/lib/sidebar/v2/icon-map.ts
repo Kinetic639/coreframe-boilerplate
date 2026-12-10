@@ -41,6 +41,7 @@ import {
   BookmarkCheck,
   Lock,
   Bug,
+  StickyNote,
 } from "lucide-react";
 import type { IconKey } from "@/lib/types/v2/sidebar";
 
@@ -91,6 +92,7 @@ export const ICON_MAP: Record<IconKey, React.ComponentType<{ className?: string 
   bookmark: BookmarkCheck,
   lock: Lock,
   bug: Bug,
+  stickyNote: StickyNote,
 };
 
 /**

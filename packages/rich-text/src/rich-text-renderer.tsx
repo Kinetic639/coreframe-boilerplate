@@ -154,6 +154,63 @@ function renderNode(node: JSONContent, index: number, renderMention: RenderMenti
       );
     }
 
+    case "taskList":
+      return (
+        <ul key={index} className="space-y-0.5">
+          {children}
+        </ul>
+      );
+
+    case "taskItem": {
+      const checked = Boolean((node.attrs as Record<string, unknown> | undefined)?.checked);
+      return (
+        <li key={index} className="flex items-start gap-2" data-checked={checked}>
+          <input
+            type="checkbox"
+            checked={checked}
+            readOnly
+            disabled
+            aria-hidden="true"
+            className="mt-[3px] h-3.5 w-3.5 shrink-0 accent-primary"
+          />
+          <div className={cn("min-w-0 flex-1", checked && "text-muted-foreground line-through")}>
+            {children}
+          </div>
+        </li>
+      );
+    }
+
+    case "table":
+      return (
+        <div key={index} className="overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
+            <tbody>{children}</tbody>
+          </table>
+        </div>
+      );
+
+    case "tableRow":
+      return <tr key={index}>{children}</tr>;
+
+    case "tableHeader":
+    case "tableCell": {
+      const attrs = (node.attrs ?? {}) as Record<string, unknown>;
+      const Cell = node.type === "tableHeader" ? "th" : "td";
+      return (
+        <Cell
+          key={index}
+          colSpan={typeof attrs.colspan === "number" && attrs.colspan > 1 ? attrs.colspan : undefined}
+          rowSpan={typeof attrs.rowspan === "number" && attrs.rowspan > 1 ? attrs.rowspan : undefined}
+          className={cn(
+            "border border-border px-2 py-1.5 text-left align-top [&>p+p]:mt-1",
+            node.type === "tableHeader" && "bg-muted font-semibold"
+          )}
+        >
+          {children}
+        </Cell>
+      );
+    }
+
     case "horizontalRule":
       return <hr key={index} className="border-border my-2" />;
 
@@ -185,7 +242,7 @@ export function RichTextRenderer({
         "text-sm",
         prose && [
           "[&>p+p]:mt-2",
-          "[&>ul]:my-2 [&>ol]:my-2",
+          "[&>ul]:my-2 [&>ol]:my-2 [&>div]:my-2",
           "[&>h1+*]:mt-1 [&>h2+*]:mt-1 [&>h3+*]:mt-1",
           "[&>blockquote]:my-2",
           "[&>pre]:my-2",

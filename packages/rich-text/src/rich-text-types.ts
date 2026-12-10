@@ -4,7 +4,11 @@ import type { MentionItem, MentionOptions } from "./mention/mention-types";
 
 export type RichTextValue = JSONContent;
 
-export type EditorMode = "simple" | "full";
+/**
+ * simple: text, lists and links; full: also headings, quotes and alignment;
+ * document: full plus tables and checklists (notes, documents).
+ */
+export type EditorMode = "simple" | "full" | "document";
 
 export interface RichTextEditorFieldProps {
   value?: RichTextValue | null;
@@ -51,6 +55,15 @@ export interface RichTextToolbarLabels {
   clearFormatting: string;
   undo: string;
   redo: string;
+  /** document mode: checklist and table controls */
+  taskList: string;
+  insertTable: string;
+  addRowAfter: string;
+  addColumnAfter: string;
+  deleteRow: string;
+  deleteColumn: string;
+  deleteTable: string;
+  toggleHeaderRow: string;
 }
 
 export interface RichTextRendererProps {

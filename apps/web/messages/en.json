@@ -291,7 +291,15 @@
         "justify": "Justify",
         "clearFormatting": "Clear formatting",
         "undo": "Undo",
-        "redo": "Redo"
+        "redo": "Redo",
+        "taskList": "Checklist",
+        "insertTable": "Insert table",
+        "addRowAfter": "Add row below",
+        "addColumnAfter": "Add column right",
+        "deleteRow": "Delete row",
+        "deleteColumn": "Delete column",
+        "deleteTable": "Delete table",
+        "toggleHeaderRow": "Header row"
       }
     },
     "people": {

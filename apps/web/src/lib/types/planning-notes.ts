@@ -36,6 +36,11 @@ export interface PlanningNote {
   isImportant: boolean;
   importantDismissible: boolean;
   showUntil: string | null;
+  /** Two columns wide on the Start screen (tables). */
+  cardWide: boolean;
+  pinnedAt: string | null;
+  pinnedBy: string | null;
+  createdAt: string;
   version: number;
   createdBy: string;
   updatedBy: string | null;
@@ -45,6 +50,8 @@ export interface PlanningNote {
   pinnedByMe: boolean;
   /** The version the caller hid on their Start, or null. */
   hiddenVersion: number | null;
+  /** The caller's own place for the note on their Start; null = not arranged. */
+  pinOrder: number | null;
 }
 
 /** A row of the notes list: the text is a short preview. */
@@ -68,6 +75,9 @@ export interface NotePermissions {
   canMarkImportant: boolean;
   canManage: boolean;
 }
+
+/** At most this many notes show on the Start screen before "Show all". */
+export const START_NOTES_VISIBLE = 8;
 
 /** A note on the Start screen: shown unless the caller hid this version. */
 export function isNoteHiddenOnStart(

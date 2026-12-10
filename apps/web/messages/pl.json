@@ -291,7 +291,15 @@
         "justify": "Wyjustuj",
         "clearFormatting": "Wyczyść formatowanie",
         "undo": "Cofnij",
-        "redo": "Ponów"
+        "redo": "Ponów",
+        "taskList": "Lista zadań do odhaczenia",
+        "insertTable": "Wstaw tabelę",
+        "addRowAfter": "Dodaj wiersz poniżej",
+        "addColumnAfter": "Dodaj kolumnę z prawej",
+        "deleteRow": "Usuń wiersz",
+        "deleteColumn": "Usuń kolumnę",
+        "deleteTable": "Usuń tabelę",
+        "toggleHeaderRow": "Wiersz nagłówka"
       }
     },
     "people": {

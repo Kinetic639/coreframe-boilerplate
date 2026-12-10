@@ -20,6 +20,10 @@
 -- takes planning.notes.important. Its author decides whether recipients may
 -- hide it (important_dismissible); show_until ends it.
 --
+-- card_wide makes the note's Start card two columns wide (tables). Each person
+-- arranges their own Start: planning_note_user_state.pin_order orders every
+-- note on it, pinned for the audience or personally (NULL = not arranged).
+--
 -- A recipient never deletes someone else's note: they hide it on their own
 -- Start (hidden_version). A hidden note comes back when its content changes.
 --
@@ -130,6 +134,7 @@ CREATE TABLE IF NOT EXISTS public.planning_notes (
   is_important          boolean NOT NULL DEFAULT false,
   important_dismissible boolean NOT NULL DEFAULT true,
   show_until            timestamptz,
+  card_wide             boolean NOT NULL DEFAULT false,
   version               integer NOT NULL DEFAULT 1,
   created_by            uuid NOT NULL DEFAULT auth.uid() REFERENCES public.users(id) ON DELETE CASCADE,
   created_at            timestamptz NOT NULL DEFAULT now(),
@@ -172,7 +177,7 @@ CREATE TABLE IF NOT EXISTS public.planning_note_user_state (
   note_id        uuid NOT NULL REFERENCES public.planning_notes(id) ON DELETE CASCADE,
   user_id        uuid NOT NULL DEFAULT auth.uid() REFERENCES public.users(id) ON DELETE CASCADE,
   pinned         boolean NOT NULL DEFAULT false,
-  pin_order      integer NOT NULL DEFAULT 0,
+  pin_order      integer,
   hidden_version integer,
   hidden_at      timestamptz,
   updated_at     timestamptz NOT NULL DEFAULT now(),
@@ -640,8 +645,8 @@ REVOKE ALL ON public.planning_note_revisions FROM anon;
 -- 5. The Start screen: notes pinned for me in the active branch
 -- ---------------------------------------------------------------------------
 
--- Runs as the caller, so RLS decides what is visible. Order: important,
--- then pinned for the audience (newest pin first), then personal pins.
+-- Runs as the caller, so RLS decides what is visible. Order: important first,
+-- then the caller's own arrangement (pin_order), then the newest pin.
 CREATE OR REPLACE FUNCTION public.planning_start_notes(p_org_id uuid, p_branch_id uuid)
 RETURNS TABLE (
   id                    uuid,
@@ -654,6 +659,7 @@ RETURNS TABLE (
   is_important          boolean,
   important_dismissible boolean,
   show_until            timestamptz,
+  card_wide             boolean,
   version               integer,
   created_by            uuid,
   updated_by            uuid,
@@ -671,8 +677,8 @@ AS $$
   SELECT
     n.id, n.branch_id, n.title, n.content, n.scope, n.branch_can_edit,
     n.pinned_for_audience, n.is_important, n.important_dismissible, n.show_until,
-    n.version, n.created_by, n.updated_by, n.content_updated_at,
-    coalesce(s.pinned, false), coalesce(s.pin_order, 0), s.hidden_version,
+    n.card_wide, n.version, n.created_by, n.updated_by, n.content_updated_at,
+    coalesce(s.pinned, false), s.pin_order, s.hidden_version,
     public.planning_note_access(n.id)
   FROM public.planning_notes n
   LEFT JOIN public.planning_note_user_state s
@@ -689,9 +695,8 @@ AS $$
     )
   ORDER BY
     (n.is_important AND n.pinned_for_audience AND (n.show_until IS NULL OR n.show_until > now())) DESC,
-    (n.pinned_for_audience AND (n.show_until IS NULL OR n.show_until > now())) DESC,
+    s.pin_order ASC NULLS LAST,
     CASE WHEN n.pinned_for_audience THEN n.pinned_at END DESC NULLS LAST,
-    coalesce(s.pin_order, 0),
     n.content_updated_at DESC
   LIMIT 30;
 $$;

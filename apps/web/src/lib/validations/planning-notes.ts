@@ -31,6 +31,7 @@ export const updateNoteSettingsSchema = z
     isImportant: z.boolean().optional(),
     importantDismissible: z.boolean().optional(),
     showUntil: z.string().datetime({ offset: true }).nullable().optional(),
+    cardWide: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 1, { message: "Nothing to change" });
 
@@ -52,6 +53,11 @@ export const setMyNoteStateSchema = z.object({
   hidden: z.boolean().optional(),
 });
 
+/** The caller's order of the notes on their Start screen, first to last. */
+export const arrangeStartNotesSchema = z.object({
+  ids: z.array(noteId).min(1).max(30),
+});
+
 export const listNotesSchema = z
   .object({
     search: z.string().trim().max(120).optional(),
@@ -65,4 +71,5 @@ export type UpdateNoteSettingsInput = z.infer<typeof updateNoteSettingsSchema>;
 export type NoteIdInput = z.infer<typeof noteIdSchema>;
 export type SetNoteSharesInput = z.input<typeof setNoteSharesSchema>;
 export type SetMyNoteStateInput = z.infer<typeof setMyNoteStateSchema>;
+export type ArrangeStartNotesInput = z.infer<typeof arrangeStartNotesSchema>;
 export type ListNotesInput = z.input<typeof listNotesSchema>;

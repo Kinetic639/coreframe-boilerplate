@@ -23,7 +23,8 @@ import type {
 
 const NOTE_FIELDS =
   "id, branch_id, title, scope, branch_can_edit, pinned_for_audience, is_important, " +
-  "important_dismissible, show_until, version, created_by, updated_by, content_updated_at";
+  "important_dismissible, show_until, card_wide, pinned_at, pinned_by, version, created_by, " +
+  "created_at, updated_by, content_updated_at";
 const LIST_LIMIT = 300;
 const PREVIEW_LENGTH = 160;
 
@@ -80,6 +81,10 @@ function mapBase(row: Row, access: NoteAccess, state: Row | undefined) {
     isImportant: row.is_important === true,
     importantDismissible: row.important_dismissible !== false,
     showUntil: typeof row.show_until === "string" ? row.show_until : null,
+    cardWide: row.card_wide === true,
+    pinnedAt: typeof row.pinned_at === "string" ? row.pinned_at : null,
+    pinnedBy: typeof row.pinned_by === "string" ? row.pinned_by : null,
+    createdAt: String(row.created_at ?? row.content_updated_at ?? ""),
     version: Number(row.version ?? 1),
     createdBy: String(row.created_by),
     updatedBy: typeof row.updated_by === "string" ? row.updated_by : null,
@@ -87,6 +92,7 @@ function mapBase(row: Row, access: NoteAccess, state: Row | undefined) {
     access,
     pinnedByMe: state?.pinned === true,
     hiddenVersion: typeof state?.hidden_version === "number" ? state.hidden_version : null,
+    pinOrder: typeof state?.pin_order === "number" ? state.pin_order : null,
   };
 }
 
@@ -237,6 +243,7 @@ export const PlanningNotesService = {
           return mapNote(row, access, {
             pinned: row.pinned_by_me,
             hidden_version: row.hidden_version,
+            pin_order: row.pin_order,
           });
         }),
       };
@@ -321,6 +328,7 @@ export const PlanningNotesService = {
       if (input.importantDismissible !== undefined)
         patch.important_dismissible = input.importantDismissible;
       if (input.showUntil !== undefined) patch.show_until = input.showUntil;
+      if (input.cardWide !== undefined) patch.card_wide = input.cardWide;
       // A private note is never pinned for others nor edited by the branch.
       if (input.scope === "private") {
         patch.pinned_for_audience = false;
@@ -431,6 +439,36 @@ export const PlanningNotesService = {
       const { error } = await supabase
         .from("planning_note_user_state")
         .upsert(row, { onConflict: "note_id,user_id" });
+      if (error) return { success: false, error: noteError(error.message) };
+      return { success: true, data: null };
+    } catch (e) {
+      return failure(e);
+    }
+  },
+
+  /** The caller's own order of the notes on their Start (each person arranges their own). */
+  async arrangeStart(
+    supabase: SupabaseClient,
+    userId: string,
+    ids: string[]
+  ): Promise<ServiceResult<null>> {
+    try {
+      const { data: existing, error: readError } = await supabase
+        .from("planning_note_user_state")
+        .select("note_id, pinned, hidden_version")
+        .in("note_id", ids);
+      if (readError) return { success: false, error: noteError(readError.message) };
+      const states = new Map(((existing ?? []) as Row[]).map((r) => [String(r.note_id), r]));
+      const { error } = await supabase.from("planning_note_user_state").upsert(
+        ids.map((id, index) => ({
+          note_id: id,
+          user_id: userId,
+          pin_order: index,
+          pinned: states.get(id)?.pinned === true,
+          hidden_version: states.get(id)?.hidden_version ?? null,
+        })),
+        { onConflict: "note_id,user_id" }
+      );
       if (error) return { success: false, error: noteError(error.message) };
       return { success: true, data: null };
     } catch (e) {

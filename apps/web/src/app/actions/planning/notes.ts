@@ -2,18 +2,12 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
-import { checkPermission } from "@/lib/utils/permissions";
 import { getAuthUser } from "@/server/auth/get-auth-user";
 import { withServerSpan } from "@/server/observability/tracing";
-import { PlanningNotesService, type NoteViewer } from "@/server/services/planning-notes.service";
+import { PlanningNotesService } from "@/server/services/planning-notes.service";
+import { noteViewer } from "@/server/planning/notes-viewer";
 import {
-  PLANNING_NOTES_CREATE,
-  PLANNING_NOTES_IMPORTANT,
-  PLANNING_NOTES_MANAGE,
-  PLANNING_NOTES_PUBLISH,
-  PLANNING_NOTES_READ,
-} from "@/lib/constants/permissions";
-import {
+  arrangeStartNotesSchema,
   createNoteSchema,
   listNotesSchema,
   noteIdSchema,
@@ -21,6 +15,7 @@ import {
   setMyNoteStateSchema,
   setNoteSharesSchema,
   updateNoteSettingsSchema,
+  type ArrangeStartNotesInput,
   type CreateNoteInput,
   type ListNotesInput,
   type NoteIdInput,
@@ -41,26 +36,17 @@ type ActionResult<T> = { success: true; data: T } | { success: false; error: str
 /** The caller in the active organization and branch, with their note rights. */
 async function getNotesContext() {
   const context = await loadDashboardContextV2();
-  const orgId = context?.app.activeOrgId;
-  const branchId = context?.app.activeBranchId;
-  if (!context || !orgId || !branchId) return null;
+  if (!context) return null;
   const {
     data: { user },
   } = await getAuthUser();
-  if (!user) return null;
-  const snapshot = context.user.permissionSnapshot;
-  if (!checkPermission(snapshot, PLANNING_NOTES_READ)) return null;
-  const viewer: NoteViewer = {
-    userId: user.id,
-    orgId,
-    branchId,
-    permissions: {
-      canCreate: checkPermission(snapshot, PLANNING_NOTES_CREATE),
-      canPublish: checkPermission(snapshot, PLANNING_NOTES_PUBLISH),
-      canMarkImportant: checkPermission(snapshot, PLANNING_NOTES_IMPORTANT),
-      canManage: checkPermission(snapshot, PLANNING_NOTES_MANAGE),
-    },
-  };
+  const viewer = noteViewer({
+    snapshot: context.user.permissionSnapshot,
+    userId: user?.id,
+    orgId: context.app.activeOrgId,
+    branchId: context.app.activeBranchId,
+  });
+  if (!viewer) return null;
   return { supabase: await createClient(), viewer };
 }
 
@@ -187,5 +173,22 @@ export async function listNoteRevisionsAction(
     const parsed = noteIdSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
     return PlanningNotesService.revisions(ctx.supabase, parsed.data.id);
+  });
+}
+
+/** The notes on the caller's Start screen in the active branch. */
+export async function listStartNotesAction(): Promise<ActionResult<PlanningNote[]>> {
+  return run("start", async (ctx) =>
+    PlanningNotesService.startNotes(ctx.supabase, ctx.viewer.orgId, ctx.viewer.branchId)
+  );
+}
+
+export async function arrangeStartNotesAction(
+  input: ArrangeStartNotesInput
+): Promise<ActionResult<null>> {
+  return run("arrange", async (ctx) => {
+    const parsed = arrangeStartNotesSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
+    return PlanningNotesService.arrangeStart(ctx.supabase, ctx.viewer.userId, parsed.data.ids);
   });
 }
