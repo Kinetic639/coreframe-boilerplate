@@ -35,6 +35,7 @@ import { useChat } from "./chat-provider";
 import { ChatInvitations } from "./chat-invitations";
 import { ConversationRow } from "./conversation-row";
 import { NewConversationPopover } from "./new-conversation-popover";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 export const MESSAGES_BAR_COLLAPSED_WIDTH = 52;
 export const MESSAGES_BAR_EXPANDED_WIDTH = 300;
@@ -56,7 +57,8 @@ function orderForRail(list: ChatConversationSummary[]) {
  */
 export function MessagesBar() {
   const t = useTranslations("chat");
-  const { orgId, meId, onlineIds } = useChat();
+  const { orgId, meId } = useChat();
+  const presence = useOptionalPresence();
   const expanded = useChatWindowsStore((s) => s.expanded);
   const setExpanded = useChatWindowsStore((s) => s.setExpanded);
   const openWindow = useChatWindowsStore((s) => s.openWindow);
@@ -72,9 +74,9 @@ export function MessagesBar() {
   const unread = unreadConversations(list) + invitations;
   const openIds = useMemo(() => new Set(windows.map((w) => w.conversationId)), [windows]);
 
-  const isOnline = (conversation: ChatConversationSummary) => {
+  const peerStatus = (conversation: ChatConversationSummary) => {
     const peer = directPeer(conversation, meId);
-    return !!peer && onlineIds.has(peer.user_id);
+    return peer ? (presence?.statusOf(peer.user_id).availability ?? "offline") : undefined;
   };
 
   return (
@@ -131,7 +133,7 @@ export function MessagesBar() {
                         initials={conversationInitials(conversation, meId)}
                         src={conversationAvatarUrl(conversation, meId)}
                         group={conversation.kind === "group"}
-                        online={isOnline(conversation)}
+                        status={peerStatus(conversation)}
                       />
                       {conversation.unread_count > 0 && !conversation.muted ? (
                         <ChatCountBadge

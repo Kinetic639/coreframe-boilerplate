@@ -13,6 +13,7 @@ import type { ChatConversationSummary } from "@/lib/messages/types";
 import { ChatAvatar, ChatCountBadge } from "./chat-avatar";
 import { useChat } from "./chat-provider";
 import { lastMessagePreview } from "./chat-text";
+import { usePersonStatus } from "@/components/v2/presence/presence-provider";
 
 /** One conversation in a list (bar, Messages page): avatar, name, time, preview, unread */
 export function ConversationRow({
@@ -28,8 +29,9 @@ export function ConversationRow({
 }) {
   const t = useTranslations("chat");
   const locale = useLocale();
-  const { meId, onlineIds } = useChat();
+  const { meId } = useChat();
   const peer = directPeer(conversation, meId);
+  const peerStatus = usePersonStatus(peer?.user_id);
   const hasUnread = conversation.unread_count > 0 && !conversation.muted;
 
   return (
@@ -46,7 +48,7 @@ export function ConversationRow({
         initials={conversationInitials(conversation, meId)}
         src={conversationAvatarUrl(conversation, meId)}
         group={conversation.kind === "group"}
-        online={!!peer && onlineIds.has(peer.user_id)}
+        status={peer ? peerStatus.availability : undefined}
         ringClassName={ringClassName}
       />
       <span className="min-w-0 flex-1">
@@ -59,6 +61,11 @@ export function ConversationRow({
             title={conversationTitle(conversation, meId)}
           >
             {conversationTitle(conversation, meId)}
+            {peer && peerStatus.emoji ? (
+              <span className="ml-1 font-normal" title={peerStatus.text ?? undefined}>
+                {peerStatus.emoji}
+              </span>
+            ) : null}
           </span>
           <span className="shrink-0 text-[10px] text-muted-foreground">
             {formatChatListTime(conversation.activity_at, locale)}

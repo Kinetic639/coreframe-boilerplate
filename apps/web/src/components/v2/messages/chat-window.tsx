@@ -21,6 +21,9 @@ import {
 import { useChatWindowsStore, type ChatWindowState } from "@/lib/stores/v2/chat-windows-store";
 import { ChatAvatar } from "./chat-avatar";
 import { ChatComposer, type ChatComposerHandle } from "./chat-composer";
+import { usePersonStatus } from "@/components/v2/presence/presence-provider";
+import { PeerStatusHint } from "@/components/v2/presence/peer-status-hint";
+import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatPeoplePopover } from "./chat-people-popover";
 import { useChat } from "./chat-provider";
 import { ChatThread } from "./chat-thread";
@@ -66,7 +69,8 @@ export function useReadWhileVisible(conversationId: string, visible: boolean) {
 /** One Messenger-style window: header, thread, message box; collapses to its header */
 export function ChatWindow({ state }: { state: ChatWindowState }) {
   const t = useTranslations("chat");
-  const { orgId, meId, meName, onlineIds, supabase } = useChat();
+  const { orgId, meId, meName, supabase } = useChat();
+  const statusText = useStatusText();
   const toggleCollapsed = useChatWindowsStore((s) => s.toggleCollapsed);
   const closeWindow = useChatWindowsStore((s) => s.closeWindow);
   const { conversationId, collapsed } = state;
@@ -84,7 +88,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
 
   const title = source ? conversationTitle(source, meId) : "";
   const peer = source ? directPeer(source, meId) : null;
-  const online = !!peer && onlineIds.has(peer.user_id);
+  const peerStatus = usePersonStatus(peer?.user_id);
   const isGroup = source?.kind === "group";
   // Full list once the conversation is loaded; the list row carries the first 6
   const activeMembers = detail.data
@@ -93,9 +97,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
   const memberCount = detail.data ? activeMembers.length : (summary?.member_count ?? 0);
   const status = isGroup
     ? t("window.members", { count: memberCount })
-    : online
-      ? t("window.online")
-      : t("window.offline");
+    : statusText.line(peerStatus);
   const unread = !!summary && summary.unread_count > 0 && !summary.muted;
 
   return (
@@ -123,7 +125,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
           initials={source ? conversationInitials(source, meId) : "…"}
           src={source ? conversationAvatarUrl(source, meId) : null}
           group={isGroup}
-          online={online}
+          status={peer ? peerStatus.availability : undefined}
           size={22}
           ringClassName="ring-background"
         />
@@ -199,6 +201,9 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
             onRetry={(message) => composerRef.current?.retry(message)}
             onEdit={(message) => composerRef.current?.edit(message)}
           />
+          {peer ? (
+            <PeerStatusHint userId={peer.user_id} name={title} className="mx-1.5 mt-1" />
+          ) : null}
           <ChatComposer
             ref={composerRef}
             conversationId={conversationId}

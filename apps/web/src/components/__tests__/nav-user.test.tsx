@@ -35,6 +35,7 @@ vi.mock("@/components/ui/sidebar", () => ({
 }));
 
 vi.mock("next-intl", () => ({
+  useLocale: () => "pl",
   useTranslations: () => (key: string) =>
     ({
       home: "Home",

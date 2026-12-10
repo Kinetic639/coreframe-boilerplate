@@ -8,6 +8,9 @@ import { memberInitials, memberName } from "@/lib/messages/display";
 import type { ChatMemberProfile } from "@/lib/messages/types";
 import { ChatAvatar } from "./chat-avatar";
 import { useChat } from "./chat-provider";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
+import { useStatusText } from "@/components/v2/presence/use-status-text";
+import { availabilityRank, OFFLINE_STATUS } from "@/lib/presence/status";
 
 const OPEN_DELAY_MS = 150;
 const CLOSE_DELAY_MS = 150;
@@ -40,7 +43,10 @@ export function ChatPeoplePopover({
   align?: "start" | "center" | "end";
 }) {
   const t = useTranslations("chat");
-  const { meId, onlineIds } = useChat();
+  const { meId } = useChat();
+  const presence = useOptionalPresence();
+  const statusText = useStatusText();
+  const statusOf = (userId: string) => presence?.statusOf(userId) ?? OFFLINE_STATUS;
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPointer = useRef<string | null>(null);
@@ -55,13 +61,15 @@ export function ChatPeoplePopover({
   };
   useEffect(() => clear, []);
 
-  // Online people first, then by name; the reader ("Ty") last
+  // Most reachable first, then by name; the reader ("Ty") last
   const sorted = [...people].sort((a, b) => {
     if (a.user_id === meId) return 1;
     if (b.user_id === meId) return -1;
     if (showStatus) {
-      const online = Number(onlineIds.has(b.user_id)) - Number(onlineIds.has(a.user_id));
-      if (online !== 0) return online;
+      const rank =
+        availabilityRank(statusOf(a.user_id).availability) -
+        availabilityRank(statusOf(b.user_id).availability);
+      if (rank !== 0) return rank;
     }
     return memberName(a).localeCompare(memberName(b));
   });
@@ -127,13 +135,13 @@ export function ChatPeoplePopover({
         ) : (
           <ul className="flex max-h-64 flex-col gap-1.5 overflow-y-auto px-3 py-2">
             {sorted.map((person) => {
-              const online = onlineIds.has(person.user_id);
+              const status = statusOf(person.user_id);
               return (
                 <li key={person.user_id} className="flex items-center gap-2">
                   <ChatAvatar
                     initials={memberInitials(person)}
                     src={person.avatar_url}
-                    online={showStatus && online}
+                    status={showStatus ? status.availability : undefined}
                     size={22}
                     ringClassName="ring-popover"
                   />
@@ -147,12 +155,15 @@ export function ChatPeoplePopover({
                       <span
                         className={cn(
                           "block text-[10px]",
-                          online
+                          "truncate",
+                          status.availability === "available"
                             ? "text-emerald-700 dark:text-emerald-500"
-                            : "text-muted-foreground"
+                            : status.availability === "dnd"
+                              ? "text-red-700 dark:text-red-400"
+                              : "text-muted-foreground"
                         )}
                       >
-                        {online ? t("window.online") : t("window.offline")}
+                        {statusText.line(status)}
                       </span>
                     ) : null}
                   </span>

@@ -18,6 +18,9 @@ import {
 } from "@/lib/messages/display";
 import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { ChatComposer, type ChatComposerHandle } from "@/components/v2/messages/chat-composer";
+import { usePersonStatus } from "@/components/v2/presence/presence-provider";
+import { PeerStatusHint } from "@/components/v2/presence/peer-status-hint";
+import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatInvitations } from "@/components/v2/messages/chat-invitations";
 import { ChatPeoplePopover } from "@/components/v2/messages/chat-people-popover";
 import { useGroupAvatarEditor } from "@/components/v2/messages/group-avatar-editor";
@@ -194,6 +197,7 @@ function ConversationPane({
 }) {
   const t = useTranslations("chat");
   const chat = useOptionalChat()!;
+  const statusText = useStatusText();
   const detail = useConversation(conversationId);
   const summary = useConversations(chat.orgId).data?.find((c) => c.id === conversationId);
   const source = detail.data ?? summary;
@@ -206,7 +210,7 @@ function ConversationPane({
   useReadWhileVisible(conversationId, true);
 
   const peer = source ? directPeer(source, chat.meId) : null;
-  const online = !!peer && chat.onlineIds.has(peer.user_id);
+  const peerStatus = usePersonStatus(peer?.user_id);
   const isGroup = source?.kind === "group";
   const activeMembers = detail.data
     ? detail.data.members.filter((m) => !m.left_at)
@@ -214,9 +218,7 @@ function ConversationPane({
   const memberCount = detail.data ? activeMembers.length : (summary?.member_count ?? 0);
   const status = isGroup
     ? t("window.members", { count: memberCount })
-    : online
-      ? t("window.online")
-      : t("window.offline");
+    : statusText.line(peerStatus);
   // The owner or creator changes the group photo from the header avatar too
   // (the details panel is not shown on small screens)
   const canManage = !!detail.data && canManageGroup(detail.data, chat.meId);
@@ -226,7 +228,7 @@ function ConversationPane({
       initials={source ? conversationInitials(source, chat.meId) : "…"}
       src={source ? conversationAvatarUrl(source, chat.meId) : null}
       group={isGroup}
-      online={online}
+      status={peer ? peerStatus.availability : undefined}
       size={26}
       ringClassName="ring-background"
     />
@@ -302,6 +304,13 @@ function ConversationPane({
           onEdit={(message) => composerRef.current?.edit(message)}
           density="comfortable"
         />
+        {peer && source ? (
+          <PeerStatusHint
+            userId={peer.user_id}
+            name={conversationTitle(source, chat.meId)}
+            className="mx-3 mt-2"
+          />
+        ) : null}
         <ChatComposer
           ref={composerRef}
           conversationId={conversationId}

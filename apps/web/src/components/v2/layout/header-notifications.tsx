@@ -32,6 +32,7 @@ import { useUserStoreV2 } from "@/lib/stores/v2/user-store";
 import { NotificationList } from "@/components/v2/notifications/notification-list";
 import { describeNotification } from "@/components/v2/notifications/notification-text";
 import { PushPrompt } from "@/components/pwa/push-prompt";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 const FILTERS = NOTIFICATION_FILTERS;
 
@@ -39,7 +40,8 @@ const FILTERS = NOTIFICATION_FILTERS;
  * Bell in the header with the notifications drawer.
  *
  * The count and the list are live (private Realtime channel fed by database
- * triggers). A new notification shows a toast unless the drawer is open.
+ * triggers). A new notification shows a toast unless the drawer is open
+ * or "Nie przeszkadzać" is on.
  * Chat messages are a separate module and never appear here.
  */
 export function HeaderNotifications() {
@@ -51,12 +53,16 @@ export function HeaderNotifications() {
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const openRef = useRef(open);
   openRef.current = open;
+  // "Nie przeszkadzać": no toast, the bell count still grows
+  const quiet = useOptionalPresence()?.quiet ?? false;
+  const quietRef = useRef(quiet);
+  quietRef.current = quiet;
   const unread = useUnreadNotificationsCount(orgId).data ?? 0;
   const { setRead, markAllRead } = useNotificationReadActions(orgId);
 
   const onNew = useCallback(
     (notification: AppNotification) => {
-      if (openRef.current) return;
+      if (openRef.current || quietRef.current) return;
       const { actor, text, icon: Icon } = describeNotification(notification, t);
       const route = notificationRoute(notification);
       const title =
