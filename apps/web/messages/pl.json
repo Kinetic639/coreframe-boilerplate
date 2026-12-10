@@ -6118,10 +6118,6 @@
         "title": "Notatki",
         "noteBadge": "Notatka",
         "create": "Nowa notatka",
-        "createTitle": "Nowa notatka",
-        "createHint": "Notatka trafi do aktywnego oddziału. Treść, tabelę i udostępnienie ustawisz zaraz po utworzeniu.",
-        "createSubmit": "Utwórz notatkę",
-        "titlePlaceholder": "Np. Materiały do zleceń",
         "search": "Szukaj w tytułach i treści…",
         "emptyAll": "Nie ma jeszcze notatek. Utwórz pierwszą, np. listę materiałów do zleceń.",
         "emptyFiltered": "Brak notatek dla tych filtrów",
@@ -6302,7 +6298,8 @@
           "hideHint": "Zniknie tylko u Ciebie.",
           "cannotHide": "Tej notatki nie można ukryć",
           "updated": "Zaktualizowano"
-        }
+        },
+        "untitled": "Nowa notatka"
       }
     },
     "crm": {

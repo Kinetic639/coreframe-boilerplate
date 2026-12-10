@@ -6038,10 +6038,6 @@
         "title": "Notes",
         "noteBadge": "Note",
         "create": "New note",
-        "createTitle": "New note",
-        "createHint": "The note goes to the active branch. Set its text, table and sharing right after you create it.",
-        "createSubmit": "Create note",
-        "titlePlaceholder": "E.g. Materials for orders",
         "search": "Search titles and text…",
         "emptyAll": "No notes yet. Create the first one, e.g. a list of materials for orders.",
         "emptyFiltered": "No notes match these filters",
@@ -6222,7 +6218,8 @@
           "hideHint": "Only you stop seeing it.",
           "cannotHide": "This note cannot be hidden",
           "updated": "Updated"
-        }
+        },
+        "untitled": "New note"
       }
     },
     "crm": {
