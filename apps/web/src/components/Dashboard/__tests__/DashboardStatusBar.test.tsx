@@ -13,6 +13,12 @@ vi.mock("@/components/activity/DashboardStatusBarActivity", () => ({
   ),
 }));
 
+vi.mock("@/app/[locale]/dashboard/_components/sidebar-branch-switcher", () => ({
+  StatusBarBranchSwitcher: ({ activeBranchId }: { activeBranchId: string | null }) => (
+    <div data-testid="branch-switcher">{activeBranchId ?? "none"}</div>
+  ),
+}));
+
 import { DashboardStatusBar } from "../DashboardStatusBar";
 
 describe("DashboardStatusBar", () => {
@@ -21,5 +27,14 @@ describe("DashboardStatusBar", () => {
 
     expect(screen.getByTestId("breadcrumbs")).toHaveTextContent("Dashboard");
     expect(screen.getByTestId("activity")).toHaveTextContent("no-event");
+  });
+
+  it("shows the active branch switcher in the middle of the bar", () => {
+    const { container } = render(
+      <DashboardStatusBar initialLatestEvent={null} branches={[]} activeBranchId="b1" />
+    );
+    const middle = container.firstElementChild?.children[1];
+    expect(middle).toContainElement(screen.getByTestId("branch-switcher"));
+    expect(screen.getByTestId("branch-switcher")).toHaveTextContent("b1");
   });
 });

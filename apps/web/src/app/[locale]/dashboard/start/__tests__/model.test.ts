@@ -87,6 +87,14 @@ describe("home data semantics", () => {
     expect(activityForBranch(events, "a").map((e) => e.id)).toEqual(["1", "2", "3", "4", "5"]);
     expect(activityForBranch(events, null).map((e) => e.id)).toEqual(["1"]);
   });
+  it("leaves routine sign-ins out of the activity preview", () => {
+    const events = [
+      { id: "login", branch_id: null, action_key: "auth.login" },
+      { id: "failed", branch_id: null, action_key: "auth.login.failed" },
+      { id: "task", branch_id: "a", action_key: "planning.task.created" },
+    ] as ProjectedEvent[];
+    expect(activityForBranch(events, "a").map((e) => e.id)).toEqual(["failed", "task"]);
+  });
   it("returns a real empty result without manufacturing metrics", async () => {
     expect(await readWidget(async () => ({ success: true, data: [] }))).toEqual({
       state: "ready",

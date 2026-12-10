@@ -15,6 +15,10 @@ vi.mock("@/components/activity/DashboardStatusBarActivity", () => ({
   ),
 }));
 
+vi.mock("@/app/[locale]/dashboard/_components/sidebar-branch-switcher", () => ({
+  StatusBarBranchSwitcher: () => null,
+}));
+
 import { DashboardStatusBar } from "../DashboardStatusBar";
 
 describe("DashboardStatusBar", () => {

@@ -3,7 +3,7 @@ import { TicketPriorityBadge } from "@/components/help-desk/ticket-priority-badg
 import { loadAttention } from "../_lib/data";
 import { formatActivityDate, ticketListQuery } from "../_lib/model";
 import type { HomeCopy } from "../_lib/copy";
-import { WidgetFrame, WidgetEmpty, WidgetUnavailable } from "./home-sections";
+import { WidgetFrame, WidgetCompactEmpty, WidgetUnavailable } from "./home-sections";
 
 export async function AttentionWidget({
   orgId,
@@ -19,6 +19,28 @@ export async function AttentionWidget({
   resultPromise?: ReturnType<typeof loadAttention>;
 }) {
   const result = await (resultPromise ?? loadAttention(orgId, branchId));
+  const queueHref = {
+    pathname: "/dashboard/help-desk/tickets",
+    query: ticketListQuery(branchId),
+  } as const;
+  if (result.state === "ready" && result.data.rows.length === 0) {
+    return (
+      <section aria-labelledby="home-attention" data-attention-compact>
+        <h2 id="home-attention" className="sr-only">
+          {copy.attention}
+        </h2>
+        <WidgetCompactEmpty title={copy.attentionEmpty}>
+          <Link
+            href={queueHref}
+            prefetch={false}
+            className="shrink-0 rounded-sm text-xs font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {copy.queue}
+          </Link>
+        </WidgetCompactEmpty>
+      </section>
+    );
+  }
   return (
     <WidgetFrame
       id="home-attention"
@@ -29,8 +51,6 @@ export async function AttentionWidget({
     >
       {result.state === "unavailable" ? (
         <WidgetUnavailable copy={copy} />
-      ) : result.data.rows.length === 0 ? (
-        <WidgetEmpty title={copy.attentionEmpty} description={copy.attentionEmptyDescription} />
       ) : (
         <div className="border-y">
           <div className="hidden grid-cols-[5rem_4.5rem_5.5rem_minmax(6rem,1fr)_5.5rem_5.25rem] gap-2 border-b bg-muted/30 px-2 py-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground xl:grid">
@@ -141,7 +161,7 @@ export async function AttentionWidget({
           </span>
         ) : null}
         <Link
-          href={{ pathname: "/dashboard/help-desk/tickets", query: ticketListQuery(branchId) }}
+          href={queueHref}
           prefetch={false}
           className="rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

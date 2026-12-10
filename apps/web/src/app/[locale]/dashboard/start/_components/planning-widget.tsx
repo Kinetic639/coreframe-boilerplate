@@ -115,16 +115,6 @@ export async function PlanningWidget({
 
       <Card className="rounded-none border-0 shadow-none">
         <PanelHeader icon={ListTodo} title={copy.tasks} />
-        <div className="flex gap-4 border-b px-3 py-2 text-xs">
-          <span>
-            <strong className="mr-1 tabular-nums">{data.openCount}</strong>
-            {copy.openLabel}
-          </span>
-          <span>
-            <strong className="mr-1 tabular-nums">{data.inProgressCount}</strong>
-            {copy.inProgressLabel}
-          </span>
-        </div>
         <div className="divide-y px-3">
           {data.tasks.length ? (
             data.tasks.map((task) => (
