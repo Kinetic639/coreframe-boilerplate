@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
@@ -87,6 +87,8 @@ export interface NoteEditorProps {
   onClose?: () => void;
   /** Every saved change, so the host can refresh its list. */
   onChanged?: () => void;
+  /** A note just created: the title is selected and the text editor is open. */
+  isNew?: boolean;
 }
 
 /**
@@ -183,6 +185,7 @@ function NoteEditorBody({
   showClose = false,
   onClose,
   onChanged,
+  isNew = false,
 }: NoteEditorProps & { data: NoteData }) {
   const t = useTranslations("modules.planning.notes");
   const format = useFormatter();
@@ -454,6 +457,7 @@ function NoteEditorBody({
         </p>
         <TitleField
           value={note.title}
+          autoFocus={isNew}
           disabled={!canEdit}
           onSave={(title) => void saveContent({ title, content: note.content })}
         />
@@ -560,6 +564,7 @@ function NoteEditorBody({
           </h3>
         }
         mode="document"
+        startEditing={isNew}
         value={note.content}
         emptyText={t("emptyContent")}
         draftKey={`planning-note:${note.id}`}
@@ -1149,10 +1154,13 @@ function SaveIndicator({ saving, saved }: { saving: boolean; saved: boolean }) {
 function TitleField({
   value,
   disabled,
+  autoFocus = false,
   onSave,
 }: {
   value: string;
   disabled: boolean;
+  /** Focus and select the title (a note just created). */
+  autoFocus?: boolean;
   onSave: (title: string) => void;
 }) {
   const t = useTranslations("modules.planning.notes");
@@ -1174,8 +1182,16 @@ function TitleField({
     if (next !== value) onSave(next.slice(0, 160));
   };
 
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!autoFocus || disabled) return;
+    ref.current?.focus();
+    ref.current?.select();
+  }, [autoFocus, disabled]);
+
   return (
     <Textarea
+      ref={ref}
       value={draft}
       rows={1}
       maxLength={160}
