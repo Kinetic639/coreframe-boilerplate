@@ -6213,11 +6213,8 @@
           "empty": "Nothing is pinned. Pin a note to see it here.",
           "showAll": "Show all ({count})",
           "showLess": "Show less",
-          "showWhole": "Show all",
           "open": "Open note",
-          "hideHint": "Only you stop seeing it.",
-          "cannotHide": "This note cannot be hidden",
-          "updated": "Updated"
+          "hideHint": "Only you stop seeing it."
         },
         "untitled": "New note"
       }

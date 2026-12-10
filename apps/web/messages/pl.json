@@ -6293,11 +6293,8 @@
           "empty": "Nic nie jest przypięte. Przypnij notatkę, żeby widzieć ją tutaj.",
           "showAll": "Pokaż wszystkie ({count})",
           "showLess": "Zwiń",
-          "showWhole": "Pokaż całość",
           "open": "Otwórz notatkę",
-          "hideHint": "Zniknie tylko u Ciebie.",
-          "cannotHide": "Tej notatki nie można ukryć",
-          "updated": "Zaktualizowano"
+          "hideHint": "Zniknie tylko u Ciebie."
         },
         "untitled": "Nowa notatka"
       }

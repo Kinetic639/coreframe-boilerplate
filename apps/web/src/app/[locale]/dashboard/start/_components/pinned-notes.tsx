@@ -25,7 +25,6 @@ import {
   ExternalLink,
   EyeOff,
   GripVertical,
-  Lock,
   MoreHorizontal,
   Pin,
   PinOff,
@@ -46,9 +45,6 @@ import { PersonBadge, type PersonOption } from "@/components/people";
 import { arrangeStartNotesAction, setMyNoteStateAction } from "@/app/actions/planning/notes";
 import { canHideNote, isNoteHiddenOnStart, type PlanningNote } from "@/lib/types/planning-notes";
 import { cn } from "@/utils";
-
-/** A note changed in the last day shows "Updated". */
-const FRESH_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The notes pinned for the person on Start: equal cards in a grid of at most
@@ -202,9 +198,11 @@ export function PinnedNotes({
                     className={cn(
                       // Cells share 1px dividers like the other Start panels: each
                       // draws its right and bottom edge, the outer ones are clipped.
-                      // Phone: a swipe gallery; wider: two rows until "Show all".
+                      // Phone: a swipe gallery. Wider: rows of cards that share the
+                      // whole width (one note fills the row, more split it), two
+                      // rows until "Show all".
                       "-mb-px -mr-px flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]",
-                      "sm:grid sm:snap-none sm:auto-rows-[11rem] sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] sm:overflow-visible",
+                      "sm:snap-none sm:flex-wrap sm:overflow-visible",
                       !expanded && !arranging && "sm:max-h-[22rem] sm:overflow-hidden"
                     )}
                   >
@@ -272,8 +270,6 @@ function NoteCard({
     disabled: !arranging,
   });
   const author = people.find((person) => person.user_id === note.createdBy) ?? null;
-  const fresh =
-    Date.now() - new Date(note.contentUpdatedAt).getTime() < FRESH_MS && note.version > 1;
   const hideable = canHideNote(note);
   const href = {
     pathname: "/dashboard/planning/notes/[noteId]",
@@ -285,8 +281,8 @@ function NoteCard({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group relative flex h-44 w-[85%] shrink-0 snap-start flex-col border-b border-r bg-card sm:h-auto sm:w-auto",
-        note.cardWide && "sm:col-span-2",
+        "group relative flex h-44 w-[85%] shrink-0 snap-start flex-col border-b border-r bg-card sm:w-auto sm:min-w-0",
+        note.cardWide ? "sm:flex-[2_1_32rem]" : "sm:flex-[1_1_16rem]",
         isDragging && "z-10 shadow-lg ring-2 ring-primary/40"
       )}
     >
@@ -305,6 +301,13 @@ function NoteCard({
             <GripVertical className="size-3.5" />
           </button>
         ) : null}
+        {note.isImportant ? (
+          <AlertTriangle
+            role="img"
+            aria-label={t("start.important")}
+            className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+          />
+        ) : null}
         <Link
           href={href}
           tabIndex={arranging ? -1 : undefined}
@@ -316,16 +319,6 @@ function NoteCard({
         >
           {note.title}
         </Link>
-        {note.isImportant ? (
-          <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-            {note.importantDismissible ? (
-              <AlertTriangle aria-hidden="true" className="size-3" />
-            ) : (
-              <Lock aria-label={t("startSection.cannotHide")} className="size-3" />
-            )}
-            {t("start.important")}
-          </span>
-        ) : null}
         {!arranging ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -399,14 +392,6 @@ function NoteCard({
         <span className="shrink-0 whitespace-nowrap">
           {format.relativeTime(new Date(note.contentUpdatedAt))}
         </span>
-        {fresh ? (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="shrink-0 whitespace-nowrap font-medium text-foreground">
-              {t("startSection.updated")}
-            </span>
-          </>
-        ) : null}
       </footer>
     </article>
   );
