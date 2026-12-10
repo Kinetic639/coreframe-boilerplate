@@ -6782,6 +6782,7 @@
           "writeEmail": "Write an e-mail",
           "profile": "Employee profile",
           "availability": "Availability",
+          "status": "Status",
           "online": "Available now",
           "offline": "Away"
         },
@@ -13383,7 +13384,6 @@
       "offline": "Offline"
     },
     "until": "until {time}",
-    "statusLine": "{availability} · {status}",
     "menu": {
       "section": "Availability",
       "auto": "Automatic",
@@ -13442,10 +13442,6 @@
       "remote": "Working remotely",
       "vacation": "On vacation",
       "sick": "Out sick"
-    },
-    "hint": {
-      "dnd": "{name} has notifications paused {until}. The message arrives without a notification.",
-      "status": "{name}: {status}"
     },
     "at": "at {time}"
   }

@@ -19,7 +19,6 @@ import {
 import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { ChatComposer, type ChatComposerHandle } from "@/components/v2/messages/chat-composer";
 import { usePersonStatus } from "@/components/v2/presence/presence-provider";
-import { PeerStatusHint } from "@/components/v2/presence/peer-status-hint";
 import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatInvitations } from "@/components/v2/messages/chat-invitations";
 import { ChatPeoplePopover } from "@/components/v2/messages/chat-people-popover";
@@ -233,9 +232,7 @@ function ConversationPane({
     ? detail.data.members.filter((m) => !m.left_at)
     : (summary?.members ?? []);
   const memberCount = detail.data ? activeMembers.length : (summary?.member_count ?? 0);
-  const status = isGroup
-    ? t("window.members", { count: memberCount })
-    : statusText.line(peerStatus);
+  const status = isGroup ? t("window.members", { count: memberCount }) : statusText.own(peerStatus);
   // The owner or creator changes the group photo from the header avatar too
   // (the details panel is not shown on small screens)
   const canManage = !!detail.data && canManageGroup(detail.data, chat.meId);
@@ -245,7 +242,7 @@ function ConversationPane({
       initials={source ? conversationInitials(source, chat.meId) : "…"}
       src={source ? conversationAvatarUrl(source, chat.meId) : null}
       group={isGroup}
-      status={peer ? peerStatus.availability : undefined}
+      status={peer ? peerStatus : undefined}
       size={26}
       ringClassName="ring-background"
     />
@@ -285,19 +282,21 @@ function ConversationPane({
             >
               {source ? conversationTitle(source, chat.meId) : ""}
             </div>
-            <div className="flex min-w-0 text-[11px] text-muted-foreground">
-              {isGroup ? (
-                <ChatPeoplePopover
-                  people={activeMembers}
-                  title={t("window.membersList")}
-                  showStatus
-                >
+            {status ? (
+              <div className="flex min-w-0 text-[11px] text-muted-foreground">
+                {isGroup ? (
+                  <ChatPeoplePopover
+                    people={activeMembers}
+                    title={t("window.membersList")}
+                    showStatus
+                  >
+                    <span className="truncate">{status}</span>
+                  </ChatPeoplePopover>
+                ) : (
                   <span className="truncate">{status}</span>
-                </ChatPeoplePopover>
-              ) : (
-                <span className="truncate">{status}</span>
-              )}
-            </div>
+                )}
+              </div>
+            ) : null}
           </div>
           <button
             type="button"
@@ -323,13 +322,6 @@ function ConversationPane({
           jumpToId={jumpToId}
           density="comfortable"
         />
-        {peer && source ? (
-          <PeerStatusHint
-            userId={peer.user_id}
-            name={conversationTitle(source, chat.meId)}
-            className="mx-3 mt-2"
-          />
-        ) : null}
         <ChatComposer
           ref={composerRef}
           conversationId={conversationId}

@@ -46,12 +46,8 @@ describe("ChatPeoplePopover", () => {
     const list = await screen.findByTestId("chat-people-popover");
     expect(list).toHaveTextContent("window.membersList");
     const names = Array.from(list.querySelectorAll("li")).map((li) => li.textContent);
-    // Initials (avatar), name, status
-    expect(names).toEqual([
-      "ZZenonavailability.available",
-      "AAnnaavailability.offline",
-      "MMichał (window.you)availability.offline",
-    ]);
+    // Initials (avatar) and name: availability is only on the mark, not written
+    expect(names).toEqual(["ZZenon", "AAnna", "MMichał (window.you)"]);
   });
 
   it("readers: names only, and a text when nobody is listed", async () => {

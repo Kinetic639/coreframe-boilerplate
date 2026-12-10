@@ -89,7 +89,7 @@ export function NavUser({
   const me = presence?.me ?? null;
 
   const avatar = (
-    <span className="relative flex shrink-0" title={me ? statusText.line(me) : undefined}>
+    <span className="relative flex shrink-0">
       <Avatar className="h-8 w-8 rounded-lg">
         <AvatarImage src={user.avatar} alt={user.name} />
         <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
@@ -98,7 +98,8 @@ export function NavUser({
         <StatusMark
           availability={me.availability}
           size={10}
-          className="absolute -bottom-0.5 -right-0.5 ring-2 ring-muted"
+          // Inside the avatar's edge: the collapsed sidebar's button clips anything outside it
+          className="absolute bottom-0 right-0 ring-2 ring-sidebar"
         />
       ) : null}
     </span>
@@ -137,7 +138,7 @@ export function NavUser({
                     {user.name}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {me ? statusText.availability(me) : user.email}
+                    {(me && statusText.own(me)) || user.email}
                   </span>
                 </div>
               </div>

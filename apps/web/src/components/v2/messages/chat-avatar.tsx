@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { Availability } from "@/lib/presence/status";
+import type { Availability, PersonStatus } from "@/lib/presence/status";
 import { StatusMark } from "@/components/v2/presence/status-mark";
 
 /**
@@ -15,14 +15,17 @@ export function ChatAvatar({
   status,
   size = 28,
   ringClassName = "ring-sidebar",
+  statusTooltip = true,
   className,
 }: {
   initials: string;
   src?: string | null;
   group?: boolean;
-  /** Activity status of a person; none for groups */
-  status?: Availability;
+  /** Activity status of a person (named in a tooltip on the mark); none for groups */
+  status?: Availability | PersonStatus;
   size?: 20 | 22 | 26 | 28 | 32 | 48;
+  /** Name the status in a tooltip on the mark (off inside an element with its own tooltip) */
+  statusTooltip?: boolean;
   /** Colour of the gap around the status mark (match the background) */
   ringClassName?: string;
   className?: string;
@@ -50,7 +53,9 @@ export function ChatAvatar({
       )}
       {status ? (
         <StatusMark
-          availability={status}
+          availability={typeof status === "string" ? status : status.availability}
+          until={typeof status === "string" ? null : status.until}
+          tooltip={statusTooltip}
           size={size >= 48 ? 12 : size >= 32 ? 9 : 8}
           className={cn("absolute -bottom-0.5 -right-0.5 ring-2", ringClassName)}
         />

@@ -20,8 +20,9 @@ export function formatStatusTime(iso: string, locale: string, now = Date.now()):
 }
 
 /**
- * Texts of a status: `availability` ("Nie przeszkadzać do 14:00"), `own`
- * ("📅 Na spotkaniu") and `line` (both, for a header under a name).
+ * Texts of a status: `availability` ("Nie przeszkadzać do 14:00", only in the
+ * tooltip of the status mark and in one's own menu) and `own` ("📅 Na
+ * spotkaniu", the only status text shown next to a name).
  */
 export function useStatusText() {
   const t = useTranslations("presence");
@@ -52,14 +53,5 @@ export function useStatusText() {
     []
   );
 
-  const line = useCallback(
-    (status: PersonStatus) => {
-      const ownText = own(status);
-      const label = availability(status);
-      return ownText ? t("statusLine", { availability: label, status: ownText }) : label;
-    },
-    [availability, own, t]
-  );
-
-  return { availability, own, line, until, at };
+  return { availability, own, until, at };
 }

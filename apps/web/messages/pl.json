@@ -6862,6 +6862,7 @@
           "writeEmail": "Napisz e-mail",
           "profile": "Profil pracownika",
           "availability": "Dostępność",
+          "status": "Status",
           "online": "Dostępny teraz",
           "offline": "Niedostępny"
         },
@@ -13466,7 +13467,6 @@
       "offline": "Niedostępny"
     },
     "until": "do {time}",
-    "statusLine": "{availability} · {status}",
     "menu": {
       "section": "Dostępność",
       "auto": "Automatycznie",
@@ -13525,10 +13525,6 @@
       "remote": "Pracuję zdalnie",
       "vacation": "Na urlopie",
       "sick": "Na zwolnieniu"
-    },
-    "hint": {
-      "dnd": "{name} ma wyciszone powiadomienia {until}. Wiadomość dojdzie, ale bez powiadomienia.",
-      "status": "{name}: {status}"
     },
     "at": "o {time}"
   }
