@@ -285,7 +285,7 @@ export function ChatThread({
           {t("window.empty")}
         </div>
       ) : (
-        <div className={cn("flex flex-col", comfortable ? "gap-2" : "gap-1.5")}>
+        <div className={cn("flex flex-col", comfortable ? "gap-2.5" : "gap-2")}>
           {thread.hasNextPage ? (
             <button
               type="button"
@@ -497,14 +497,13 @@ export function ChatThread({
                         ) : null}
                         <div
                           className={cn(
-                            "flex min-w-0 max-w-[86%] flex-col gap-1 rounded-md transition-[background-color,box-shadow] duration-300",
+                            "flex min-w-0 max-w-[86%] flex-col gap-1 rounded-xl transition-[background-color,box-shadow] duration-300",
                             mine ? "items-end" : "items-start",
                             highlightId === message.id &&
                               "bg-primary/10 ring-2 ring-primary/50 ring-offset-2 ring-offset-background"
                           )}
                         >
-                          {message.reply_to_id &&
-                          (!message.body_plain || isEmojiOnly(message.body_plain)) ? (
+                          {message.reply_to_id ? (
                             <ThreadReplyQuote
                               message={message}
                               messages={messages}
@@ -513,7 +512,6 @@ export function ChatThread({
                               mine={mine}
                               comfortable={comfortable}
                               attachmentById={attachmentById}
-                              standalone
                               onJump={jumpTo}
                             />
                           ) : null}
@@ -542,26 +540,17 @@ export function ChatThread({
                                   : undefined
                               }
                               className={cn(
-                                "max-w-full whitespace-pre-wrap break-words rounded-md border px-2 py-1 text-left text-xs leading-[17px]",
+                                // No frame: the fill alone separates the bubble (own ones in the theme colour)
+                                "max-w-full whitespace-pre-wrap break-words rounded-xl px-2.5 py-1.5 text-left text-[12.5px] leading-[18px]",
                                 message.failed && "cursor-pointer",
-                                comfortable && "text-[13px] leading-[19px]",
-                                mine ? "border-primary/30 bg-primary/15" : "bg-muted/60",
+                                comfortable && "px-3 text-[13px] leading-[19px]",
+                                mine
+                                  ? "bg-primary/25 dark:bg-primary/[0.28]"
+                                  : "bg-foreground/[0.07] dark:bg-foreground/[0.09]",
                                 message.pending && "opacity-60",
-                                message.failed && "border-destructive/60"
+                                message.failed && "ring-1 ring-destructive/60"
                               )}
                             >
-                              {message.reply_to_id ? (
-                                <ThreadReplyQuote
-                                  message={message}
-                                  messages={messages}
-                                  members={members}
-                                  meId={meId}
-                                  mine={mine}
-                                  comfortable={comfortable}
-                                  attachmentById={attachmentById}
-                                  onJump={jumpTo}
-                                />
-                              ) : null}
                               {normalizeRichText(message.body_rich) ? (
                                 <RichTextRenderer
                                   value={normalizeRichText(message.body_rich)}
@@ -659,7 +648,6 @@ function ThreadReplyQuote({
   mine,
   comfortable,
   attachmentById,
-  standalone,
   onJump,
 }: {
   message: PendingChatMessage;
@@ -669,7 +657,6 @@ function ThreadReplyQuote({
   mine: boolean;
   comfortable: boolean;
   attachmentById: Map<string, AppAttachment>;
-  standalone?: boolean;
   onJump: (id: string) => void;
 }) {
   const t = useTranslations("chat");
@@ -697,7 +684,6 @@ function ThreadReplyQuote({
       authorName={authorName}
       mine={mine}
       comfortable={comfortable}
-      standalone={standalone}
       photo={photo}
       onJump={() => onJump(replyToId)}
     />
