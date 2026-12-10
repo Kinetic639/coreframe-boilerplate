@@ -1,15 +1,18 @@
 import { cn } from "@/lib/utils";
+import type { Availability } from "@/lib/presence/status";
+import { StatusMark } from "@/components/v2/presence/status-mark";
 
 /**
  * Square chat avatar (compact style of the Start view): initials on a muted
- * square, a group in the accent tint, a photo when there is one, and a small
- * green square when the person is online.
+ * square, a group in the accent tint, a photo when there is one, and the
+ * person's activity status in the corner (available, away, do not disturb,
+ * offline).
  */
 export function ChatAvatar({
   initials,
   src,
   group = false,
-  online = false,
+  status,
   size = 28,
   ringClassName = "ring-sidebar",
   className,
@@ -17,9 +20,10 @@ export function ChatAvatar({
   initials: string;
   src?: string | null;
   group?: boolean;
-  online?: boolean;
+  /** Activity status of a person; none for groups */
+  status?: Availability;
   size?: 20 | 22 | 26 | 28 | 32 | 48;
-  /** Colour of the gap around the online dot (match the background) */
+  /** Colour of the gap around the status mark (match the background) */
   ringClassName?: string;
   className?: string;
 }) {
@@ -44,12 +48,11 @@ export function ChatAvatar({
           {initials}
         </span>
       )}
-      {online ? (
-        <span
-          className={cn(
-            "absolute -bottom-0.5 -right-0.5 h-[7px] w-[7px] rounded-[2px] bg-emerald-600 ring-2",
-            ringClassName
-          )}
+      {status ? (
+        <StatusMark
+          availability={status}
+          size={size >= 48 ? 12 : size >= 32 ? 9 : 8}
+          className={cn("absolute -bottom-0.5 -right-0.5 ring-2", ringClassName)}
         />
       ) : null}
     </span>

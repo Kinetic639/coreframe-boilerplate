@@ -13376,5 +13376,79 @@
       "internal_order_lines": "Order line",
       "inventory_count_lines": "Count line"
     }
+  },
+  "presence": {
+    "availability": {
+      "available": "Available",
+      "away": "Be right back",
+      "dnd": "Do not disturb",
+      "offline": "Offline"
+    },
+    "until": "until {time}",
+    "statusLine": "{availability} · {status}",
+    "menu": {
+      "section": "Availability",
+      "auto": "Automatic",
+      "autoHint": "Available, Be right back after 10 min without activity",
+      "away": "Be right back",
+      "dnd": "Do not disturb",
+      "dndFor": "Pause notifications for",
+      "dndHint": "Messages and notifications still arrive, without sound, pop-ups or push.",
+      "dndCustom": "Choose date and time…",
+      "dndOff": "Turn off Do not disturb",
+      "setStatus": "Set a status…",
+      "editStatus": "Change status",
+      "clearStatus": "Clear status",
+      "clearsAt": "Clears {time}",
+      "saveFailed": "Could not change your status. Please try again."
+    },
+    "dndPreset": {
+      "30m": "30 minutes",
+      "1h": "1 hour",
+      "2h": "2 hours",
+      "workday": "Until end of the workday",
+      "tomorrow": "Until tomorrow morning"
+    },
+    "dialog": {
+      "title": "Set a status",
+      "description": "Others see it next to your name in messages and contacts.",
+      "textLabel": "Status",
+      "placeholder": "What are you doing?",
+      "emoji": "Choose an emoji",
+      "removeEmoji": "Remove emoji",
+      "presets": "Suggestions",
+      "clearAfter": "Clear status",
+      "customDate": "Date and time",
+      "alsoDnd": "Also turn on Do not disturb",
+      "alsoDndHint": "For the same time: no sound, pop-ups or push",
+      "alsoDndNeedsEnd": "Set when it clears to turn on Do not disturb",
+      "save": "Save status",
+      "cancel": "Cancel",
+      "clear": "Clear status",
+      "pastDate": "Choose a time in the future.",
+      "tooFar": "Do not disturb can last at most 31 days."
+    },
+    "clearAfter": {
+      "30m": "In 30 minutes",
+      "1h": "In 1 hour",
+      "4h": "In 4 hours",
+      "today": "Tonight",
+      "week": "End of the week",
+      "never": "Don't clear",
+      "custom": "Choose date and time…"
+    },
+    "presets": {
+      "meeting": "In a meeting",
+      "travel": "On the road / at a client",
+      "warehouse": "In the warehouse",
+      "remote": "Working remotely",
+      "vacation": "On vacation",
+      "sick": "Out sick"
+    },
+    "hint": {
+      "dnd": "{name} has notifications paused {until}. The message arrives without a notification.",
+      "status": "{name}: {status}"
+    },
+    "at": "at {time}"
   }
 }

@@ -90,7 +90,7 @@ vi.mock("@/hooks/queries/messages", () => ({
   messagesKeys: { conversations: () => ["x"], invitations: () => ["i"] },
 }));
 vi.mock("../chat-provider", () => ({
-  useChat: () => ({ orgId: "o1", meId: "me", meName: "Michał", onlineIds: new Set(["u-anna"]) }),
+  useChat: () => ({ orgId: "o1", meId: "me", meName: "Michał" }),
 }));
 
 describe("MessagesBar", () => {

@@ -7,7 +7,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -36,8 +35,6 @@ interface ChatContextValue {
   meName: string;
   /** Browser Supabase client (typing channels use the same socket) */
   supabase: ReturnType<typeof createClient>;
-  /** Users of the organization with the app open right now */
-  onlineIds: ReadonlySet<string>;
   /** Conversations shown on screen (window open and expanded, or the page) */
   setVisible: (conversationId: string, visible: boolean) => void;
   isVisible: (conversationId: string) => boolean;
@@ -62,7 +59,7 @@ export function useOptionalChat(): ChatContextValue | null {
  * Messages realtime for the whole dashboard, mounted once in the layout:
  * - "user:<uid>:inbox" (private broadcast, sent by database triggers): new messages,
  *   read receipts, membership changes → TanStack Query cache;
- * - "org:<org>:presence": who is online.
+ * Who is online lives in PresenceProvider (whole dashboard, every member).
  * Re-joins after a dropped connection refetch, since events sent meanwhile are lost.
  */
 export function ChatProvider({
@@ -78,7 +75,6 @@ export function ChatProvider({
 }) {
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createClient(), []);
-  const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(new Set());
   const listeners = useRef(new Set<InboxListener>());
   const visible = useRef(new Map<string, number>());
 
@@ -185,17 +181,16 @@ export function ChatProvider({
     let active = true;
     let joined = false;
     let inbox: ReturnType<typeof supabase.channel> | null = null;
-    let presence: ReturnType<typeof supabase.channel> | null = null;
 
     void (async () => {
       // Session to Realtime first, or the private join is rejected
       await supabase.realtime.setAuth().catch(() => undefined);
       // supabase-js hands back an existing channel with the same topic; a remount must not
       // attach to the one still being removed
-      for (const topic of [`realtime:user:${meId}:inbox`, `realtime:org:${orgId}:presence`]) {
-        const stale = supabase.getChannels().find((channel) => channel.topic === topic);
-        if (stale) await supabase.removeChannel(stale);
-      }
+      const stale = supabase
+        .getChannels()
+        .find((channel) => channel.topic === `realtime:user:${meId}:inbox`);
+      if (stale) await supabase.removeChannel(stale);
       if (!active) return;
 
       inbox = supabase
@@ -207,30 +202,17 @@ export function ChatProvider({
           if (joined) void queryClient.invalidateQueries({ queryKey: messagesKeys.all });
           joined = true;
         });
-
-      const channel = supabase.channel(`org:${orgId}:presence`, {
-        config: { private: true, presence: { key: meId } },
-      });
-      presence = channel;
-      channel
-        .on("presence", { event: "sync" }, () => {
-          setOnlineIds(new Set(Object.keys(channel.presenceState())));
-        })
-        .subscribe((status) => {
-          if (status === "SUBSCRIBED") void channel.track({ online_at: new Date().toISOString() });
-        });
     })();
 
     return () => {
       active = false;
       if (inbox) void supabase.removeChannel(inbox);
-      if (presence) void supabase.removeChannel(presence);
     };
   }, [isVisible, meId, orgId, queryClient, supabase]);
 
   const value = useMemo<ChatContextValue>(
-    () => ({ orgId, meId, meName, supabase, onlineIds, setVisible, isVisible, subscribe }),
-    [isVisible, meId, meName, onlineIds, orgId, setVisible, subscribe, supabase]
+    () => ({ orgId, meId, meName, supabase, setVisible, isVisible, subscribe }),
+    [isVisible, meId, meName, orgId, setVisible, subscribe, supabase]
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

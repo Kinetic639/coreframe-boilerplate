@@ -17,6 +17,7 @@ import { memberInitials, memberName } from "@/lib/messages/display";
 import { CHAT_GROUP_NAME_MAX_LENGTH, type ChatErrorCode } from "@/lib/messages/types";
 import { ChatAvatar } from "./chat-avatar";
 import { useChat } from "./chat-provider";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 /**
  * "New conversation" with a switch in the header. "Person" (the default): type
@@ -37,7 +38,8 @@ export function NewConversationPopover({
   align?: "start" | "center" | "end";
 }) {
   const t = useTranslations("chat");
-  const { orgId, onlineIds } = useChat();
+  const { orgId } = useChat();
+  const presence = useOptionalPresence();
   const queryClient = useQueryClient();
   const people = useChatPeople(orgId);
   const [open, setOpen] = useState(false);
@@ -249,7 +251,7 @@ export function NewConversationPopover({
                   <ChatAvatar
                     initials={person.initials}
                     src={person.avatarUrl}
-                    online={onlineIds.has(person.userId)}
+                    status={presence?.statusOf(person.userId).availability ?? "offline"}
                     size={26}
                     ringClassName="ring-popover"
                   />

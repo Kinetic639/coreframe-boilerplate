@@ -47,7 +47,7 @@ vi.mock("@/hooks/queries/messages", () => ({
     ],
   }),
 }));
-vi.mock("../chat-provider", () => ({ useChat: () => ({ orgId: "o1", onlineIds: new Set() }) }));
+vi.mock("../chat-provider", () => ({ useChat: () => ({ orgId: "o1" }) }));
 
 function setup() {
   const onCreated = vi.fn();

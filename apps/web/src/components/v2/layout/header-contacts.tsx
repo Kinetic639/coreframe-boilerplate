@@ -26,6 +26,9 @@ import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { useOptionalChat } from "@/components/v2/messages/chat-provider";
 import { useCanMessage, useStartDirectChat } from "@/components/v2/messages/use-start-direct-chat";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
+import { useStatusText } from "@/components/v2/presence/use-status-text";
+import { OFFLINE_STATUS, type PersonStatus } from "@/lib/presence/status";
 
 const SEARCH_DEBOUNCE_MS = 200;
 const PAGE_SIZE = 100;
@@ -41,6 +44,7 @@ export function HeaderContacts() {
   const orgId = useAppStoreV2((s) => s.activeOrgId);
   const { can } = usePermissions();
   const chat = useOptionalChat();
+  const presence = useOptionalPresence();
   const startChat = useStartDirectChat();
   const canMessage = useCanMessage();
   const [open, setOpen] = useState(false);
@@ -156,7 +160,7 @@ export function HeaderContacts() {
                 <ContactRow
                   key={row.key}
                   row={row}
-                  online={!!row.user_id && !!chat?.onlineIds.has(row.user_id)}
+                  status={row.user_id ? (presence?.statusOf(row.user_id) ?? OFFLINE_STATUS) : null}
                   isMe={!!row.user_id && row.user_id === chat?.meId}
                   onMessage={
                     startChat && row.kind === "member" && row.user_id && canMessage(row.user_id)
@@ -191,30 +195,35 @@ export function HeaderContacts() {
 
 function ContactRow({
   row,
-  online,
+  status,
   isMe,
   onMessage,
 }: {
   row: ContactDirectoryRow;
-  online: boolean;
+  /** Activity status of a member; null for an external contact */
+  status: PersonStatus | null;
   isMe: boolean;
   onMessage: (() => void) | null;
 }) {
   const t = useTranslations("contactsDrawer");
   const phone = row.phone || row.mobile;
-  const secondary = [row.job_title, row.branch_name].filter(Boolean).join(" · ");
+  const statusText = useStatusText();
+  const own = status ? statusText.own(status) : null;
+  const secondary = [own, row.job_title, row.branch_name].filter(Boolean).join(" · ");
   const actionClass =
     "flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground";
 
   return (
     <li className="flex items-center gap-2.5 px-3 py-2" data-kind={row.kind}>
-      <ChatAvatar
-        initials={memberInitials(row)}
-        src={row.avatar_url}
-        online={online}
-        size={28}
-        ringClassName="ring-background"
-      />
+      <span title={status ? statusText.line(status) : undefined} className="flex shrink-0">
+        <ChatAvatar
+          initials={memberInitials(row)}
+          src={row.avatar_url}
+          status={status?.availability}
+          size={28}
+          ringClassName="ring-background"
+        />
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-xs font-medium">{row.display_name}</span>
