@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
 import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
+import { useListKeys } from "@/components/data-table/use-list-keys";
+import { RepairOrderPreviewPanel } from "./repair-order-preview-panel";
 import { RepairOrdersTable } from "./repair-orders-table";
 import {
   repairOrderListQuery,
+  repairOrderPreviewQuery,
   type RepairOrderList,
   type RepairOrdersScope,
 } from "./repair-orders-query";
@@ -21,6 +24,9 @@ import {
 } from "./repair-orders-state";
 
 type Option = { value: string; label: string };
+
+/** How long the pointer rests on a row before its order is fetched. */
+const HOVER_INTENT_MS = 150;
 
 const EMPTY_LIST: RepairOrderList = { rows: [], totalCount: 0, page: 1, pageSize: 50 };
 
@@ -48,7 +54,8 @@ export function RepairOrdersTotal({
  * The repair order list, as the movements list: the address is the one
  * state, a filter, sort or page only pushes a new address, and the list
  * answers from its cache (the server put the first page there) or fetches
- * just its rows. A row opens the order's own page.
+ * just its rows. A row opens the order in the side panel (`?selected=`), as
+ * the warehouse documents do; the panel links to the order's own page.
  */
 export function RepairOrdersWorkspace({
   scope,
@@ -92,6 +99,29 @@ export function RepairOrdersWorkspace({
     (id: string) => orderPathTemplate.replace("__ORDER__", encodeURIComponent(id)),
     [orderPathTemplate]
   );
+
+  const preview = useCallback(
+    (selected: string | null) => navigate(repairOrderHref(path, state, { selected })),
+    [navigate, path, state]
+  );
+  // ↓ / ↑ open the next / previous order, Esc closes the panel.
+  const keys = useMemo(() => data.rows.map((row) => row.id), [data.rows]);
+  useListKeys(keys, state.selected, preview);
+
+  // An order, fetched when the pointer rests on its row.
+  const hover = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prefetchPreview = useCallback(
+    (id: string | null) => {
+      if (hover.current) clearTimeout(hover.current);
+      hover.current = null;
+      if (!id) return;
+      hover.current = setTimeout(() => {
+        void queryClient.prefetchQuery(repairOrderPreviewQuery(scope, id));
+      }, HOVER_INTENT_MS);
+    },
+    [queryClient, scope]
+  );
+  useEffect(() => () => void (hover.current && clearTimeout(hover.current)), []);
 
   // A page past the end (a filter narrowed): go to the last one.
   useEffect(() => {
@@ -162,7 +192,7 @@ export function RepairOrdersWorkspace({
         <FilterBar
           parsers={repairOrderParsers}
           fields={fields}
-          resetOnChange={["strona"]}
+          resetOnChange={["strona", "selected"]}
           shallow
           pending={list.isFetching}
           order={order}
@@ -186,7 +216,21 @@ export function RepairOrdersWorkspace({
           refreshing={list.isFetching && !list.isPending}
           error={list.isError ? list.error.message : null}
           onRetry={() => void list.refetch()}
+          onPreview={preview}
+          onPrefetch={prefetchPreview}
         />
+        {state.selected ? (
+          <RepairOrderPreviewPanel
+            key={state.selected}
+            id={state.selected}
+            row={data.rows.find((row) => row.id === state.selected) ?? null}
+            scope={scope}
+            labels={labels}
+            warehouseNames={warehouseNames}
+            fullPath={orderPath(state.selected)}
+            onClose={() => preview(null)}
+          />
+        ) : null}
       </div>
     </TableNavigationProvider>
   );

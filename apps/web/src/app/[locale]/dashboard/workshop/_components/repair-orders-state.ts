@@ -12,7 +12,8 @@ import {
 import type { RepairOrderListParams } from "@/server/services/repair-orders.service";
 
 // The repair order list's whole state is its address: the search, a filter
-// per column, the sort and the page. A row opens the order's own page.
+// per column, the sort, the page and the order open in the side panel
+// (`?selected=<id>`); the panel links to the order's own page.
 
 export const REPAIR_ORDER_PAGE_SIZES = [20, 50, 100] as const;
 export const REPAIR_ORDER_SORTS = [
@@ -48,6 +49,12 @@ const parseAsWarehouse = createParser({
   serialize: (value: string) => value,
 });
 
+/** A repair order's id (anything else is dropped). */
+const parseAsOrderId = createParser({
+  parse: (value) => (/^[\da-f-]{36}$/i.test(value) ? value : null),
+  serialize: (value: string) => value,
+});
+
 export const repairOrderParsers = {
   q: parseAsString.withDefault(""),
   strona: parseAsInteger.withDefault(1),
@@ -60,6 +67,8 @@ export const repairOrderParsers = {
   utworzono: parseAsStringLiteral(CREATED_WITHIN),
   utworzono_od: parseAsDay,
   utworzono_do: parseAsDay,
+  /** The order open in the side panel. */
+  selected: parseAsOrderId,
 };
 
 export type RepairOrderState = inferParserType<typeof repairOrderParsers>;
