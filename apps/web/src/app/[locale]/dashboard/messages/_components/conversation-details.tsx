@@ -52,6 +52,7 @@ import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { useChat } from "@/components/v2/messages/chat-provider";
 import { CHAT_MUTED_UNTIL } from "@/components/v2/messages/chat-window-options";
 import { useGroupAvatarEditor } from "@/components/v2/messages/group-avatar-editor";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 /** Right panel of the Messages page: members, files and the group's settings */
 export function ConversationDetails({
@@ -64,7 +65,8 @@ export function ConversationDetails({
   onLeft: () => void;
 }) {
   const t = useTranslations("chat");
-  const { orgId, meId, onlineIds } = useChat();
+  const { orgId, meId } = useChat();
+  const presence = useOptionalPresence();
   const queryClient = useQueryClient();
   const files = useAttachmentsQuery({ targetType: "chat.conversation", targetId: conversation.id });
   const [renaming, setRenaming] = useState(false);
@@ -230,7 +232,7 @@ export function ConversationDetails({
               <ChatAvatar
                 initials={memberInitials(member)}
                 src={member.avatar_url}
-                online={onlineIds.has(member.user_id)}
+                status={presence?.statusOf(member.user_id).availability ?? "offline"}
                 size={26}
                 ringClassName="ring-background"
               />

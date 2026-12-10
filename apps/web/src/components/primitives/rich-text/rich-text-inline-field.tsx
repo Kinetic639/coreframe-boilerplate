@@ -66,7 +66,8 @@ interface RichTextInlineFieldProps {
   value: RichTextValue | null | undefined;
   /** Plain text shown when there is no rich value (older records). */
   fallbackText?: string | null;
-  onSave: (rich: RichTextValue, plain: string) => void | Promise<void>;
+  /** Returning false keeps the editor open with the draft (e.g. a save conflict). */
+  onSave: (rich: RichTextValue, plain: string) => void | boolean | Promise<void | boolean>;
   /** Where the draft is kept in this browser, e.g. `task-description:<id>`. */
   draftKey: string;
   disabled?: boolean;
@@ -79,6 +80,8 @@ interface RichTextInlineFieldProps {
   labels: RichTextInlineFieldLabels;
   className?: string;
   contentClassName?: string;
+  /** The editor's tools: "full" (default) or "document" (also tables and checklists). */
+  mode?: RichTextEditorFieldProps["mode"];
 }
 
 /**
@@ -105,6 +108,7 @@ export function RichTextInlineField({
   labels,
   className,
   contentClassName,
+  mode = "full",
 }: RichTextInlineFieldProps) {
   const current = normalizeRichText(value) ?? null;
   const [editing, setEditing] = useState(false);
@@ -170,7 +174,11 @@ export function RichTextInlineField({
     if (timer.current !== null) window.clearTimeout(timer.current);
     pending.current = null;
     if (!same(draft, current)) {
-      await onSave(draft, extractPlainText(draft).trim());
+      const saved = await onSave(draft, extractPlainText(draft).trim());
+      if (saved === false) {
+        writeDraft(draftKey, draft);
+        return;
+      }
     }
     writeDraft(draftKey, null);
     setHasDraft(false);
@@ -226,7 +234,7 @@ export function RichTextInlineField({
             value={draft}
             onChange={change}
             placeholder={placeholder}
-            mode="full"
+            mode={mode}
             mention={mention}
             maxLength={maxLength}
             autoFocus

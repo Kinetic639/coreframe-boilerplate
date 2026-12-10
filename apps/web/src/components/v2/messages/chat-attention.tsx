@@ -6,19 +6,24 @@ import { useConversations } from "@/hooks/queries/messages";
 import { unreadConversations } from "@/lib/messages/cache";
 import { playChatSound } from "@/lib/messages/sound";
 import { useChat } from "./chat-provider";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 const TITLE_PREFIX = /^\(\d+\+?\) /;
 
 /**
  * Draws attention to new messages without a window in the way: a chime for a
  * message from someone else (not in a muted conversation, not in the one being
- * read) and the number of unread conversations in the browser tab's title.
+ * read; none in "Nie przeszkadzać") and the number of unread conversations in
+ * the browser tab's title.
  */
 export function ChatAttention() {
   const { orgId, meId, subscribe, isVisible } = useChat();
   const conversations = useConversations(orgId).data;
   const pathname = usePathname();
   const unread = unreadConversations(conversations);
+  const quiet = useOptionalPresence()?.quiet ?? false;
+  const quietRef = useRef(quiet);
+  quietRef.current = quiet;
 
   const mutedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -31,6 +36,8 @@ export function ChatAttention() {
         if (event.type !== "message" || event.message.kind !== "text") return;
         if (event.message.author_id === meId) return;
         if (mutedRef.current.has(event.conversation_id)) return;
+        // "Nie przeszkadzać": the count and the tab title still change, silently
+        if (quietRef.current) return;
         // Reading it right now: no sound (unless the tab is in the background)
         if (isVisible(event.conversation_id) && !document.hidden) return;
         playChatSound();

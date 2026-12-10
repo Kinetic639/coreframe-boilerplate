@@ -27,6 +27,13 @@ export default async function MessagesPage({
 
   const params = searchParams ? await searchParams : {};
   const initialConversationId = typeof params.c === "string" ? params.c : null;
+  // A notification about a reply or a mention opens the conversation at that message
+  const initialMessageId = typeof params.m === "string" ? params.m : null;
 
-  return <MessagesPageClient initialConversationId={initialConversationId} />;
+  return (
+    <MessagesPageClient
+      initialConversationId={initialConversationId}
+      initialMessageId={initialMessageId}
+    />
+  );
 }

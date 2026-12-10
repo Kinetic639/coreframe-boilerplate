@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { useUserStoreV2 } from "@/lib/stores/v2/user-store";
@@ -16,6 +16,7 @@ import {
   MESSAGES_BAR_EXPANDED_WIDTH,
   MessagesBar,
 } from "./messages-bar";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 /** Height of the dashboard status bar the windows sit above */
 const STATUS_BAR_HEIGHT = 32;
@@ -58,16 +59,21 @@ function ChatWindowsDock() {
   const expanded = useChatWindowsStore((s) => s.expanded);
   const openWindow = useChatWindowsStore((s) => s.openWindow);
   const { subscribe, meId, isVisible } = useChat();
+  const quiet = useOptionalPresence()?.quiet ?? false;
+  const quietRef = useRef(quiet);
+  quietRef.current = quiet;
   const pathname = usePathname();
   // The Messages page shows conversations itself
   const onMessagesPage = pathname.startsWith("/dashboard/messages");
 
-  // A new message from someone else opens its window (collapsed if not already open)
+  // A new message from someone else opens its window (collapsed if not already open);
+  // not in "Nie przeszkadzać": the bar's count grows instead
   useEffect(
     () =>
       subscribe((event) => {
         if (event.type !== "message" || event.message.kind !== "text") return;
         if (event.message.author_id === meId || isVisible(event.conversation_id)) return;
+        if (quietRef.current) return;
         const state = useChatWindowsStore.getState();
         if (state.windows.some((w) => w.conversationId === event.conversation_id)) return;
         openWindow(event.conversation_id, { collapsed: true });

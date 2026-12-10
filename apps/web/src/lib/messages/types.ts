@@ -131,6 +131,24 @@ export interface ChatMessage {
   reactions?: ChatReactions | null;
   /** A GIF sent as the message (no text) */
   media?: ChatMedia | null;
+  /** The message this one answers (missing before the replies migration) */
+  reply_to_id?: string | null;
+  /**
+   * The answered message as loaded with the page: the quote still shows when
+   * the original is older than the loaded pages (null when it was removed)
+   */
+  reply_to?: ChatReplyPreview | null;
+}
+
+/** What a quote shows of the answered message */
+export interface ChatReplyPreview {
+  id: string;
+  author_id: string | null;
+  kind: "text" | "system";
+  body_plain: string;
+  deleted_at: string | null;
+  media?: ChatMedia | null;
+  attachment_ids: string[];
 }
 
 /** Emoji → user ids, in the order people reacted */

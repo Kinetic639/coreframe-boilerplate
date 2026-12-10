@@ -66,7 +66,8 @@ export type IconKey =
   | "listTodo"
   | "bookmark"
   | "lock"
-  | "bug";
+  | "bug"
+  | "stickyNote";
 
 /**
  * Active route matching rules (strict discriminated union)

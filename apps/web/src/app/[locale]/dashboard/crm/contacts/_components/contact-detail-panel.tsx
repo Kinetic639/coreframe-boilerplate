@@ -28,6 +28,9 @@ import {
   Rows,
 } from "../../_components/crm-card";
 import { ContactDetailsPanel, downloadText } from "./contact-card";
+import { useOptionalPresence, usePersonStatus } from "@/components/v2/presence/presence-provider";
+import { StatusMark } from "@/components/v2/presence/status-mark";
+import { useStatusText } from "@/components/v2/presence/use-status-text";
 
 /** Detail of a row: an employee (read-only, from their profile) or an external contact */
 export type MemberContactDetail = ContactDirectoryRow & { kind: "member" };
@@ -49,7 +52,9 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
   const canMessage = useCanMessage();
   const [tab, setTab] = useState<"przeglad">("przeglad");
   const isMe = !!member.user_id && member.user_id === chat?.meId;
-  const online = !!member.user_id && !!chat?.onlineIds.has(member.user_id);
+  const presence = useOptionalPresence();
+  const status = usePersonStatus(member.user_id);
+  const statusText = useStatusText();
   const messageable = !!startChat && !!member.user_id && !isMe && canMessage(member.user_id);
 
   const vcard = () => {
@@ -75,13 +80,11 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
             initials={memberInitials(member)}
             src={member.avatar_url}
             badge={
-              chat ? (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-[3px] ring-2 ring-background",
-                    online ? "bg-emerald-600" : "bg-muted-foreground/40"
-                  )}
+              presence && member.user_id ? (
+                <StatusMark
+                  availability={status.availability}
+                  size={10}
+                  className="absolute -right-0.5 -bottom-0.5 ring-2 ring-background"
                 />
               ) : null
             }
@@ -157,22 +160,21 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
           <div className="grid min-w-0 content-start gap-4">
             <Panel title={tu("contact.profile")}>
               <Rows>
-                {chat ? (
+                {presence && member.user_id ? (
                   <Row label={tu("contact.availability")}>
                     <span className="inline-flex items-center gap-1.5">
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-2 rounded-[2px]",
-                          online ? "bg-emerald-500" : "bg-muted-foreground/40"
-                        )}
-                      />
-                      {online ? tu("contact.online") : tu("contact.offline")}
+                      <StatusMark availability={status.availability} />
+                      {statusText.line(status)}
                     </span>
                   </Row>
                 ) : null}
               </Rows>
-              <p className={cn("text-xs text-muted-foreground", chat && "mt-3")}>
+              <p
+                className={cn(
+                  "text-xs text-muted-foreground",
+                  presence && member.user_id && "mt-3"
+                )}
+              >
                 {t("directory.memberNote")}
               </p>
             </Panel>

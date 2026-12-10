@@ -291,7 +291,15 @@
         "justify": "Wyjustuj",
         "clearFormatting": "Wyczyść formatowanie",
         "undo": "Cofnij",
-        "redo": "Ponów"
+        "redo": "Ponów",
+        "taskList": "Lista zadań do odhaczenia",
+        "insertTable": "Wstaw tabelę",
+        "addRowAfter": "Dodaj wiersz poniżej",
+        "addColumnAfter": "Dodaj kolumnę z prawej",
+        "deleteRow": "Usuń wiersz",
+        "deleteColumn": "Usuń kolumnę",
+        "deleteTable": "Usuń tabelę",
+        "toggleHeaderRow": "Wiersz nagłówka"
       }
     },
     "people": {
@@ -5162,7 +5170,8 @@
         "overview": "Przegląd",
         "tasks": "Zadania",
         "boards": "Tablice",
-        "settings": "Ustawienia"
+        "settings": "Ustawienia",
+        "notes": "Notatki"
       },
       "pages": {
         "overview": {
@@ -6103,6 +6112,196 @@
           "onDays": "w: {days}",
           "onMonthday": "({day}. dnia)",
           "untilDay": "do {day}"
+        }
+      },
+      "notes": {
+        "title": "Notatki",
+        "noteBadge": "Notatka",
+        "create": "Nowa notatka",
+        "createTitle": "Nowa notatka",
+        "createHint": "Notatka trafi do aktywnego oddziału. Treść, tabelę i udostępnienie ustawisz zaraz po utworzeniu.",
+        "createSubmit": "Utwórz notatkę",
+        "titlePlaceholder": "Np. Materiały do zleceń",
+        "search": "Szukaj w tytułach i treści…",
+        "emptyAll": "Nie ma jeszcze notatek. Utwórz pierwszą, np. listę materiałów do zleceń.",
+        "emptyFiltered": "Brak notatek dla tych filtrów",
+        "loading": "Wczytywanie…",
+        "retry": "Spróbuj ponownie",
+        "countSuffix": "notatek",
+        "close": "Zamknij",
+        "menu": "Więcej akcji",
+        "openFull": "Otwórz na osobnej stronie",
+        "copyLink": "Kopiuj link",
+        "pinForMe": "Przypnij na moim Start",
+        "unpinForMe": "Odepnij z mojego Startu",
+        "hideOnMyStart": "Ukryj na moim Start",
+        "hideOnMyStartShort": "Ukryj u mnie",
+        "showOnMyStart": "Pokaż znowu na moim Start",
+        "share": {
+          "title": "Udostępnij „{title}”",
+          "hint": "Notatkę zobaczą tylko osoby poniżej. Udostępnienie nie przypina jej na ich Start, każdy może przypiąć ją sobie sam.",
+          "branchHint": "Oddział już widzi tę notatkę. Tu dodasz osoby spoza oddziału albo dasz komuś prawo edycji.",
+          "addPeople": "Dodaj osoby",
+          "empty": "Nikomu jeszcze nie udostępniono.",
+          "canRead": "Może czytać",
+          "canEdit": "Może edytować",
+          "rights": "Uprawnienia",
+          "remove": "Usuń z udostępnienia",
+          "save": "Zapisz udostępnienie"
+        },
+        "archive": "Archiwizuj",
+        "archiveConfirm": "Zarchiwizować notatkę „{title}”? Zniknie z listy i z ekranów Start.",
+        "edit": "Edytuj",
+        "save": "Zapisz",
+        "saving": "Zapisywanie…",
+        "saved": "Zapisano",
+        "cancel": "Anuluj",
+        "unsaved": "Niezapisane zmiany",
+        "addContent": "Dodaj treść: tekst, tabelę albo listę do odhaczenia",
+        "emptyContent": "Brak treści",
+        "contentPlaceholder": "Napisz, co trzeba wiedzieć. Tabelę wstawisz przyciskiem na pasku.",
+        "formerMember": "Były członek",
+        "versions": "Wersje ({count})",
+        "yes": "Tak",
+        "no": "Nie",
+        "fields": {
+          "title": "Tytuł",
+          "scope": "Kto widzi",
+          "editing": "Edytuje",
+          "start": "Ekran Start",
+          "important": "Ważne",
+          "author": "Autor",
+          "content": "Treść"
+        },
+        "columns": {
+          "title": "Tytuł",
+          "scope": "Kto widzi",
+          "start": "Na Start",
+          "author": "Autor",
+          "updated": "Zmieniono"
+        },
+        "filters": {
+          "scope": {
+            "private": "Prywatne",
+            "branch": "Oddziału",
+            "people": "Udostępnione osobom"
+          },
+          "start": {
+            "branch": "Przypięte dla oddziału",
+            "me": "Przypięte u mnie",
+            "none": "Nieprzypięte"
+          },
+          "author": {
+            "me": "Moje",
+            "others": "Innych osób"
+          }
+        },
+        "scope": {
+          "private": "Prywatna",
+          "privateHint": "Widzisz ją tylko Ty.",
+          "branch": "Oddział",
+          "branchNamed": "Oddział {branch}",
+          "branchHint": "Widzą wszyscy w oddziale, także nowe osoby.",
+          "people": "Wybrane osoby",
+          "peopleHint": "Widzą tylko osoby, którym ją udostępnisz.",
+          "peopleCount": "{count, plural, one {# osoba} few {# osoby} other {# osób}}"
+        },
+        "editing": {
+          "author": "Tylko autor",
+          "branch": "Cały oddział",
+          "byShare": "Wg udostępnienia"
+        },
+        "start": {
+          "none": "Nieprzypięta",
+          "forMe": "Tylko u mnie",
+          "forBranch": "Przypięta dla oddziału",
+          "forPeople": "Przypięta dla odbiorców",
+          "important": "Ważne",
+          "pinForBranch": "Przypnij na Start oddziału",
+          "unpinForBranch": "Odepnij ze Startu oddziału",
+          "pinForPeople": "Przypnij na Start odbiorców",
+          "unpinForPeople": "Odepnij ze Startu odbiorców",
+          "noPublishHint": "Przypinanie dla innych mają kierownicy i admini. Możesz przypiąć ją u siebie."
+        },
+        "settings": {
+          "pinForBranch": "Przypnij na Start oddziału",
+          "pinForBranchHint": "Pokaże się każdemu, kto ją widzi. Najwyżej {limit} przypiętych w oddziale.",
+          "privateHint": "Prywatnej notatki nie przypniesz dla innych. Zmień „Kto widzi”.",
+          "important": "Oznacz jako Ważne",
+          "importantHint": "Na samej górze Startu, z wyróżnieniem.",
+          "dismissible": "Odbiorcy mogą ukryć",
+          "dismissibleHint": "Wyłącz, gdy każdy musi to widzieć (dotyczy notatek Ważnych).",
+          "showUntil": "Pokazuj na Start do",
+          "noEnd": "Bez daty końca",
+          "wide": "Szeroka karta",
+          "wideHint": "Dwie kolumny na Start, dobre dla tabel.",
+          "pinForMe": "Przypnij na moim Start",
+          "pinForMeHint": "Tylko u Ciebie, nikt inny tego nie widzi."
+        },
+        "details": {
+          "sharing": "Udostępnienie",
+          "start": "Ekran Start",
+          "actions": "Akcje",
+          "created": "Utworzono",
+          "updated": "Treść zmieniono"
+        },
+        "conflict": {
+          "text": "W trakcie Twojej edycji ktoś inny zapisał tę notatkę. Twój tekst nie zginął: jest zachowany jako szkic. Wczytaj nową wersję, a potem otwórz edycję i wklej swoje poprawki.",
+          "reload": "Wczytaj nową wersję"
+        },
+        "tabs": {
+          "label": "Sekcje notatki",
+          "note": "Notatka",
+          "details": "Szczegóły",
+          "comments": "Komentarze",
+          "activity": "Aktywność"
+        },
+        "comments": {
+          "title": "Komentarze",
+          "empty": "Brak komentarzy. Zapytaj albo dopisz uwagę do notatki.",
+          "placeholder": "Napisz komentarz… (@ oznacza osobę)",
+          "submit": "Wyślij"
+        },
+        "activity": {
+          "loading": "Wczytywanie historii…",
+          "created": "{name} utworzył(a) notatkę",
+          "edited": "{name} zapisał(a) zmiany (wersja {version})",
+          "pinned": "{name} przypiął(ęła) na Start",
+          "showVersion": "Pokaż wersję {version}",
+          "versionTitle": "Wersja {version}",
+          "versionHint": "Tak wyglądała notatka przed zmianą: {name}, {date}.",
+          "restore": "Przywróć tę wersję"
+        },
+        "toasts": {
+          "archived": "Notatka zarchiwizowana",
+          "hidden": "Ukryto na Twoim Start. Wróci, gdy ktoś zmieni treść.",
+          "hiddenFromStart": "Ukryto u Ciebie. Wróci, gdy ktoś zmieni treść.",
+          "pinnedForMe": "Przypięto na Twoim Start",
+          "linkCopied": "Skopiowano link",
+          "shared": "Zapisano udostępnienie"
+        },
+        "errors": {
+          "generic": "Nie udało się. Spróbuj jeszcze raz.",
+          "forbidden": "Nie masz do tego uprawnień.",
+          "pinLimit": "W oddziale jest już {limit} przypiętych notatek. Odepnij którąś, żeby przypiąć tę.",
+          "notFound": "Nie ma takiej notatki albo nie masz do niej dostępu.",
+          "load": "Nie udało się wczytać notatek"
+        },
+        "startSection": {
+          "title": "Przypięte",
+          "allNotes": "Wszystkie notatki",
+          "arrange": "Ułóż",
+          "done": "Gotowe",
+          "arrangeHint": "Przeciągnij karty za uchwyt albo użyj klawiszy strzałek. Kolejność jest tylko Twoja.",
+          "dragHandle": "Przesuń „{title}”",
+          "empty": "Nic nie jest przypięte. Przypnij notatkę, żeby widzieć ją tutaj.",
+          "showAll": "Pokaż wszystkie ({count})",
+          "showLess": "Zwiń",
+          "showWhole": "Pokaż całość",
+          "open": "Otwórz notatkę",
+          "hideHint": "Zniknie tylko u Ciebie.",
+          "cannotHide": "Tej notatki nie można ukryć",
+          "updated": "Zaktualizowano"
         }
       }
     },
@@ -12624,7 +12823,18 @@
       "editClosed": "Wiadomość można edytować przez 15 minut od wysłania",
       "membersList": "Członkowie grupy",
       "readByList": "Przeczytali",
-      "noReaders": "Nikt jeszcze nie przeczytał"
+      "noReaders": "Nikt jeszcze nie przeczytał",
+      "reply": "Odpowiedz",
+      "replyingTo": "Odpowiadasz: {name}",
+      "cancelReply": "Anuluj odpowiedź (Esc)",
+      "hintReply": "Enter wyślij · Shift+Enter nowa linia · Esc anuluj odpowiedź",
+      "quoteGif": "GIF",
+      "quotePhoto": "Zdjęcie",
+      "quoteFile": "Plik",
+      "quoteDeleted": "Wiadomość usunięta",
+      "quoteMissing": "Wiadomość niedostępna",
+      "jumpToOriginal": "Przejdź do wiadomości",
+      "originalNotFound": "Nie udało się znaleźć oryginalnej wiadomości"
     },
     "system": {
       "created": "{actor} utworzył(a) grupę „{name}”",
@@ -12814,7 +13024,8 @@
       "task_status": "zmienił(a) status zadania: {status}",
       "unknown": "— nowe powiadomienie",
       "mention_chat": "wspomniał(a) o Tobie w rozmowie",
-      "task_due": "termin zadania mija dziś"
+      "task_due": "termin zadania mija dziś",
+      "reply_chat": "odpowiedział(a) na Twoją wiadomość"
     },
     "taskStatus": {
       "open": "otwarte",
@@ -12829,7 +13040,7 @@
     "directConversation": "Rozmowa prywatna",
     "emptyMentions": {
       "title": "Brak wzmianek",
-      "description": "Gdy ktoś wspomni o Tobie przez @ w rozmowie lub komentarzu, zobaczysz to tutaj."
+      "description": "Gdy ktoś wspomni o Tobie przez @ albo odpowie na Twoją wiadomość na czacie, zobaczysz to tutaj."
     },
     "settingsPage": {
       "title": "Zdarzenia",
@@ -12855,7 +13066,8 @@
         "mention": "Wzmianka o mnie (@) w rozmowie lub komentarzu",
         "task_due": "Termin mojego zadania mija dziś",
         "chat_message": "Nieprzeczytana wiadomość na czacie (po 15 minutach)",
-        "chat_new": "Nowa wiadomość na czacie (od razu, gdy nie masz otwartej Ambry)"
+        "chat_new": "Nowa wiadomość na czacie (od razu, gdy nie masz otwartej Ambry)",
+        "reply": "Odpowiedź na moją wiadomość na czacie"
       },
       "push": "Push"
     },
@@ -13247,5 +13459,79 @@
       "internal_order_lines": "Pozycja zamówienia",
       "inventory_count_lines": "Pozycja inwentaryzacji"
     }
+  },
+  "presence": {
+    "availability": {
+      "available": "Dostępny",
+      "away": "Zaraz wracam",
+      "dnd": "Nie przeszkadzać",
+      "offline": "Niedostępny"
+    },
+    "until": "do {time}",
+    "statusLine": "{availability} · {status}",
+    "menu": {
+      "section": "Dostępność",
+      "auto": "Automatycznie",
+      "autoHint": "Dostępny, a po 10 min bez ruchu Zaraz wracam",
+      "away": "Zaraz wracam",
+      "dnd": "Nie przeszkadzać",
+      "dndFor": "Wycisz powiadomienia na",
+      "dndHint": "Wiadomości i powiadomienia dojdą, ale bez dźwięku, okienek i push.",
+      "dndCustom": "Wybierz datę i godzinę…",
+      "dndOff": "Wyłącz Nie przeszkadzać",
+      "setStatus": "Ustaw własny status…",
+      "editStatus": "Zmień status",
+      "clearStatus": "Wyczyść status",
+      "clearsAt": "Usunie się {time}",
+      "saveFailed": "Nie udało się zmienić statusu. Spróbuj jeszcze raz."
+    },
+    "dndPreset": {
+      "30m": "30 minut",
+      "1h": "1 godzinę",
+      "2h": "2 godziny",
+      "workday": "Do końca dnia pracy",
+      "tomorrow": "Do jutra rana"
+    },
+    "dialog": {
+      "title": "Ustaw status",
+      "description": "Inni zobaczą opis obok Twojego nazwiska w wiadomościach i kontaktach.",
+      "textLabel": "Opis statusu",
+      "placeholder": "Co teraz robisz?",
+      "emoji": "Wybierz emoji",
+      "removeEmoji": "Usuń emoji",
+      "presets": "Propozycje",
+      "clearAfter": "Usuń status",
+      "customDate": "Data i godzina",
+      "alsoDnd": "Włącz też Nie przeszkadzać",
+      "alsoDndHint": "Na ten sam czas: bez dźwięku, okienek i push",
+      "alsoDndNeedsEnd": "Ustaw czas usunięcia, żeby włączyć Nie przeszkadzać",
+      "save": "Zapisz status",
+      "cancel": "Anuluj",
+      "clear": "Wyczyść status",
+      "pastDate": "Wybierz godzinę w przyszłości.",
+      "tooFar": "Nie przeszkadzać można włączyć najwyżej na 31 dni."
+    },
+    "clearAfter": {
+      "30m": "Za 30 minut",
+      "1h": "Za godzinę",
+      "4h": "Za 4 godziny",
+      "today": "Dziś wieczorem",
+      "week": "Na koniec tygodnia",
+      "never": "Nie usuwaj",
+      "custom": "Wybierz datę i godzinę…"
+    },
+    "presets": {
+      "meeting": "Na spotkaniu",
+      "travel": "W trasie / u klienta",
+      "warehouse": "Na magazynie",
+      "remote": "Pracuję zdalnie",
+      "vacation": "Na urlopie",
+      "sick": "Na zwolnieniu"
+    },
+    "hint": {
+      "dnd": "{name} ma wyciszone powiadomienia {until}. Wiadomość dojdzie, ale bez powiadomienia.",
+      "status": "{name}: {status}"
+    },
+    "at": "o {time}"
   }
 }

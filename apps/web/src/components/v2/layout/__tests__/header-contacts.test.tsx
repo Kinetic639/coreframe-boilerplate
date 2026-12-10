@@ -10,7 +10,21 @@ const startChat = vi.fn();
 let messageable = new Set(["u-anna"]);
 const permissions = vi.hoisted(() => ({ crm: true }));
 
-vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+const ONLINE = new Set(["u-anna"]);
+vi.mock("next-intl", () => ({
+  useLocale: () => "pl",
+  useTranslations: () => (key: string) => key,
+}));
+vi.mock("@/components/v2/presence/presence-provider", async () => {
+  const { OFFLINE_STATUS } = await import("@/lib/presence/status");
+  return {
+    useOptionalPresence: () => ({
+      statusOf: (userId: string) =>
+        ONLINE.has(userId) ? { ...OFFLINE_STATUS, availability: "available" } : OFFLINE_STATUS,
+    }),
+  };
+});
+
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href: _href, ...props }: { children: React.ReactNode; href: unknown }) => (
     <a {...props}>{children}</a>
@@ -28,7 +42,7 @@ vi.mock("@/lib/stores/v2/app-store", () => ({
     selector({ activeOrgId: "o1" }),
 }));
 vi.mock("@/components/v2/messages/chat-provider", () => ({
-  useOptionalChat: () => ({ meId: "me", onlineIds: new Set(["u-anna"]) }),
+  useOptionalChat: () => ({ meId: "me" }),
 }));
 vi.mock("@/components/v2/messages/use-start-direct-chat", () => ({
   useStartDirectChat: () => startChat,

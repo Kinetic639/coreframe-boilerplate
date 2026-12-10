@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Download, FileText, SmilePlus } from "lucide-react";
+import { Download, FileText, ImageIcon, SmilePlus } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { attachmentFilePath } from "@/components/primitives/attachments/attachment-download";
@@ -15,12 +15,119 @@ import {
   type ChatMedia,
   type ChatMemberProfile,
   type ChatReactions,
+  type ChatReplyPreview,
 } from "@/lib/messages/types";
 import { cn } from "@/lib/utils";
 import type { AppAttachment } from "@/server/services/attachments.service";
 import { EmojiPickerPanel } from "./emoji-picker";
 
 type ChatT = ReturnType<typeof useTranslations<"chat">>;
+
+/** One line about the answered message: its text, or what it holds (GIF, photo, file) */
+export function replyExcerpt(
+  preview: Pick<ChatReplyPreview, "body_plain" | "media" | "attachment_ids" | "deleted_at">,
+  t: ChatT
+): { text: string; kind: "text" | "gif" | "photo" | "file" | "deleted" } {
+  if (preview.deleted_at) return { text: t("window.quoteDeleted"), kind: "deleted" };
+  const text = preview.body_plain.replace(/\s+/g, " ").trim();
+  if (text) return { text, kind: "text" };
+  if (preview.media) return { text: t("window.quoteGif"), kind: "gif" };
+  if (preview.attachment_ids.length > 0) return { text: t("window.quoteFile"), kind: "file" };
+  return { text: "", kind: "text" };
+}
+
+/**
+ * Quote of the answered message at the top of a reply: author and up to two
+ * lines of the original. A click goes to the original (not when it was deleted).
+ */
+export function ReplyQuote({
+  preview,
+  missing,
+  authorName,
+  mine,
+  comfortable,
+  standalone,
+  photo,
+  onJump,
+}: {
+  preview: ChatReplyPreview | null;
+  /** The original could not be loaded (left before joining, removed) */
+  missing: boolean;
+  authorName: string;
+  mine: boolean;
+  comfortable: boolean;
+  /** Above a GIF or files: the quote has its own frame (there is no text bubble) */
+  standalone?: boolean;
+  /** The original's first file is an image: "Photo" instead of "File" */
+  photo?: boolean;
+  onJump: () => void;
+}) {
+  const t = useTranslations("chat");
+  if (!preview && !missing) {
+    // Loading: keep the height so the thread does not jump
+    return (
+      <span
+        className={cn(
+          "mb-1 block h-[34px] w-40 max-w-full animate-pulse rounded-[4px] border-l-2 border-muted-foreground/30",
+          mine ? "bg-background/60" : "bg-background/80"
+        )}
+      />
+    );
+  }
+  const excerpt = preview ? replyExcerpt(preview, t) : null;
+  const gone = !preview || excerpt?.kind === "deleted";
+  const label = gone ? undefined : t("window.jumpToOriginal");
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        // The bubble around it reacts to taps (actions on touch screens)
+        event.stopPropagation();
+        if (!gone) onJump();
+      }}
+      onPointerUp={(event) => event.stopPropagation()}
+      disabled={gone}
+      title={label}
+      aria-label={label ? `${label}: ${authorName}` : undefined}
+      className={cn(
+        "flex w-full min-w-0 flex-col rounded-[4px] border-l-2 px-1.5 py-0.5 text-left",
+        gone ? "cursor-default border-muted-foreground/40" : "border-primary hover:bg-background",
+        mine ? "bg-background/60" : "bg-background/80",
+        standalone ? "border border-l-2 bg-muted/40" : "mb-1",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      )}
+      data-testid="reply-quote"
+    >
+      <span className="truncate text-[10px] font-semibold leading-[14px] text-foreground/80">
+        {authorName}
+      </span>
+      <span
+        className={cn(
+          "line-clamp-2 break-words text-muted-foreground",
+          comfortable ? "text-[11px] leading-4" : "text-[10.5px] leading-[15px]",
+          gone && "italic"
+        )}
+      >
+        {!preview ? (
+          t("window.quoteMissing")
+        ) : excerpt?.kind === "file" || excerpt?.kind === "gif" ? (
+          <span className="inline-flex items-center gap-1">
+            {excerpt.kind === "file" ? (
+              photo ? (
+                <ImageIcon className="size-3" />
+              ) : (
+                <FileText className="size-3" />
+              )
+            ) : null}
+            {excerpt.kind === "file" && photo ? t("window.quotePhoto") : excerpt.text}
+          </span>
+        ) : (
+          excerpt?.text
+        )}
+      </span>
+    </button>
+  );
+}
 
 /** Reaction chips under a message: emoji and count, own ones highlighted; a click toggles */
 export function MessageReactions({

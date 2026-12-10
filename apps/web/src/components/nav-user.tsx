@@ -33,6 +33,12 @@ import { signOutAction } from "@/app/[locale]/actions";
 import { useReportFeedbackStore } from "@/lib/platform-feedback/report-store";
 import { useWhatsNewStore } from "@/components/app-version/whats-new-store";
 import { appUrl } from "@repo/app-urls";
+import { useState } from "react";
+import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
+import { StatusMark } from "@/components/v2/presence/status-mark";
+import { StatusMenuSection } from "@/components/v2/presence/status-menu";
+import { SetStatusDialog } from "@/components/v2/presence/set-status-dialog";
+import { useStatusText } from "@/components/v2/presence/use-status-text";
 
 export function NavUser({
   user,
@@ -74,6 +80,29 @@ export function NavUser({
   const openReportFeedback = useReportFeedbackStore((state) => state.setOpen);
   const openWhatsNew = useWhatsNewStore((state) => state.setOpen);
   const tVersion = useTranslations("appVersion");
+  const presence = useOptionalPresence();
+  const statusText = useStatusText();
+  const [statusDialog, setStatusDialog] = useState<{ open: boolean; dnd: boolean }>({
+    open: false,
+    dnd: false,
+  });
+  const me = presence?.me ?? null;
+
+  const avatar = (
+    <span className="relative flex shrink-0" title={me ? statusText.line(me) : undefined}>
+      <Avatar className="h-8 w-8 rounded-lg">
+        <AvatarImage src={user.avatar} alt={user.name} />
+        <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
+      </Avatar>
+      {me ? (
+        <StatusMark
+          availability={me.availability}
+          size={10}
+          className="absolute -bottom-0.5 -right-0.5 ring-2 ring-muted"
+        />
+      ) : null}
+    </span>
+  );
 
   return (
     <SidebarMenu>
@@ -84,10 +113,7 @@ export function NavUser({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg">
-                <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
-              </Avatar>
+              {avatar}
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold" title={user.name}>
                   {user.name}
@@ -105,18 +131,20 @@ export function NavUser({
           >
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                <Avatar className="h-8 w-8 rounded-lg">
-                  <AvatarImage src={user.avatar} alt={user.name} />
-                  <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
-                </Avatar>
+                {avatar}
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-semibold" title={user.name}>
                     {user.name}
                   </span>
-                  <span className="truncate text-xs">{user.email}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {me ? statusText.availability(me) : user.email}
+                  </span>
                 </div>
               </div>
             </DropdownMenuLabel>
+            {presence ? (
+              <StatusMenuSection onOpenDialog={(dnd) => setStatusDialog({ open: true, dnd })} />
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               {/* "Start" stays in the app; the public website is a separate, labelled link. */}
@@ -170,6 +198,13 @@ export function NavUser({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {presence ? (
+          <SetStatusDialog
+            open={statusDialog.open}
+            startWithDnd={statusDialog.dnd}
+            onOpenChange={(open) => setStatusDialog((state) => ({ ...state, open }))}
+          />
+        ) : null}
       </SidebarMenuItem>
     </SidebarMenu>
   );

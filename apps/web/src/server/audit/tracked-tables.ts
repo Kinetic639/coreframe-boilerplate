@@ -106,6 +106,8 @@ export const TRACKED_TABLES = [
   "crm_settings",
   // planning and calendar
   "planning_tasks",
+  "planning_notes",
+  "planning_note_shares",
   "planning_task_checklists",
   "planning_task_checklist_items",
   "planning_task_labels",
@@ -199,6 +201,9 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   chat_messages: PERSONAL,
   chat_invitations: PERSONAL,
   notifications: PERSONAL,
+  user_status: PERSONAL,
+  planning_note_user_state: PERSONAL,
+  planning_note_revisions: "note version history, kept by the notes themselves",
   platform_feedback: PERSONAL,
   push_queue: WORKING,
   inventory_export_jobs: WORKING,

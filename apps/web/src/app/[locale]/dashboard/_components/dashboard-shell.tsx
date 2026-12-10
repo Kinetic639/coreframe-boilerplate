@@ -55,6 +55,7 @@ import { DashboardHeaderV2 } from "@/components/v2/layout/dashboard-header";
 import type { AmbraWorkApp } from "@repo/app-urls";
 import { MessagesRoot } from "@/components/v2/messages/messages-root";
 import { PwaRuntime } from "@/components/pwa/pwa-runtime";
+import { PresenceRoot } from "@/components/v2/presence/presence-provider";
 import { SearchSourcesProvider } from "@/lib/global-search/sources-context";
 import type { SearchEntry } from "@/lib/global-search/types";
 import type { SearchSourceId } from "@/lib/global-search/sources";
@@ -1026,43 +1027,46 @@ export function DashboardShell({
 
   return (
     <SidebarProvider open={!sidebarCollapsed} onOpenChange={handleSidebarOpenChange}>
-      <AppSidebar
-        model={sidebarModel}
-        isAdmin={isAdmin}
-        accessibleBranches={accessibleBranches}
-        activeBranchId={activeBranchId}
-      />
-      {/* Sources the user may search: the Ctrl+K palette and "@" mentions in every editor */}
-      <SearchSourcesProvider sources={searchSources}>
-        {/* Messages: the right bar and chat windows sit next to the page (users with messages.use) */}
-        <MessagesRoot>
-          <SidebarInset className="ambra-surfaces flex h-svh min-h-0 flex-col overflow-hidden bg-surface-canvas">
-            <DashboardHeaderV2
-              searchEntries={searchEntries}
-              searchSources={searchSources}
-              ambraApps={ambraApps}
-            />
-            <main
-              className={
-                flushContent
-                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-                  : "min-h-0 flex-1 overflow-auto p-4 pb-12"
-              }
-            >
-              {children}
-            </main>
-            <DashboardStatusBar
-              initialLatestEvent={initialLatestEvent}
-              branches={accessibleBranches}
-              activeBranchId={activeBranchId}
-            />
-          </SidebarInset>
-        </MessagesRoot>
-      </SearchSourcesProvider>
-      {/* Version: "What's new" window and the reload prompt after a deployment */}
-      <AppVersionHost />
-      {/* Installed app: push subscription, presence and the number on the icon */}
-      <PwaRuntime />
+      {/* Activity status of people (and own "Nie przeszkadzać") for the whole dashboard */}
+      <PresenceRoot>
+        <AppSidebar
+          model={sidebarModel}
+          isAdmin={isAdmin}
+          accessibleBranches={accessibleBranches}
+          activeBranchId={activeBranchId}
+        />
+        {/* Sources the user may search: the Ctrl+K palette and "@" mentions in every editor */}
+        <SearchSourcesProvider sources={searchSources}>
+          {/* Messages: the right bar and chat windows sit next to the page (users with messages.use) */}
+          <MessagesRoot>
+            <SidebarInset className="ambra-surfaces flex h-svh min-h-0 flex-col overflow-hidden bg-surface-canvas">
+              <DashboardHeaderV2
+                searchEntries={searchEntries}
+                searchSources={searchSources}
+                ambraApps={ambraApps}
+              />
+              <main
+                className={
+                  flushContent
+                    ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+                    : "min-h-0 flex-1 overflow-auto p-4 pb-12"
+                }
+              >
+                {children}
+              </main>
+              <DashboardStatusBar
+                initialLatestEvent={initialLatestEvent}
+                branches={accessibleBranches}
+                activeBranchId={activeBranchId}
+              />
+            </SidebarInset>
+          </MessagesRoot>
+        </SearchSourcesProvider>
+        {/* Version: "What's new" window and the reload prompt after a deployment */}
+        <AppVersionHost />
+        {/* Installed app: push subscription, presence and the number on the icon */}
+        <PwaRuntime />
+      </PresenceRoot>
     </SidebarProvider>
   );
 }

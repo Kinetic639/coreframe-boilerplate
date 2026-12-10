@@ -4,6 +4,8 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
 import CharacterCount from "@tiptap/extension-character-count";
 import TextAlign from "@tiptap/extension-text-align";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TableKit } from "@tiptap/extension-table";
 import type { AnyExtension } from "@tiptap/core";
 import type { EditorMode } from "./rich-text-types";
 import { buildEntityMention } from "./mention/entity-mention";
@@ -16,14 +18,15 @@ export function buildExtensions(options: {
   mention?: MentionOptions;
 }): AnyExtension[] {
   const { mode, placeholder, maxLength, mention } = options;
+  const rich = mode !== "simple";
 
   const extensions: AnyExtension[] = [
     StarterKit.configure({
-      heading: mode === "full" ? { levels: [1, 2, 3] } : false,
-      blockquote: mode === "full" ? {} : false,
-      code: mode === "full" ? {} : false,
+      heading: rich ? { levels: [1, 2, 3] } : false,
+      blockquote: rich ? {} : false,
+      code: rich ? {} : false,
       codeBlock: false,
-      strike: mode === "full" ? {} : false,
+      strike: rich ? {} : false,
     }),
     Underline,
     Link.configure({ openOnClick: false, autolink: true }),
@@ -41,8 +44,16 @@ export function buildExtensions(options: {
     extensions.push(buildEntityMention(mention));
   }
 
-  if (mode === "full") {
+  if (rich) {
     extensions.push(TextAlign.configure({ types: ["heading", "paragraph"] }));
+  }
+
+  if (mode === "document") {
+    extensions.push(
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      TableKit.configure({ table: { resizable: false, HTMLAttributes: { class: "rt-table" } } })
+    );
   }
 
   return extensions;

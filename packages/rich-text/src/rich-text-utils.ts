@@ -13,6 +13,12 @@ function walkNode(node: JSONContent): string {
   }
   if (node.type === "hardBreak") return "\n";
   if (!node.content?.length) return "";
+  // A table row reads as one line: "Wymiana oleju | Olej 5W-30 | 5 l"
+  if (node.type === "tableRow") {
+    return (
+      node.content.map((cell) => walkNode(cell).replace(/\s+/g, " ").trim()).join(" | ") + "\n"
+    );
+  }
   const inner = node.content.map(walkNode).join("");
   return BLOCK_TYPES.has(node.type ?? "") ? inner + "\n" : inner;
 }

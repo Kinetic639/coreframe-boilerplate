@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { FileText, Loader2, Paperclip, Pencil, Smile, X } from "lucide-react";
+import { FileText, Loader2, Paperclip, Pencil, Reply, Smile, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { CompactEditor, type CompactEditorHandle } from "@repo/rich-text/compact-editor";
 import { extractPlainText, normalizeRichText } from "@repo/rich-text/rich-text-utils";
@@ -17,7 +17,9 @@ import { ENTITY_MENTIONS } from "@/components/v2/mentions/mention-suggestion-lis
 import { MentionScopeProvider } from "@/components/v2/mentions/mention-scope";
 import type { PendingChatMessage } from "@/lib/messages/cache";
 import { CHAT_MESSAGE_MAX_LENGTH, type ChatErrorCode, type ChatMedia } from "@/lib/messages/types";
+import { memberName } from "@/lib/messages/display";
 import { useChat } from "./chat-provider";
+import { replyExcerpt } from "./chat-message-parts";
 import { EmojiPickerPanel } from "./emoji-picker";
 import { GifPickerPanel } from "./gif-picker";
 
@@ -29,6 +31,8 @@ export interface ChatComposerHandle {
   retry: (message: PendingChatMessage) => void;
   /** Loads an own message into the box; sending then saves the change */
   edit: (message: PendingChatMessage) => void;
+  /** Answers this message: its quote shows above the box until sent or cancelled (Esc) */
+  reply: (message: PendingChatMessage) => void;
 }
 
 /**
@@ -52,6 +56,9 @@ export const ChatComposer = forwardRef<
   const send = useSendMessage(meId);
   const { editMessage } = useMessageChanges(orgId);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<PendingChatMessage | null>(null);
+  // Another conversation in the same box: the answered message is not there
+  useEffect(() => setReplyTo(null), [conversationId]);
   const upload = useUploadAttachmentsMutation(CHAT_TARGET, conversationId);
   // Plain text of the draft: enables "Send" and drives the typing pings
   const [draft, setDraft] = useState("");
@@ -78,7 +85,8 @@ export const ChatComposer = forwardRef<
     bodyRich: unknown | null,
     attachmentIds: string[],
     clientId: string,
-    media: ChatMedia | null = null
+    media: ChatMedia | null = null,
+    replyToId: string | null = null
   ) => {
     try {
       await send.mutateAsync({
@@ -88,6 +96,7 @@ export const ChatComposer = forwardRef<
         attachmentIds,
         clientId,
         media,
+        replyToId,
       });
     } catch (error) {
       const code = (error instanceof Error ? error.message : "failed") as ChatErrorCode;
@@ -128,17 +137,21 @@ export const ChatComposer = forwardRef<
         return; // the upload hook already showed the error; the draft stays
       }
     }
+    const replyToId = replyTo?.id ?? null;
     editorRef.current?.clear();
     setDraft("");
     setFiles([]);
+    setReplyTo(null);
     onStopped();
-    await sendNow(body, bodyRich, attachmentIds, crypto.randomUUID());
+    await sendNow(body, bodyRich, attachmentIds, crypto.randomUUID(), null, replyToId);
   };
 
   /** A picked GIF goes out at once as its own message; the typed draft stays */
   const sendGif = (gif: GifResult) => {
     setGifOpen(false);
-    void sendNow("", null, [], crypto.randomUUID(), gifToMedia(gif));
+    const replyToId = replyTo?.id ?? null;
+    setReplyTo(null);
+    void sendNow("", null, [], crypto.randomUUID(), gifToMedia(gif), replyToId);
     editorRef.current?.focus();
   };
 
@@ -151,7 +164,14 @@ export const ChatComposer = forwardRef<
 
   useImperativeHandle(ref, () => ({
     focus: () => editorRef.current?.focus(),
+    reply: (message) => {
+      // Answering replaces an edit in progress (the box holds one or the other)
+      if (editingId) cancelEdit();
+      setReplyTo(message);
+      editorRef.current?.focus();
+    },
     edit: (message) => {
+      setReplyTo(null);
       setEditingId(message.id);
       setFiles([]);
       editorRef.current?.setValue(
@@ -178,15 +198,60 @@ export const ChatComposer = forwardRef<
         message.body_rich,
         message.attachment_ids,
         message.client_id ?? crypto.randomUUID(),
-        message.media ?? null
+        message.media ?? null,
+        message.reply_to_id ?? null
       ),
   }));
 
   const comfortable = size === "comfortable";
   const busy = upload.isPending;
+  const replyAuthor = replyTo
+    ? replyTo.author_id === meId
+      ? t("window.you")
+      : (() => {
+          const member = members?.find((m) => m.user_id === replyTo.author_id);
+          return member ? memberName(member) : t("system.someone");
+        })()
+    : "";
+  const replyText = replyTo ? replyExcerpt(replyTo, t) : null;
 
   return (
-    <div className={cn("border-t border-t-primary/20", comfortable ? "p-3" : "p-1.5")}>
+    <div
+      className={cn("border-t border-t-primary/20", comfortable ? "p-3" : "p-1.5")}
+      onKeyDown={(event) => {
+        // Esc drops the answer (an open "@" list or picker closes first)
+        if (event.key === "Escape" && replyTo && !event.defaultPrevented) {
+          event.preventDefault();
+          setReplyTo(null);
+        }
+      }}
+    >
+      {replyTo && replyText ? (
+        <div
+          className="mb-1 flex items-start gap-1.5 rounded border-l-2 border-primary bg-primary/10 py-1 pl-1.5 pr-1 text-[11px]"
+          data-testid="composer-reply"
+        >
+          <Reply className="mt-px size-3 shrink-0 text-primary" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium text-primary">
+              {t("window.replyingTo", { name: replyAuthor })}
+            </span>
+            <span className="truncate text-muted-foreground">{replyText.text}</span>
+          </span>
+          <button
+            type="button"
+            aria-label={t("window.cancelReply")}
+            title={t("window.cancelReply")}
+            onClick={() => {
+              setReplyTo(null);
+              editorRef.current?.focus();
+            }}
+            className="flex size-4 shrink-0 items-center justify-center text-primary hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+        </div>
+      ) : null}
       {editingId ? (
         <div className="mb-1 flex items-center gap-1.5 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">
           <Pencil className="size-3 shrink-0" />
@@ -331,7 +396,9 @@ export const ChatComposer = forwardRef<
         </button>
       </div>
       {comfortable ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">{t("window.hint")}</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          {replyTo ? t("window.hintReply") : t("window.hint")}
+        </p>
       ) : null}
     </div>
   );
