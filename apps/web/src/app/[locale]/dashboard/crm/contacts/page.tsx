@@ -114,6 +114,7 @@ export default async function CrmContactsPage({ searchParams }: PageProps = {}) 
     column_branch: t("directory.branchField"),
     column_parties: tv("parties"),
     column_role: tv("form.personRole"),
+    column_tags: tv("form.tags"),
     column_visibility: tv("contact.whoSeesShort"),
     kind_party: tv("contact.kindParty"),
     kind_member: t("directory.kinds.member"),
