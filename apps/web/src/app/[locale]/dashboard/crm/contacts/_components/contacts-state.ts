@@ -36,6 +36,8 @@ export const contactParsers = {
     serialize: (value: string) => value,
   }),
   rodzaj: parseAsArrayOf(parseAsStringLiteral(CONTACT_KINDS)).withDefault([]),
+  /** External contacts with all of these tags. */
+  tag: parseAsArrayOf(parseAsString).withDefault([]),
 };
 
 export type ContactState = inferParserType<typeof contactParsers>;
@@ -56,6 +58,7 @@ export function contactListParams(state: ContactState) {
     descending: state.direction === "desc",
     page: Math.max(1, state.strona),
     pageSize: state.wierszy,
+    ...(state.tag.length ? { tags: state.tag.slice(0, 20).map((tag) => tag.slice(0, 40)) } : {}),
   };
 }
 

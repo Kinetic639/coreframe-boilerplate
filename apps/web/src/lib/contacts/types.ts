@@ -26,6 +26,8 @@ export interface ContactDirectoryRow {
   /** Signed for employees; null for external contacts (signed on demand) */
   avatar_url: string | null;
   visibility_scope: "private" | "branch" | "organization" | null;
+  /** External contacts' tags (employees have none). */
+  tags?: string[];
   /** Counterparties the contact is a person of (external contacts and advisors). */
   parties?: ContactDirectoryParty[];
 }
@@ -44,6 +46,8 @@ export interface ContactDirectoryPage {
   pageSize: number;
   memberCount: number;
   externalCount: number;
+  /** The tags visible external contacts use (the tag filter offers them). */
+  tagOptions?: string[];
 }
 
 export const MEMBER_KEY_PREFIX = "member:";
