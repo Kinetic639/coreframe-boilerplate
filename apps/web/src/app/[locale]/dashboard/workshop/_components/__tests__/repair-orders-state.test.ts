@@ -61,6 +61,18 @@ describe("repair order list state", () => {
     );
   });
 
+  it("keeps the order open in the panel apart from what the list asks for", () => {
+    expect(loadRepairOrderState({ selected: ADVISOR }).selected).toBe(ADVISOR);
+    expect(loadRepairOrderState({ selected: "../etc" }).selected).toBeNull();
+    const open = loadRepairOrderState({ selected: ADVISOR, status: "open" });
+    expect(repairOrderListParams(open)).toEqual(
+      repairOrderListParams(loadRepairOrderState({ status: "open" }))
+    );
+    expect(repairOrderHref("/dashboard/workshop", open, { selected: null })).toBe(
+      "/dashboard/workshop?status=open"
+    );
+  });
+
   it("turns the old warehouse filter into the new one", () => {
     expect(migrateRepairOrderSearchParams({ q: "x", mag: "3112", noBranch: "1" })).toEqual({
       params: { q: "x", magazyn: "3112" },
