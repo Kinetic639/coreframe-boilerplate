@@ -7,6 +7,7 @@ import {
 } from "@/app/actions/mentions";
 import {
   getConversationAction,
+  getReplyPreviewAction,
   listChatInvitationsAction,
   listChatPeopleAction,
   listConversationsAction,
@@ -49,6 +50,7 @@ export const appReads = {
   conversations: listConversationsAction,
   conversation: getConversationAction,
   messages: listMessagesAction,
+  replyPreview: getReplyPreviewAction,
   chatInvitations: listChatInvitationsAction,
   pendingChatInvites: listPendingChatInvitesAction,
   chatPeople: listChatPeopleAction,

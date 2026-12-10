@@ -40,6 +40,8 @@ export const NOTIFICATION_EVENTS: NotificationEventDefinition[] = [
   { type: "task.due", group: "planning", emailByDefault: false, pushByDefault: true },
   { type: "comment", group: "conversations", emailByDefault: false, pushByDefault: true },
   { type: "mention", group: "conversations", emailByDefault: true, pushByDefault: true },
+  // Unread chat messages are e-mailed anyway ("chat.message"): no second e-mail by default
+  { type: "reply", group: "conversations", emailByDefault: false, pushByDefault: true },
   // Chat messages never go to the bell: a new one is pushed at once (when
   // Ambra is not open), one still unread after 15 minutes can be e-mailed
   {

@@ -38,7 +38,7 @@ describe("notification settings per event", () => {
   });
 
   it("push: defaults match the database and changes store the full list", () => {
-    // _push_default_types() in 20261201090000_web_push.sql
+    // _push_default_types() in 20270101090000_chat_message_replies.sql
     expect(DEFAULT_PUSH_TYPES).toEqual([
       "ticket.new",
       "ticket.assigned",
@@ -46,6 +46,7 @@ describe("notification settings per event", () => {
       "task.due",
       "comment",
       "mention",
+      "reply",
       "chat.new",
     ]);
     expect(isEventOn(null, "push", "chat.new")).toBe(true);

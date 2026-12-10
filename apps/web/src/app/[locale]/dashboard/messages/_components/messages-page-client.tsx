@@ -40,8 +40,11 @@ type Filter = "all" | "unread" | "groups";
  */
 export function MessagesPageClient({
   initialConversationId,
+  initialMessageId = null,
 }: {
   initialConversationId: string | null;
+  /** Message to show once the conversation is loaded (from a notification) */
+  initialMessageId?: string | null;
 }) {
   const chat = useOptionalChat();
   const setFlushContent = useUiStoreV2((s) => s.setFlushContent);
@@ -52,10 +55,21 @@ export function MessagesPageClient({
   }, [setFlushContent]);
 
   if (!chat) return null;
-  return <MessagesPageBody initialConversationId={initialConversationId} />;
+  return (
+    <MessagesPageBody
+      initialConversationId={initialConversationId}
+      initialMessageId={initialMessageId}
+    />
+  );
 }
 
-function MessagesPageBody({ initialConversationId }: { initialConversationId: string | null }) {
+function MessagesPageBody({
+  initialConversationId,
+  initialMessageId,
+}: {
+  initialConversationId: string | null;
+  initialMessageId: string | null;
+}) {
   const t = useTranslations("chat");
   const router = useRouter();
   const chat = useOptionalChat()!;
@@ -168,6 +182,7 @@ function MessagesPageBody({ initialConversationId }: { initialConversationId: st
         <ConversationPane
           key={selectedId}
           conversationId={selectedId}
+          jumpToId={selectedId === initialConversationId ? initialMessageId : null}
           showDetails={showDetails}
           onToggleDetails={() => setShowDetails((value) => !value)}
           onBack={() => select(null)}
@@ -184,12 +199,14 @@ function MessagesPageBody({ initialConversationId }: { initialConversationId: st
 
 function ConversationPane({
   conversationId,
+  jumpToId,
   showDetails,
   onToggleDetails,
   onBack,
   onLeft,
 }: {
   conversationId: string;
+  jumpToId: string | null;
   showDetails: boolean;
   onToggleDetails: () => void;
   onBack: () => void;
@@ -302,6 +319,8 @@ function ConversationPane({
           typing={typing}
           onRetry={(message) => composerRef.current?.retry(message)}
           onEdit={(message) => composerRef.current?.edit(message)}
+          onReply={(message) => composerRef.current?.reply(message)}
+          jumpToId={jumpToId}
           density="comfortable"
         />
         {peer && source ? (

@@ -28,6 +28,14 @@ const TOOLBAR_KEYS: (keyof RichTextToolbarLabels)[] = [
   "clearFormatting",
   "undo",
   "redo",
+  "taskList",
+  "insertTable",
+  "addRowAfter",
+  "addColumnAfter",
+  "deleteRow",
+  "deleteColumn",
+  "deleteTable",
+  "toggleHeaderRow",
 ];
 
 export function RichTextEditorField(props: RichTextEditorFieldProps) {

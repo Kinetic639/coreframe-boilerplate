@@ -25,6 +25,7 @@ import {
   type ChatInvitation,
   type ChatPendingInvite,
   type ChatMessage,
+  type ChatReplyPreview,
   type ChatMessageCursor,
   type ChatMessagesPage,
 } from "@/lib/messages/types";
@@ -70,6 +71,8 @@ const sendSchema = z.object({
       title: z.string().max(200).nullish(),
     })
     .nullish(),
+  /** The answered message (same conversation; checked by chat_send) */
+  replyToId: uuid.nullish(),
 });
 /** A rich body is a small document; anything bigger is not a chat message */
 const RICH_BODY_MAX_BYTES = 64_000;
@@ -151,6 +154,15 @@ export async function listMessagesAction(
       // apps/web runs without strictNullChecks: zod's inferred fields are all optional
       before: (input.before ?? null) as ChatMessageCursor | null,
     })
+  );
+}
+
+/** The answered message of a quote, when it is older than the loaded pages */
+export async function getReplyPreviewAction(
+  rawInput: unknown
+): Promise<ActionResult<ChatReplyPreview | null>> {
+  return run(z.object({ messageId: uuid }), rawInput, "getReplyPreview", (ctx, input) =>
+    ChatService.getReplyPreview(ctx.supabase, input.messageId)
   );
 }
 

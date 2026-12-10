@@ -365,6 +365,14 @@ export const routing = defineRouting({
       en: "/dashboard/planning/boards",
       pl: "/dashboard/planowanie/tablice",
     },
+    "/dashboard/planning/notes": {
+      en: "/dashboard/planning/notes",
+      pl: "/dashboard/planowanie/notatki",
+    },
+    "/dashboard/planning/notes/[noteId]": {
+      en: "/dashboard/planning/notes/[noteId]",
+      pl: "/dashboard/planowanie/notatki/[noteId]",
+    },
     "/dashboard/planning/settings": {
       en: "/dashboard/planning/settings",
       pl: "/dashboard/planowanie/ustawienia",

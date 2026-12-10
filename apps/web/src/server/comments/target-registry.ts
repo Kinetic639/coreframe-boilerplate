@@ -17,6 +17,8 @@ import {
 import {
   PLANNING_BOARDS_READ,
   PLANNING_BOARDS_UPDATE,
+  PLANNING_NOTES_MANAGE,
+  PLANNING_NOTES_READ,
   PLANNING_TASKS_READ,
   PLANNING_TASKS_UPDATE,
 } from "@/lib/constants/permissions";
@@ -94,6 +96,30 @@ export const COMMENT_TARGET_REGISTRY: Readonly<Record<string, CommentTargetDescr
   // (migration 20261228090000).
   "crm.party": crmTarget("crm.party", "crm_parties", CRM_PARTIES_READ, CRM_PARTIES_UPDATE),
   "crm.contact": crmTarget("crm.contact", "crm_contacts", CRM_CONTACTS_READ, CRM_CONTACTS_UPDATE),
+  // Database access: can_access_comment_target branch "planning.note" (whoever
+  // sees the note comments; its author or planning.notes.manage moderates).
+  "planning.note": {
+    type: "planning.note",
+    requiredReadPermission: PLANNING_NOTES_READ,
+    requiredCommentPermission: PLANNING_NOTES_READ,
+    requiredAttachmentPermission: PLANNING_NOTES_READ,
+    requiredModeratePermission: PLANNING_NOTES_MANAGE,
+    async validate({ supabase, targetId, orgId }) {
+      // RLS: a note the person may not see is not found.
+      const { data, error } = await supabase
+        .from("planning_notes")
+        .select("id, organization_id, deleted_at")
+        .eq("id", targetId)
+        .maybeSingle();
+      if (error || !data) return { valid: false, organizationId: null, error: "NOT_FOUND" };
+      const row = data as { organization_id: string; deleted_at: string | null };
+      if (row.deleted_at !== null)
+        return { valid: false, organizationId: null, error: "SOFT_DELETED" };
+      if (row.organization_id !== orgId)
+        return { valid: false, organizationId: null, error: "WRONG_ORG" };
+      return { valid: true, organizationId: orgId };
+    },
+  },
   "helpdesk.ticket": {
     type: "helpdesk.ticket",
     requiredReadPermission: HELPDESK_TICKETS_READ,

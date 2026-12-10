@@ -25,6 +25,7 @@ import {
   MODULE_PLANNING_ACCESS,
   PLANNING_READ,
   PLANNING_BOARDS_READ,
+  PLANNING_NOTES_READ,
   PLANNING_TASKS_READ,
   PLANNING_SETTINGS_MANAGE,
   MODULE_CRM_ACCESS,
@@ -376,6 +377,18 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
         match: { startsWith: "/dashboard/planning/boards" },
         visibility: {
           requiresPermissions: [PLANNING_BOARDS_READ],
+        },
+      },
+      // Notes: lists and announcements, some pinned on the Start screen.
+      {
+        id: "planning.notes",
+        title: "Notes",
+        titleKey: "modules.planning.items.notes",
+        iconKey: "stickyNote",
+        href: "/dashboard/planning/notes",
+        match: { startsWith: "/dashboard/planning/notes" },
+        visibility: {
+          requiresPermissions: [PLANNING_NOTES_READ],
         },
       },
       {
