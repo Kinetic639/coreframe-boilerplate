@@ -396,11 +396,13 @@ function NoteCard({
           className="min-w-0"
         />
         <span aria-hidden="true">·</span>
-        <span className="shrink-0">{format.relativeTime(new Date(note.contentUpdatedAt))}</span>
+        <span className="shrink-0 whitespace-nowrap">
+          {format.relativeTime(new Date(note.contentUpdatedAt))}
+        </span>
         {fresh ? (
           <>
             <span aria-hidden="true">·</span>
-            <span className="shrink-0 font-medium text-foreground">
+            <span className="shrink-0 whitespace-nowrap font-medium text-foreground">
               {t("startSection.updated")}
             </span>
           </>
