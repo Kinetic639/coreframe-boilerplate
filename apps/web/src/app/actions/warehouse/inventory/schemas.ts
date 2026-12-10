@@ -801,6 +801,8 @@ export const updateCountLineSchema = z.object({
 
 export const approveCountSessionSchema = z.object({
   id: uuidSchema,
+  /** The magazyn the count's differences are booked to (2026-12-10). */
+  warehouseId: uuidSchema.nullable().optional(),
 });
 
 export const updateCountSessionStatusSchema = z.object({

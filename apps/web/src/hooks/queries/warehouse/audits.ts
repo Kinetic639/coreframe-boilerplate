@@ -281,7 +281,7 @@ export function useApproveCountSessionMutation() {
   const t = useTranslations("warehouseInventory.audits.feedback");
 
   return useMutation({
-    mutationFn: async (input: { id: string }) =>
+    mutationFn: async (input: { id: string; warehouseId?: string | null }) =>
       unwrapSR((await approveInventoryCountSessionAction(input)) as SR<Record<string, unknown>>),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: auditKeys.detail(variables.id) });
@@ -306,6 +306,16 @@ export function useApproveCountSessionMutation() {
             blocked: Number(blocked),
           })
         );
+        return;
+      }
+      // The chosen magazyn (or the stock without one) holds less than the
+      // shortage takes (2026-12-10).
+      if (/^The magazyn holds only/.test(err.message ?? "")) {
+        toast.error(t("sessionApproveWarehouseShort"));
+        return;
+      }
+      if (/^Stock without magazyn holds only/.test(err.message ?? "")) {
+        toast.error(t("sessionApproveWithoutWarehouse"));
         return;
       }
       // Surfaces the RPC's own rejection reason unchanged (all-or-nothing

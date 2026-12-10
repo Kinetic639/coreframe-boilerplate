@@ -355,7 +355,8 @@ export async function approveInventoryCountSessionAction(rawInput: unknown) {
       auth.context.app.activeOrgId,
       branch.branchId,
       parsed.data.id,
-      userId
+      userId,
+      parsed.data.warehouseId ?? null
     );
 
     if (result.success) {

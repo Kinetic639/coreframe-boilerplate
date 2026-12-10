@@ -23,6 +23,7 @@ import { useVarianceGrouping } from "./use-variance-grouping";
 import { VarianceGroupSection } from "./variance-group-section";
 import { VarianceBulkApproveBar } from "./variance-bulk-approve-bar";
 import { VarianceApproveSessionButton } from "./variance-approve-session-button";
+import { useDocumentUnits } from "@/hooks/use-branch-warehouses";
 import { VarianceLeaveDialog } from "./variance-leave-dialog";
 import type { EnrichedCountLine, ReviewSessionInfo } from "./types";
 
@@ -58,6 +59,7 @@ export function VarianceReviewScreen({ session, initialLines }: VarianceReviewSc
   const updateLine = useUpdateCountLineMutation(session.id);
   const bulkApprove = useBulkApproveLinesMutation(session.id);
   const approveSession = useApproveCountSessionMutation();
+  const units = useDocumentUnits();
 
   const unapprovedCount = useMemo(
     () => lines.filter((l) => l.status !== "approved" && l.status !== "pending").length,
@@ -146,10 +148,10 @@ export function VarianceReviewScreen({ session, initialLines }: VarianceReviewSc
     router.push({ pathname: "/dashboard/warehouse/audits" });
   }
 
-  function handlePost() {
+  function handlePost(warehouseId: string | null) {
     setIsPosting(true);
     approveSession.mutate(
-      { id: session.id },
+      { id: session.id, warehouseId },
       {
         onSuccess: () => {
           router.push({
@@ -284,6 +286,7 @@ export function VarianceReviewScreen({ session, initialLines }: VarianceReviewSc
         blocked={blocked}
         unresolvedCount={unapprovedCount}
         isPosting={isPosting || approveSession.isPending}
+        units={units}
         onConfirm={handlePost}
       />
 
