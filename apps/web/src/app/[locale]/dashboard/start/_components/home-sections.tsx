@@ -22,14 +22,20 @@ const actionConfig = {
   tickets: { href: "/dashboard/help-desk/tickets", icon: Ticket },
   tasks: { href: "/dashboard/planning/tasks", icon: ListTodo },
 } as const;
+export interface ActionMetric {
+  value: number;
+  label: string;
+  tone: "attention" | "default";
+}
+
 export function QuickActions({
   actions,
   copy,
-  signals = {},
+  metrics = {},
 }: {
   actions: HomeAction[];
   copy: HomeCopy;
-  signals?: Partial<Record<HomeAction, string>>;
+  metrics?: Partial<Record<HomeAction, ActionMetric>>;
 }) {
   return (
     <section aria-labelledby="home-actions">
@@ -39,34 +45,44 @@ export function QuickActions({
       {actions.length === 0 ? (
         <p className="text-sm text-card-foreground/80">{copy.noActions}</p>
       ) : (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border md:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border md:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
           {actions.map((action) => {
             const { href, icon: Icon } = actionConfig[action];
+            const metric = metrics[action];
             return (
               <Link
                 key={action}
                 href={href}
                 prefetch={false}
-                className="group flex min-h-28 min-w-0 flex-col bg-card p-3 text-card-foreground transition-colors duration-150 hover:bg-accent/50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-24"
+                data-tone={metric?.tone}
+                className="group flex min-w-0 flex-col gap-1.5 bg-card p-3 text-card-foreground transition-colors duration-150 hover:bg-accent/50 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="rounded bg-primary/10 p-1.5 text-primary">
-                    <Icon aria-hidden="true" className="size-4" />
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-primary/10 p-1 text-primary">
+                    <Icon aria-hidden="true" className="size-3.5" />
                   </span>
+                  <p className="min-w-0 flex-1 truncate text-sm font-medium">{copy[action]}</p>
                   <ArrowUpRight
                     aria-hidden="true"
-                    className="size-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transform-none"
+                    className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transform-none"
                   />
                 </div>
-                <p className="text-sm font-medium">{copy[action]}</p>
-                <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-muted-foreground">
-                  {copy[`${action}Description`]}
-                </p>
-                {signals[action] ? (
-                  <p className="mt-auto pt-2 text-[11px] font-medium text-primary">
-                    {signals[action]}
+                {metric ? (
+                  <p className="flex min-w-0 items-baseline gap-1.5">
+                    <span
+                      className={`text-xl font-semibold tabular-nums tracking-tight ${metric.tone === "attention" ? "text-amber-700 dark:text-amber-300" : ""}`}
+                    >
+                      {metric.value}
+                    </span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
+                      {metric.label}
+                    </span>
                   </p>
-                ) : null}
+                ) : (
+                  <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+                    {copy[`${action}Description`]}
+                  </p>
+                )}
               </Link>
             );
           })}
@@ -119,23 +135,28 @@ export function WidgetFrame({
     </section>
   );
 }
-export function WidgetEmpty({
+/** One-line empty state: a zero should not take half the screen. */
+export function WidgetCompactEmpty({
+  icon = "check",
   title,
-  description,
-  activity = false,
+  children,
+  ...rest
 }: {
+  icon?: "check" | "activity";
   title: string;
-  description: string;
-  activity?: boolean;
-}) {
-  const Icon = activity ? Activity : CircleCheck;
+  children?: React.ReactNode;
+} & Record<`data-${string}`, string | boolean>) {
+  const Icon = icon === "activity" ? Activity : CircleCheck;
   return (
-    <div className="flex min-h-28 flex-col items-start justify-center gap-1.5 border-y bg-muted/20 p-4">
-      <span className="mb-0.5 rounded bg-primary/10 p-1.5 text-primary">
-        <Icon aria-hidden="true" className="size-4" />
-      </span>
-      <p className="text-sm font-medium">{title}</p>
-      <p className="max-w-lg text-sm leading-6 text-card-foreground/80">{description}</p>
+    <div
+      {...rest}
+      className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border bg-card px-3 py-2 text-sm"
+    >
+      <p className="flex min-w-0 items-center gap-2">
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate">{title}</span>
+      </p>
+      {children}
     </div>
   );
 }
@@ -161,25 +182,18 @@ export function WidgetSkeleton({ label }: { label: string }) {
 
 export function OverviewSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="space-y-3">
+    <div
+      role="status"
+      aria-label={label}
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border md:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]"
+    >
       <span className="sr-only">{label}</span>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border">
-        {[0, 1].map((item) => (
-          <div key={item} className="bg-card p-3">
-            <Skeleton className="h-4 w-24 max-w-full" />
-            <Skeleton className="mt-2 h-6 w-10" />
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border xl:grid-cols-4">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="min-h-28 space-y-3 bg-card p-3 sm:min-h-24">
-            <Skeleton className="size-7" />
-            <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-4 w-full" />
-          </div>
-        ))}
-      </div>
+      {[0, 1, 2, 3].map((item) => (
+        <div key={item} className="space-y-2.5 bg-card p-3">
+          <Skeleton className="h-5 w-28 max-w-full" />
+          <Skeleton className="h-6 w-20" />
+        </div>
+      ))}
     </div>
   );
 }

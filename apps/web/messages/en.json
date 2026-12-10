@@ -3725,7 +3725,9 @@
           "in_container": "The part is in the order's container — take it out of the container first.",
           "invalid_request": "This operation is not possible.",
           "invalid_input": "Check the entered data.",
-          "failed": "The operation failed. Try again."
+          "failed": "The operation failed. Try again.",
+          "warehouse_short": "The chosen warehouse does not hold that many parts. Choose the right warehouse or move the stock with an MM first.",
+          "without_warehouse": "Stock without a warehouse does not hold that many parts. Choose the warehouse the parts belong to."
         },
         "pages": {
           "noBranch": "Choose an active branch.",
@@ -10494,7 +10496,9 @@
         "unexpectedLineAddFailed": "Failed to add item",
         "bulkApproved": "Lines approved",
         "bulkApproveFailed": "Failed to approve lines",
-        "reorderReportFailed": "Failed to load reorder report"
+        "reorderReportFailed": "Failed to load reorder report",
+        "sessionApproveWarehouseShort": "The chosen warehouse does not hold the whole shortage. Choose another warehouse or move the stock with an MM first.",
+        "sessionApproveWithoutWarehouse": "Stock without a warehouse does not cover the shortage. Choose the warehouse the difference leaves."
       },
       "dashboard": {
         "title": "Stock Audits",
@@ -10713,7 +10717,8 @@
         "cancel": "Cancel",
         "confirmAndPost": "Approve & post",
         "unresolvedWarning": "Approve all variances before posting (still unapproved: {count})",
-        "emptyState": "This session has no lines to review."
+        "emptyState": "This session has no lines to review.",
+        "warehouseHint": "Surpluses go to this warehouse and shortages leave its stock."
       },
       "report": {
         "backToDashboard": "Dashboard",
@@ -11505,6 +11510,13 @@
       "loading": "Loading availability…",
       "loadError": "Could not load availability.",
       "retry": "Try again"
+    },
+    "issueWarehouse": {
+      "label": "Warehouse",
+      "placeholder": "Choose a warehouse…",
+      "without": "No warehouse",
+      "hint": "The parts leave this warehouse's stock.",
+      "short": "{part}: this warehouse holds only {count}."
     }
   },
   "warehouseReports": {

@@ -109,6 +109,8 @@ export function RepairOrdersTable({
   error,
   onRetry,
   onLayoutChange,
+  onPreview,
+  onPrefetch,
 }: {
   data: RepairOrderList;
   state: RepairOrderState;
@@ -128,6 +130,10 @@ export function RepairOrdersTable({
   error: string | null;
   onRetry: () => void;
   onLayoutChange: (layout: ColumnLayout) => void;
+  /** Opens (or, with null, closes) an order in the side panel. */
+  onPreview: (id: string | null) => void;
+  /** The pointer rests on a row: its order may be fetched ahead. */
+  onPrefetch: (id: string | null) => void;
 }) {
   const href = (patch: Partial<RepairOrderState>) => repairOrderHref(path, state, patch);
   const sortOf = (field: RepairOrderSort) => ({
@@ -135,6 +141,7 @@ export function RepairOrdersTable({
       sort: field,
       direction: state.sort === field && state.direction === "asc" ? "desc" : "asc",
       strona: 1,
+      selected: null,
     }),
     direction: state.sort === field ? state.direction : null,
   });
@@ -226,11 +233,13 @@ export function RepairOrdersTable({
       page={state.strona}
       size={state.wierszy}
       sizes={REPAIR_ORDER_PAGE_SIZES}
-      selected={null}
+      selected={state.selected}
       rowKey={(row) => row.id}
-      rowHref={(row) => orderPath(row.id)}
-      pageHref={(page) => href({ strona: page })}
-      sizeHref={(size) => href({ wierszy: size as RepairOrderState["wierszy"], strona: 1 })}
+      rowHref={(row) => href({ selected: state.selected === row.id ? null : row.id })}
+      pageHref={(page) => href({ strona: page, selected: null })}
+      sizeHref={(size) =>
+        href({ wierszy: size as RepairOrderState["wierszy"], strona: 1, selected: null })
+      }
       set={set}
       layout={layout}
       widths={widths}
@@ -251,6 +260,8 @@ export function RepairOrdersTable({
       refreshing={refreshing}
       error={error}
       onRetry={onRetry}
+      onPreview={onPreview}
+      onPrefetch={onPrefetch}
     />
   );
 }

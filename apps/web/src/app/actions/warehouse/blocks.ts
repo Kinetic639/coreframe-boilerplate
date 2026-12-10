@@ -160,6 +160,7 @@ const issueSchema = z.object({
   lines: blockLines,
   reason,
   counterpartyName: z.string().trim().max(200).nullable().optional(),
+  warehouseId: z.string().uuid().nullable().optional(),
 });
 
 export async function issueBlockedStockAction(rawInput: unknown): Promise<

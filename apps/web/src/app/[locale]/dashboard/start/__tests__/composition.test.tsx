@@ -69,7 +69,7 @@ describe("home composition and widget states", () => {
     expect(screen.getByRole("link")).toHaveAttribute("href", "/dashboard/tools");
     expect(screen.queryByText(copy.tickets)).not.toBeInTheDocument();
   });
-  it("shows only real available summary metrics and repeats them as module signals", async () => {
+  it("shows each real count once, on the tile it belongs to", async () => {
     render(
       await OperationalOverview({
         actions: ["tickets", "tasks"],
@@ -81,19 +81,24 @@ describe("home composition and widget states", () => {
         taskResult: Promise.resolve({ state: "ready", data: { totalCount: 7 } }),
       })
     );
-    expect(screen.getByText(copy.attentionMetric)).toBeInTheDocument();
-    expect(screen.getByText(copy.tasksMetric)).toBeInTheDocument();
-    expect(screen.getByText("4 wymagają uwagi")).toBeInTheDocument();
-    expect(screen.getByText("7 otwartych")).toBeInTheDocument();
+    const tickets = screen.getByRole("link", { name: /Tickety/ });
+    expect(tickets).toHaveTextContent("4");
+    expect(tickets).toHaveTextContent(copy.attentionMetricDescription);
+    const tasks = screen.getByRole("link", { name: /Zadania/ });
+    expect(tasks).toHaveTextContent("7");
+    expect(tasks).toHaveTextContent(copy.tasksMetricDescription);
+    expect(screen.getAllByText("4")).toHaveLength(1);
+    expect(screen.getAllByText("7")).toHaveLength(1);
   });
-  it("shows a specific empty queue, not a claim that all work is complete", async () => {
+  it("collapses an empty queue to one line, not a claim that all work is complete", async () => {
     mocks.attention.mockResolvedValue({
       state: "ready",
       data: { rows: [], totalCount: 0, priorityConfigs: null },
     });
     render(await AttentionWidget({ orgId: "org", branchId: "a", copy }));
     expect(screen.getByText(copy.attentionEmpty)).toBeInTheDocument();
-    expect(screen.getByText(copy.attentionEmptyDescription)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: copy.attention })).toHaveClass("sr-only");
+    expect(screen.queryByText(copy.attentionDescription)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: copy.queue })).toBeInTheDocument();
   });
   it("renders the real count independently from the bounded preview length", async () => {

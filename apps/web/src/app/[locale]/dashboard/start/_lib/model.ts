@@ -89,9 +89,12 @@ export function ticketListQuery(branchId: string) {
     direction: "desc",
   };
 }
+/** Routine sign-ins say nothing about work and would crowd out real activity. */
+const ROUTINE_ACTIVITY = new Set(["auth.login"]);
 /** Bounded personal preview, not a complete branch activity feed. */
 export function activityForBranch(events: ProjectedEvent[], branchId: string | null) {
   return events
+    .filter((event) => !ROUTINE_ACTIVITY.has(event.action_key))
     .filter((event) => event.branch_id === null || event.branch_id === branchId)
     .slice(0, 5);
 }

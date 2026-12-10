@@ -14,7 +14,7 @@ test.describe("operational home", () => {
     await expect(
       home.getByRole("heading", { level: 1, name: "Pulpit", includeHidden: true })
     ).toBeAttached();
-    await expect(page.getByTestId("home-branch")).not.toHaveText("");
+    await expect(page.getByTestId("statusbar-branch-name")).not.toHaveText("");
     await expect(home.getByRole("heading", { name: "Twoja ostatnia aktywność" })).toBeVisible();
     const planning = home.getByRole("region", { name: "Organizacja pracy" });
     await expect(planning).toBeVisible();
@@ -48,8 +48,6 @@ test.describe("operational home", () => {
     const refresh = home.getByRole("button", { name: /^Odśwież/ });
     await refresh.focus();
     await expect(refresh).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(home.getByRole("link").first()).toBeFocused();
     await refresh.click();
     // The refresh re-renders the dashboard on the server; give it time on a slow backend.
     await expect(refresh).toBeEnabled({ timeout: 30_000 });
@@ -192,11 +190,12 @@ test.describe("operational home", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const dashboardBranch = page.getByTestId("home-branch");
+    const dashboardBranch = page.getByTestId("statusbar-branch-name");
+    const statusBarSwitcher = page.getByTestId("statusbar-branch-switcher");
     const original = (await dashboardBranch.textContent())?.trim();
     expect(original).toBeTruthy();
 
-    await page.getByRole("button", { name: original!, exact: true }).click();
+    await statusBarSwitcher.click();
     const options = page.getByRole("menuitem");
     const labels = (await options.allTextContents()).map((label) => label.trim());
     const alternative = labels.find((label) => label && label !== original);
@@ -210,7 +209,7 @@ test.describe("operational home", () => {
       await expect(dashboardBranch).toHaveText(alternative, { timeout: 30_000 });
       await expect(page.getByTestId("home-dashboard")).toHaveAttribute("aria-busy", "false");
     } finally {
-      await page.getByRole("button", { name: alternative, exact: true }).click();
+      await statusBarSwitcher.click();
       await page.getByRole("menuitem").filter({ hasText: original! }).click();
       await expect(dashboardBranch).toHaveText(original!, { timeout: 30_000 });
     }

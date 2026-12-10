@@ -219,6 +219,8 @@ export class InventoryBlocksService {
       lines: Array<{ blockLineId: string; quantity?: number | null }>;
       reason: string;
       counterpartyName?: string | null;
+      /** The magazyn the parts leave (2026-12-10); null: stock without magazyn. */
+      warehouseId?: string | null;
     }
   ): Promise<
     ServiceResult<
@@ -237,6 +239,7 @@ export class InventoryBlocksService {
       })),
       p_reason: input.reason,
       p_counterparty_name: input.counterpartyName ?? null,
+      p_warehouse_id: input.warehouseId ?? null,
     });
     if (error) return fail(error);
     const r = (data ?? {}) as Record<string, unknown>;

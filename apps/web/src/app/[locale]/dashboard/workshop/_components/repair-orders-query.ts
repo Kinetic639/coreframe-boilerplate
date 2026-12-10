@@ -1,5 +1,9 @@
 import type { PaginatedResult } from "@/lib/data-view/types";
-import { listRepairOrdersPageAction } from "@/app/actions/workshop/repair-orders";
+import {
+  getRepairOrderPreviewAction,
+  listRepairOrdersPageAction,
+  type RepairOrderPreview,
+} from "@/app/actions/workshop/repair-orders";
 import type { RepairOrderHeader } from "@/server/services/repair-orders.service";
 import { repairOrderListParams, type RepairOrderState } from "./repair-orders-state";
 
@@ -22,12 +26,25 @@ export const repairOrderKeys = {
       scope.branchId,
       repairOrderListParams(state),
     ] as const,
+  preview: (scope: RepairOrdersScope, id: string) =>
+    ["workshop-repair-orders", "preview", scope.organizationId, scope.branchId, id] as const,
 };
 
 export const repairOrderListQuery = (scope: RepairOrdersScope, state: RepairOrderState) => ({
   queryKey: repairOrderKeys.list(scope, state),
   queryFn: async (): Promise<RepairOrderList> => {
     const result = await listRepairOrdersPageAction(scope, repairOrderListParams(state));
+    if (!result.success) throw new Error((result as { error: string }).error);
+    return result.data;
+  },
+  staleTime: LIST_STALE_TIME,
+});
+
+/** The order open beside the list: its header and its positions. */
+export const repairOrderPreviewQuery = (scope: RepairOrdersScope, id: string) => ({
+  queryKey: repairOrderKeys.preview(scope, id),
+  queryFn: async (): Promise<RepairOrderPreview> => {
+    const result = await getRepairOrderPreviewAction(scope, id);
     if (!result.success) throw new Error((result as { error: string }).error);
     return result.data;
   },

@@ -1,8 +1,6 @@
 import { Suspense } from "react";
-import { Building2, MapPin } from "lucide-react";
 import { getLocale } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
-import { Badge } from "@/components/ui/badge";
 import {
   loadAttention,
   loadHomeContext,
@@ -55,44 +53,7 @@ export default async function DashboardStartPage({
         loadingLabel={copy.changingBranch}
       >
         <>
-          <header className="relative overflow-hidden rounded-md border bg-muted/20">
-            <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-primary" />
-            <h1 className="sr-only">{copy.title}</h1>
-            <dl className="grid gap-2.5 px-3 py-2.5 pl-4 sm:grid-cols-2 sm:items-center sm:gap-4 sm:px-4 sm:pl-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
-              <div className="min-w-0">
-                <dt className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  <MapPin aria-hidden="true" className="size-3" />
-                  {copy.branch}
-                </dt>
-                <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 break-words text-base font-semibold tracking-tight">
-                  <span data-testid="home-branch">{context.branchName ?? copy.noBranch}</span>
-                  {context.branchId ? (
-                    <Badge className="h-5 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300">
-                      <span className="mr-1 size-1.5 rounded-full bg-current" />
-                      {copy.active}
-                    </Badge>
-                  ) : null}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  <Building2 aria-hidden="true" className="size-3" />
-                  {copy.organization}
-                </dt>
-                <dd className="mt-0.5 break-words text-sm font-medium">
-                  {context.orgName ?? copy.noOrg}
-                </dd>
-              </div>
-              <div className="min-w-0 sm:col-span-2 sm:justify-self-end lg:col-span-1">
-                <HomeRefreshControl
-                  refreshLabel={copy.refresh}
-                  refreshedAtLabel={
-                    refreshedAt ? copy.refreshedAt.replace("{time}", refreshedAt) : null
-                  }
-                />
-              </div>
-            </dl>
-          </header>
+          <h1 className="sr-only">{copy.title}</h1>
           {!context.orgId || !context.branchId ? (
             <p className="text-sm text-foreground/80">{copy.noContext}</p>
           ) : null}
@@ -107,7 +68,7 @@ export default async function DashboardStartPage({
           </Suspense>
           {context.orgId ? (
             <div
-              className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]"
+              className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] xl:[&:has([data-attention-compact])>*]:col-span-2"
               key={`${context.orgId}:${context.branchId}`}
             >
               {planningResult ? (
@@ -137,6 +98,14 @@ export default async function DashboardStartPage({
               </div>
             </div>
           ) : null}
+          <div className="flex justify-end">
+            <HomeRefreshControl
+              refreshLabel={copy.refresh}
+              refreshedAtLabel={
+                refreshedAt ? copy.refreshedAt.replace("{time}", refreshedAt) : null
+              }
+            />
+          </div>
         </>
       </HomeScopeBoundary>
     </div>

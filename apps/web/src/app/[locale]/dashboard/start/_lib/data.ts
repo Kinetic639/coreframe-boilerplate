@@ -84,7 +84,7 @@ export async function loadAttention(orgId: string, branchId: string) {
   });
 }
 export async function loadHomeActivity() {
-  return readWidget(() => getPersonalActivityAction(10, 0));
+  return readWidget(() => getPersonalActivityAction(30, 0));
 }
 
 export async function loadOpenTaskCount(orgId: string, branchId: string) {

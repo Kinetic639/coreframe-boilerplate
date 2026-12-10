@@ -3696,7 +3696,9 @@
           "in_container": "Część jest w kontenerze zlecenia — najpierw wyjmij ją z kontenera.",
           "invalid_request": "Nie można wykonać tej operacji.",
           "invalid_input": "Sprawdź wprowadzone dane.",
-          "failed": "Operacja nie powiodła się. Spróbuj ponownie."
+          "failed": "Operacja nie powiodła się. Spróbuj ponownie.",
+          "warehouse_short": "Wybrany magazyn nie ma tylu części. Wybierz właściwy magazyn albo najpierw przenieś towar ruchem MM.",
+          "without_warehouse": "Stan „bez magazynu” nie ma tylu części. Wybierz magazyn, do którego należy towar."
         },
         "pages": {
           "noBranch": "Wybierz aktywny oddział.",
@@ -10577,7 +10579,9 @@
         "unexpectedLineAddFailed": "Nie udało się dodać pozycji",
         "bulkApproved": "Pozycje zatwierdzone",
         "bulkApproveFailed": "Nie udało się zatwierdzić pozycji",
-        "reorderReportFailed": "Nie udało się wczytać raportu uzupełnień"
+        "reorderReportFailed": "Nie udało się wczytać raportu uzupełnień",
+        "sessionApproveWarehouseShort": "Wybrany magazyn nie ma tylu części, ile wynosi niedobór. Wybierz inny magazyn albo najpierw przenieś towar ruchem MM.",
+        "sessionApproveWithoutWarehouse": "Stan „bez magazynu” nie pokrywa niedoboru. Wybierz magazyn, z którego ma zejść różnica."
       },
       "dashboard": {
         "title": "Inwentaryzacje magazynowe",
@@ -10796,7 +10800,8 @@
         "cancel": "Anuluj",
         "confirmAndPost": "Zatwierdź i zaksięguj",
         "unresolvedWarning": "Zatwierdź wszystkie odchylenia przed zaksięgowaniem (pozostało niezatwierdzonych: {count})",
-        "emptyState": "Ta sesja nie ma pozycji do przejrzenia."
+        "emptyState": "Ta sesja nie ma pozycji do przejrzenia.",
+        "warehouseHint": "Nadwyżki trafią do tego magazynu, a niedobory zejdą z jego stanu."
       },
       "report": {
         "backToDashboard": "Pulpit",
@@ -11588,6 +11593,13 @@
       "loading": "Wczytywanie dostępności…",
       "loadError": "Nie udało się wczytać dostępności.",
       "retry": "Spróbuj ponownie"
+    },
+    "issueWarehouse": {
+      "label": "Magazyn",
+      "placeholder": "Wybierz magazyn…",
+      "without": "Bez magazynu",
+      "hint": "Towar zejdzie ze stanu tego magazynu.",
+      "short": "{part}: w tym magazynie jest tylko {count}."
     }
   },
   "warehouseReports": {

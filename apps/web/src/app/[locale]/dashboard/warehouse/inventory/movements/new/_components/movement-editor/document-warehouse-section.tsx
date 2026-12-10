@@ -18,32 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  getWarehouseStockAction,
-  listDocumentWarehousesAction,
-  listTransferTargetsAction,
-} from "@/app/actions/warehouse/inventory";
+import { listTransferTargetsAction } from "@/app/actions/warehouse/inventory";
 import type { DocumentUnit } from "@/server/services/warehouse-stock.service";
 
-const NONE = "__none__";
+export { useDocumentUnits, useWarehouseStock } from "@/hooks/use-branch-warehouses";
 
-export function useDocumentUnits() {
-  const [units, setUnits] = useState<DocumentUnit[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const res = (await listDocumentWarehousesAction()) as {
-        success: boolean;
-        data?: DocumentUnit[];
-      };
-      if (alive) setUnits(res.success ? (res.data ?? []) : []);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return units;
-}
+const NONE = "__none__";
 
 /** Every jednostka of the organization with its magazyny: the targets of an MMJ. */
 export function useTransferTargets(enabled: boolean) {
@@ -63,35 +43,6 @@ export function useTransferTargets(enabled: boolean) {
     };
   }, [enabled, units]);
   return units;
-}
-
-/**
- * What the document's magazyn holds of each part on the lines (2026-12-09):
- * an issue takes only what its magazyn holds, not what the branch holds.
- * null while not needed or not read yet.
- */
-export function useWarehouseStock(warehouseId: string | null, variantIds: string[]) {
-  const key = [...new Set(variantIds)].sort().join(",");
-  const [stock, setStock] = useState<{ key: string; byVariant: Record<string, number> } | null>(
-    null
-  );
-  useEffect(() => {
-    if (!warehouseId || !key) return;
-    let alive = true;
-    const requestKey = `${warehouseId}|${key}`;
-    void (async () => {
-      const res = (await getWarehouseStockAction({
-        warehouseId,
-        variantIds: key.split(","),
-      })) as { success: boolean; data?: Record<string, number> };
-      if (alive && res.success && res.data) setStock({ key: requestKey, byVariant: res.data });
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [warehouseId, key]);
-  if (!warehouseId || !key || stock?.key !== `${warehouseId}|${key}`) return null;
-  return stock.byVariant;
 }
 
 export function DocumentWarehouseSection({

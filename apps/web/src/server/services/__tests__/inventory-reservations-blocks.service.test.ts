@@ -49,6 +49,14 @@ describe("mapStockEngineError", () => {
       },
       "in_container",
     ],
+    [{ code: "22023", message: "The magazyn holds only 1 of this part" }, "warehouse_short"],
+    [
+      {
+        code: "22023",
+        message: "Stock without magazyn holds only 0 of this part: issue it from its magazyn",
+      },
+      "without_warehouse",
+    ],
     [{ code: "22023", message: "Line 1 quantity must be positive" }, "invalid_request"],
     [{ code: "XX000", message: "boom" }, "failed"],
   ])("%o -> %s", (error, code) => {
@@ -217,6 +225,7 @@ describe("InventoryBlocksService", () => {
       p_kind: "return_to_supplier",
       p_lines: [{ block_line_id: "bl1", quantity: null }],
       p_counterparty_name: "Inter Cars",
+      p_warehouse_id: null,
     });
     expect(result).toEqual({
       success: true,

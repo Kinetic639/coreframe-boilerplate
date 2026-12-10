@@ -128,7 +128,7 @@ describe("bounded existing data adapters", () => {
   it("reuses the existing personal activity visibility projection with bounded pagination", async () => {
     mocks.activity.mockResolvedValue({ success: true, data: { events: [] } });
     expect(await loadHomeActivity()).toMatchObject({ state: "ready" });
-    expect(mocks.activity).toHaveBeenCalledWith(10, 0);
+    expect(mocks.activity).toHaveBeenCalledWith(30, 0);
   });
   it("counts organization-wide tasks together with tasks from the active branch", async () => {
     mocks.tasks.mockResolvedValue({
