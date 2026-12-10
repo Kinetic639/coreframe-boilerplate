@@ -141,7 +141,10 @@ export function NoteActivity({
               <DialogHeader>
                 <DialogTitle>{t("activity.versionTitle", { version: open.version })}</DialogTitle>
                 <DialogDescription>
-                  {t("activity.versionHint", { name: nameOf(open.editedBy), date: when(open.editedAt) })}
+                  {t("activity.versionHint", {
+                    name: nameOf(open.editedBy),
+                    date: when(open.editedAt),
+                  })}
                 </DialogDescription>
               </DialogHeader>
               <div className="max-h-[60vh] space-y-2 overflow-y-auto rounded-md border p-3">

@@ -9,7 +9,7 @@ import {
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 function unwrap<T>(result: Result<T>): T {
-  if (!result.success) throw new Error(result.error);
+  if ("error" in result) throw new Error(result.error);
   return result.data;
 }
 

@@ -27,11 +27,7 @@ import { MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { PersonBadge, type PersonOption } from "@/components/people";
 import { NoteEditor, noteKeys, noteListQuery, scopeText } from "@/components/planning/notes";
 import { createNoteAction } from "@/app/actions/planning/notes";
-import type {
-  NotePermissions,
-  NoteScope,
-  PlanningNoteListItem,
-} from "@/lib/types/planning-notes";
+import type { NotePermissions, NoteScope, PlanningNoteListItem } from "@/lib/types/planning-notes";
 import { cn } from "@/utils";
 import {
   NOTE_AUTHOR_FILTER,
@@ -96,14 +92,21 @@ export function NotesWorkspace({
   const navigate = useCallback((href: string) => {
     window.history.pushState(null, "", href);
   }, []);
-  const href = useCallback((patch: Partial<NoteState>) => noteHref(path, state, patch), [path, state]);
-  const preview = useCallback((selected: string | null) => navigate(href({ selected })), [navigate, href]);
+  const href = useCallback(
+    (patch: Partial<NoteState>) => noteHref(path, state, patch),
+    [path, state]
+  );
+  const preview = useCallback(
+    (selected: string | null) => navigate(href({ selected })),
+    [navigate, href]
+  );
   const keys = useMemo(() => page.rows.map((row) => row.id), [page.rows]);
   useListKeys(keys, state.selected, preview);
 
   // A page past the end (a filter narrowed): go to the last one.
   useEffect(() => {
-    if (state.strona !== page.page) window.history.replaceState(null, "", href({ strona: page.page }));
+    if (state.strona !== page.page)
+      window.history.replaceState(null, "", href({ strona: page.page }));
   }, [href, page.page, state.strona]);
 
   const refresh = useCallback(
@@ -361,8 +364,10 @@ function CreateNoteDialog({
     setSaving(true);
     const result = await createNoteAction({ title: title.trim(), scope });
     setSaving(false);
-    if (!result.success) {
-      toast.error(result.error === "Insufficient permissions" ? t("errors.forbidden") : result.error);
+    if ("error" in result) {
+      toast.error(
+        result.error === "Insufficient permissions" ? t("errors.forbidden") : result.error
+      );
       return;
     }
     onOpenChange(false);
@@ -405,14 +410,21 @@ function CreateNoteDialog({
                   <RadioGroupItem value={item} className="mt-0.5" />
                   <span>
                     <span className="block">{scopeText(t, item, branchName)}</span>
-                    <span className="block text-xs text-muted-foreground">{t(`scope.${item}Hint`)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {t(`scope.${item}Hint`)}
+                    </span>
                   </span>
                 </label>
               ))}
             </RadioGroup>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+            >
               {t("cancel")}
             </Button>
             <Button type="submit" disabled={saving || !title.trim()}>

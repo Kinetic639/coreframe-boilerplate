@@ -35,9 +35,28 @@ function note(patch: Partial<PlanningNoteListItem>): PlanningNoteListItem {
 }
 
 const rows = [
-  note({ id: "a", title: "Materiały do zleceń", preview: "Olej 5W-30", contentUpdatedAt: "2026-12-09T10:00:00Z", pinnedForAudience: true }),
-  note({ id: "b", title: "Moje: do załatwienia", scope: "private", contentUpdatedAt: "2026-12-08T10:00:00Z", pinnedByMe: true }),
-  note({ id: "c", title: "Kontakty", scope: "people", createdBy: OTHER, access: "viewer", contentUpdatedAt: "2026-12-07T10:00:00Z" }),
+  note({
+    id: "a",
+    title: "Materiały do zleceń",
+    preview: "Olej 5W-30",
+    contentUpdatedAt: "2026-12-09T10:00:00Z",
+    pinnedForAudience: true,
+  }),
+  note({
+    id: "b",
+    title: "Moje: do załatwienia",
+    scope: "private",
+    contentUpdatedAt: "2026-12-08T10:00:00Z",
+    pinnedByMe: true,
+  }),
+  note({
+    id: "c",
+    title: "Kontakty",
+    scope: "people",
+    createdBy: OTHER,
+    access: "viewer",
+    contentUpdatedAt: "2026-12-07T10:00:00Z",
+  }),
 ];
 
 describe("notes list state", () => {
@@ -49,13 +68,19 @@ describe("notes list state", () => {
   it("finds a note by the text inside it, without accents", () => {
     const state = loadNoteState({ q: "olej" });
     expect(filterNotes(rows, state, ME).map((n) => n.id)).toEqual(["a"]);
-    expect(filterNotes(rows, loadNoteState({ q: "zalatwienia" }), ME).map((n) => n.id)).toEqual(["b"]);
+    expect(filterNotes(rows, loadNoteState({ q: "zalatwienia" }), ME).map((n) => n.id)).toEqual([
+      "b",
+    ]);
   });
 
   it("filters by scope, Start place and author", () => {
-    expect(filterNotes(rows, loadNoteState({ zasieg: "people" }), ME).map((n) => n.id)).toEqual(["c"]);
+    expect(filterNotes(rows, loadNoteState({ zasieg: "people" }), ME).map((n) => n.id)).toEqual([
+      "c",
+    ]);
     expect(filterNotes(rows, loadNoteState({ start: "me" }), ME).map((n) => n.id)).toEqual(["b"]);
-    expect(filterNotes(rows, loadNoteState({ autor: "others" }), ME).map((n) => n.id)).toEqual(["c"]);
+    expect(filterNotes(rows, loadNoteState({ autor: "others" }), ME).map((n) => n.id)).toEqual([
+      "c",
+    ]);
   });
 
   it("knows where a note stands on Start", () => {

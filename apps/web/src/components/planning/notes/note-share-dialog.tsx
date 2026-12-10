@@ -95,11 +95,13 @@ function ShareForm({
     // A private note shared with someone becomes a note for chosen people.
     if (result.success && note.scope === "private" && list.length > 0) {
       const scope = await updateNoteSettingsAction({ id: note.id, scope: "people" });
-      if (!scope.success) toast.error(scope.error);
+      if ("error" in scope) toast.error(scope.error);
     }
     setSaving(false);
-    if (!result.success) {
-      toast.error(result.error === "Insufficient permissions" ? t("errors.forbidden") : result.error);
+    if ("error" in result) {
+      toast.error(
+        result.error === "Insufficient permissions" ? t("errors.forbidden") : result.error
+      );
       return;
     }
     toast.success(t("toasts.shared"));
@@ -153,7 +155,9 @@ function ShareForm({
                     onValueChange={(value) =>
                       setList(
                         list.map((item) =>
-                          item.userId === share.userId ? { ...item, canEdit: value === "edit" } : item
+                          item.userId === share.userId
+                            ? { ...item, canEdit: value === "edit" }
+                            : item
                         )
                       )
                     }

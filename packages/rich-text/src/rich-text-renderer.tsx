@@ -199,8 +199,12 @@ function renderNode(node: JSONContent, index: number, renderMention: RenderMenti
       return (
         <Cell
           key={index}
-          colSpan={typeof attrs.colspan === "number" && attrs.colspan > 1 ? attrs.colspan : undefined}
-          rowSpan={typeof attrs.rowspan === "number" && attrs.rowspan > 1 ? attrs.rowspan : undefined}
+          colSpan={
+            typeof attrs.colspan === "number" && attrs.colspan > 1 ? attrs.colspan : undefined
+          }
+          rowSpan={
+            typeof attrs.rowspan === "number" && attrs.rowspan > 1 ? attrs.rowspan : undefined
+          }
           className={cn(
             "border border-border px-2 py-1.5 text-left align-top [&>p+p]:mt-1",
             node.type === "tableHeader" && "bg-muted font-semibold"

@@ -42,7 +42,10 @@ export default async function PlanningNotesPage({ searchParams }: PageProps = {}
   });
   if (!viewer) {
     return redirect({
-      href: { pathname: "/dashboard/access-denied", query: { reason: "planning_notes_read_required" } },
+      href: {
+        pathname: "/dashboard/access-denied",
+        query: { reason: "planning_notes_read_required" },
+      },
       locale,
     });
   }

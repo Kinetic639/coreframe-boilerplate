@@ -106,11 +106,7 @@ export function NoteEditor(props: NoteEditorProps) {
             <CloseButton onClose={props.onClose} />
           </div>
         ) : null}
-        {note.isPending ? (
-          <NoteEditorSkeleton />
-        ) : (
-          <NoteError message={note.error.message} />
-        )}
+        {note.isPending ? <NoteEditorSkeleton /> : <NoteError message={note.error.message} />}
       </>
     );
   }
@@ -172,7 +168,7 @@ async function unwrap<T>(
   promise: Promise<{ success: true; data: T } | { success: false; error: string }>
 ): Promise<T> {
   const result = await promise;
-  if (!result.success) throw new Error(result.error);
+  if ("error" in result) throw new Error(result.error);
   return result.data;
 }
 
@@ -222,8 +218,7 @@ function NoteEditorBody({
 
   const settings = useMutation({
     scope: { id: `planning-note-${note.id}` },
-    mutationFn: (fields: Settings) =>
-      unwrap(updateNoteSettingsAction({ id: note.id, ...fields })),
+    mutationFn: (fields: Settings) => unwrap(updateNoteSettingsAction({ id: note.id, ...fields })),
     onMutate: (fields) => {
       const previous = queryClient.getQueryData<NoteData>(key)?.note;
       const next: Partial<PlanningNote> = {};
@@ -385,7 +380,10 @@ function NoteEditorBody({
           <Button
             variant="ghost"
             size="icon"
-            className={cn("h-8 w-8 shrink-0", !saving && !settings.isSuccess && !content.isSuccess && "ml-auto")}
+            className={cn(
+              "h-8 w-8 shrink-0",
+              !saving && !settings.isSuccess && !content.isSuccess && "ml-auto"
+            )}
             aria-label={t("menu")}
           >
             <MoreHorizontal className="h-4 w-4" />
@@ -395,7 +393,10 @@ function NoteEditorBody({
           {showOpenFull ? (
             <DropdownMenuItem asChild>
               <Link
-                href={{ pathname: "/dashboard/planning/notes/[noteId]", params: { noteId: note.id } }}
+                href={{
+                  pathname: "/dashboard/planning/notes/[noteId]",
+                  params: { noteId: note.id },
+                }}
               >
                 <ExternalLink className="mr-2 h-3.5 w-3.5" />
                 {t("openFull")}
@@ -469,7 +470,9 @@ function NoteEditorBody({
       <div
         className={cn(
           "flex gap-x-5 gap-y-3",
-          wide ? "flex-wrap" : "-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6"
+          wide
+            ? "flex-wrap"
+            : "-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6"
         )}
       >
         <Property label={t("fields.scope")}>
@@ -757,9 +760,7 @@ function NoteEditorBody({
         note={note}
         people={people}
         canRestore={canEdit}
-        onRestore={(revision) =>
-          saveContent({ title: revision.title, content: revision.content })
-        }
+        onRestore={(revision) => saveContent({ title: revision.title, content: revision.content })}
       />
     </div>
   );
@@ -794,7 +795,12 @@ function NoteEditorBody({
   );
 
   const panel = (id: EditorTab, node: React.ReactNode) => (
-    <div role="tabpanel" id={`note-panel-${id}`} aria-labelledby={`note-tab-${id}`} hidden={tab !== id}>
+    <div
+      role="tabpanel"
+      id={`note-panel-${id}`}
+      aria-labelledby={`note-tab-${id}`}
+      hidden={tab !== id}
+    >
       {node}
     </div>
   );
@@ -976,9 +982,16 @@ function StartChip({
         <Button
           variant="outline"
           size="sm"
-          className={cn(chipClass, active && "border-primary/50 text-amber-700 dark:text-amber-300")}
+          className={cn(
+            chipClass,
+            active && "border-primary/50 text-amber-700 dark:text-amber-300"
+          )}
         >
-          {active ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5 text-muted-foreground" />}
+          {active ? (
+            <Pin className="h-3.5 w-3.5" />
+          ) : (
+            <PinOff className="h-3.5 w-3.5 text-muted-foreground" />
+          )}
           {label}
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
@@ -1106,7 +1119,9 @@ function Property({ label, children }: { label: string; children: React.ReactNod
 
 function SideHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{children}</h3>
+    <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      {children}
+    </h3>
   );
 }
 

@@ -7,6 +7,7 @@ import {
   loadOpenTaskCount,
   loadPlanningSummary,
   loadPutawayCount,
+  loadStartNotes,
 } from "./_lib/data";
 import { homeCopy } from "./_lib/copy";
 import { formatRefreshTime } from "./_lib/model";
@@ -16,6 +17,7 @@ import { OperationalOverview } from "./_components/operational-overview";
 import { AttentionWidget } from "./_components/attention-widget";
 import { ActivityWidget } from "./_components/activity-widget";
 import { PlanningWidget } from "./_components/planning-widget";
+import { StartNotesSection } from "./_components/start-notes-section";
 
 export default async function DashboardStartPage({
   searchParams,
@@ -41,6 +43,10 @@ export default async function DashboardStartPage({
       ? loadPutawayCount(context.orgId, context.branchId)
       : null;
   const refreshedAt = formatRefreshTime(new Date().toISOString(), locale);
+  const notesResult =
+    context.orgId && context.branchId && context.notes
+      ? loadStartNotes(context.orgId, context.branchId)
+      : null;
   const planningResult =
     context.orgId && context.branchId && context.actions.includes("tasks")
       ? loadPlanningSummary(context.orgId, context.branchId)
@@ -66,6 +72,15 @@ export default async function DashboardStartPage({
               putawayResult={putawayResult}
             />
           </Suspense>
+          {notesResult ? (
+            <Suspense fallback={<WidgetSkeleton label={copy.loading} />}>
+              <StartNotesSection
+                key={`notes:${context.orgId}:${context.branchId}`}
+                resultPromise={notesResult}
+                canCreate={context.notePermissions?.canCreate ?? false}
+              />
+            </Suspense>
+          ) : null}
           {context.orgId ? (
             <div
               className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] xl:[&:has([data-attention-compact])>*]:col-span-2"
