@@ -198,6 +198,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
             typing={typing}
             onRetry={(message) => composerRef.current?.retry(message)}
             onEdit={(message) => composerRef.current?.edit(message)}
+            onReply={(message) => composerRef.current?.reply(message)}
           />
           <ChatComposer
             ref={composerRef}

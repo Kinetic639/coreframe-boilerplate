@@ -16,6 +16,7 @@ import {
   type ChatMessageCursor,
   type ChatMessagesPage,
   type ChatMedia,
+  type ChatReplyPreview,
 } from "@/lib/messages/types";
 
 /**
@@ -28,8 +29,14 @@ const LEGACY_MESSAGE_COLUMNS =
   "id, conversation_id, author_id, kind, body_plain, body_rich, mentions, attachment_ids, system_event, client_id, created_at, edited_at, deleted_at";
 /** With reactions and GIFs (migration 20261120090000_chat_reactions_and_gifs.sql) */
 const MESSAGE_COLUMNS = `${LEGACY_MESSAGE_COLUMNS}, reactions, media`;
+/** Columns of a quoted message (ChatReplyPreview) */
+const REPLY_PREVIEW_COLUMNS = "id, author_id, kind, body_plain, deleted_at, media, attachment_ids";
+/** With replies and the quoted message (migration 20270101090000_chat_message_replies.sql) */
+const REPLY_MESSAGE_COLUMNS = `${MESSAGE_COLUMNS}, reply_to_id, reply_to:chat_messages!chat_messages_reply_to_id_fkey(${REPLY_PREVIEW_COLUMNS})`;
 /** Postgres "undefined column": the reactions migration is not applied yet */
 const UNDEFINED_COLUMN = "42703";
+/** PostgREST: no relationship for the embed (the replies migration is not applied yet) */
+const UNDEFINED_RELATIONSHIP = "PGRST200";
 /**
  * A newer chat function is not in the database yet: Postgres "undefined
  * function", or PostgREST's "function not found in the schema cache".
@@ -68,6 +75,7 @@ export interface SendChatMessageInput {
   attachmentIds?: string[];
   mentions?: unknown[];
   media?: ChatMedia | null;
+  replyToId?: string | null;
 }
 
 /**
@@ -194,8 +202,11 @@ export class ChatService {
       return query;
     };
 
-    let { data, error } = await page(MESSAGE_COLUMNS);
-    // Before the reactions migration is applied the chat keeps working without them
+    let { data, error } = await page(REPLY_MESSAGE_COLUMNS);
+    // Before the replies / reactions migrations are applied the chat keeps working without them
+    if (error?.code === UNDEFINED_COLUMN || error?.code === UNDEFINED_RELATIONSHIP) {
+      ({ data, error } = await page(MESSAGE_COLUMNS));
+    }
     if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(LEGACY_MESSAGE_COLUMNS));
     if (error) return fail(error, "listMessages");
 
@@ -212,6 +223,20 @@ export class ChatService {
     };
   }
 
+  /** One message for a quote, when the original is not among the loaded pages (RLS: members) */
+  static async getReplyPreview(
+    supabase: SupabaseClient,
+    messageId: string
+  ): Promise<ServiceResult<ChatReplyPreview | null>> {
+    const { data, error } = await supabase
+      .from("chat_messages")
+      .select(REPLY_PREVIEW_COLUMNS)
+      .eq("id", messageId)
+      .maybeSingle();
+    if (error) return fail(error, "getReplyPreview");
+    return { success: true, data: (data as ChatReplyPreview | null) ?? null };
+  }
+
   static async send(
     supabase: SupabaseClient,
     input: SendChatMessageInput
@@ -225,6 +250,8 @@ export class ChatService {
       p_mentions: input.mentions ?? [],
       // Only with a GIF: a plain message also works before the GIF migration is applied
       ...(input.media ? { p_media: input.media } : {}),
+      // Only for a reply: a plain message also works before the replies migration is applied
+      ...(input.replyToId ? { p_reply_to_id: input.replyToId } : {}),
     });
     if (error) return fail(error, "send");
     return { success: true, data: data as ChatMessage };

@@ -7,6 +7,7 @@ import {
   AtSign,
   Ticket,
   Bell,
+  Reply,
   type LucideIcon,
 } from "lucide-react";
 import { memberName } from "@/lib/messages/display";
@@ -77,6 +78,8 @@ export function describeNotification(
         icon: AtSign,
         text: t(target === "chat.conversation" ? "text.mention_chat" : "text.mention"),
       };
+    case "reply":
+      return { actor, module, icon: Reply, text: t("text.reply_chat") };
     case "task.assigned":
       return { actor, module, icon: ListTodo, text: t("text.task_assigned") };
     case "task.status": {

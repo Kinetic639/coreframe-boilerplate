@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertCircle, CheckCheck, Loader2, Pencil, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCheck, Loader2, Pencil, Reply, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { TypingIndicator, type TypingPerson } from "@repo/rich-text/comments";
 import type { MentionItem } from "@repo/rich-text/mention-utils";
@@ -18,7 +18,12 @@ import { RichTextRenderer } from "@repo/rich-text/rich-text-renderer";
 import { normalizeRichText } from "@repo/rich-text/rich-text-utils";
 import { cn } from "@/lib/utils";
 import { useAttachmentsQuery } from "@/hooks/queries/attachments";
-import { useMessageChanges, useMessages, useReactToMessage } from "@/hooks/queries/messages";
+import {
+  useMessageChanges,
+  useMessages,
+  useReactToMessage,
+  useReplyPreview,
+} from "@/hooks/queries/messages";
 import { useMentionAccess } from "@/hooks/queries/mentions";
 import { MentionChip } from "@/components/v2/mentions/mention-chip";
 import type { PendingChatMessage } from "@/lib/messages/cache";
@@ -29,7 +34,14 @@ import {
   chatDayLabel,
   formatChatTime,
 } from "@/lib/messages/format";
-import { CHAT_EDIT_WINDOW_MS, type ChatConversationDetail } from "@/lib/messages/types";
+import {
+  CHAT_EDIT_WINDOW_MS,
+  type ChatConversationDetail,
+  type ChatMemberProfile,
+  type ChatReplyPreview,
+} from "@/lib/messages/types";
+import { isImageMimeType } from "@/components/primitives/attachments/attachment-utils";
+import type { AppAttachment } from "@/server/services/attachments.service";
 import { useChat } from "./chat-provider";
 import { ChatPeoplePopover } from "./chat-people-popover";
 import { systemEventText } from "./chat-text";
@@ -38,10 +50,18 @@ import {
   ChatGif,
   MessageReactions,
   QuickReactions,
+  ReplyQuote,
   isEmojiOnly,
 } from "./chat-message-parts";
 
 const CHAT_TARGET = "chat.conversation";
+/** Swipe (touch) this far to the right to answer a message */
+const SWIPE_REPLY_PX = 48;
+const SWIPE_MAX_PX = 72;
+/** Older pages loaded at most while looking for a quoted message */
+const JUMP_MAX_PAGES = 25;
+/** How long the message a quote points to stays highlighted */
+const HIGHLIGHT_MS = 1600;
 
 /**
  * Messages of one conversation, oldest at the top: day separators, one name /
@@ -55,6 +75,8 @@ export function ChatThread({
   typing,
   onRetry,
   onEdit,
+  onReply,
+  jumpToId,
   density = "compact",
 }: {
   conversationId: string;
@@ -63,6 +85,10 @@ export function ChatThread({
   onRetry: (message: PendingChatMessage) => void;
   /** Loads an own message into the composer for editing */
   onEdit?: (message: PendingChatMessage) => void;
+  /** Sets the message as the one the composer answers */
+  onReply?: (message: PendingChatMessage) => void;
+  /** Message to show once loaded (a notification about a reply or a mention) */
+  jumpToId?: string | null;
   density?: "compact" | "comfortable";
 }) {
   const t = useTranslations("chat");
@@ -162,6 +188,70 @@ export function ChatThread({
     void thread.fetchNextPage();
   };
 
+  // Going to a quoted message: highlight it, loading older pages until it is there
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const jumpRef = useRef<{ id: string; pages: number } | null>(null);
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
+  const scrollToMessage = useCallback((id: string) => {
+    const el = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(id)}"]`
+    );
+    if (!el) return false;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+    setHighlightId(id);
+    return true;
+  }, []);
+  const jumpTo = (id: string) => {
+    if (scrollToMessage(id)) return;
+    jumpRef.current = { id, pages: 0 };
+    continueJump();
+  };
+  const continueJump = () => {
+    const jump = jumpRef.current;
+    if (!jump || thread.isFetchingNextPage) return;
+    if (scrollToMessage(jump.id)) {
+      jumpRef.current = null;
+    } else if (thread.hasNextPage && jump.pages < JUMP_MAX_PAGES) {
+      jump.pages += 1;
+      loadOlder();
+    } else {
+      jumpRef.current = null;
+      toast.info(t("window.originalNotFound"));
+    }
+  };
+  // Each loaded page: look again
+  useEffect(() => {
+    if (jumpRef.current && !thread.isLoading) continueJump();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, thread.isFetchingNextPage, thread.isLoading]);
+  // Opened from a notification: go to that message once the thread is there
+  const jumpedToRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!jumpToId || thread.isLoading || jumpedToRef.current === jumpToId) return;
+    jumpedToRef.current = jumpToId;
+    jumpTo(jumpToId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToId, thread.isLoading]);
+
+  // Swipe right on a touch screen answers the message (like Messenger / WhatsApp)
+  const swipeRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    dx: number;
+    axis: "x" | "y" | null;
+  } | null>(null);
+  const [swipe, setSwipe] = useState<{ id: string; dx: number } | null>(null);
+  const endSwipe = () => {
+    swipeRef.current = null;
+    setSwipe(null);
+  };
+
   const comfortable = density === "comfortable";
 
   return (
@@ -241,7 +331,10 @@ export function ChatThread({
                     {systemEventText(message.system_event, message.author_id, members, meId, t)}
                   </p>
                 ) : (
-                  <div className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}>
+                  <div
+                    className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}
+                    data-message-id={message.id}
+                  >
                     {!grouped ? (
                       <span className="flex max-w-full min-w-0 px-0.5 text-[10px] text-muted-foreground">
                         {!mine ? (
@@ -269,11 +362,64 @@ export function ChatThread({
                           mine ? "justify-end" : "justify-start"
                         )}
                         onMouseLeave={() => setConfirmDeleteId(null)}
+                        onPointerDown={(event) => {
+                          if (
+                            event.pointerType !== "touch" ||
+                            !onReply ||
+                            message.pending ||
+                            message.failed
+                          ) {
+                            return;
+                          }
+                          swipeRef.current = {
+                            id: message.id,
+                            x: event.clientX,
+                            y: event.clientY,
+                            dx: 0,
+                            axis: null,
+                          };
+                        }}
+                        onPointerMove={(event) => {
+                          const current = swipeRef.current;
+                          if (!current || current.id !== message.id) return;
+                          const dx = event.clientX - current.x;
+                          const dy = event.clientY - current.y;
+                          if (!current.axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                            current.axis = dx > 0 && Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+                          }
+                          if (current.axis !== "x") return;
+                          current.dx = Math.min(Math.max(dx, 0), SWIPE_MAX_PX);
+                          setSwipe({ id: message.id, dx: current.dx });
+                        }}
+                        onPointerCancel={endSwipe}
                         onPointerUp={(event) => {
+                          const current = swipeRef.current;
+                          endSwipe();
+                          if (current?.axis === "x") {
+                            if (current.dx >= SWIPE_REPLY_PX && onReply) {
+                              navigator.vibrate?.(10);
+                              onReply(message);
+                            }
+                            return;
+                          }
                           // Touch screens have no hover: a tap shows the message's actions
                           if (event.pointerType === "touch") setActiveId(message.id);
                         }}
+                        style={
+                          swipe?.id === message.id
+                            ? { transform: `translateX(${swipe.dx}px)` }
+                            : undefined
+                        }
                       >
+                        {swipe?.id === message.id ? (
+                          <span
+                            aria-hidden
+                            className="absolute -left-9 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-primary/15 text-primary"
+                            style={{ opacity: Math.min(swipe.dx / SWIPE_REPLY_PX, 1) }}
+                          >
+                            <Reply className="size-3.5" />
+                          </span>
+                        ) : null}
                         {!message.pending && !message.failed ? (
                           <span
                             className={cn(
@@ -286,7 +432,7 @@ export function ChatThread({
                               visible={activeId === message.id}
                               onPick={(emoji) => react(message, emoji, true)}
                             />
-                            {mine ? (
+                            {mine || onReply ? (
                               <span
                                 className={cn(
                                   "flex shrink-0 items-center gap-0.5 rounded-full border bg-background px-0.5 shadow-sm",
@@ -295,7 +441,21 @@ export function ChatThread({
                                     : "opacity-0 focus-within:opacity-100 group-hover/msg:opacity-100"
                                 )}
                               >
-                                {confirmDeleteId === message.id ? (
+                                {onReply && confirmDeleteId !== message.id ? (
+                                  <button
+                                    type="button"
+                                    aria-label={t("window.reply")}
+                                    title={t("window.reply")}
+                                    onClick={() => {
+                                      setActiveId(null);
+                                      onReply(message);
+                                    }}
+                                    className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                                  >
+                                    <Reply className="size-3" />
+                                  </button>
+                                ) : null}
+                                {!mine ? null : confirmDeleteId === message.id ? (
                                   <button
                                     type="button"
                                     onClick={() => remove(message.id)}
@@ -337,10 +497,26 @@ export function ChatThread({
                         ) : null}
                         <div
                           className={cn(
-                            "flex min-w-0 max-w-[86%] flex-col gap-1",
-                            mine ? "items-end" : "items-start"
+                            "flex min-w-0 max-w-[86%] flex-col gap-1 rounded-md transition-[background-color,box-shadow] duration-300",
+                            mine ? "items-end" : "items-start",
+                            highlightId === message.id &&
+                              "bg-primary/10 ring-2 ring-primary/50 ring-offset-2 ring-offset-background"
                           )}
                         >
+                          {message.reply_to_id &&
+                          (!message.body_plain || isEmojiOnly(message.body_plain)) ? (
+                            <ThreadReplyQuote
+                              message={message}
+                              messages={messages}
+                              members={members}
+                              meId={meId}
+                              mine={mine}
+                              comfortable={comfortable}
+                              attachmentById={attachmentById}
+                              standalone
+                              onJump={jumpTo}
+                            />
+                          ) : null}
                           {message.body_plain &&
                           isEmojiOnly(message.body_plain) &&
                           !message.failed ? (
@@ -374,6 +550,18 @@ export function ChatThread({
                                 message.failed && "border-destructive/60"
                               )}
                             >
+                              {message.reply_to_id ? (
+                                <ThreadReplyQuote
+                                  message={message}
+                                  messages={messages}
+                                  members={members}
+                                  meId={meId}
+                                  mine={mine}
+                                  comfortable={comfortable}
+                                  attachmentById={attachmentById}
+                                  onJump={jumpTo}
+                                />
+                              ) : null}
                               {normalizeRichText(message.body_rich) ? (
                                 <RichTextRenderer
                                   value={normalizeRichText(message.body_rich)}
@@ -459,5 +647,59 @@ export function ChatThread({
         </div>
       )}
     </div>
+  );
+}
+
+/** Quote of the answered message, read live from the loaded messages when it is there */
+function ThreadReplyQuote({
+  message,
+  messages,
+  members,
+  meId,
+  mine,
+  comfortable,
+  attachmentById,
+  standalone,
+  onJump,
+}: {
+  message: PendingChatMessage;
+  messages: PendingChatMessage[];
+  members: ChatMemberProfile[];
+  meId: string;
+  mine: boolean;
+  comfortable: boolean;
+  attachmentById: Map<string, AppAttachment>;
+  standalone?: boolean;
+  onJump: (id: string) => void;
+}) {
+  const t = useTranslations("chat");
+  const replyToId = message.reply_to_id ?? null;
+  const loaded = useMemo<ChatReplyPreview | undefined>(
+    () => messages.find((m) => m.id === replyToId),
+    [messages, replyToId]
+  );
+  const { preview, missing } = useReplyPreview(replyToId, loaded, message.reply_to);
+  if (!replyToId) return null;
+  const author = preview ? members.find((m) => m.user_id === preview.author_id) : undefined;
+  const authorName = !preview
+    ? ""
+    : preview.author_id === meId
+      ? t("window.you")
+      : author
+        ? memberName(author)
+        : t("system.someone");
+  const firstFile = preview?.attachment_ids[0];
+  const photo = !!firstFile && isImageMimeType(attachmentById.get(firstFile)?.content_type ?? "");
+  return (
+    <ReplyQuote
+      preview={preview}
+      missing={missing}
+      authorName={authorName}
+      mine={mine}
+      comfortable={comfortable}
+      standalone={standalone}
+      photo={photo}
+      onJump={() => onJump(replyToId)}
+    />
   );
 }
