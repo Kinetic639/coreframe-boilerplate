@@ -78,9 +78,9 @@ export function HomeRefreshControl({
   const { busy, refresh } = useContext(HomeRefreshContext);
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
-      className="h-8 max-w-full justify-start gap-2 bg-background/80 px-2.5 shadow-sm backdrop-blur-sm"
+      className="h-7 max-w-full justify-start gap-1.5 px-2 text-muted-foreground"
       disabled={busy}
       onClick={refresh}
       aria-label={refreshedAtLabel ? `${refreshLabel}. ${refreshedAtLabel}` : refreshLabel}
