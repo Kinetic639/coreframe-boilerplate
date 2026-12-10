@@ -37,13 +37,7 @@ vi.mock("@/app/actions/warehouse/blocks", () => ({
 }));
 vi.mock("@/hooks/queries/warehouse", () => ({ useWarehouseLocationsQuery: () => ({ data: [] }) }));
 
-import {
-  BlockLinesTable,
-  BlocksList,
-  ReservationLinesTable,
-  ReservationsList,
-  StockStates,
-} from "../stock-commitments";
+import { BlockLinesTable, ReservationLinesTable, StockStates } from "../stock-commitments";
 import type { ReservationLineView } from "@/server/services/inventory-reservations.service";
 import { releaseReservationLinesAction } from "@/app/actions/warehouse/reservations";
 import { unblockStockAction } from "@/app/actions/warehouse/blocks";
@@ -204,75 +198,6 @@ describe("selection: one operation on several parts", () => {
         reason: "Kontrola OK",
       })
     );
-  });
-});
-
-describe("list pages: one row per document", () => {
-  it("reservations: a REZ with two parts is one row; opening it shows the parts", () => {
-    render(
-      <ReservationsList
-        lines={[
-          reservation(),
-          reservation({ reservationLineId: "rl2", sku: "AAA", productName: "Listwa" }),
-          reservation({
-            reservationLineId: "rl3",
-            reservationId: "r2",
-            reservationNumber: "REZ/2026/000101",
-            zlNumber: "ZL/9/26/3112/BL",
-          }),
-        ]}
-        canOperate={false}
-      />
-    );
-    expect(screen.getAllByTestId("reservation-document")).toHaveLength(2);
-    expect(screen.queryByTestId("reservation-line")).toBeNull();
-    fireEvent.click(screen.getAllByTestId("reservation-document-toggle")[0]);
-    expect(screen.getAllByTestId("reservation-line")).toHaveLength(2);
-  });
-
-  it("reservations: searching narrows to the matching document and opens it", () => {
-    render(
-      <ReservationsList
-        lines={[
-          reservation(),
-          reservation({
-            reservationLineId: "rl2",
-            reservationId: "r2",
-            reservationNumber: "REZ/2026/000101",
-            zlNumber: "ZL/9/26/3112/BL",
-            sku: "AAA",
-            productName: "Listwa",
-          }),
-        ]}
-        canOperate={false}
-      />
-    );
-    fireEvent.change(screen.getByTestId("commitments-filter"), { target: { value: "listwa" } });
-    expect(screen.getAllByTestId("reservation-document")).toHaveLength(1);
-    expect(screen.getAllByTestId("reservation-line")).toHaveLength(1);
-  });
-
-  it("blocks: searching by the complaint reference finds the block document", () => {
-    render(
-      <BlocksList
-        lines={[
-          block(),
-          block({
-            blockLineId: "bl2",
-            blockId: "b2",
-            blockNumber: "BLK/2026/000006",
-            referenceNumber: "HD-0001",
-            description: null,
-          }),
-        ]}
-        canOperate={false}
-        branchId="b"
-      />
-    );
-    expect(screen.getAllByTestId("block-document")).toHaveLength(2);
-    fireEvent.change(screen.getByTestId("commitments-filter"), { target: { value: "0087" } });
-    expect(screen.getAllByTestId("block-document")).toHaveLength(1);
-    expect(screen.getAllByTestId("block-line")).toHaveLength(1);
   });
 });
 

@@ -3720,21 +3720,8 @@
           "failed": "The operation failed. Try again."
         },
         "pages": {
-          "reservationsTitle": "Reservations",
-          "reservationsSubtitle": "Parts reserved for repair orders (state R). Releasing returns them to available.",
-          "blocksTitle": "Blocked stock",
-          "blocksSubtitle": "Blocked parts (state B): nobody can take them until they are unblocked, returned to the supplier or scrapped.",
-          "filter": "Search: part, ZL, location, number",
           "noBranch": "Choose an active branch.",
-          "loadError": "Could not load the data.",
-          "count": "{count, plural, one {# line} other {# lines}}",
-          "title": "Reservations and blocks",
-          "subtitle": "Each row is one document (REZ or BLK). Open it, tick parts and run one operation on them.",
-          "tabs": {
-            "reservations": "Reservations (R)",
-            "blocks": "Blocked (B)"
-          },
-          "documents": "{count, plural, one {# document} other {# documents}}"
+          "loadError": "Could not load the data."
         },
         "age": {
           "today": "today",
@@ -3926,7 +3913,75 @@
         "label": "Warehouse documents",
         "movements": "Movements",
         "internalOrders": "Internal orders (ZW)",
-        "reservations": "Reservations and blocks"
+        "reservations": "Reservations (REZ)",
+        "blocks": "Blocks (BLK)"
+      },
+      "documentLists": {
+        "count": "{count, plural, one {# document} other {# documents}}",
+        "close": "Close",
+        "notFound": "No such document",
+        "loadError": "Could not load the documents",
+        "retry": "Try again",
+        "loading": "Loading…",
+        "emptyFiltered": "No documents match these filters",
+        "reservations": {
+          "title": "Reservations",
+          "search": "Search: number, part, ZL, ZW, client, location…",
+          "empty": "No active reservations.",
+          "columns": {
+            "document": "Document",
+            "for": "For",
+            "client": "Client",
+            "parts": "Lines",
+            "quantity": "Quantity",
+            "in_container": "In container",
+            "created_at": "Since"
+          },
+          "filters": {
+            "for": "For"
+          },
+          "for": {
+            "repair_order": "Repair order (ZL)",
+            "internal_order": "Internal order (ZW)",
+            "none": "No order"
+          }
+        },
+        "blocks": {
+          "title": "Blocks",
+          "search": "Search: number, part, reason, reference, location…",
+          "empty": "No active blocks.",
+          "columns": {
+            "document": "Document",
+            "reason": "Reason",
+            "reference": "Reference",
+            "description": "Description",
+            "parts": "Lines",
+            "quantity": "Quantity",
+            "created_at": "Since"
+          },
+          "filters": {
+            "reason": "Reason"
+          }
+        },
+        "internalOrders": {
+          "search": "Search: ZW number, AutoStacja number, client, branch code…",
+          "columns": {
+            "order": "Order",
+            "external": "ZW in AutoStacja",
+            "for": "For",
+            "client": "Client",
+            "status": "Status",
+            "created_at": "Issued",
+            "lines": "Lines",
+            "reserved": "Qty R",
+            "issued": "Qty W"
+          },
+          "filters": {
+            "kind": "Kind",
+            "status": "Status"
+          },
+          "open": "Open order"
+        }
       }
     },
     "teams": {
