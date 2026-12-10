@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Download, FileText, ImageIcon, SmilePlus } from "lucide-react";
+import { CornerDownRight, Download, FileText, ImageIcon, SmilePlus } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { attachmentFilePath } from "@/components/primitives/attachments/attachment-download";
@@ -37,8 +37,8 @@ export function replyExcerpt(
 }
 
 /**
- * Quote of the answered message at the top of a reply: author and up to two
- * lines of the original. A click goes to the original (not when it was deleted).
+ * The answered message as one line above the reply (like Discord):
+ * "↳ Author  text…". The whole line goes to the original (not when it was deleted).
  */
 export function ReplyQuote({
   preview,
@@ -46,7 +46,6 @@ export function ReplyQuote({
   authorName,
   mine,
   comfortable,
-  standalone,
   photo,
   onJump,
 }: {
@@ -56,20 +55,19 @@ export function ReplyQuote({
   authorName: string;
   mine: boolean;
   comfortable: boolean;
-  /** Above a GIF or files: the quote has its own frame (there is no text bubble) */
-  standalone?: boolean;
   /** The original's first file is an image: "Photo" instead of "File" */
   photo?: boolean;
   onJump: () => void;
 }) {
   const t = useTranslations("chat");
+  const size = comfortable ? "text-xs leading-4" : "text-[11px] leading-4";
   if (!preview && !missing) {
     // Loading: keep the height so the thread does not jump
     return (
       <span
         className={cn(
-          "mb-1 block h-[34px] w-40 max-w-full animate-pulse rounded-[4px] border-l-2 border-muted-foreground/30",
-          mine ? "bg-background/60" : "bg-background/80"
+          "block h-4 w-32 max-w-full animate-pulse rounded bg-foreground/[0.07]",
+          mine && "self-end"
         )}
       />
     );
@@ -77,11 +75,17 @@ export function ReplyQuote({
   const excerpt = preview ? replyExcerpt(preview, t) : null;
   const gone = !preview || excerpt?.kind === "deleted";
   const label = gone ? undefined : t("window.jumpToOriginal");
+  const text = !preview
+    ? t("window.quoteMissing")
+    : excerpt?.kind === "file" && photo
+      ? t("window.quotePhoto")
+      : (excerpt?.text ?? "");
+  const FileIcon = excerpt?.kind === "file" ? (photo ? ImageIcon : FileText) : null;
   return (
     <button
       type="button"
       onClick={(event) => {
-        // The bubble around it reacts to taps (actions on touch screens)
+        // The row around it reacts to taps (actions on touch screens)
         event.stopPropagation();
         if (!gone) onJump();
       }}
@@ -90,41 +94,25 @@ export function ReplyQuote({
       title={label}
       aria-label={label ? `${label}: ${authorName}` : undefined}
       className={cn(
-        "flex w-full min-w-0 flex-col rounded-[4px] border-l-2 px-1.5 py-0.5 text-left",
-        gone ? "cursor-default border-muted-foreground/40" : "border-primary hover:bg-background",
-        mine ? "bg-background/60" : "bg-background/80",
-        standalone ? "border border-l-2 bg-muted/40" : "mb-1",
+        "group/quote flex max-w-full min-w-0 items-center gap-1 rounded px-1 text-left text-muted-foreground",
+        size,
+        mine && "self-end",
+        gone ? "cursor-default" : "hover:text-foreground",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       )}
       data-testid="reply-quote"
     >
-      <span className="truncate text-[10px] font-semibold leading-[14px] text-foreground/80">
-        {authorName}
-      </span>
+      <CornerDownRight className="size-3 shrink-0 text-primary/80" aria-hidden />
       <span
         className={cn(
-          "line-clamp-2 break-words text-muted-foreground",
-          comfortable ? "text-[11px] leading-4" : "text-[10.5px] leading-[15px]",
-          gone && "italic"
+          "shrink-0 font-semibold text-foreground/75",
+          !gone && "group-hover/quote:text-foreground"
         )}
       >
-        {!preview ? (
-          t("window.quoteMissing")
-        ) : excerpt?.kind === "file" || excerpt?.kind === "gif" ? (
-          <span className="inline-flex items-center gap-1">
-            {excerpt.kind === "file" ? (
-              photo ? (
-                <ImageIcon className="size-3" />
-              ) : (
-                <FileText className="size-3" />
-              )
-            ) : null}
-            {excerpt.kind === "file" && photo ? t("window.quotePhoto") : excerpt.text}
-          </span>
-        ) : (
-          excerpt?.text
-        )}
+        {authorName}
       </span>
+      {FileIcon ? <FileIcon className="size-3 shrink-0" aria-hidden /> : null}
+      <span className={cn("min-w-0 truncate", gone && "italic")}>{text}</span>
     </button>
   );
 }
