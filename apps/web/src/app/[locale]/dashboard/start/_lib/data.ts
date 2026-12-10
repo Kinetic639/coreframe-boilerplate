@@ -20,7 +20,12 @@ import { getPersonalActivityAction } from "@/app/actions/audit/get-personal-acti
 import { createClient } from "@/utils/supabase/server";
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import type { PaginatedResult } from "@/lib/data-view/types";
-import { attentionFilters, getHomeActions, readWidget } from "./model";
+import { attentionFilters, canSeeStartNotes, getHomeActions, readWidget } from "./model";
+import { PlanningNotesService } from "@/server/services/planning-notes.service";
+import { notePermissions } from "@/server/planning/notes-viewer";
+import { loadNotePeople } from "@/server/planning/note-people";
+import type { NotePermissions, PlanningNote } from "@/lib/types/planning-notes";
+import type { PersonOption } from "@/components/people/people";
 import type { HomePlanningSummary } from "./model";
 import { getOrganizationTimeZone } from "@/server/time-zone";
 
@@ -57,8 +62,37 @@ export async function loadHomeContext(requestedBranch?: string) {
     branchId: branch?.id ?? null,
     branchName: branch?.name ?? null,
     actions,
+    userId: user?.user?.id ?? null,
+    // Notes pinned on Start, and what the person may do with them in this branch.
+    notes:
+      user && app.activeOrgId
+        ? canSeeStartNotes(
+            user.permissionSnapshot,
+            entitlement?.enabled_modules ?? [],
+            Boolean(branch)
+          )
+        : false,
+    notePermissions: user ? notePermissions(user.permissionSnapshot) : null,
   };
 }
+
+export interface StartNotesData {
+  notes: PlanningNote[];
+  people: PersonOption[];
+}
+
+/** The notes pinned for the person on this branch's Start, with their authors' names. */
+export async function loadStartNotes(orgId: string, branchId: string) {
+  return readWidget<StartNotesData>(async () => {
+    const supabase = await createClient();
+    const notes = await PlanningNotesService.startNotes(supabase, orgId, branchId);
+    if ("error" in notes) return { success: false as const, error: notes.error };
+    const people = notes.data.length > 0 ? await loadNotePeople(supabase, orgId) : [];
+    return { success: true as const, data: { notes: notes.data, people } };
+  });
+}
+
+export type { NotePermissions };
 export async function loadAttention(orgId: string, branchId: string) {
   return readWidget<AttentionData>(async () => {
     const supabase = await createClient();

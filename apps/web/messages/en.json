@@ -291,7 +291,15 @@
         "justify": "Justify",
         "clearFormatting": "Clear formatting",
         "undo": "Undo",
-        "redo": "Redo"
+        "redo": "Redo",
+        "taskList": "Checklist",
+        "insertTable": "Insert table",
+        "addRowAfter": "Add row below",
+        "addColumnAfter": "Add column right",
+        "deleteRow": "Delete row",
+        "deleteColumn": "Delete column",
+        "deleteTable": "Delete table",
+        "toggleHeaderRow": "Header row"
       }
     },
     "people": {
@@ -5082,7 +5090,8 @@
         "overview": "Overview",
         "tasks": "Tasks",
         "boards": "Boards",
-        "settings": "Settings"
+        "settings": "Settings",
+        "notes": "Notes"
       },
       "pages": {
         "overview": {
@@ -6023,6 +6032,196 @@
           "onDays": "on {days}",
           "onMonthday": "(on day {day})",
           "untilDay": "until {day}"
+        }
+      },
+      "notes": {
+        "title": "Notes",
+        "noteBadge": "Note",
+        "create": "New note",
+        "createTitle": "New note",
+        "createHint": "The note goes to the active branch. Set its text, table and sharing right after you create it.",
+        "createSubmit": "Create note",
+        "titlePlaceholder": "E.g. Materials for orders",
+        "search": "Search titles and text…",
+        "emptyAll": "No notes yet. Create the first one, e.g. a list of materials for orders.",
+        "emptyFiltered": "No notes match these filters",
+        "loading": "Loading…",
+        "retry": "Try again",
+        "countSuffix": "notes",
+        "close": "Close",
+        "menu": "More actions",
+        "openFull": "Open on its own page",
+        "copyLink": "Copy link",
+        "pinForMe": "Pin on my Start",
+        "unpinForMe": "Unpin from my Start",
+        "hideOnMyStart": "Hide on my Start",
+        "hideOnMyStartShort": "Hide for me",
+        "showOnMyStart": "Show again on my Start",
+        "share": {
+          "title": "Share “{title}”",
+          "hint": "Only the people below see the note. Sharing does not pin it on their Start; each person pins it for themselves.",
+          "branchHint": "The branch already sees this note. Add people from other branches here, or let someone edit it.",
+          "addPeople": "Add people",
+          "empty": "Not shared with anyone yet.",
+          "canRead": "Can read",
+          "canEdit": "Can edit",
+          "rights": "Rights",
+          "remove": "Remove from sharing",
+          "save": "Save sharing"
+        },
+        "archive": "Archive",
+        "archiveConfirm": "Archive the note “{title}”? It leaves the list and every Start screen.",
+        "edit": "Edit",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Saved",
+        "cancel": "Cancel",
+        "unsaved": "Unsaved changes",
+        "addContent": "Add text, a table or a checklist",
+        "emptyContent": "No text",
+        "contentPlaceholder": "Write what people need to know. Insert a table from the toolbar.",
+        "formerMember": "Former member",
+        "versions": "Versions ({count})",
+        "yes": "Yes",
+        "no": "No",
+        "fields": {
+          "title": "Title",
+          "scope": "Who sees it",
+          "editing": "Who edits",
+          "start": "Start screen",
+          "important": "Important",
+          "author": "Author",
+          "content": "Text"
+        },
+        "columns": {
+          "title": "Title",
+          "scope": "Who sees it",
+          "start": "On Start",
+          "author": "Author",
+          "updated": "Changed"
+        },
+        "filters": {
+          "scope": {
+            "private": "Private",
+            "branch": "Branch",
+            "people": "Shared with people"
+          },
+          "start": {
+            "branch": "Pinned for the branch",
+            "me": "Pinned for me",
+            "none": "Not pinned"
+          },
+          "author": {
+            "me": "Mine",
+            "others": "Other people's"
+          }
+        },
+        "scope": {
+          "private": "Private",
+          "privateHint": "Only you see it.",
+          "branch": "Branch",
+          "branchNamed": "Branch {branch}",
+          "branchHint": "Everyone in the branch sees it, new people too.",
+          "people": "Chosen people",
+          "peopleHint": "Only the people you share it with see it.",
+          "peopleCount": "{count, plural, one {# person} other {# people}}"
+        },
+        "editing": {
+          "author": "Author only",
+          "branch": "Whole branch",
+          "byShare": "By sharing"
+        },
+        "start": {
+          "none": "Not pinned",
+          "forMe": "Only for me",
+          "forBranch": "Pinned for the branch",
+          "forPeople": "Pinned for recipients",
+          "important": "Important",
+          "pinForBranch": "Pin on the branch's Start",
+          "unpinForBranch": "Unpin from the branch's Start",
+          "pinForPeople": "Pin on the recipients' Start",
+          "unpinForPeople": "Unpin from the recipients' Start",
+          "noPublishHint": "Managers and admins pin for others. You can pin it for yourself."
+        },
+        "settings": {
+          "pinForBranch": "Pin on the branch's Start",
+          "pinForBranchHint": "Shows to everyone who sees it. At most {limit} pinned per branch.",
+          "privateHint": "A private note is not pinned for others. Change “Who sees it”.",
+          "important": "Mark as Important",
+          "importantHint": "At the very top of Start, highlighted.",
+          "dismissible": "Recipients may hide it",
+          "dismissibleHint": "Turn off when everyone must see it (Important notes).",
+          "showUntil": "Show on Start until",
+          "noEnd": "No end date",
+          "wide": "Wide card",
+          "wideHint": "Two columns on Start, good for tables.",
+          "pinForMe": "Pin on my Start",
+          "pinForMeHint": "Only for you; nobody else sees it."
+        },
+        "details": {
+          "sharing": "Sharing",
+          "start": "Start screen",
+          "actions": "Actions",
+          "created": "Created",
+          "updated": "Text changed"
+        },
+        "conflict": {
+          "text": "Someone saved this note while you were editing it. Your text is not lost: it is kept as a draft. Load the new version, then open Edit and paste your changes.",
+          "reload": "Load the new version"
+        },
+        "tabs": {
+          "label": "Note sections",
+          "note": "Note",
+          "details": "Details",
+          "comments": "Comments",
+          "activity": "Activity"
+        },
+        "comments": {
+          "title": "Comments",
+          "empty": "No comments yet. Ask a question or add a remark.",
+          "placeholder": "Write a comment… (@ mentions a person)",
+          "submit": "Send"
+        },
+        "activity": {
+          "loading": "Loading the history…",
+          "created": "{name} created the note",
+          "edited": "{name} saved changes (version {version})",
+          "pinned": "{name} pinned it on Start",
+          "showVersion": "Show version {version}",
+          "versionTitle": "Version {version}",
+          "versionHint": "The note as it was before a change by {name}, {date}.",
+          "restore": "Restore this version"
+        },
+        "toasts": {
+          "archived": "Note archived",
+          "hidden": "Hidden on your Start. It comes back when its text changes.",
+          "hiddenFromStart": "Hidden for you. It comes back when its text changes.",
+          "pinnedForMe": "Pinned on your Start",
+          "linkCopied": "Link copied",
+          "shared": "Sharing saved"
+        },
+        "errors": {
+          "generic": "That did not work. Please try again.",
+          "forbidden": "You do not have permission to do that.",
+          "pinLimit": "The branch already has {limit} pinned notes. Unpin one to pin this one.",
+          "notFound": "This note does not exist or you do not have access to it.",
+          "load": "Could not load the notes"
+        },
+        "startSection": {
+          "title": "Pinned",
+          "allNotes": "All notes",
+          "arrange": "Arrange",
+          "done": "Done",
+          "arrangeHint": "Drag the cards by their handle or use the arrow keys. The order is yours alone.",
+          "dragHandle": "Move “{title}”",
+          "empty": "Nothing is pinned. Pin a note to see it here.",
+          "showAll": "Show all ({count})",
+          "showLess": "Show less",
+          "showWhole": "Show all",
+          "open": "Open note",
+          "hideHint": "Only you stop seeing it.",
+          "cannotHide": "This note cannot be hidden",
+          "updated": "Updated"
         }
       }
     },

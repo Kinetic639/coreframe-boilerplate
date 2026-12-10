@@ -8,6 +8,7 @@ import {
   HELPDESK_TICKETS_READ,
   MODULE_PLANNING_ACCESS,
   PLANNING_TASKS_READ,
+  PLANNING_NOTES_READ,
   PERMISSION_TOOLS_READ,
 } from "@/lib/constants/permissions";
 import { MODULE_WAREHOUSE, MODULE_HELPDESK, MODULE_PLANNING } from "@/lib/constants/modules";
@@ -72,6 +73,20 @@ export function getHomeActions(
   )
     actions.push("tasks");
   return actions;
+}
+
+/** Notes pinned on Start: the planning module and the right to read notes in the branch. */
+export function canSeeStartNotes(
+  snapshot: PermissionSnapshot,
+  modules: string[],
+  hasBranch: boolean
+) {
+  return (
+    hasBranch &&
+    modules.includes(MODULE_PLANNING) &&
+    checkPermission(snapshot, MODULE_PLANNING_ACCESS) &&
+    checkPermission(snapshot, PLANNING_NOTES_READ)
+  );
 }
 
 export const ATTENTION_STATUSES = ["open", "in_progress", "waiting", "waiting_response"];

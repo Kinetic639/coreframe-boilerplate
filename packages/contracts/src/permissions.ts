@@ -254,6 +254,17 @@ export const PLANNING_SETTINGS_MANAGE = "planning.settings.manage" as const;
 export const PLANNING_TEAM_READ = "planning.team.read" as const;
 export const PLANNING_ABSENCES_MANAGE = "planning.absences.manage" as const;
 export const PLANNING_RESOURCES_MANAGE = "planning.resources.manage" as const;
+// planning.notes.read       — see notes shared with the branch
+// planning.notes.create     — write notes (private, for the branch or for people)
+// planning.notes.publish    — pin a note on the Start screen of the branch / its readers
+// planning.notes.important  — mark a pinned note as "Ważne"
+// planning.notes.manage     — archive any shared note of the branch
+// Seeded in migration 20270101090000_planning_notes.sql.
+export const PLANNING_NOTES_READ = "planning.notes.read" as const;
+export const PLANNING_NOTES_CREATE = "planning.notes.create" as const;
+export const PLANNING_NOTES_PUBLISH = "planning.notes.publish" as const;
+export const PLANNING_NOTES_IMPORTANT = "planning.notes.important" as const;
+export const PLANNING_NOTES_MANAGE = "planning.notes.manage" as const;
 
 // Messages (chat between employees) — every member (org_member + org_owner basic roles)
 // Seeded in migration 20261009193050_chat_foundation.sql.
@@ -450,6 +461,11 @@ export type PermissionSlug =
   | typeof PLANNING_TEAM_READ
   | typeof PLANNING_ABSENCES_MANAGE
   | typeof PLANNING_RESOURCES_MANAGE
+  | typeof PLANNING_NOTES_READ
+  | typeof PLANNING_NOTES_CREATE
+  | typeof PLANNING_NOTES_PUBLISH
+  | typeof PLANNING_NOTES_IMPORTANT
+  | typeof PLANNING_NOTES_MANAGE
   | typeof MESSAGES_USE
   | typeof MODULE_CRM_ACCESS
   | typeof CRM_WILDCARD
@@ -599,6 +615,11 @@ export const ALL_PERMISSION_SLUGS: PermissionSlug[] = [
   PLANNING_TEAM_READ,
   PLANNING_ABSENCES_MANAGE,
   PLANNING_RESOURCES_MANAGE,
+  PLANNING_NOTES_READ,
+  PLANNING_NOTES_CREATE,
+  PLANNING_NOTES_PUBLISH,
+  PLANNING_NOTES_IMPORTANT,
+  PLANNING_NOTES_MANAGE,
   MODULE_CRM_ACCESS,
   CRM_WILDCARD,
   CRM_READ,
