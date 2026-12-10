@@ -34,6 +34,8 @@ export interface ClaimedChatMessage {
   gif: boolean;
   created_at: string;
   author: Person | null;
+  /** An answer to the recipient's own message (missing before 20270102090000) */
+  reply_to_me?: boolean;
 }
 
 export interface PushSubscriptionRow {
@@ -119,11 +121,24 @@ export async function buildPushPayload(claimed: ClaimedPush): Promise<PushPayloa
           ? tp("attachments", { count: message.attachment_count })
           : "");
     const group = message.conversation_kind === "group";
+    const conversationUrl = `${localized("/dashboard/messages", locale)}?c=${message.conversation_id}`;
+    // A reply to my message: said in the title, and it opens at the reply
+    const reply = !!message.reply_to_me;
     return {
       kind: "chat",
-      title: group ? message.conversation_name || tp("group") : author,
-      body: group ? `${author}: ${text}` : text,
-      url: `${localized("/dashboard/messages", locale)}?c=${message.conversation_id}`,
+      title: reply
+        ? tp("replied", { name: author })
+        : group
+          ? message.conversation_name || tp("group")
+          : author,
+      body: reply
+        ? group
+          ? `${message.conversation_name || tp("group")}\n„${text}”`
+          : text
+        : group
+          ? `${author}: ${text}`
+          : text,
+      url: reply ? `${conversationUrl}&m=${message.id}` : conversationUrl,
       // One notification per conversation: a newer message replaces the older one
       tag: `chat:${message.conversation_id}`,
       badge: claimed.badge,

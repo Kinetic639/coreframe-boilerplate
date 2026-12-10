@@ -13152,7 +13152,8 @@
         "remove": "Usuń urządzenie {name}",
         "unknown": "Nieznane urządzenie",
         "name": "{browser} na {os}"
-      }
+      },
+      "replied": "{name} odpowiedział(a) na Twoją wiadomość"
     }
   },
   "avatarCrop": {
