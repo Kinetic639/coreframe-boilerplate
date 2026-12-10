@@ -45,6 +45,8 @@ import {
   unblockStockAction,
 } from "@/app/actions/warehouse/blocks";
 import { useWarehouseLocationsQuery } from "@/hooks/queries/warehouse";
+import { useDocumentUnits } from "@/hooks/use-branch-warehouses";
+import { IssueWarehousePicker, WITHOUT_WAREHOUSE } from "./issue-warehouse-picker";
 import type {
   RepairOrderLineNeed,
   ReservationLineView,
@@ -1083,7 +1085,25 @@ function BlockOperationDialog({
     [locations.data, sources]
   );
 
-  const canConfirm = qty.valid && (kind === "move" ? !!destination : reason.trim().length > 0);
+  // Return / scrap leave one magazyn (2026-12-10): chosen here when the
+  // branch has magazyny; the database refuses more than it holds.
+  const leaves = kind === "returnToSupplier" || kind === "scrap";
+  const units = useDocumentUnits();
+  const hasWarehouses = leaves && (units?.length ?? 0) > 0;
+  const [warehouse, setWarehouse] = useState("");
+  const warehouseReady = !leaves || (units !== null && (!hasWarehouses || !!warehouse));
+  const needs = useMemo(
+    () =>
+      lines.map((l, i) => ({
+        variantId: l.variantId,
+        quantity: Number((qty.quantities as Array<number | null>)[i] ?? 0),
+        label: l.sku ?? l.productName ?? "",
+      })),
+    [lines, qty.quantities]
+  );
+
+  const canConfirm =
+    qty.valid && warehouseReady && (kind === "move" ? !!destination : reason.trim().length > 0);
   const done = () => onClose(true);
 
   const confirm = () => {
@@ -1117,6 +1137,7 @@ function BlockOperationDialog({
             lines: payload,
             reason,
             counterpartyName: kind === "returnToSupplier" ? supplier || null : null,
+            warehouseId: warehouse && warehouse !== WITHOUT_WAREHOUSE ? warehouse : null,
           }) as Promise<Result>,
         (data) =>
           t(kind === "scrap" ? "toasts.scrapped" : "toasts.returned", {
@@ -1174,6 +1195,14 @@ function BlockOperationDialog({
         </div>
       ) : (
         <>
+          {hasWarehouses && units ? (
+            <IssueWarehousePicker
+              units={units}
+              value={warehouse}
+              onChange={setWarehouse}
+              needs={needs}
+            />
+          ) : null}
           {kind === "returnToSupplier" ? (
             <div className="grid gap-1.5">
               <Label htmlFor="sc-supplier">{t("fields.supplier")}</Label>

@@ -4,13 +4,20 @@ import { useState } from "react";
 import { CheckCircle2, Info, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/utils";
+import {
+  IssueWarehousePicker,
+  WITHOUT_WAREHOUSE,
+} from "@/components/warehouse/issue-warehouse-picker";
+import type { DocumentUnit } from "@/server/services/warehouse-stock.service";
 
 interface VarianceApproveSessionButtonProps {
   countNumber: string;
   blocked: boolean;
   unresolvedCount: number;
   isPosting?: boolean;
-  onConfirm: () => void;
+  /** Jednostki and magazyny of the branch; the differences go to one of them. */
+  units?: DocumentUnit[] | null;
+  onConfirm: (warehouseId: string | null) => void;
 }
 
 /** Sticky bottom post/approve action + confirmation dialog. `blocked`
@@ -22,10 +29,14 @@ export function VarianceApproveSessionButton({
   blocked,
   unresolvedCount,
   isPosting,
+  units,
   onConfirm,
 }: VarianceApproveSessionButtonProps) {
   const t = useTranslations("warehouseInventory.audits.review");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [warehouse, setWarehouse] = useState("");
+  const hasWarehouses = (units?.length ?? 0) > 0;
+  const warehouseReady = units !== undefined && units !== null && (!hasWarehouses || !!warehouse);
   const [showWarning, setShowWarning] = useState(false);
 
   function handleClick() {
@@ -90,6 +101,15 @@ export function VarianceApproveSessionButton({
               {t("postConfirmBody", { number: countNumber })}
             </div>
 
+            {hasWarehouses && units ? (
+              <IssueWarehousePicker
+                units={units}
+                value={warehouse}
+                onChange={setWarehouse}
+                hint={t("warehouseHint")}
+              />
+            ) : null}
+
             <div className="flex gap-3 pt-2">
               <button
                 type="button"
@@ -100,11 +120,12 @@ export function VarianceApproveSessionButton({
               </button>
               <button
                 type="button"
+                disabled={!warehouseReady}
                 onClick={() => {
                   setConfirmOpen(false);
-                  onConfirm();
+                  onConfirm(warehouse && warehouse !== WITHOUT_WAREHOUSE ? warehouse : null);
                 }}
-                className="flex-1 cursor-pointer rounded-lg bg-primary py-2.5 text-center text-xs font-bold uppercase tracking-wider text-primary-foreground shadow-md transition-all hover:bg-primary/90"
+                className="flex-1 cursor-pointer rounded-lg bg-primary py-2.5 text-center text-xs font-bold uppercase tracking-wider text-primary-foreground shadow-md transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t("confirmAndPost")}
               </button>
