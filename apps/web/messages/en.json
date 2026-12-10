@@ -12541,7 +12541,18 @@
       "editClosed": "A message can be edited for 15 minutes after sending",
       "membersList": "Group members",
       "readByList": "Seen by",
-      "noReaders": "Nobody has seen it yet"
+      "noReaders": "Nobody has seen it yet",
+      "reply": "Reply",
+      "replyingTo": "Replying to {name}",
+      "cancelReply": "Cancel reply (Esc)",
+      "hintReply": "Enter to send · Shift+Enter new line · Esc cancel reply",
+      "quoteGif": "GIF",
+      "quotePhoto": "Photo",
+      "quoteFile": "File",
+      "quoteDeleted": "Message deleted",
+      "quoteMissing": "Message unavailable",
+      "jumpToOriginal": "Go to message",
+      "originalNotFound": "Could not find the original message"
     },
     "system": {
       "created": "{actor} created the group “{name}”",
@@ -12731,7 +12742,8 @@
       "task_status": "changed the task status: {status}",
       "unknown": "— new notification",
       "mention_chat": "mentioned you in a conversation",
-      "task_due": "a task is due today"
+      "task_due": "a task is due today",
+      "reply_chat": "replied to your message"
     },
     "taskStatus": {
       "open": "open",
@@ -12746,7 +12758,7 @@
     "directConversation": "Direct conversation",
     "emptyMentions": {
       "title": "No mentions",
-      "description": "When someone mentions you with @ in a conversation or a comment, you will see it here."
+      "description": "When someone mentions you with @ or replies to your chat message, you will see it here."
     },
     "settingsPage": {
       "title": "Events",
@@ -12772,7 +12784,8 @@
         "mention": "A mention of me (@) in a conversation or a comment",
         "task_due": "My task is due today",
         "chat_message": "An unread chat message (after 15 minutes)",
-        "chat_new": "New chat message (right away, when Ambra isn't open)"
+        "chat_new": "New chat message (right away, when Ambra isn't open)",
+        "reply": "A reply to my chat message"
       },
       "push": "Push"
     },

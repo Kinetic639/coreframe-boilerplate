@@ -98,6 +98,14 @@ describe("notifications cache", () => {
     expect(notificationHref({ target_type: "chat.conversation", target_id: "c1" })).toBe(
       "/dashboard/messages?c=c1"
     );
+    // A reply (or a mention) with its message opens the conversation at that message
+    expect(
+      notificationHref({
+        target_type: "chat.conversation",
+        target_id: "c1",
+        data: { message_id: "m1" },
+      })
+    ).toBe("/dashboard/messages?c=c1&m=m1");
     expect(notificationHref({ target_type: "something.else", target_id: "x" })).toBeNull();
   });
 });

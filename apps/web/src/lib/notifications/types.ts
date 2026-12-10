@@ -12,6 +12,8 @@ export type NotificationType =
   | "ticket.status"
   | "comment"
   | "mention"
+  /** Someone answered my chat message ("Odpowiedz") */
+  | "reply"
   | "task.assigned"
   | "task.status"
   | "task.due";
@@ -74,7 +76,7 @@ export interface NotificationRoute {
 /** Route of the object a notification is about, or null for unknown targets */
 export function notificationRoute(
   notification: Pick<AppNotification, "target_type" | "target_id"> &
-    Partial<Pick<AppNotification, "target_code">>
+    Partial<Pick<AppNotification, "target_code" | "data">>
 ): NotificationRoute | null {
   switch (notification.target_type) {
     case "helpdesk.ticket":
@@ -87,8 +89,17 @@ export function notificationRoute(
         notification.target_id,
         notification.target_code ?? null
       );
-    case "chat.conversation":
-      return { pathname: "/dashboard/messages", query: { c: notification.target_id } };
+    case "chat.conversation": {
+      // A mention or a reply opens the conversation at that message
+      const messageId = notification.data?.message_id;
+      return {
+        pathname: "/dashboard/messages",
+        query:
+          typeof messageId === "string" && messageId
+            ? { c: notification.target_id, m: messageId }
+            : { c: notification.target_id },
+      };
+    }
     case "platform.feedback":
       return {
         pathname: "/dashboard/account/feedback",
@@ -102,7 +113,7 @@ export function notificationRoute(
 /** Same as notificationRoute, as one string (tests, plain links) */
 export function notificationHref(
   notification: Pick<AppNotification, "target_type" | "target_id"> &
-    Partial<Pick<AppNotification, "target_code">>
+    Partial<Pick<AppNotification, "target_code" | "data">>
 ): string | null {
   const route = notificationRoute(notification);
   if (!route) return null;

@@ -12624,7 +12624,18 @@
       "editClosed": "Wiadomość można edytować przez 15 minut od wysłania",
       "membersList": "Członkowie grupy",
       "readByList": "Przeczytali",
-      "noReaders": "Nikt jeszcze nie przeczytał"
+      "noReaders": "Nikt jeszcze nie przeczytał",
+      "reply": "Odpowiedz",
+      "replyingTo": "Odpowiadasz: {name}",
+      "cancelReply": "Anuluj odpowiedź (Esc)",
+      "hintReply": "Enter wyślij · Shift+Enter nowa linia · Esc anuluj odpowiedź",
+      "quoteGif": "GIF",
+      "quotePhoto": "Zdjęcie",
+      "quoteFile": "Plik",
+      "quoteDeleted": "Wiadomość usunięta",
+      "quoteMissing": "Wiadomość niedostępna",
+      "jumpToOriginal": "Przejdź do wiadomości",
+      "originalNotFound": "Nie udało się znaleźć oryginalnej wiadomości"
     },
     "system": {
       "created": "{actor} utworzył(a) grupę „{name}”",
@@ -12814,7 +12825,8 @@
       "task_status": "zmienił(a) status zadania: {status}",
       "unknown": "— nowe powiadomienie",
       "mention_chat": "wspomniał(a) o Tobie w rozmowie",
-      "task_due": "termin zadania mija dziś"
+      "task_due": "termin zadania mija dziś",
+      "reply_chat": "odpowiedział(a) na Twoją wiadomość"
     },
     "taskStatus": {
       "open": "otwarte",
@@ -12829,7 +12841,7 @@
     "directConversation": "Rozmowa prywatna",
     "emptyMentions": {
       "title": "Brak wzmianek",
-      "description": "Gdy ktoś wspomni o Tobie przez @ w rozmowie lub komentarzu, zobaczysz to tutaj."
+      "description": "Gdy ktoś wspomni o Tobie przez @ albo odpowie na Twoją wiadomość na czacie, zobaczysz to tutaj."
     },
     "settingsPage": {
       "title": "Zdarzenia",
@@ -12855,7 +12867,8 @@
         "mention": "Wzmianka o mnie (@) w rozmowie lub komentarzu",
         "task_due": "Termin mojego zadania mija dziś",
         "chat_message": "Nieprzeczytana wiadomość na czacie (po 15 minutach)",
-        "chat_new": "Nowa wiadomość na czacie (od razu, gdy nie masz otwartej Ambry)"
+        "chat_new": "Nowa wiadomość na czacie (od razu, gdy nie masz otwartej Ambry)",
+        "reply": "Odpowiedź na moją wiadomość na czacie"
       },
       "push": "Push"
     },
