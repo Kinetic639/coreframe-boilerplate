@@ -9,11 +9,13 @@ const TABS = [
   { key: "movements", href: "/dashboard/warehouse/inventory/movements" },
   { key: "internalOrders", href: "/dashboard/warehouse/internal-orders" },
   { key: "reservations", href: "/dashboard/warehouse/reservations" },
+  { key: "blocks", href: "/dashboard/warehouse/blocks" },
 ] as const;
 
 /**
- * The warehouse "Documents" item: movements, internal orders (ZW) and
- * reservations / blocks are one place in the menu, a tab each.
+ * The warehouse "Documents" item: movements, internal orders (ZW),
+ * reservations and blocks are one place in the menu, a tab each, every tab
+ * the same data table list.
  */
 export function WarehouseDocumentsTabs({ className }: { className?: string }) {
   const t = useTranslations("modules.warehouse.documentsTabs");
