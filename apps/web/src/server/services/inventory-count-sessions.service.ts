@@ -546,17 +546,34 @@ export class InventoryCountSessionsService {
     orgId: string,
     branchId: string,
     countSessionId: string,
-    actorUserId: string | null
+    actorUserId: string | null,
+    warehouseId: string | null = null
   ): Promise<ServiceResult<Record<string, unknown>>> {
     const { data: session, error: sessionError } = await supabase
       .from("inventory_count_sessions")
-      .select("id")
+      .select("id, scope")
       .eq("id", countSessionId)
       .eq("organization_id", orgId)
       .eq("branch_id", branchId)
       .single();
     if (sessionError) return { success: false, error: errorMessage(sessionError) };
     if (!session) return { success: false, error: "Inventory count session not found" };
+
+    // The magazyn the differences go to (2026-12-10): kept in the session's
+    // scope, read by inventory_approve_count_session.
+    if (warehouseId) {
+      const scope = ((session as { scope?: Record<string, unknown> | null }).scope ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const { error: scopeError } = await supabase
+        .from("inventory_count_sessions")
+        .update({ scope: { ...scope, warehouse_id: warehouseId } })
+        .eq("id", countSessionId)
+        .eq("organization_id", orgId)
+        .eq("branch_id", branchId);
+      if (scopeError) return { success: false, error: errorMessage(scopeError) };
+    }
 
     const { data, error } = await supabase.rpc("inventory_approve_count_session", {
       p_count_session_id: countSessionId,

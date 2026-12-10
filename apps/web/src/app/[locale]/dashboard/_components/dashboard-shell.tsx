@@ -1051,7 +1051,11 @@ export function DashboardShell({
             >
               {children}
             </main>
-            <DashboardStatusBar initialLatestEvent={initialLatestEvent} />
+            <DashboardStatusBar
+              initialLatestEvent={initialLatestEvent}
+              branches={accessibleBranches}
+              activeBranchId={activeBranchId}
+            />
           </SidebarInset>
         </MessagesRoot>
       </SearchSourcesProvider>

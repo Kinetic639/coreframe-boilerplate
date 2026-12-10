@@ -66,6 +66,16 @@ export function ContactsWorkspace({
   const list = useQuery({ ...contactListQuery(orgId, state), placeholderData: keepPreviousData });
   const data = list.data ?? EMPTY_LIST;
   const [layout, setLayout] = useState(savedLayout);
+  // The organization's tags and those contacts use (a tag added on a card
+  // need not be in the settings), plus the ones the address filters by.
+  const usedTags = data.tagOptions;
+  const tagOptions = useMemo(
+    () =>
+      [...new Set([...options.tags, ...(usedTags ?? []), ...state.tag])].sort((a, b) =>
+        a.localeCompare(b)
+      ),
+    [options.tags, usedTags, state.tag]
+  );
 
   /** Same page, new address: Next keeps useSearchParams in step with it. */
   const navigate = useCallback((href: string) => {
@@ -156,10 +166,19 @@ export function ContactsWorkspace({
       label: labels.column_kind,
       options: CONTACT_KINDS.map((value) => ({ value, label: labels[`filter_${value}`] })),
     },
+    ...(tagOptions.length
+      ? [
+          {
+            kind: "list" as const,
+            id: "tag",
+            label: labels.column_tags,
+            options: tagOptions.map((value) => ({ value, label: value })),
+          },
+        ]
+      : []),
   ];
-  const order = ["contact", ...layout.map((column) => column.id)].map((id) =>
-    id === "kind" ? "rodzaj" : id
-  );
+  const filterOf: Record<string, string> = { kind: "rodzaj", tags: "tag" };
+  const order = ["contact", ...layout.map((column) => column.id)].map((id) => filterOf[id] ?? id);
 
   const selectedRow = useMemo<ContactDirectoryRow | null>(
     () => data.rows.find((row) => row.key === state.selected) ?? null,

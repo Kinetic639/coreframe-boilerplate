@@ -264,6 +264,22 @@ Decyzja właściciela produktu: **jedno wydanie = jeden magazyn**. Jeśli towaru
 - **Lista produktów**: filtry „Jednostka” i „Magazyn”. Ilości są wtedy liczone dla wybranych magazynów (stan z `inventory_warehouse_stock`, rezerwacje z linii rezerwacji tych magazynów, „Zablokowane” = 0, bo blokady nie mają magazynu), a lista pokazuje tylko produkty z towarem lub rezerwacją w tych magazynach (`inventory_product_page_by_stock_v3`).
 - Migracja `20261229090000_warehouse_issue_from_stock.sql`, test `151_warehouse_issue_from_stock_test.sql`.
 
+## Wydanie z blokady i inwentaryzacja z magazynu: 2026-12-10
+
+Ostatnie wyjątki od zasady „każdy rozchód z jednego magazynu” znikają
+(migracja `20261231090000_warehouse_blocked_and_count.sql`, test 152):
+
+- Zwrot do dostawcy (122) i likwidacja (551) zablokowanego towaru:
+  `inventory_issue_blocked_stock(..., p_warehouse_id)`. Okno operacji na
+  blokadzie pokazuje wybór magazynu (`IssueWarehousePicker`) i ostrzega, gdy
+  magazyn ma za mało części.
+- Inwentaryzacja: magazyn wybierany przy zatwierdzaniu sesji, zapisany w
+  `scope.warehouse_id`. Nadwyżka (401) trafia do niego, niedobór (402) schodzi
+  z jego stanu.
+- `inventory_warehouse_stock_apply` nie wyłącza już 122 / 551 / 402 z kontroli
+  „bez magazynu”.
+- Numeracja dokumentów bez zmian: magazyn jest na pozycjach, nie w nagłówku.
+
 ## 10. Pytania otwarte
 
 1. Wzór „pierwsza cyfra magazynu = jednostka” jest **możliwy, niepotwierdzony**. Ambra go **nie zakłada**: przypisanie magazynu do jednostki zawsze idzie z konfiguracji. Wzór służy tylko do podpowiedzi przy dodawaniu („515 wygląda na Seat 3252”).

@@ -36,17 +36,27 @@ vi.mock("@/app/actions/warehouse/blocks", () => ({
   unblockStockAction: vi.fn(),
 }));
 vi.mock("@/hooks/queries/warehouse", () => ({ useWarehouseLocationsQuery: () => ({ data: [] }) }));
+const wh = vi.hoisted(() => ({
+  units: [] as Array<{
+    id: string;
+    code: string;
+    name: string | null;
+    branchId: string;
+    branchName: string | null;
+    defaultWarehouseId: string | null;
+    warehouses: Array<{ id: string; code: string; name: string | null }>;
+  }>,
+  stock: null as Record<string, number> | null,
+}));
+vi.mock("@/hooks/use-branch-warehouses", () => ({
+  useDocumentUnits: () => wh.units,
+  useWarehouseStock: (id: string | null) => (id ? wh.stock : null),
+}));
 
-import {
-  BlockLinesTable,
-  BlocksList,
-  ReservationLinesTable,
-  ReservationsList,
-  StockStates,
-} from "../stock-commitments";
+import { BlockLinesTable, ReservationLinesTable, StockStates } from "../stock-commitments";
 import type { ReservationLineView } from "@/server/services/inventory-reservations.service";
 import { releaseReservationLinesAction } from "@/app/actions/warehouse/reservations";
-import { unblockStockAction } from "@/app/actions/warehouse/blocks";
+import { issueBlockedStockAction, unblockStockAction } from "@/app/actions/warehouse/blocks";
 import type { BlockLineView } from "@/server/services/inventory-blocks.service";
 
 const reservation = (over: Partial<ReservationLineView> = {}): ReservationLineView => ({
@@ -207,72 +217,57 @@ describe("selection: one operation on several parts", () => {
   });
 });
 
-describe("list pages: one row per document", () => {
-  it("reservations: a REZ with two parts is one row; opening it shows the parts", () => {
-    render(
-      <ReservationsList
-        lines={[
-          reservation(),
-          reservation({ reservationLineId: "rl2", sku: "AAA", productName: "Listwa" }),
-          reservation({
-            reservationLineId: "rl3",
-            reservationId: "r2",
-            reservationNumber: "REZ/2026/000101",
-            zlNumber: "ZL/9/26/3112/BL",
-          }),
-        ]}
-        canOperate={false}
-      />
+describe("BlockLinesTable: return and scrap leave one magazyn", () => {
+  it("preselects the only magazyn, warns when it holds less and sends it", async () => {
+    wh.units = [
+      {
+        id: "u1",
+        code: "3112",
+        name: null,
+        branchId: "b",
+        branchName: null,
+        defaultWarehouseId: "w1",
+        warehouses: [{ id: "w1", code: "115", name: null }],
+      },
+    ];
+    wh.stock = { v1: 1 };
+    vi.mocked(issueBlockedStockAction).mockResolvedValue({
+      success: true,
+      data: { movementId: "m1", documentNumber: "LIK/1", movementTypeCode: "551" },
+    } as never);
+    render(<BlockLinesTable lines={[block()]} canOperate branchId="b" />);
+    fireEvent.click(screen.getByTestId("block-select-all"));
+    fireEvent.click(screen.getByTestId("selection-scrap"));
+    expect(await screen.findByTestId("issue-warehouse-picker")).toBeTruthy();
+    expect(screen.getByTestId("issue-warehouse-short").textContent).toContain("7L6868243");
+    fireEvent.change(screen.getByTestId("sc-reason"), { target: { value: "Zniszczone" } });
+    fireEvent.click(screen.getByTestId("sc-confirm"));
+    await waitFor(() =>
+      expect(issueBlockedStockAction).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scrap", warehouseId: "w1" })
+      )
     );
-    expect(screen.getAllByTestId("reservation-document")).toHaveLength(2);
-    expect(screen.queryByTestId("reservation-line")).toBeNull();
-    fireEvent.click(screen.getAllByTestId("reservation-document-toggle")[0]);
-    expect(screen.getAllByTestId("reservation-line")).toHaveLength(2);
+    wh.units = [];
+    wh.stock = null;
   });
 
-  it("reservations: searching narrows to the matching document and opens it", () => {
-    render(
-      <ReservationsList
-        lines={[
-          reservation(),
-          reservation({
-            reservationLineId: "rl2",
-            reservationId: "r2",
-            reservationNumber: "REZ/2026/000101",
-            zlNumber: "ZL/9/26/3112/BL",
-            sku: "AAA",
-            productName: "Listwa",
-          }),
-        ]}
-        canOperate={false}
-      />
+  it("sends no magazyn when the branch has none", async () => {
+    vi.mocked(issueBlockedStockAction).mockClear();
+    vi.mocked(issueBlockedStockAction).mockResolvedValue({
+      success: true,
+      data: { movementId: "m1", documentNumber: "LIK/1", movementTypeCode: "551" },
+    } as never);
+    render(<BlockLinesTable lines={[block()]} canOperate branchId="b" />);
+    fireEvent.click(screen.getByTestId("block-select-all"));
+    fireEvent.click(screen.getByTestId("selection-scrap"));
+    expect(screen.queryByTestId("issue-warehouse-picker")).toBeNull();
+    fireEvent.change(screen.getByTestId("sc-reason"), { target: { value: "Zniszczone" } });
+    fireEvent.click(screen.getByTestId("sc-confirm"));
+    await waitFor(() =>
+      expect(issueBlockedStockAction).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "scrap", warehouseId: null })
+      )
     );
-    fireEvent.change(screen.getByTestId("commitments-filter"), { target: { value: "listwa" } });
-    expect(screen.getAllByTestId("reservation-document")).toHaveLength(1);
-    expect(screen.getAllByTestId("reservation-line")).toHaveLength(1);
-  });
-
-  it("blocks: searching by the complaint reference finds the block document", () => {
-    render(
-      <BlocksList
-        lines={[
-          block(),
-          block({
-            blockLineId: "bl2",
-            blockId: "b2",
-            blockNumber: "BLK/2026/000006",
-            referenceNumber: "HD-0001",
-            description: null,
-          }),
-        ]}
-        canOperate={false}
-        branchId="b"
-      />
-    );
-    expect(screen.getAllByTestId("block-document")).toHaveLength(2);
-    fireEvent.change(screen.getByTestId("commitments-filter"), { target: { value: "0087" } });
-    expect(screen.getAllByTestId("block-document")).toHaveLength(1);
-    expect(screen.getAllByTestId("block-line")).toHaveLength(1);
   });
 });
 

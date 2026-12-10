@@ -22,6 +22,14 @@ describe("contacts list address", () => {
     });
   });
 
+  it("filters by tags only when some are chosen", () => {
+    expect(contactListParams(loadContactState({ tag: "VIP,Decydent" })).tags).toEqual([
+      "VIP",
+      "Decydent",
+    ]);
+    expect(contactListParams(loadContactState({}))).not.toHaveProperty("tags");
+  });
+
   it("translates old DataView and global search links", () => {
     const { params, changed } = migrateContactSearchParams({
       search: "Jan",

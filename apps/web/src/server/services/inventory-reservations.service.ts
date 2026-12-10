@@ -24,6 +24,8 @@ export type StockEngineError =
   | "not_open"
   | "wrong_part"
   | "in_container"
+  | "warehouse_short"
+  | "without_warehouse"
   | "invalid_request"
   | "failed";
 
@@ -39,6 +41,8 @@ export function mapStockEngineError(error: { code?: string; message?: string }):
   if (/still needs only/i.test(message)) return "exceeds_need";
   if (/different part|does not match/i.test(message)) return "wrong_part";
   if (/container/i.test(message)) return "in_container";
+  if (/^Stock without magazyn holds only/.test(message)) return "without_warehouse";
+  if (/^The magazyn holds only/.test(message)) return "warehouse_short";
   if (error.code === "22023") return "invalid_request";
   return "failed";
 }

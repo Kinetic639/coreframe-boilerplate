@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.17.0",
+    "date": "2026-12-10",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "CRM: lista kontaktów ma kolumnę „Tagi” i filtr po tagach kontaktów zewnętrznych. Wyszukiwarka listy znajduje też kontakty po tagu.",
+          "Zwrot do dostawcy i likwidacja zablokowanego towaru oraz zatwierdzenie inwentaryzacji wymagają wyboru magazynu, gdy oddział ma magazyny. Formularz od razu ostrzega, jeśli wybrany magazyn ma za mało części, a baza odrzuca rozchód większy niż jego stan. Nadwyżki z inwentaryzacji trafiają do wybranego magazynu, a niedobory schodzą z jego stanu. Bez wskazania magazynu można zdjąć tylko towar „bez magazynu”, tak jak przy każdym innym wydaniu.",
+          "Start: pulpit jest prostszy. Zniknął górny pasek z oddziałem, liczniki ticketów, zadań i towaru do rozlokowania są teraz na kafelkach skrótów (każda liczba raz), puste sekcje zajmują jedną linię, a „Twoja ostatnia aktywność” nie pokazuje samych logowań. Aktywny oddział widać na środku paska statusu na dole ekranu; kliknięcie w niego pozwala szybko zmienić oddział."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Zakładki w „Dokumentach” magazynu są teraz na jednym poziomie: Ruchy, Zamówienia wewnętrzne (ZW), Rezerwacje i Blokady. Rezerwacje i blokady nie są już ukryte pod wspólną zakładką. Zamówienia wewnętrzne, rezerwacje i blokady wyglądają i działają jak lista ruchów: tabela z filtrami, wyszukiwaniem, sortowaniem, wyborem kolumn i stronicowaniem, a kliknięty dokument otwiera się w panelu obok listy. W panelu rezerwacji i blokad można jak dotąd zwalniać, przenosić, blokować lub odblokowywać zaznaczone części.",
+          "Warsztat: kliknięcie zlecenia na liście otwiera jego podgląd w panelu obok listy (nagłówek zlecenia i pozycje części), tak jak w Dokumentach magazynu. Pełną stronę zlecenia otwiera przycisk „Otwórz zlecenie naprawy” w panelu. Strzałki ↑/↓ przechodzą między zleceniami, Esc zamyka panel. Na telefonie lista zostaje kartami, a zlecenie otwiera się na całym ekranie."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.16.1",
     "date": "2026-12-09",
     "groups": [

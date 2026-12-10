@@ -13,6 +13,7 @@ import {
   type RepairOrderHeader,
   type RepairOrderAdvisorCandidate,
   type RepairOrderListParams,
+  type RepairOrderLineReadModel,
 } from "@/server/services/repair-orders.service";
 import type { PaginatedResult } from "@/lib/data-view/types";
 import { canTransitionRepairOrderStatus } from "@/lib/types/repair-orders";
@@ -257,6 +258,56 @@ export async function listRepairOrdersPageAction(
       return { success: false, error: "Unauthorized" };
     }
     return RepairOrdersService.listPageForWorkshop(supabase, orgId, branchId, params);
+  } catch {
+    return { success: false, error: "Unexpected error" };
+  }
+}
+
+/** A repair order shown beside the list: its header and its positions. */
+export type RepairOrderPreview = {
+  order: RepairOrderHeader;
+  lines: RepairOrderLineReadModel[];
+  /** The positions could not be read (the header could). */
+  linesError: boolean;
+};
+
+/**
+ * The order open in the list's side panel. Same scope rule as the list: the
+ * caller's active organization and branch, which the list must send.
+ */
+export async function getRepairOrderPreviewAction(
+  scope: { organizationId: string; branchId: string | null },
+  id: string
+): Promise<ActionResult<RepairOrderPreview>> {
+  try {
+    const { supabase, user, context } = await getAuthedContext();
+    if (!user) return { success: false, error: "Unauthenticated" };
+    const orgId = context?.app.activeOrgId;
+    if (!orgId) return { success: false, error: "No active organisation" };
+    const branchId = context.app.activeBranchId ?? null;
+    if (scope.organizationId !== orgId || scope.branchId !== branchId) {
+      return { success: false, error: "The active branch has changed: reload the page" };
+    }
+    if (!checkPermission(context.user.permissionSnapshot, WORKSHOP_REPAIR_ORDERS_READ)) {
+      return { success: false, error: "Unauthorized" };
+    }
+    if (!/^[\da-f-]{36}$/i.test(id)) return { success: false, error: "Repair order not found" };
+    const [orderResult, linesResult] = await Promise.all([
+      RepairOrdersService.getByIdForWorkshop(supabase, orgId, branchId, id),
+      RepairOrdersService.listRepairOrderLines(supabase, orgId, branchId, id),
+    ]);
+    if (!orderResult.success) {
+      return { success: false, error: (orderResult as { error: string }).error };
+    }
+    if (!orderResult.data) return { success: false, error: "Repair order not found" };
+    return {
+      success: true,
+      data: {
+        order: orderResult.data,
+        lines: linesResult.success ? linesResult.data : [],
+        linesError: !linesResult.success,
+      },
+    };
   } catch {
     return { success: false, error: "Unexpected error" };
   }

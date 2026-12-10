@@ -4,7 +4,7 @@ import { resolveEventSummary, type EventSummaryTranslator } from "@/lib/audit/ev
 import { loadHomeActivity } from "../_lib/data";
 import { activityForBranch, formatActivityDate } from "../_lib/model";
 import type { HomeCopy } from "../_lib/copy";
-import { WidgetFrame, WidgetEmpty, WidgetUnavailable } from "./home-sections";
+import { WidgetFrame, WidgetCompactEmpty, WidgetUnavailable } from "./home-sections";
 
 export async function ActivityWidget({
   branchId,
@@ -17,16 +17,20 @@ export async function ActivityWidget({
 }) {
   const [result, t] = await Promise.all([loadHomeActivity(), getTranslations()]);
   const events = result.state === "ready" ? activityForBranch(result.data.events, branchId) : [];
+  if (result.state === "ready" && events.length === 0) {
+    return (
+      <section aria-labelledby="home-activity">
+        <h2 id="home-activity" className="sr-only">
+          {copy.activity}
+        </h2>
+        <WidgetCompactEmpty icon="activity" title={copy.activityEmpty} />
+      </section>
+    );
+  }
   return (
     <WidgetFrame id="home-activity" title={copy.activity} description={copy.activityDescription}>
       {result.state === "unavailable" ? (
         <WidgetUnavailable copy={copy} />
-      ) : events.length === 0 ? (
-        <WidgetEmpty
-          title={copy.activityEmpty}
-          description={copy.activityEmptyDescription}
-          activity
-        />
       ) : (
         <ol className="relative before:absolute before:bottom-3 before:left-[9px] before:top-3 before:w-px before:bg-border">
           {events.map((event) => {

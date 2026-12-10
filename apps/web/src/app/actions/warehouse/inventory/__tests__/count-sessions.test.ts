@@ -497,7 +497,8 @@ describe("approveInventoryCountSessionAction", () => {
       ORG_ID,
       BRANCH_ID,
       LOCATION_ID,
-      USER_ID
+      USER_ID,
+      null
     );
     expect(result).toEqual({
       success: false,

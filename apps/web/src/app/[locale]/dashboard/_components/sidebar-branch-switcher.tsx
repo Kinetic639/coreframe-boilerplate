@@ -36,8 +36,8 @@ interface SidebarBranchSwitcherProps {
   activeBranchId: string | null;
 }
 
-export function SidebarBranchSwitcher({ branches, activeBranchId }: SidebarBranchSwitcherProps) {
-  const { isMobile } = useSidebar();
+/** Shared switch flow for every branch switcher (sidebar and status bar). */
+function useBranchSwitch(branches: BranchDataV2[], activeBranchId: string | null) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -80,6 +80,81 @@ export function SidebarBranchSwitcher({ branches, activeBranchId }: SidebarBranc
     });
   };
 
+  return { activeOrg, activeBranch, currentActiveBranchId, isPending, handleBranchSelect };
+}
+
+function BranchMenuItems({
+  branches,
+  currentActiveBranchId,
+  isPending,
+  onSelect,
+}: {
+  branches: BranchDataV2[];
+  currentActiveBranchId: string | null;
+  isPending: boolean;
+  onSelect: (branchId: string) => void;
+}) {
+  return (
+    <>
+      {branches.map((branch) => (
+        <DropdownMenuItem
+          key={branch.id}
+          onClick={() => onSelect(branch.id)}
+          className="gap-2 p-2"
+          disabled={isPending}
+        >
+          <div className="flex size-6 items-center justify-center rounded-sm border">
+            <Building2 className="size-4 shrink-0" />
+          </div>
+          <span className="flex-1">{branch.name}</span>
+          {currentActiveBranchId === branch.id && (
+            <Check className="size-4 text-muted-foreground" />
+          )}
+        </DropdownMenuItem>
+      ))}
+    </>
+  );
+}
+
+/** Compact switcher for the status bar: the active branch name, opening upwards. */
+export function StatusBarBranchSwitcher({ branches, activeBranchId }: SidebarBranchSwitcherProps) {
+  const { activeOrg, activeBranch, currentActiveBranchId, isPending, handleBranchSelect } =
+    useBranchSwitch(branches, activeBranchId);
+  if (!activeOrg || !activeBranch) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          disabled={isPending}
+          data-testid="statusbar-branch-switcher"
+          title={activeOrg.name ?? undefined}
+          className="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded px-2 text-xs font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 data-[state=open]:bg-accent"
+        >
+          <Building2 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <span data-testid="statusbar-branch-name" className="truncate">
+            {activeBranch.name}
+          </span>
+          <ChevronsUpDown aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="min-w-56 rounded-lg" align="center" side="top" sideOffset={6}>
+        <BranchMenuItems
+          branches={branches}
+          currentActiveBranchId={currentActiveBranchId}
+          isPending={isPending}
+          onSelect={handleBranchSelect}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function SidebarBranchSwitcher({ branches, activeBranchId }: SidebarBranchSwitcherProps) {
+  const { isMobile } = useSidebar();
+  const { activeOrg, activeBranch, currentActiveBranchId, isPending, handleBranchSelect } =
+    useBranchSwitch(branches, activeBranchId);
+
   if (!activeOrg || !activeBranch) {
     return null;
   }
@@ -114,22 +189,12 @@ export function SidebarBranchSwitcher({ branches, activeBranchId }: SidebarBranc
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               Branches
             </DropdownMenuLabel>
-            {branches.map((branch) => (
-              <DropdownMenuItem
-                key={branch.id}
-                onClick={() => handleBranchSelect(branch.id)}
-                className="gap-2 p-2"
-                disabled={isPending}
-              >
-                <div className="flex size-6 items-center justify-center rounded-sm border">
-                  <Building2 className="size-4 shrink-0" />
-                </div>
-                <span className="flex-1">{branch.name}</span>
-                {currentActiveBranchId === branch.id && (
-                  <Check className="size-4 text-muted-foreground" />
-                )}
-              </DropdownMenuItem>
-            ))}
+            <BranchMenuItems
+              branches={branches}
+              currentActiveBranchId={currentActiveBranchId}
+              isPending={isPending}
+              onSelect={handleBranchSelect}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

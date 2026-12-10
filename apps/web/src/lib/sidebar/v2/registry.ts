@@ -102,7 +102,7 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
       // Flat list (no Inventory / Purchases sub-groups): movements, putaway and
       // items sit directly under Warehouse. Stock per location is on the item's page.
       {
-        // Documents: movements, internal orders (ZW) and reservations / blocks,
+        // Documents: movements, internal orders (ZW), reservations and blocks,
         // one item with a tab per list (see WarehouseDocumentsTabs).
         id: "warehouse.inventory.movements",
         title: "Documents",
@@ -110,7 +110,11 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
         iconKey: "transfers",
         href: "/dashboard/warehouse/inventory/movements",
         match: { startsWith: "/dashboard/warehouse/inventory/movements" },
-        alsoMatches: ["/dashboard/warehouse/internal-orders", "/dashboard/warehouse/reservations"],
+        alsoMatches: [
+          "/dashboard/warehouse/internal-orders",
+          "/dashboard/warehouse/reservations",
+          "/dashboard/warehouse/blocks",
+        ],
         visibility: {
           requiresPermissions: [WAREHOUSE_INVENTORY_READ],
         },

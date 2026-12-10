@@ -3688,24 +3688,13 @@
           "in_container": "Część jest w kontenerze zlecenia — najpierw wyjmij ją z kontenera.",
           "invalid_request": "Nie można wykonać tej operacji.",
           "invalid_input": "Sprawdź wprowadzone dane.",
-          "failed": "Operacja nie powiodła się. Spróbuj ponownie."
+          "failed": "Operacja nie powiodła się. Spróbuj ponownie.",
+          "warehouse_short": "Wybrany magazyn nie ma tylu części. Wybierz właściwy magazyn albo najpierw przenieś towar ruchem MM.",
+          "without_warehouse": "Stan „bez magazynu” nie ma tylu części. Wybierz magazyn, do którego należy towar."
         },
         "pages": {
-          "reservationsTitle": "Rezerwacje",
-          "reservationsSubtitle": "Części zarezerwowane pod zlecenia (stan R). Zwolnienie przywraca je do dostępnych.",
-          "blocksTitle": "Blokady",
-          "blocksSubtitle": "Części zablokowane (stan B): nikt ich nie weźmie, dopóki nie zostaną odblokowane, zwrócone do dostawcy albo zlikwidowane.",
-          "filter": "Szukaj: część, ZL, lokalizacja, numer",
           "noBranch": "Wybierz aktywny oddział.",
-          "loadError": "Nie udało się wczytać danych.",
-          "count": "{count, plural, one {# pozycja} few {# pozycje} other {# pozycji}}",
-          "title": "Rezerwacje i blokady",
-          "subtitle": "Każdy wiersz to jeden dokument (REZ lub BLK). Rozwiń go, zaznacz części i wykonaj na nich jedną operację.",
-          "tabs": {
-            "reservations": "Rezerwacje (R)",
-            "blocks": "Blokady (B)"
-          },
-          "documents": "{count, plural, one {# dokument} few {# dokumenty} other {# dokumentów}}"
+          "loadError": "Nie udało się wczytać danych."
         },
         "age": {
           "today": "dziś",
@@ -3897,7 +3886,75 @@
         "label": "Dokumenty magazynowe",
         "movements": "Ruchy",
         "internalOrders": "Zamówienia wewnętrzne (ZW)",
-        "reservations": "Rezerwacje i blokady"
+        "reservations": "Rezerwacje (REZ)",
+        "blocks": "Blokady (BLK)"
+      },
+      "documentLists": {
+        "count": "{count, plural, one {# dokument} few {# dokumenty} other {# dokumentów}}",
+        "close": "Zamknij",
+        "notFound": "Nie ma takiego dokumentu",
+        "loadError": "Nie udało się wczytać dokumentów",
+        "retry": "Spróbuj ponownie",
+        "loading": "Wczytywanie…",
+        "emptyFiltered": "Brak dokumentów dla tych filtrów",
+        "reservations": {
+          "title": "Rezerwacje",
+          "search": "Szukaj: numer, część, ZL, ZW, klient, lokalizacja…",
+          "empty": "Brak aktywnych rezerwacji.",
+          "columns": {
+            "document": "Dokument",
+            "for": "Dla",
+            "client": "Klient",
+            "parts": "Pozycje",
+            "quantity": "Ilość",
+            "in_container": "W kontenerze",
+            "created_at": "Od"
+          },
+          "filters": {
+            "for": "Dla"
+          },
+          "for": {
+            "repair_order": "Zlecenie (ZL)",
+            "internal_order": "Zamówienie wewnętrzne (ZW)",
+            "none": "Bez zlecenia"
+          }
+        },
+        "blocks": {
+          "title": "Blokady",
+          "search": "Szukaj: numer, część, powód, odniesienie, lokalizacja…",
+          "empty": "Brak aktywnych blokad.",
+          "columns": {
+            "document": "Dokument",
+            "reason": "Powód",
+            "reference": "Odniesienie",
+            "description": "Opis",
+            "parts": "Pozycje",
+            "quantity": "Ilość",
+            "created_at": "Od"
+          },
+          "filters": {
+            "reason": "Powód"
+          }
+        },
+        "internalOrders": {
+          "search": "Szukaj: numer ZW, numer z AutoStacji, klient, kod oddziału…",
+          "columns": {
+            "order": "Zamówienie",
+            "external": "ZW w AutoStacji",
+            "for": "Dla",
+            "client": "Klient",
+            "status": "Status",
+            "created_at": "Wystawiono",
+            "lines": "Pozycje",
+            "reserved": "Ilość R",
+            "issued": "Ilość W"
+          },
+          "filters": {
+            "kind": "Rodzaj",
+            "status": "Status"
+          },
+          "open": "Otwórz zamówienie"
+        }
       }
     },
     "teams": {
@@ -10514,7 +10571,9 @@
         "unexpectedLineAddFailed": "Nie udało się dodać pozycji",
         "bulkApproved": "Pozycje zatwierdzone",
         "bulkApproveFailed": "Nie udało się zatwierdzić pozycji",
-        "reorderReportFailed": "Nie udało się wczytać raportu uzupełnień"
+        "reorderReportFailed": "Nie udało się wczytać raportu uzupełnień",
+        "sessionApproveWarehouseShort": "Wybrany magazyn nie ma tylu części, ile wynosi niedobór. Wybierz inny magazyn albo najpierw przenieś towar ruchem MM.",
+        "sessionApproveWithoutWarehouse": "Stan „bez magazynu” nie pokrywa niedoboru. Wybierz magazyn, z którego ma zejść różnica."
       },
       "dashboard": {
         "title": "Inwentaryzacje magazynowe",
@@ -10733,7 +10792,8 @@
         "cancel": "Anuluj",
         "confirmAndPost": "Zatwierdź i zaksięguj",
         "unresolvedWarning": "Zatwierdź wszystkie odchylenia przed zaksięgowaniem (pozostało niezatwierdzonych: {count})",
-        "emptyState": "Ta sesja nie ma pozycji do przejrzenia."
+        "emptyState": "Ta sesja nie ma pozycji do przejrzenia.",
+        "warehouseHint": "Nadwyżki trafią do tego magazynu, a niedobory zejdą z jego stanu."
       },
       "report": {
         "backToDashboard": "Pulpit",
@@ -11525,6 +11585,13 @@
       "loading": "Wczytywanie dostępności…",
       "loadError": "Nie udało się wczytać dostępności.",
       "retry": "Spróbuj ponownie"
+    },
+    "issueWarehouse": {
+      "label": "Magazyn",
+      "placeholder": "Wybierz magazyn…",
+      "without": "Bez magazynu",
+      "hint": "Towar zejdzie ze stanu tego magazynu.",
+      "short": "{part}: w tym magazynie jest tylko {count}."
     }
   },
   "warehouseReports": {

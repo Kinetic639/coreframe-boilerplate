@@ -1,21 +1,23 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { redirect } from "@/i18n/navigation";
+import { getPathname, redirect } from "@/i18n/navigation";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import { WAREHOUSE_INVENTORY_OPERATE, WAREHOUSE_INVENTORY_READ } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
 import { InventoryReservationsService } from "@/server/services/inventory-reservations.service";
-import { InventoryBlocksService } from "@/server/services/inventory-blocks.service";
-import { BlocksList, ReservationsList } from "@/components/warehouse/stock-commitments";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { savedColumns } from "@/components/data-table/saved-columns";
 import { WarehouseDocumentsTabs } from "@/components/warehouse/warehouse-documents-tabs";
+import { ReservationsWorkspace } from "@/components/warehouse/documents/reservations-workspace";
+import { documentListLabels } from "@/components/warehouse/documents/document-labels";
+import { reservationColumnSet } from "@/components/warehouse/documents/document-state";
+import "@/components/data-table/ambra-list.css";
 
 type PageProps = { searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
 /**
- * Reservations (R) and blocked stock (B) of the active branch, one screen
- * with a tab each. A row is one document (REZ / BLK); its parts open below
- * it and can be released, moved, blocked, unblocked... together.
+ * Reservations (REZ) of the active branch, a tab of the warehouse documents:
+ * one row per document; its parts open beside the list, where they can be
+ * released, moved or blocked together.
  */
 export default async function WarehouseReservationsPage({ searchParams }: PageProps) {
   const locale = await getLocale();
@@ -31,52 +33,49 @@ export default async function WarehouseReservationsPage({ searchParams }: PagePr
       locale,
     });
   }
+  // Blocks were a tab of this screen; old links land on their own tab.
+  if ((searchParams ? await searchParams : {}).tab === "blocks") {
+    return redirect({ href: "/dashboard/warehouse/blocks", locale });
+  }
   const t = await getTranslations("modules.warehouse.stockCommitments.pages");
   const branchId = context.app.activeBranchId;
-  if (!branchId) return <p className="p-6 text-sm text-muted-foreground">{t("noBranch")}</p>;
+  if (!branchId) {
+    return (
+      <div className="flex flex-col gap-3">
+        <WarehouseDocumentsTabs />
+        <p className="text-sm text-muted-foreground">{t("noBranch")}</p>
+      </div>
+    );
+  }
 
-  const tab = (searchParams ? await searchParams : {}).tab === "blocks" ? "blocks" : "reservations";
   const supabase = await createClient();
-  const [reservations, blocks] = await Promise.all([
-    InventoryReservationsService.listActiveDetailed(supabase, context.app.activeOrgId, branchId),
-    InventoryBlocksService.listActiveDetailed(supabase, context.app.activeOrgId, branchId),
-  ]);
-  const canOperate = checkPermission(snapshot, WAREHOUSE_INVENTORY_OPERATE);
-  const loadError = <p className="text-sm text-destructive">{t("loadError")}</p>;
+  const reservations = await InventoryReservationsService.listActiveDetailed(
+    supabase,
+    context.app.activeOrgId,
+    branchId
+  );
+  const labels = await documentListLabels("reservations", locale);
+  const set = reservationColumnSet(labels);
+  const cookie = `ambra_reservations_${context.user.user?.id}_${context.app.activeOrgId}`;
+  const { layout, widths } = await savedColumns(set, cookie);
 
   return (
-    <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 sm:p-6" data-testid="reservations-page">
+    <div className="flex flex-col gap-3" data-testid="reservations-page">
       <WarehouseDocumentsTabs />
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("title")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
-      </div>
-      <Tabs defaultValue={tab}>
-        <TabsList>
-          <TabsTrigger value="reservations" data-testid="tab-reservations">
-            {t("tabs.reservations")}
-          </TabsTrigger>
-          <TabsTrigger value="blocks" data-testid="tab-blocks">
-            {t("tabs.blocks")}
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="reservations" className="mt-4">
-          <p className="mb-3 text-sm text-muted-foreground">{t("reservationsSubtitle")}</p>
-          {reservations.success ? (
-            <ReservationsList lines={reservations.data} canOperate={canOperate} />
-          ) : (
-            loadError
-          )}
-        </TabsContent>
-        <TabsContent value="blocks" className="mt-4">
-          <p className="mb-3 text-sm text-muted-foreground">{t("blocksSubtitle")}</p>
-          {blocks.success ? (
-            <BlocksList lines={blocks.data} canOperate={canOperate} branchId={branchId} />
-          ) : (
-            loadError
-          )}
-        </TabsContent>
-      </Tabs>
+      {reservations.success ? (
+        <ReservationsWorkspace
+          lines={reservations.data}
+          canOperate={checkPermission(snapshot, WAREHOUSE_INVENTORY_OPERATE)}
+          path={getPathname({ locale, href: "/dashboard/warehouse/reservations" })}
+          set={set}
+          layout={layout}
+          widths={widths}
+          cookie={cookie}
+          labels={labels}
+        />
+      ) : (
+        <p className="text-sm text-destructive">{t("loadError")}</p>
+      )}
     </div>
   );
 }

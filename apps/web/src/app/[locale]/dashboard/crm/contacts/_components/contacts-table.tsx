@@ -10,6 +10,7 @@ import { RowActions, RowActionLink } from "@/components/data-table/row-actions";
 import { Badge } from "@/components/ui/badge";
 import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { memberInitials } from "@/lib/messages/display";
+import { ChipList } from "../../_components/chip-list";
 import { initials } from "../../_components/crm-ui";
 import type { ContactDirectoryPage, ContactDirectoryRow } from "@/lib/contacts/types";
 import { contactHref, CONTACT_PAGE_SIZES, type ContactState } from "./contacts-state";
@@ -17,7 +18,17 @@ import { contactHref, CONTACT_PAGE_SIZES, type ContactState } from "./contacts-s
 type Row = ContactDirectoryRow;
 
 export function contactColumnSet(labels: Record<string, string>): ColumnSet<string> {
-  const ids = ["kind", "parties", "role", "email", "phone", "visibility", "branch", "job_title"];
+  const ids = [
+    "kind",
+    "parties",
+    "role",
+    "tags",
+    "email",
+    "phone",
+    "visibility",
+    "branch",
+    "job_title",
+  ];
   return {
     ids,
     labels: Object.fromEntries(ids.map((id) => [id, labels[`column_${id}`]])),
@@ -25,13 +36,14 @@ export function contactColumnSet(labels: Record<string, string>): ColumnSet<stri
       kind: 170,
       parties: 220,
       role: 150,
+      tags: 180,
       email: 230,
       phone: 150,
       visibility: 130,
       branch: 150,
       job_title: 170,
     },
-    shownByDefault: ["kind", "parties", "role", "email", "phone", "visibility"],
+    shownByDefault: ["kind", "parties", "role", "tags", "email", "phone", "visibility"],
     pinned: { id: "contact", label: labels.column_contact, width: 280 },
   };
 }
@@ -135,6 +147,8 @@ export function ContactsTable({
           : row.visibility_scope
             ? labels[`visibility_${row.visibility_scope}`]
             : "—";
+      case "tags":
+        return <ChipList items={(row.tags ?? []).map((tag) => ({ key: tag, label: tag }))} />;
       case "email":
         return row.email || "—";
       case "phone":
@@ -170,7 +184,7 @@ export function ContactsTable({
     ? labels.loading
     : error
       ? labels.loadError
-      : state.q || state.rodzaj.length
+      : state.q || state.rodzaj.length || state.tag.length
         ? labels.empty
         : labels.emptyAll;
   return (
@@ -197,7 +211,7 @@ export function ContactsTable({
       identity={identity}
       value={value}
       badge={(row) => <ContactKind row={row} labels={labels} />}
-      cardHidden={["kind", "visibility"]}
+      cardHidden={["kind", "visibility", "tags"]}
       bulkActions={bulkActions}
       actions={actions}
       cellClassName={(id) =>

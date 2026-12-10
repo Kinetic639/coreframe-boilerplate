@@ -14,6 +14,7 @@ const listSchema = z.object({
   descending: z.boolean().optional(),
   page: z.number().int().min(1).max(10_000).optional(),
   pageSize: z.number().int().min(1).max(200).optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
 });
 
 /** Any signed-in member of the active organization; the database decides what they see */

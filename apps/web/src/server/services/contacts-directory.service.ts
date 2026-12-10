@@ -11,7 +11,13 @@ import { OrgMemberPublicProfileService } from "./org-member-public-profile.servi
 import type { ServiceResult } from "./organization.service";
 
 type RpcRow = ContactDirectoryRow & { avatar_path: string | null; created_at: string | null };
-type RpcResult = { rows: RpcRow[]; total: number; member_count: number; external_count: number };
+type RpcResult = {
+  rows: RpcRow[];
+  total: number;
+  member_count: number;
+  external_count: number;
+  tag_options?: string[];
+};
 
 export interface ContactDirectoryListInput {
   kind?: ContactDirectoryFilter;
@@ -19,6 +25,8 @@ export interface ContactDirectoryListInput {
   descending?: boolean;
   page?: number;
   pageSize?: number;
+  /** Only external contacts with all of these tags. */
+  tags?: string[];
 }
 
 /**
@@ -42,6 +50,9 @@ export class ContactsDirectoryService {
       p_desc: input.descending ?? false,
       p_limit: pageSize,
       p_offset: (page - 1) * pageSize,
+      // Sent only when filtering, so the list works with the function
+      // before migration 20261231090000 too.
+      ...(input.tags?.length ? { p_tags: input.tags } : {}),
     });
     if (error) return { success: false, error: error.message };
 
@@ -60,6 +71,7 @@ export class ContactsDirectoryService {
         pageSize,
         memberCount: result.member_count ?? 0,
         externalCount: result.external_count ?? 0,
+        tagOptions: result.tag_options ?? [],
       },
     };
   }
