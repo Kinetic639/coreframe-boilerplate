@@ -12675,7 +12675,7 @@
       "empty": "No emoji found"
     },
     "gif": {
-      "search": "Search GIFs",
+      "search": "Search KLIPY",
       "poweredBy": "Powered by KLIPY",
       "notConfigured": "GIFs are not turned on yet. An administrator needs to add the KLIPY key.",
       "rateLimited": "The GIF search limit for this hour is used up. Try again shortly.",

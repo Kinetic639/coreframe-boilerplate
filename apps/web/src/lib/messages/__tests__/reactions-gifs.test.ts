@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { applyReaction, setMessageReactions, type MessagesInfiniteData } from "../cache";
-import { fitGif, gifToMedia, isAllowedGifUrl, parseGifResponse } from "../gif";
+import {
+  KLIPY_SEARCH_PLACEHOLDER,
+  fitGif,
+  gifSearchUrl,
+  gifShareUrl,
+  gifToMedia,
+  isAllowedGifUrl,
+  parseGifResponse,
+  type GifResult,
+} from "../gif";
+import { gifRows } from "@/components/v2/messages/gif-picker";
 import { isEmojiOnly } from "@/components/v2/messages/chat-message-parts";
 import type { ChatMessage } from "../types";
 
@@ -113,5 +123,53 @@ describe("isEmojiOnly", () => {
     expect(isEmojiOnly("12")).toBe(false);
     expect(isEmojiOnly("😂😂😂😂")).toBe(false);
     expect(isEmojiOnly("")).toBe(false);
+  });
+});
+
+describe("KLIPY requirements", () => {
+  it("calls KLIPY directly for Trending and Search, with the query as typed", () => {
+    const trending = new URL(gifSearchUrl("k", "  ", "pl"));
+    expect(trending.origin + trending.pathname).toBe("https://api.klipy.com/v2/featured");
+    expect(trending.searchParams.get("q")).toBeNull();
+    expect(trending.searchParams.get("locale")).toBe("pl_PL");
+
+    const search = new URL(gifSearchUrl("k", "kot!?", "en", "24"));
+    expect(search.origin + search.pathname).toBe("https://api.klipy.com/v2/search");
+    expect(search.searchParams.get("q")).toBe("kot!?");
+    expect(search.searchParams.get("pos")).toBe("24");
+    expect(search.searchParams.get("locale")).toBe("en_US");
+  });
+
+  it("registers a share with the GIF id and the search", () => {
+    const url = new URL(gifShareUrl("k", "123", "kot", "pl"));
+    expect(url.origin + url.pathname).toBe("https://api.klipy.com/v2/registershare");
+    expect(url.searchParams.get("id")).toBe("123");
+    expect(url.searchParams.get("q")).toBe("kot");
+  });
+
+  it("keeps media URLs with all their parameters, and KLIPY's order", () => {
+    const tracked = "https://static.klipy.com/ii/a/b.gif?cid=x&rid=y&ct=g";
+    const item = (id: number) => ({
+      id,
+      media_formats: { gif: { url: `${tracked}&n=${id}`, dims: [10 + id, 10] } },
+    });
+    const page = parseGifResponse({ results: [item(3), item(1), item(2), item(1)] });
+    expect(page.results.map((gif) => gif.id)).toEqual(["3", "1", "2", "1"]);
+    expect(page.results[0].url).toBe(`${tracked}&n=3`);
+    expect(page.results[0].preview_url).toBe(`${tracked}&n=3`);
+    expect(gifToMedia(page.results[0]).url).toBe(`${tracked}&n=3`);
+  });
+
+  it("lays the picker out row by row in the same order", () => {
+    const gifs = ["a", "b", "c"].map((id) => ({ id }) as GifResult);
+    expect(
+      gifRows(gifs)
+        .flat()
+        .map((gif) => gif.id)
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("uses KLIPY's required placeholder word for word", () => {
+    expect(KLIPY_SEARCH_PLACEHOLDER).toBe("Search KLIPY");
   });
 });

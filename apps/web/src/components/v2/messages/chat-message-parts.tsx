@@ -269,7 +269,12 @@ export function QuickReactions({
   );
 }
 
-/** A GIF message: the animation at its own ratio, at most 240 × 200 */
+/**
+ * A GIF message: the animation at its own ratio, at most 240 × 200. A KLIPY
+ * GIF carries KLIPY's semi-transparent white watermark in the bottom-left
+ * corner, as its attribution guidelines recommend (official asset in
+ * public/brand/klipy).
+ */
 export function ChatGif({ media, pending }: { media: ChatMedia; pending?: boolean }) {
   const size = fitGif(media);
   const className = cn(
@@ -279,29 +284,40 @@ export function ChatGif({ media, pending }: { media: ChatMedia; pending?: boolea
   const style = { width: size.width, height: size.height };
   const video = isAllowedGifUrl(media.mp4_url) ? media.mp4_url : null;
 
-  if (video) {
-    return (
-      <ChatGifVideo
-        src={video}
-        poster={isAllowedGifUrl(media.preview_url) ? media.preview_url : undefined}
-        label={media.title ?? "GIF"}
-        className={className}
-        style={style}
-      />
-    );
-  }
   return (
-    <img
-      src={media.url}
-      alt={media.title ?? "GIF"}
-      width={size.width}
-      height={size.height}
-      loading="lazy"
-      decoding="async"
-      className={className}
-      style={style}
-      data-testid="chat-gif"
-    />
+    <span className="relative block" style={style}>
+      {video ? (
+        <ChatGifVideo
+          src={video}
+          poster={isAllowedGifUrl(media.preview_url) ? media.preview_url : undefined}
+          label={media.title ?? "GIF"}
+          className={className}
+          style={style}
+        />
+      ) : (
+        <img
+          src={media.url}
+          alt={media.title ?? "GIF"}
+          width={size.width}
+          height={size.height}
+          loading="lazy"
+          decoding="async"
+          className={className}
+          style={style}
+          data-testid="chat-gif"
+        />
+      )}
+      {media.provider === "klipy" ? (
+        <img
+          src="/brand/klipy/klipy-watermark-light.svg"
+          alt=""
+          aria-hidden
+          draggable={false}
+          className="pointer-events-none absolute bottom-1.5 left-1.5 h-2.5 w-auto select-none"
+          data-testid="chat-gif-klipy-watermark"
+        />
+      ) : null}
+    </span>
   );
 }
 

@@ -3,15 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Loader2, Search } from "lucide-react";
-import { useGifSearch } from "@/hooks/queries/messages";
-import type { GifResult } from "@/lib/messages/gif";
+import { registerGifShare, useGifSearch } from "@/hooks/queries/messages";
+import { KLIPY_SEARCH_PLACEHOLDER, type GifResult } from "@/lib/messages/gif";
 
 const SEARCH_DELAY_MS = 350;
 
+/** Results in rows of two, kept in KLIPY's order (left to right, top to bottom) */
+export function gifRows(gifs: GifResult[]): GifResult[][] {
+  const rows: GifResult[][] = [];
+  for (let index = 0; index < gifs.length; index += 2) rows.push(gifs.slice(index, index + 2));
+  return rows;
+}
+
 /**
- * GIF search (trending until something is typed), two columns of small
- * previews; picking one sends it at once, like Messenger. Results come from
- * KLIPY through /api/chat/gifs; its attribution is shown under the search.
+ * GIF search (Trending until something is typed) in rows of two small
+ * previews; picking one sends it at once, like Messenger. The browser asks
+ * KLIPY directly and shows every result in the order KLIPY returned it; the
+ * placeholder is KLIPY's required "Search KLIPY" in every language.
  */
 export function GifPickerPanel({ onSelect }: { onSelect: (gif: GifResult) => void }) {
   const t = useTranslations("chat.gif");
@@ -23,9 +31,14 @@ export function GifPickerPanel({ onSelect }: { onSelect: (gif: GifResult) => voi
     return () => clearTimeout(timer);
   }, [text]);
 
-  const search = useGifSearch(query, locale === "en" ? "en" : "pl", true);
+  const gifLocale = locale === "en" ? "en" : "pl";
+  const { search, keyError, key } = useGifSearch(query, gifLocale, true);
   const gifs = search.data?.pages.flatMap((page) => page.results) ?? [];
-  const error = search.error?.message;
+  const error = keyError ?? search.error?.message;
+  const pick = (gif: GifResult) => {
+    registerGifShare(key, gif.id, query, gifLocale);
+    onSelect(gif);
+  };
 
   // The next page loads when the end of the list comes into view
   const endRef = useRef<HTMLDivElement>(null);
@@ -40,14 +53,7 @@ export function GifPickerPanel({ onSelect }: { onSelect: (gif: GifResult) => voi
     return () => observer.disconnect();
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
-  // Two columns, each GIF in the shorter one (masonry without layout jumps)
-  const columns: [GifResult[], GifResult[]] = [[], []];
-  const heights = [0, 0];
-  for (const gif of gifs) {
-    const column = heights[0] <= heights[1] ? 0 : 1;
-    columns[column].push(gif);
-    heights[column] += gif.height / gif.width;
-  }
+  const rows = gifRows(gifs);
 
   return (
     <div className="flex h-[360px] w-[296px] flex-col" data-testid="gif-picker">
@@ -57,24 +63,34 @@ export function GifPickerPanel({ onSelect }: { onSelect: (gif: GifResult) => voi
           autoFocus
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={t("search")}
+          placeholder={KLIPY_SEARCH_PLACEHOLDER}
           aria-label={t("search")}
           className="h-7 w-full rounded-md border bg-background pl-6 pr-2 text-xs outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50"
         />
       </div>
-      <p className="mx-2 mb-1 mt-1 text-right text-[10px] text-muted-foreground">
-        {t("poweredBy")}
-      </p>
+      {/* KLIPY's official "Powered by KLIPY" mark, beside the search, while the picker is open */}
+      <div className="mx-2 mb-1 mt-1 flex justify-end" data-testid="gif-powered-by-klipy">
+        <img
+          src="/brand/klipy/powered-by-klipy-gray.svg"
+          alt={t("poweredBy")}
+          className="h-2.5 w-auto dark:hidden"
+        />
+        <img
+          src="/brand/klipy/powered-by-klipy-white.svg"
+          alt={t("poweredBy")}
+          className="hidden h-2.5 w-auto opacity-80 dark:block"
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {error === "not_configured" ? (
           <p className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
             {t("notConfigured")}
           </p>
-        ) : search.isError ? (
+        ) : error ? (
           <p className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
             {error === "rate_limited" ? t("rateLimited") : t("failed")}
           </p>
-        ) : search.isLoading ? (
+        ) : search.isLoading || !key ? (
           <div className="flex h-full items-center justify-center text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
           </div>
@@ -84,17 +100,21 @@ export function GifPickerPanel({ onSelect }: { onSelect: (gif: GifResult) => voi
           </p>
         ) : (
           <>
-            <div className="flex gap-1.5">
-              {columns.map((column, index) => (
-                <div key={index} className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  {column.map((gif) => (
+            <div className="flex flex-col gap-1.5" data-testid="gif-results">
+              {rows.map((row, rowIndex) => (
+                <div key={rowIndex} className="flex gap-1.5">
+                  {row.map((gif, index) => (
                     <button
-                      key={gif.id}
+                      key={`${rowIndex}-${index}`}
                       type="button"
                       title={gif.title || undefined}
-                      onClick={() => onSelect(gif)}
-                      className="overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      style={{ aspectRatio: `${gif.width} / ${gif.height}` }}
+                      onClick={() => pick(gif)}
+                      className="min-w-0 overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      // Widths follow each GIF's ratio, so a row has one height and nothing is cropped
+                      style={{
+                        flex: `${gif.width / gif.height} 1 0%`,
+                        aspectRatio: `${gif.width} / ${gif.height}`,
+                      }}
                     >
                       <img
                         src={gif.preview_url}
@@ -105,6 +125,8 @@ export function GifPickerPanel({ onSelect }: { onSelect: (gif: GifResult) => voi
                       />
                     </button>
                   ))}
+                  {/* A lone last GIF keeps the size of half a row */}
+                  {row.length === 1 ? <div aria-hidden style={{ flex: "1 1 0%" }} /> : null}
                 </div>
               ))}
             </div>

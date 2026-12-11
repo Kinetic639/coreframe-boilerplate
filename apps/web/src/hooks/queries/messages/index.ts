@@ -27,7 +27,12 @@ import {
   type PendingChatMessage,
 } from "@/lib/messages/cache";
 import { createReadBatcher } from "@/lib/messages/read-batcher";
-import type { GifSearchPage } from "@/lib/messages/gif";
+import {
+  gifSearchUrl,
+  gifShareUrl,
+  parseGifResponse,
+  type GifSearchPage,
+} from "@/lib/messages/gif";
 import { createClient } from "@/utils/supabase/client";
 import type {
   ChatConversationDetail,
@@ -313,27 +318,64 @@ export function useReactToMessage(meId: string | null | undefined) {
   });
 }
 
-/** GIF search for the picker (trending without a query); pages load on scroll */
+/**
+ * KLIPY key for the GIF picker, from our server to signed-in users only.
+ * Searches themselves go from the browser straight to KLIPY (its requirement).
+ */
+export function useKlipyKey(enabled: boolean) {
+  return useQuery({
+    queryKey: ["messages", "gifs", "key"] as const,
+    queryFn: async (): Promise<string> => {
+      const response = await fetch("/api/chat/gifs");
+      const body = (await response.json().catch(() => null)) as {
+        key?: string;
+        error?: string;
+      } | null;
+      if (!response.ok || !body?.key) throw new Error(body?.error ?? "failed");
+      return body.key;
+    },
+    enabled,
+    staleTime: Infinity,
+    retry: (count, error) => error.message !== "not_configured" && count < 1,
+  });
+}
+
+/**
+ * GIF search for the picker (Trending without a query); pages load on scroll.
+ * Called straight from the browser to api.klipy.com, results kept in KLIPY's
+ * order. Only this session's memory holds a page, briefly; nothing is stored.
+ */
 export function useGifSearch(query: string, locale: string, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: ["messages", "gifs", locale, query] as const,
-    queryFn: async ({ pageParam }): Promise<GifSearchPage> => {
-      const params = new URLSearchParams({ locale });
-      if (query) params.set("q", query);
-      if (pageParam) params.set("pos", pageParam as string);
-      const response = await fetch(`/api/chat/gifs?${params.toString()}`);
-      const body = (await response.json().catch(() => null)) as
-        | (GifSearchPage & { error?: string })
-        | null;
-      if (!response.ok || !body) throw new Error(body?.error ?? "failed");
-      return body;
+  const keyQuery = useKlipyKey(enabled);
+  const key = keyQuery.data;
+  const search = useInfiniteQuery({
+    queryKey: ["messages", "gifs", "search", locale, query] as const,
+    queryFn: async ({ pageParam, signal }): Promise<GifSearchPage> => {
+      const response = await fetch(gifSearchUrl(key!, query, locale, pageParam), { signal });
+      if (!response.ok) throw new Error(response.status === 429 ? "rate_limited" : "failed");
+      return parseGifResponse(await response.json());
     },
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next,
-    enabled,
-    staleTime: 10 * 60_000,
-    retry: (count, error) => error.message !== "not_configured" && count < 1,
+    enabled: enabled && !!key,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    retry: (count, error) => error.message !== "rate_limited" && count < 1,
   });
+  return { search, keyError: keyQuery.error?.message ?? null, key: key ?? null };
+}
+
+/**
+ * Tells KLIPY that a GIF was sent (Register Share), from the browser.
+ * Fire and forget: a failure never stops the message.
+ */
+export function registerGifShare(key: string | null, id: string, query: string, locale: string) {
+  if (!key) return;
+  try {
+    void fetch(gifShareUrl(key, id, query, locale), { keepalive: true }).catch(() => {});
+  } catch {
+    // never block sending
+  }
 }
 
 const readBatcher = createReadBatcher((conversationId) => {
