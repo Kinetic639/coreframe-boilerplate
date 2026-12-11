@@ -81,7 +81,7 @@ export function noteColumnSet(labels: Record<string, string>): ColumnSet<string>
   return {
     ids,
     labels: Object.fromEntries(ids.map((id) => [id, labels[`column_${id}`]])),
-    widths: { scope: 190, start: 170, author: 190, updated: 150 },
+    widths: { scope: 190, start: 80, author: 190, updated: 150 },
     shownByDefault: ids,
     pinned: { id: "title", label: labels.column_title, width: 380 },
   };
