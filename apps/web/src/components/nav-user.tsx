@@ -98,8 +98,8 @@ export function NavUser({
         <StatusMark
           availability={me.availability}
           size={10}
-          // Inside the avatar's edge: the collapsed sidebar's button clips anything outside it
-          className="absolute bottom-0 right-0 ring-2 ring-sidebar"
+          // Sticks out of the avatar's corner (the menu button below lets it overflow)
+          className="absolute -bottom-1 -right-1 ring-2 ring-muted"
         />
       ) : null}
     </span>
@@ -112,7 +112,9 @@ export function NavUser({
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              // overflow-visible: the status mark sticks out of the avatar, a clipped
+              // button would cut its corner off (collapsed sidebar: button = avatar)
+              className="overflow-visible data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               {avatar}
               <div className="grid flex-1 text-left text-sm leading-tight">
