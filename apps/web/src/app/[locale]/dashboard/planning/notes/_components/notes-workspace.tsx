@@ -179,32 +179,31 @@ export function NotesWorkspace({
     return <Icon className="size-3.5 shrink-0 text-muted-foreground" />;
   };
 
+  /** Icons only: where the note is pinned (and whether it is "Ważne"), named in a tooltip. */
   const startCell = (row: PlanningNoteListItem) => {
     const place = startPlace(row);
-    if (place === "none") return <span className="text-muted-foreground">—</span>;
+    if (place === "none") return null;
+    const label =
+      place === "branch"
+        ? row.scope === "people"
+          ? t("start.forPeople")
+          : t("start.forBranch")
+        : t("start.forMe");
+    const full = row.isImportant ? `${label}, ${t("start.important")}` : label;
     return (
-      <span className="inline-flex min-w-0 items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5" title={full} aria-label={full} role="img">
         <Pin
+          aria-hidden="true"
           className={cn(
             "size-3.5 shrink-0",
             place === "branch" ? "text-primary" : "text-muted-foreground"
           )}
         />
-        <span className="truncate">
-          {place === "branch"
-            ? row.scope === "people"
-              ? t("start.forPeople")
-              : t("start.forBranch")
-            : t("start.forMe")}
-        </span>
         {row.isImportant ? (
           <AlertTriangle
-            role="img"
-            aria-label={t("start.important")}
+            aria-hidden="true"
             className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
-          >
-            <title>{t("start.important")}</title>
-          </AlertTriangle>
+          />
         ) : null}
       </span>
     );
