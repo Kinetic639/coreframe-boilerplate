@@ -1,7 +1,7 @@
 import { test, expect, E2E_TEST_EMAIL, openSidebar } from "../fixtures";
 
 test.describe("Organization users", () => {
-  test("members list shows the signed-in user with org_owner role", async ({ page, isMobile }) => {
+  test("members list shows the signed-in user as the owner", async ({ page, isMobile }) => {
     await page.goto("/dashboard/organizacja/uzytkownicy/czlonkowie");
 
     await expect(page.getByRole("heading", { name: "Członkowie" })).toBeVisible();
@@ -13,9 +13,10 @@ test.describe("Organization users", () => {
         .first()
     ).toBeVisible();
     // Phones show members as cards; the roles column is checked on desktop.
+    // The system role org_owner is shown by its display name.
     if (isMobile) return;
     const ownRow = page.getByRole("table").getByRole("row").filter({ hasText: E2E_TEST_EMAIL! });
-    await expect(ownRow.getByText("org_owner", { exact: true })).toBeVisible();
+    await expect(ownRow.getByText("Właściciel", { exact: true })).toBeVisible();
   });
 
   test("roles & permissions tab is reachable from the users section", async ({ page }) => {
