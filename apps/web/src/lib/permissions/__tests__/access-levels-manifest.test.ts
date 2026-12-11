@@ -36,6 +36,34 @@ function insertBlock(table: string): string {
   return migration.slice(start, migration.indexOf(";\n", start));
 }
 
+/**
+ * Rows of module_access_levels across every migration, in order. A later
+ * migration adds rows for a new permission with the same INSERT, so the
+ * manifest and the database grow together.
+ */
+function migratedAccessLevelRows(): string[] {
+  const dir = path.join(targetDir, "supabase/migrations");
+  const rows = new Set<string>();
+  for (const file of fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
+    const sql = fs.readFileSync(path.join(dir, file), "utf8");
+    let from = 0;
+    for (;;) {
+      const start = sql.indexOf("INSERT INTO public.module_access_levels (", from);
+      if (start < 0) break;
+      const end = sql.indexOf(";\n", start);
+      for (const m of sql
+        .slice(start, end)
+        .matchAll(/\('([^']+)', '([^']+)', (\d+), (true|false), '([^']+)'\)/g))
+        rows.add(m.slice(1, 6).join("|"));
+      from = end;
+    }
+  }
+  return [...rows].sort();
+}
+
 function manifestRows(): string[] {
   const rows: string[] = [];
   for (const m of ACCESS_MODULES)
@@ -47,12 +75,8 @@ function manifestRows(): string[] {
 }
 
 describe("access-level manifest", () => {
-  it("matches module_access_levels in the migration", () => {
-    const block = insertBlock("module_access_levels");
-    const rows = [
-      ...block.matchAll(/\('([^']+)', '([^']+)', (\d+), (true|false), '([^']+)'\)/g),
-    ].map((m) => m.slice(1, 6).join("|"));
-    expect(rows.sort()).toEqual(manifestRows());
+  it("matches module_access_levels in the migrations", () => {
+    expect(migratedAccessLevelRows()).toEqual(manifestRows());
   });
 
   it("matches role_templates in the migration", () => {
