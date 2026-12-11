@@ -1,5 +1,15 @@
 # @repo/app-version
 
+## 1.19.2 (2026-12-11)
+
+### Poprawki
+
+- Czat: odpowiedzi i ich cytaty nie znikają już po odświeżeniu strony.
+
+- Lista notatek: kolumna „Na Start” jest wąska i pokazuje same ikony (pinezka, Ważne), a pełny opis pojawia się po najechaniu. Podgląd notatki na Start nie pokazuje już przy otwarciu podpowiedzi przycisku w rogu.
+
+- Kropka statusu przy avatarze w zwiniętym panelu bocznym wystaje poza róg avatara i nie jest już przycinana.
+
 ## 1.19.1 (2026-12-11)
 
 ### Poprawki
