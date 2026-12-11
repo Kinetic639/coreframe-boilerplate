@@ -229,6 +229,8 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   tools_catalog: PLATFORM,
   app_config: PLATFORM,
   admin_entitlements: PLATFORM,
+  module_access_levels: PLATFORM,
+  role_templates: PLATFORM,
   warehouse_layout_shapes: "layout editor geometry, saved on every drag",
   warehouse_location_visual_nodes: "layout editor geometry, saved on every drag",
   warehouse_layout_split_nodes: "layout editor geometry, saved on every drag",

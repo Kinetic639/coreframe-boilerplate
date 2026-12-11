@@ -525,7 +525,7 @@ export class OrgInvitationsService {
     const seat = await OrgRolesService.checkInvitationSeat(supabase, orgId, [
       ...new Set((input.role_assignments ?? []).map((ra) => ra.role_id)),
     ]);
-    if (seat.success && !seat.data.allowed) {
+    if (seat.success && seat.data?.allowed === false) {
       return { success: false, error: "SEAT_LIMIT" };
     }
 

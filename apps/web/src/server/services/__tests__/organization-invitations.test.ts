@@ -227,6 +227,27 @@ describe("OrgInvitationsService.createInvitation — eligibility checks", () => 
     };
   }
 
+  it("refuses with SEAT_LIMIT when the plan has no free seat", async () => {
+    const supabase = makeSupabaseForCreate({ eligResult: { eligible: true } });
+    (supabase.rpc as ReturnType<typeof vi.fn>).mockImplementation((name: string) =>
+      Promise.resolve(
+        name === "check_invitation_seat"
+          ? { data: { allowed: false, erp: true, limit: 3, used: 3 }, error: null }
+          : { data: { eligible: true }, error: null }
+      )
+    );
+    const result = await OrgInvitationsService.createInvitation(supabase, "org-1", "user-1", {
+      email: "new@example.com",
+      role_assignments: [{ role_id: "r-1", scope: "org" }],
+    });
+    expect(result).toEqual({ success: false, error: "SEAT_LIMIT" });
+    expect(supabase.rpc).toHaveBeenCalledWith("check_invitation_seat", {
+      p_org_id: "org-1",
+      p_role_ids: ["r-1"],
+    });
+    expect(supabase._iraInsert).not.toHaveBeenCalled();
+  });
+
   it("rejects SELF_INVITE from eligibility RPC", async () => {
     const supabase = makeSupabaseForCreate({
       eligResult: { eligible: false, reason: "SELF_INVITE" },
