@@ -6,7 +6,7 @@ import {
   parseAsString,
   parseAsStringLiteral,
   type inferParserType,
-} from "nuqs";
+} from "nuqs/server";
 import type { ColumnSet } from "@/components/data-table/columns";
 import { matchesSearch, pageOf, parseAsUuid, sortRows } from "@/components/data-table/local-list";
 import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
