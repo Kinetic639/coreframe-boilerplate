@@ -5,7 +5,7 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { checkPermission } from "@/lib/utils/permissions";
 import { MEMBERS_MANAGE, MEMBERS_READ } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
-import { OrgRolesService } from "@/server/services/organization.service";
+import { OrgBillingService, OrgRolesService } from "@/server/services/organization.service";
 import { savedColumns } from "@/components/data-table/saved-columns";
 import { RolesWorkspace } from "./_components/roles-workspace";
 import {
@@ -45,9 +45,9 @@ export default async function RolesPage({ searchParams }: PageProps = {}) {
 
   const supabase = await createClient();
   const orgId = context.app.activeOrgId;
-  const [rolesResult, catalogResult] = await Promise.all([
+  const [rolesResult, billing] = await Promise.all([
     OrgRolesService.listRoles(supabase, orgId),
-    OrgRolesService.listPermissionCatalog(supabase),
+    OrgBillingService.getBillingOverview(supabase, orgId),
   ]);
 
   const pl = locale === "pl";
@@ -55,8 +55,8 @@ export default async function RolesPage({ searchParams }: PageProps = {}) {
     locale,
     title: tUsers("roles"),
     column_role: t("columns.name"),
-    column_scope: t("columns.scope"),
-    column_permissions: t("columns.permissionCount"),
+    column_apps: pl ? "Aplikacje" : "Apps",
+    column_people: pl ? "Osoby" : "People",
     column_description: t("columns.description"),
     column_kind: pl ? "Rodzaj" : "Kind",
     kind_systemowa: pl ? "Systemowe" : "System",
@@ -79,7 +79,11 @@ export default async function RolesPage({ searchParams }: PageProps = {}) {
   return (
     <RolesWorkspace
       initialRoles={rolesResult.success ? rolesResult.data : []}
-      permissionCatalog={catalogResult.success ? catalogResult.data : []}
+      plan={
+        billing.success
+          ? { name: billing.data.plan_name, modules: billing.data.enabled_modules }
+          : null
+      }
       path={path}
       set={set}
       layout={layout}

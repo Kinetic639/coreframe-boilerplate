@@ -3,47 +3,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryStates } from "nuqs";
 import { useTranslations } from "next-intl";
+import { ACCESS_MODULES } from "@repo/contracts/access-levels";
+import { isAccessModuleInPlan } from "@repo/domain/access-levels";
 import { useRoleDisplayName } from "@/hooks/use-role-display-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Shield, Plus, Pencil, Trash2, Lock, Building2, GitBranch } from "lucide-react";
+import { Shield, Plus, Lock, Pencil } from "lucide-react";
+import { Link } from "@/i18n/navigation";
 import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
 import { ListPane, ListSidePanel } from "@/components/data-table/list-pane";
 import { useListKeys } from "@/components/data-table/use-list-keys";
-import {
-  allowedInScope,
-  groupCatalog,
-  isWildcard,
-  permissionLabelKey,
-  type CatalogPermission,
-} from "@/lib/permissions/permission-catalog";
-import {
-  useRolesQuery,
-  useCreateRoleMutation,
-  useUpdateRoleMutation,
-  useDeleteRoleMutation,
-} from "@/hooks/queries/organization";
+import { useRolesQuery } from "@/hooks/queries/organization";
 import type { OrgRole } from "@/server/services/organization.service";
+import { useAccessLabels } from "@/components/organization/access/use-access-labels";
+import { isOwnerRole, roleAccess, roleApps } from "@/components/organization/access/role-access";
+import type { PlanInfo } from "@/components/organization/access/role-editor";
 import {
   roleHref,
   rolePage,
@@ -56,8 +32,7 @@ import {
 
 interface RolesWorkspaceProps {
   initialRoles: OrgRole[];
-  /** Every permission the organization may put in a role, from the database */
-  permissionCatalog: CatalogPermission[];
+  plan: PlanInfo | null;
   path: string;
   set: ColumnSet<string>;
   layout: ColumnLayout;
@@ -67,35 +42,13 @@ interface RolesWorkspaceProps {
   canManage: boolean;
 }
 
-type DialogMode = "create" | "edit" | null;
-
-function ScopeBadge({ scopeType, tBadge }: { scopeType: string; tBadge: (k: string) => string }) {
-  if (scopeType === "branch") {
-    return (
-      <Badge variant="outline" className="text-xs gap-1 py-0 text-blue-600 border-blue-300">
-        <GitBranch className="h-2.5 w-2.5" />
-        {tBadge("branch")}
-      </Badge>
-    );
-  }
-  if (scopeType === "both") {
-    return (
-      <Badge variant="outline" className="text-xs gap-1 py-0 text-purple-600 border-purple-300">
-        <Building2 className="h-2.5 w-2.5" />
-        {tBadge("both")}
-      </Badge>
-    );
-  }
-  return null;
-}
-
 /**
- * The roles: system and the organization's own, filtered, sorted and paged by
- * the address, with the open role's permissions beside the list.
+ * The roles: filtered, sorted and paged by the address. The side panel shows
+ * what the open role gives per module; changes happen in the role editor.
  */
 export function RolesWorkspace({
   initialRoles,
-  permissionCatalog,
+  plan,
   path,
   set,
   layout: savedLayout,
@@ -105,6 +58,8 @@ export function RolesWorkspace({
   canManage,
 }: RolesWorkspaceProps) {
   const t = useTranslations("modules.organizationManagement.roles");
+  const ta = useTranslations("modules.organizationManagement.access");
+  const access = useAccessLabels();
   const roleLabel = useRoleDisplayName();
   const [state] = useQueryStates(roleParsers);
   const roles = useRolesQuery(initialRoles);
@@ -131,121 +86,17 @@ export function RolesWorkspace({
     }
   }, [href, page.page, state.strona]);
 
-  const createMutation = useCreateRoleMutation();
-  const updateMutation = useUpdateRoleMutation();
-  const deleteMutation = useDeleteRoleMutation();
-
-  const isPending =
-    createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
-
-  const [dialogMode, setDialogMode] = useState<DialogMode>(null);
-  const [editingRole, setEditingRole] = useState<OrgRole | null>(null);
-  const [roleName, setRoleName] = useState("");
-  const [roleDesc, setRoleDesc] = useState("");
-  const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
-  const [scopeType, setScopeType] = useState<"org" | "branch">("org");
-
-  const [permSearch, setPermSearch] = useState("");
-
-  const labelOf = useCallback(
-    (perm: Pick<CatalogPermission, "slug" | "name">): string => {
-      const key = `catalog.perms.${permissionLabelKey(perm.slug)}`;
-      if (t.has(key as Parameters<typeof t>[0])) return t(key as Parameters<typeof t>[0]);
-      if (isWildcard(perm.slug)) return t("catalog.all");
-      return perm.name ?? perm.slug;
-    },
-    [t]
-  );
-
-  const groupLabel = useCallback(
-    (category: string): string => {
-      const key = `catalog.groups.${category}`;
-      return t.has(key as Parameters<typeof t>[0]) ? t(key as Parameters<typeof t>[0]) : category;
-    },
-    [t]
-  );
-
-  const catalogBySlug = useMemo(
-    () => new Map(permissionCatalog.map((p) => [p.slug, p])),
-    [permissionCatalog]
-  );
-
-  const openCreate = () => {
-    setEditingRole(null);
-    setRoleName("");
-    setRoleDesc("");
-    setSelectedPerms([]);
-    setScopeType("org");
-    setPermSearch("");
-    setDialogMode("create");
-  };
-
-  const openEdit = (role: OrgRole) => {
-    setEditingRole(role);
-    setRoleName(role.name);
-    setRoleDesc(role.description ?? "");
-    // Keep every permission the role has, also the ones this editor does not list,
-    // so saving the role never drops them.
-    setSelectedPerms(role.permission_slugs ?? []);
-    setPermSearch("");
-    setDialogMode("edit");
-  };
-
-  const togglePerm = (slug: string) => {
-    setSelectedPerms((prev) =>
-      prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]
-    );
-  };
-
-  const handleScopeChange = (v: "org" | "branch") => {
-    setScopeType(v);
-    if (v === "branch") {
-      setSelectedPerms((prev) => prev.filter((s) => allowedInScope(s, "branch")));
-    }
-  };
-
-  const handleSubmit = () => {
-    if (!roleName.trim()) return;
-    if (dialogMode === "create") {
-      createMutation.mutate(
-        {
-          name: roleName.trim(),
-          description: roleDesc || null,
-          permission_slugs: selectedPerms,
-          scope_type: scopeType,
-        },
-        {
-          onSuccess: (role) => {
-            setDialogMode(null);
-            preview(role.id);
-          },
-        }
-      );
-    } else if (dialogMode === "edit" && editingRole) {
-      updateMutation.mutate(
-        {
-          roleId: editingRole.id,
-          name: roleName.trim(),
-          description: roleDesc || null,
-          permission_slugs: selectedPerms,
-        },
-        { onSuccess: () => setDialogMode(null) }
-      );
-    }
-  };
-
-  const handleDelete = (role: OrgRole) => {
-    if (!window.confirm(labels.confirmDelete.replace("{name}", roleLabel(role.name)))) return;
-    deleteMutation.mutate(
-      { roleId: role.id },
-      { onSuccess: () => state.selected === role.id && preview(null) }
-    );
-  };
-
   const scopeLabel = (scope: string) =>
     t.has(`filters.scopeOptions.${scope}` as Parameters<typeof t>[0])
       ? t(`filters.scopeOptions.${scope}` as Parameters<typeof t>[0])
       : scope;
+  const appsLabel = (role: OrgRole) => {
+    const apps = roleApps(role);
+    const list = [apps.erp ? ta("apps.erp") : null, apps.requests ? ta("apps.requests") : null]
+      .filter(Boolean)
+      .join(" · ");
+    return list || ta("apps.none");
+  };
   const roleIcon = (role: OrgRole) =>
     role.is_basic ? (
       <Lock className="size-3.5 text-muted-foreground" />
@@ -266,9 +117,7 @@ export function RolesWorkspace({
       options: ROLE_KINDS.map((value) => ({ value, label: labels[`kind_${value}`] })),
     },
   ];
-  const order = ["role", ...layout.map((column) => column.id)].map((id) =>
-    id === "scope" ? "zakres" : id
-  );
+  const order = ["role", ...layout.map((column) => column.id)];
   const sortOf = (field: RoleState["sort"]) => ({
     href: href({
       sort: field,
@@ -281,99 +130,83 @@ export function RolesWorkspace({
   const rowHref = (row: OrgRole) => href({ selected: state.selected === row.id ? null : row.id });
   const selected = all.find((role) => role.id === state.selected && !role.deleted_at) ?? null;
   const filtered = !!(state.q || state.zakres.length || state.rodzaj.length);
+  const editorHref = (role: OrgRole) => ({
+    pathname: "/dashboard/organization/users/roles/[roleId]" as const,
+    params: { roleId: role.id },
+  });
 
-  const renderDetail = (role: OrgRole) => (
-    <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border">
-          {role.is_basic ? (
-            <Lock className="h-5 w-5 text-muted-foreground" />
-          ) : (
-            <Shield className="h-5 w-5 text-muted-foreground" />
-          )}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
+  const renderDetail = (role: OrgRole) => {
+    const owner = isOwnerRole(role);
+    const levels = roleAccess(role).access;
+    return (
+      <div className="space-y-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border">
+            {role.is_basic ? (
+              <Lock className="h-5 w-5 text-muted-foreground" />
+            ) : (
+              <Shield className="h-5 w-5 text-muted-foreground" />
+            )}
+          </div>
+          <div className="min-w-0">
             <h2 className="text-lg font-semibold leading-tight">{roleLabel(role.name)}</h2>
-            {role.is_basic && (
-              <Badge variant="secondary" className="text-xs">
-                {t("systemBadge")}
-              </Badge>
-            )}
-            <ScopeBadge
-              scopeType={role.scope_type}
-              tBadge={(k) => t(`scopeBadges.${k}` as Parameters<typeof t>[0])}
-            />
+            <p className="text-sm text-muted-foreground">
+              {owner ? ta("editor.ownerBody") : role.description || ta("roles.noDescription")}
+            </p>
           </div>
-          {role.description && <p className="text-sm text-muted-foreground">{role.description}</p>}
         </div>
-      </div>
 
-      <div className="grid grid-cols-2 gap-3 text-sm">
-        <div>
-          <p className="mb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {t("detail.scope")}
-          </p>
-          <span className="capitalize">
-            {t(`filters.scopeOptions.${role.scope_type}` as Parameters<typeof t>[0]) ??
-              role.scope_type}
-          </span>
-        </div>
-        <div>
-          <p className="mb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {t("detail.id")}
-          </p>
-          <span className="break-all font-mono text-xs text-muted-foreground">{role.id}</span>
-        </div>
-        <div className="col-span-2">
-          <p className="mb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {t("detail.description")}
-          </p>
-          <span>
-            {role.description ?? (
-              <span className="text-muted-foreground text-xs">{t("detail.noDescription")}</span>
-            )}
-          </span>
-        </div>
-      </div>
-
-      <div>
-        <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t("detail.permissions")}
-        </p>
-        {role.permission_slugs.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t("detail.noPermissions")}</p>
-        ) : (
-          <div className="flex flex-wrap gap-1">
-            {role.permission_slugs.map((slug) => (
-              <Badge key={slug} variant="outline" className="text-xs py-0" title={slug}>
-                {labelOf({ slug, name: catalogBySlug.get(slug)?.name ?? null })}
-              </Badge>
-            ))}
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <dt className="mb-0.5 text-xs text-muted-foreground">{labels.column_apps}</dt>
+            <dd>{appsLabel(role)}</dd>
           </div>
-        )}
-      </div>
+          <div>
+            <dt className="mb-0.5 text-xs text-muted-foreground">{labels.column_people}</dt>
+            <dd>{ta("editor.holdersCount", { count: role.holder_count ?? 0 })}</dd>
+          </div>
+        </dl>
 
-      {canManage && !role.is_basic && (
-        <div className="flex gap-2 border-t pt-3">
-          <Button size="sm" variant="outline" onClick={() => openEdit(role)} disabled={isPending}>
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            {t("actions.edit")}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-destructive hover:text-destructive"
-            onClick={() => handleDelete(role)}
-            disabled={isPending}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            {t("actions.delete")}
+        {!owner ? (
+          <div>
+            <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {ta("roles.levels")}
+            </p>
+            <ul className="divide-y rounded-md border text-sm">
+              {ACCESS_MODULES.map((m) => {
+                const level = access.level(m.key, levels[m.key]);
+                const inPlan = isAccessModuleInPlan(m.key, plan?.modules ?? null);
+                return (
+                  <li key={m.key} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                    <span>{access.module(m.key)}</span>
+                    <span className="flex items-center gap-2">
+                      {!inPlan && level ? (
+                        <Badge variant="secondary" className="text-[11px]">
+                          {ta("editor.notInPlan", { plan: plan?.name ?? "" })}
+                        </Badge>
+                      ) : null}
+                      <span className={level ? "font-medium" : "text-muted-foreground"}>
+                        {level ?? "—"}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="border-t pt-3">
+          <Button size="sm" variant={owner || !canManage ? "outline" : "default"} asChild>
+            <Link href={editorHref(role)}>
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              {owner || !canManage ? ta("roles.open") : ta("roles.edit")}
+            </Link>
           </Button>
         </div>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
 
   return (
     <TableNavigationProvider navigate={navigate}>
@@ -384,9 +217,16 @@ export function RolesWorkspace({
             <span className="text-xs tabular-nums text-muted-foreground">{page.totalCount}</span>
           </div>
           {canManage ? (
-            <Button size="sm" onClick={openCreate}>
-              <Plus className="mr-1.5 size-3.5" />
-              {t("createButton")}
+            <Button size="sm" asChild>
+              <Link
+                href={{
+                  pathname: "/dashboard/organization/users/roles/[roleId]",
+                  params: { roleId: "nowa" },
+                }}
+              >
+                <Plus className="mr-1.5 size-3.5" />
+                {t("createButton")}
+              </Link>
             </Button>
           ) : null}
         </header>
@@ -419,13 +259,7 @@ export function RolesWorkspace({
             widths={widths}
             cookie={cookie}
             onLayoutChange={setLayout}
-            sortOf={(id) =>
-              id === "scope"
-                ? sortOf("scope_type")
-                : id === "permissions"
-                  ? sortOf("permissions")
-                  : undefined
-            }
+            sortOf={(id) => (id === "people" ? sortOf("people") : undefined)}
             pinnedSort={sortOf("name")}
             identity={(row) => (
               <>
@@ -448,20 +282,16 @@ export function RolesWorkspace({
               </>
             )}
             value={(row, id) =>
-              id === "scope" ? (
-                <span className="flex items-center gap-1.5">{scopeLabel(row.scope_type)}</span>
-              ) : id === "permissions" ? (
-                <span className="tabular-nums">{row.permission_slugs.length}</span>
+              id === "apps" ? (
+                <span>{appsLabel(row)}</span>
+              ) : id === "people" ? (
+                <span className="tabular-nums">{row.holder_count ?? 0}</span>
               ) : (
-                <span className="text-muted-foreground">{row.description || "—"}</span>
+                <span className="text-muted-foreground">
+                  {isOwnerRole(row) ? ta("editor.ownerBody") : row.description || "—"}
+                </span>
               )
             }
-            badge={(row) => (
-              <ScopeBadge
-                scopeType={row.scope_type}
-                tBadge={(k) => t(`scopeBadges.${k}` as Parameters<typeof t>[0])}
-              />
-            )}
             labels={labels}
             empty={filtered ? labels.empty : t("noRoles")}
             onPreview={preview}
@@ -483,186 +313,6 @@ export function RolesWorkspace({
           ) : null}
         </div>
       </section>
-
-      {/* Create / Edit Role Dialog */}
-      <Dialog open={dialogMode !== null} onOpenChange={(open) => !open && setDialogMode(null)}>
-        <DialogContent className="max-w-xl" aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>
-              {dialogMode === "create" ? t("dialog.titleCreate") : t("dialog.titleEdit")}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2 overflow-y-auto max-h-[60vh] px-1 pr-2">
-            <div className="space-y-2">
-              <Label htmlFor="role-name">{t("dialog.name")}</Label>
-              <Input
-                id="role-name"
-                value={roleName}
-                onChange={(e) => setRoleName(e.target.value)}
-                placeholder={t("dialog.namePlaceholder")}
-                maxLength={100}
-                disabled={isPending}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="role-desc">{t("dialog.description")}</Label>
-              <Textarea
-                id="role-desc"
-                value={roleDesc}
-                onChange={(e) => setRoleDesc(e.target.value)}
-                placeholder={t("dialog.descriptionPlaceholder")}
-                maxLength={500}
-                rows={2}
-                disabled={isPending}
-              />
-            </div>
-            {dialogMode === "create" ? (
-              <div className="space-y-2">
-                <Label htmlFor="role-scope">{t("dialog.scope")}</Label>
-                <Select
-                  value={scopeType}
-                  onValueChange={(v) => handleScopeChange(v as "org" | "branch")}
-                  disabled={isPending}
-                >
-                  <SelectTrigger id="role-scope">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="org">{t("dialog.scopeOrg")}</SelectItem>
-                    <SelectItem value="branch">{t("dialog.scopeBranch")}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">{t("dialog.scopeNote")}</p>
-              </div>
-            ) : (
-              editingRole && (
-                <div className="space-y-1">
-                  <Label>{t("dialog.scope")}</Label>
-                  <div className="flex items-center gap-2">
-                    <ScopeBadge
-                      scopeType={editingRole.scope_type}
-                      tBadge={(k) => t(`scopeBadges.${k}` as Parameters<typeof t>[0])}
-                    />
-                    {editingRole.scope_type === "org" && (
-                      <span className="text-sm text-muted-foreground">
-                        {t("dialog.scopeOrg").split("—")[0].trim()}
-                      </span>
-                    )}
-                    <span className="text-xs text-muted-foreground">
-                      {t("dialog.scopeReadOnly")}
-                    </span>
-                  </div>
-                </div>
-              )
-            )}
-            <div className="space-y-3">
-              <Label>{t("dialog.permissions")}</Label>
-              {(() => {
-                const scope: "org" | "branch" | null =
-                  dialogMode === "edit" && editingRole
-                    ? editingRole.scope_type === "org" || editingRole.scope_type === "branch"
-                      ? editingRole.scope_type
-                      : null
-                    : scopeType;
-                const groups = groupCatalog(permissionCatalog, scope);
-                const listed = new Set(groups.flatMap((g) => g.permissions.map((p) => p.slug)));
-                const hiddenKept = selectedPerms.filter((slug) => !listed.has(slug)).length;
-                const q = permSearch.trim().toLowerCase();
-                const visibleGroups = groups
-                  .map((g) => ({
-                    ...g,
-                    permissions: q
-                      ? g.permissions.filter(
-                          (p) =>
-                            labelOf(p).toLowerCase().includes(q) ||
-                            p.slug.toLowerCase().includes(q) ||
-                            groupLabel(g.category).toLowerCase().includes(q)
-                        )
-                      : g.permissions,
-                  }))
-                  .filter((g) => g.permissions.length > 0);
-                return (
-                  <>
-                    <Input
-                      value={permSearch}
-                      onChange={(e) => setPermSearch(e.target.value)}
-                      placeholder={t("catalog.search")}
-                      aria-label={t("catalog.search")}
-                      className="h-8"
-                    />
-                    {visibleGroups.length === 0 && (
-                      <p className="text-xs text-muted-foreground">{t("catalog.noMatch")}</p>
-                    )}
-                    {visibleGroups.map((group) => {
-                      const wildcard = group.permissions.find((p) => isWildcard(p.slug));
-                      const coveredByWildcard = !!wildcard && selectedPerms.includes(wildcard.slug);
-                      return (
-                        <div
-                          key={group.category}
-                          className="space-y-1"
-                          data-testid={`perm-group-${group.category}`}
-                        >
-                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                            {groupLabel(group.category)}
-                          </p>
-                          {group.permissions.map((perm) => {
-                            const covered = coveredByWildcard && !isWildcard(perm.slug);
-                            return (
-                              <div
-                                key={perm.slug}
-                                className="flex items-start gap-3 rounded-md px-2 py-1.5 hover:bg-muted/50"
-                              >
-                                <Checkbox
-                                  id={`perm-${perm.slug}`}
-                                  checked={covered || selectedPerms.includes(perm.slug)}
-                                  onCheckedChange={() => togglePerm(perm.slug)}
-                                  disabled={isPending || covered}
-                                  className="mt-0.5"
-                                />
-                                <Label
-                                  htmlFor={`perm-${perm.slug}`}
-                                  className="flex-1 cursor-pointer font-normal text-sm"
-                                >
-                                  {labelOf(perm)}
-                                  <span className="ml-2 font-mono text-[10px] text-muted-foreground">
-                                    {perm.slug}
-                                  </span>
-                                </Label>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                    {hiddenKept > 0 && (
-                      <p className="text-xs text-muted-foreground">
-                        {t("catalog.hiddenKept", { count: hiddenKept })}
-                      </p>
-                    )}
-                  </>
-                );
-              })()}
-              {selectedPerms.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  {t("dialog.permissionsSelected", { count: selectedPerms.length })}
-                </p>
-              )}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogMode(null)} disabled={isPending}>
-              {t("dialog.cancel")}
-            </Button>
-            <Button onClick={handleSubmit} disabled={isPending || !roleName.trim()}>
-              {isPending
-                ? t("dialog.saving")
-                : dialogMode === "create"
-                  ? t("dialog.create")
-                  : t("dialog.save")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </TableNavigationProvider>
   );
 }

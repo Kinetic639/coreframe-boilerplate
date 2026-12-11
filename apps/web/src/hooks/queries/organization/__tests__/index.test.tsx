@@ -610,7 +610,7 @@ describe("useCreateRoleMutation", () => {
       result.current.mutate({ name: "Supervisor" });
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(toast.success).toHaveBeenCalledWith("Role created");
+    expect(toast.success).toHaveBeenCalledWith("toasts.roleCreated");
   });
 
   it("toasts error on failure", async () => {
@@ -636,7 +636,7 @@ describe("useUpdateRoleMutation", () => {
       result.current.mutate({ roleId: "r-1", name: "Updated" });
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(toast.success).toHaveBeenCalledWith("Role updated");
+    expect(toast.success).toHaveBeenCalledWith("toasts.roleUpdated");
   });
 
   it("toasts error on failure", async () => {
@@ -662,7 +662,7 @@ describe("useDeleteRoleMutation", () => {
       result.current.mutate({ roleId: "r-1" });
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(toast.success).toHaveBeenCalledWith("Role deleted");
+    expect(toast.success).toHaveBeenCalledWith("toasts.roleDeleted");
   });
 
   it("toasts error on failure", async () => {

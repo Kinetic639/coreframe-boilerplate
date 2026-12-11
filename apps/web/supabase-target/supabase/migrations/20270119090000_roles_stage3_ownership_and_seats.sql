@@ -178,7 +178,11 @@ BEGIN
     RAISE EXCEPTION 'OWNER_ONLY: only the owner can hand over the organization' USING ERRCODE = '42501';
   END IF;
 
-  SELECT name INTO v_org_name FROM public.organizations WHERE id = p_org_id AND deleted_at IS NULL;
+  -- The name people see is the profile's; the organization row's is the fallback.
+  SELECT coalesce(nullif(trim(op.name), ''), o.name) INTO v_org_name
+  FROM public.organizations o
+  LEFT JOIN public.organization_profiles op ON op.organization_id = o.id
+  WHERE o.id = p_org_id AND o.deleted_at IS NULL;
   IF v_org_name IS NULL THEN
     RAISE EXCEPTION 'ORG_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
@@ -285,3 +289,35 @@ UPDATE public.roles
    AND scope_type = 'org'
    AND deleted_at IS NULL;
 ALTER TABLE public.roles ENABLE TRIGGER roles_protect_immutable_columns;
+
+-- ----------------------------------------------------------------------------
+-- 5. Who to ask for access
+-- ----------------------------------------------------------------------------
+-- The owners' names, for the "no access" page: any member may see who can
+-- give them access, even without members.read.
+CREATE OR REPLACE FUNCTION public.organization_access_contacts(p_org_id uuid)
+ RETURNS TABLE (user_id uuid, display_name text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_org_member(p_org_id) THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+    SELECT u.id,
+           coalesce(nullif(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.email)::text
+    FROM public.user_role_assignments ura
+    JOIN public.roles r ON r.id = ura.role_id
+    JOIN public.users u ON u.id = ura.user_id
+    WHERE ura.scope = 'org'
+      AND ura.scope_id = p_org_id
+      AND ura.deleted_at IS NULL
+      AND r.is_basic AND r.name = 'org_owner' AND r.deleted_at IS NULL
+    ORDER BY 2;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.organization_access_contacts(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.organization_access_contacts(uuid) TO authenticated, service_role;

@@ -244,6 +244,8 @@ export function useCreateInvitationMutation() {
   return useMutation({
     mutationFn: async (input: {
       email: string;
+      invited_first_name?: string | null;
+      invited_last_name?: string | null;
       role_assignments?: { role_id: string; scope: "org" | "branch"; scope_id?: string | null }[];
     }) => {
       const raw = await createInvitationAction(input);
@@ -257,6 +259,7 @@ export function useCreateInvitationMutation() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.seats() });
       if (data.emailDelivered) {
         toast.success(t("inviteSentSuccess"));
       } else {
@@ -296,6 +299,7 @@ export function useResendInvitationMutation() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.seats() });
       if (data.emailDelivered) {
         toast.success(t("resendSuccess"));
       } else {
@@ -395,6 +399,7 @@ export function useRolesQuery(initialRoles: OrgRole[]) {
 
 export function useCreateRoleMutation() {
   const queryClient = useQueryClient();
+  const tAccess = useTranslations("modules.organizationManagement.access");
 
   return useMutation({
     mutationFn: async (input: {
@@ -407,7 +412,7 @@ export function useCreateRoleMutation() {
     }) => unwrapSR((await createRoleAction(input)) as SR<OrgRole>),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
-      toast.success("Role created");
+      toast.success(tAccess("toasts.roleCreated"));
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to create role");
@@ -417,6 +422,7 @@ export function useCreateRoleMutation() {
 
 export function useUpdateRoleMutation() {
   const queryClient = useQueryClient();
+  const tAccess = useTranslations("modules.organizationManagement.access");
 
   return useMutation({
     mutationFn: async (input: {
@@ -431,7 +437,7 @@ export function useUpdateRoleMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
-      toast.success("Role updated");
+      toast.success(tAccess("toasts.roleUpdated"));
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to update role");
@@ -441,6 +447,7 @@ export function useUpdateRoleMutation() {
 
 export function useDeleteRoleMutation() {
   const queryClient = useQueryClient();
+  const tAccess = useTranslations("modules.organizationManagement.access");
 
   return useMutation({
     mutationFn: async (input: { roleId: string }) => {
@@ -448,7 +455,7 @@ export function useDeleteRoleMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
-      toast.success("Role deleted");
+      toast.success(tAccess("toasts.roleDeleted"));
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to delete role");

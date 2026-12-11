@@ -18,6 +18,7 @@ import { AttentionWidget } from "./_components/attention-widget";
 import { ActivityWidget } from "./_components/activity-widget";
 import { PlanningWidget } from "./_components/planning-widget";
 import { StartNotesSection } from "./_components/start-notes-section";
+import { GettingStarted } from "./_components/getting-started";
 
 export default async function DashboardStartPage({
   searchParams,
@@ -62,6 +63,11 @@ export default async function DashboardStartPage({
           <h1 className="sr-only">{copy.title}</h1>
           {!context.orgId || !context.branchId ? (
             <p className="text-sm text-foreground/80">{copy.noContext}</p>
+          ) : null}
+          {context.orgId ? (
+            <Suspense fallback={null}>
+              <GettingStarted />
+            </Suspense>
           ) : null}
           <Suspense fallback={<OverviewSkeleton label={copy.loading} />}>
             <OperationalOverview

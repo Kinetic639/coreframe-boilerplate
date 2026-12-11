@@ -7,6 +7,7 @@ import { INVITES_CANCEL, INVITES_CREATE, INVITES_READ } from "@/lib/constants/pe
 import { createClient } from "@/utils/supabase/server";
 import {
   OrgBranchesService,
+  OrgBillingService,
   OrgInvitationsService,
   OrgRolesService,
 } from "@/server/services/organization.service";
@@ -50,10 +51,11 @@ export default async function InvitationsPage({ searchParams }: PageProps = {}) 
 
   const supabase = await createClient();
   const orgId = context.app.activeOrgId;
-  const [invitationsResult, rolesResult, branchesResult] = await Promise.all([
+  const [invitationsResult, rolesResult, branchesResult, billing] = await Promise.all([
     OrgInvitationsService.listInvitations(supabase, orgId),
     OrgRolesService.listRoles(supabase, orgId),
     OrgBranchesService.listBranches(supabase, orgId),
+    OrgBillingService.getBillingOverview(supabase, orgId),
   ]);
 
   const pl = locale === "pl";
@@ -85,6 +87,11 @@ export default async function InvitationsPage({ searchParams }: PageProps = {}) 
       initialInvitations={invitationsResult.success ? invitationsResult.data : []}
       initialRoles={rolesResult.success ? rolesResult.data : []}
       initialBranches={branchesResult.success ? branchesResult.data : []}
+      plan={
+        billing.success
+          ? { name: billing.data.plan_name, modules: billing.data.enabled_modules }
+          : null
+      }
       path={path}
       set={set}
       layout={layout}

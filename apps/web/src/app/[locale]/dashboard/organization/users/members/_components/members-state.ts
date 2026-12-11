@@ -36,6 +36,8 @@ export const memberParsers = {
   status: parseAsArrayOf(parseAsStringLiteral(MEMBER_STATUSES)).withDefault([]),
   rola: parseAsArrayOf(parseAsUuid).withDefault([]),
   stanowisko: parseAsArrayOf(parseAsUuid).withDefault([]),
+  /** Branches: people with access there (an organization-wide role or a role in the branch). */
+  oddzial: parseAsArrayOf(parseAsUuid).withDefault([]),
 };
 
 export type MemberState = inferParserType<typeof memberParsers>;
@@ -68,6 +70,10 @@ export function memberPage(
       matchesSearch(state.q, memberName(member), member.user_email) &&
       (!state.status.length || (state.status as string[]).includes(member.status)) &&
       (!state.rola.length || member.roles.some((role) => state.rola.includes(role.id))) &&
+      (!state.oddzial.length ||
+        member.roles.some(
+          (role) => role.scope === "org" || state.oddzial.includes(role.scope_id)
+        )) &&
       (!state.stanowisko.length ||
         state.stanowisko.includes(positions.get(member.user_id)?.position_id ?? ""))
   );
@@ -94,11 +100,11 @@ export function migrateMemberSearchParams(raw: Record<string, string | string[] 
 }
 
 export function memberColumnSet(labels: Record<string, string>): ColumnSet<string> {
-  const ids = ["status", "roles", "position", "joined_at"];
+  const ids = ["status", "roles", "branches", "position", "joined_at"];
   return {
     ids,
     labels: Object.fromEntries(ids.map((id) => [id, labels[`column_${id}`]])),
-    widths: { status: 120, roles: 280, position: 200, joined_at: 130 },
+    widths: { status: 120, roles: 220, branches: 200, position: 180, joined_at: 130 },
     shownByDefault: ids,
     pinned: { id: "member", label: labels.column_member, width: 300 },
   };
