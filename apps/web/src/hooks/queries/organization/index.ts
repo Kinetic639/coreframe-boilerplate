@@ -33,6 +33,13 @@ import {
   getMemberAccessAction,
 } from "@/app/actions/organization/roles";
 import {
+  listGrantableRolesAction,
+  getSeatStatusAction,
+  getMemberEffectiveAccessAction,
+  changeMemberOrgRoleAction,
+  transferOwnershipAction,
+} from "@/app/actions/organization/access";
+import {
   listPositionsAction,
   listPositionAssignmentsAction,
   createPositionAction,
@@ -57,7 +64,9 @@ import type {
   OrgBranch,
   OrgMemberAccess,
   UpdateOrgProfileInput,
+  SeatStatus,
 } from "@/server/services/organization.service";
+import type { AccessMap } from "@repo/contracts/access-levels";
 import type { OrgMemberPublicProfile } from "@/server/services/org-member-public-profile.service";
 import { appRead } from "@/lib/read";
 
@@ -85,6 +94,11 @@ export const organizationKeys = {
   memberAccess: (userId: string) => [...organizationKeys.all, "member-access", userId] as const,
   invitations: () => [...organizationKeys.all, "invitations"] as const,
   roles: () => [...organizationKeys.all, "roles"] as const,
+  grantableRoles: (branchId: string | null) =>
+    [...organizationKeys.all, "grantable-roles", branchId ?? "org"] as const,
+  seats: () => [...organizationKeys.all, "seats"] as const,
+  memberEffective: (userId: string) =>
+    [...organizationKeys.all, "member-effective", userId] as const,
   positions: () => [...organizationKeys.all, "positions"] as const,
   assignments: () => [...organizationKeys.all, "assignments"] as const,
   branches: () => [...organizationKeys.all, "branches"] as const,
@@ -230,6 +244,8 @@ export function useCreateInvitationMutation() {
   return useMutation({
     mutationFn: async (input: {
       email: string;
+      invited_first_name?: string | null;
+      invited_last_name?: string | null;
       role_assignments?: { role_id: string; scope: "org" | "branch"; scope_id?: string | null }[];
     }) => {
       const raw = await createInvitationAction(input);
@@ -243,6 +259,7 @@ export function useCreateInvitationMutation() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.seats() });
       if (data.emailDelivered) {
         toast.success(t("inviteSentSuccess"));
       } else {
@@ -282,6 +299,7 @@ export function useResendInvitationMutation() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.invitations() });
+      queryClient.invalidateQueries({ queryKey: organizationKeys.seats() });
       if (data.emailDelivered) {
         toast.success(t("resendSuccess"));
       } else {
@@ -381,6 +399,7 @@ export function useRolesQuery(initialRoles: OrgRole[]) {
 
 export function useCreateRoleMutation() {
   const queryClient = useQueryClient();
+  const tAccess = useTranslations("modules.organizationManagement.access");
 
   return useMutation({
     mutationFn: async (input: {
@@ -388,10 +407,12 @@ export function useCreateRoleMutation() {
       description?: string | null;
       permission_slugs?: string[];
       scope_type?: "org" | "branch";
+      access?: AccessMap;
+      extra_permissions?: string[];
     }) => unwrapSR((await createRoleAction(input)) as SR<OrgRole>),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
-      toast.success("Role created");
+      toast.success(tAccess("toasts.roleCreated"));
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to create role");
@@ -401,6 +422,7 @@ export function useCreateRoleMutation() {
 
 export function useUpdateRoleMutation() {
   const queryClient = useQueryClient();
+  const tAccess = useTranslations("modules.organizationManagement.access");
 
   return useMutation({
     mutationFn: async (input: {
@@ -408,12 +430,14 @@ export function useUpdateRoleMutation() {
       name?: string;
       description?: string | null;
       permission_slugs?: string[];
+      access?: AccessMap;
+      extra_permissions?: string[];
     }) => {
       unwrapSR((await updateRoleAction(input)) as SR<void>);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
-      toast.success("Role updated");
+      toast.success(tAccess("toasts.roleUpdated"));
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to update role");
@@ -423,6 +447,7 @@ export function useUpdateRoleMutation() {
 
 export function useDeleteRoleMutation() {
   const queryClient = useQueryClient();
+  const tAccess = useTranslations("modules.organizationManagement.access");
 
   return useMutation({
     mutationFn: async (input: { roleId: string }) => {
@@ -430,7 +455,7 @@ export function useDeleteRoleMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
-      toast.success("Role deleted");
+      toast.success(tAccess("toasts.roleDeleted"));
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to delete role");
@@ -485,6 +510,81 @@ export function useRemoveRoleFromUserMutation() {
     onError: (err: Error) => {
       toast.error(err.message || "Failed to remove role");
     },
+  });
+}
+
+// ─── Access (stage 3) ─────────────────────────────────────────────────────────
+
+/** Ids of the roles the caller may give, in the organization or one branch. */
+export function useGrantableRolesQuery(branchId: string | null = null, enabled = true) {
+  return useQuery({
+    queryKey: organizationKeys.grantableRoles(branchId),
+    queryFn: async () => unwrapSR((await listGrantableRolesAction(branchId)) as SR<string[]>),
+    enabled,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useSeatStatusQuery(enabled = true) {
+  return useQuery({
+    queryKey: organizationKeys.seats(),
+    queryFn: async () => unwrapSR((await getSeatStatusAction()) as SR<SeatStatus>),
+    enabled,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useMemberEffectiveAccessQuery(userId: string, enabled = true) {
+  return useQuery({
+    queryKey: organizationKeys.memberEffective(userId),
+    queryFn: async () =>
+      unwrapSR(
+        (await getMemberEffectiveAccessAction(userId)) as SR<{
+          org: string[];
+          branches: Record<string, string[]>;
+        }>
+      ),
+    enabled,
+    staleTime: 30 * 1000,
+  });
+}
+
+function invalidateMember(queryClient: ReturnType<typeof useQueryClient>, userId: string) {
+  queryClient.invalidateQueries({ queryKey: organizationKeys.members() });
+  queryClient.invalidateQueries({ queryKey: organizationKeys.memberAccess(userId) });
+  queryClient.invalidateQueries({ queryKey: organizationKeys.memberEffective(userId) });
+  queryClient.invalidateQueries({ queryKey: organizationKeys.roles() });
+  queryClient.invalidateQueries({ queryKey: organizationKeys.seats() });
+}
+
+/** One organization role per person: the role column on the members list. */
+export function useChangeMemberOrgRoleMutation() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("modules.organizationManagement.access");
+  return useMutation({
+    mutationFn: async (input: { userId: string; roleId: string }) => {
+      unwrapSR((await changeMemberOrgRoleAction(input)) as SR<void>);
+    },
+    onSuccess: (_, v) => {
+      invalidateMember(queryClient, v.userId);
+      toast.success(t("roleChanged"));
+    },
+    onError: (err: Error) => toast.error(err.message || t("roleChangeFailed")),
+  });
+}
+
+export function useTransferOwnershipMutation() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("modules.organizationManagement.access");
+  return useMutation({
+    mutationFn: async (input: { userId: string; confirmName: string }) => {
+      unwrapSR((await transferOwnershipAction(input)) as SR<void>);
+    },
+    onSuccess: (_, v) => {
+      invalidateMember(queryClient, v.userId);
+      toast.success(t("transfer.done"));
+    },
+    // The dialog shows the error next to the typed name.
   });
 }
 

@@ -414,3 +414,140 @@ describe("ScanFlow camera strip arming", () => {
     expect(screen.getByTestId("fake-scan")).toHaveAttribute("data-armed", "false");
   });
 });
+
+describe("ScanFlow — opened on an order", () => {
+  const placed = {
+    ...orders,
+    "ro-1": {
+      ...orders["ro-1"],
+      unitCode: "3112",
+      unitName: "Volkswagen",
+      containers: [
+        {
+          id: "c1",
+          code: "K-0042-01",
+          status: "active",
+          location: { id: "zlc", code: "ZLC-01", name: "Regał" },
+        },
+      ],
+    },
+  };
+  const container = (repairOrderId: string, zlNumber: string) => ({
+    success: true,
+    data: {
+      id: repairOrderId === "ro-1" ? "c1" : "c9",
+      code: repairOrderId === "ro-1" ? "K-0042-01" : "K-0057-01",
+      status: "active",
+      location: { id: "zlc", code: "ZLC-01", name: "Regał" },
+      repairOrderId,
+      zlNumber,
+      clientName: null,
+      vehicleBrand: null,
+    },
+  });
+
+  function renderOrder(preselect: string[] | null = null, items = [bumper, grille, fender]) {
+    return render(
+      <ScanFlow
+        open
+        onOpenChange={() => {}}
+        branchId="b1"
+        receivingLocationId="prz"
+        items={items}
+        orders={placed}
+        scanIndex={scanIndex as never}
+        initialStep={{ kind: "orderScan", repairOrderId: "ro-1" }}
+        preselect={preselect}
+      />
+    );
+  }
+
+  it("shows where the order lies and its parts ticked, waiting for a scan", () => {
+    renderOrder();
+    expect(screen.getByTestId("scan-flow-order-scan")).toBeInTheDocument();
+    expect(screen.getByTestId("scan-flow-order-place").textContent).toContain("K-0042-01");
+    expect(screen.getAllByTestId("part-picker-row")).toHaveLength(2);
+    expect(screen.getByTestId("fake-scan").dataset.armed).toBe("true");
+    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":2');
+  });
+
+  it("only the parts ticked on the list come ticked", () => {
+    renderOrder(["v-bumper:rol-1"]);
+    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":1');
+  });
+
+  it("its own container: put the ticked parts in, then back on the order", async () => {
+    h.getContainer.mockResolvedValue(container("ro-1", "0042"));
+    const view = renderOrder(["v-bumper:rol-1"]);
+    await scan({ id: "q", assignment: { target_type: "inventory.container", target_id: "c1" } });
+    expect(await screen.findByTestId("scan-flow-container")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("scan-flow-confirm"));
+    await waitFor(() => expect(h.batch).toHaveBeenCalled());
+    expect(h.batch.mock.calls[0][0]).toMatchObject({
+      containerId: "c1",
+      lines: [{ variantId: "v-bumper", quantity: 1, repairOrderLineId: "rol-1" }],
+    });
+    expect(await screen.findByTestId("scan-flow-order-done")).toBeInTheDocument();
+    // Nothing ticked until the list refreshes: the bumper cannot go twice.
+    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":0');
+    view.rerender(
+      <ScanFlow
+        open
+        onOpenChange={() => {}}
+        branchId="b1"
+        receivingLocationId="prz"
+        items={[grille, fender]}
+        orders={placed}
+        scanIndex={scanIndex as never}
+        initialStep={{ kind: "orderScan", repairOrderId: "ro-1" }}
+        preselect={["v-bumper:rol-1"]}
+      />
+    );
+    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":1');
+  });
+
+  it("another order's container is refused", async () => {
+    h.getContainer.mockResolvedValue(container("ro-2", "0057"));
+    renderOrder();
+    await scan({ id: "q", assignment: { target_type: "inventory.container", target_id: "c9" } });
+    expect(h.scanResult.current).toBe('otherOrderContainer:{"order":"0057"}');
+    expect(screen.getByTestId("scan-flow-order-scan")).toBeInTheDocument();
+  });
+
+  it("a shelf where the order already has a container: that container", async () => {
+    h.getLocation.mockResolvedValue({ success: true, data: null });
+    renderOrder();
+    await scan({ id: "q", assignment: { target_type: "warehouse.location", target_id: "zlc" } });
+    expect(await screen.findByTestId("scan-flow-container")).toBeInTheDocument();
+  });
+
+  it("another shelf: a new place there for this order", async () => {
+    h.getLocation.mockResolvedValue({ success: true, data: null });
+    h.batch.mockResolvedValue({
+      success: true,
+      data: { containerCreated: true, containerCode: "K-0042-02", lineCount: 2, qrAssigned: null },
+    });
+    renderOrder();
+    await scan({ id: "q", assignment: { target_type: "warehouse.location", target_id: "bin" } });
+    expect(await screen.findByTestId("scan-flow-new")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("scan-flow-confirm"));
+    await waitFor(() => expect(h.batch).toHaveBeenCalled());
+    expect(h.batch.mock.calls[0][0]).toMatchObject({
+      locationId: "bin",
+      containerId: null,
+      newContainerRepairOrderId: "ro-1",
+    });
+  });
+
+  it("a blank sticker starts a new place for this order", async () => {
+    renderOrder();
+    await scan({ id: "qr-blank", assignment: null });
+    expect(await screen.findByTestId("scan-flow-new")).toBeInTheDocument();
+    expect(screen.queryByTestId("scan-flow-order-search")).toBeNull();
+  });
+
+  it("nothing left: says so and closes", () => {
+    renderOrder(null, [fender]);
+    expect(screen.getByTestId("scan-flow-order-close")).toBeEnabled();
+  });
+});

@@ -9,6 +9,8 @@ import {
   OrgMembersService,
   OrgRolesService,
   OrgBranchesService,
+  OrgBillingService,
+  OrgProfileService,
 } from "@/server/services/organization.service";
 import { MemberDetailClient } from "./_components/member-detail-client";
 
@@ -33,11 +35,24 @@ export default async function MemberDetailPage({ params }: MemberDetailPageProps
   const supabase = await createClient();
   const orgId = context.app.activeOrgId;
 
-  const [memberResult, accessResult, rolesResult, branchesResult] = await Promise.all([
+  const [
+    memberResult,
+    accessResult,
+    rolesResult,
+    branchesResult,
+    billing,
+    profile,
+    ownerCheck,
+    membersResult,
+  ] = await Promise.all([
     OrgMembersService.getMember(supabase, orgId, memberId),
     OrgRolesService.getMemberAccess(supabase, orgId, memberId),
     OrgRolesService.listRoles(supabase, orgId),
     OrgBranchesService.listBranches(supabase, orgId),
+    OrgBillingService.getBillingOverview(supabase, orgId),
+    OrgProfileService.getProfile(supabase, orgId),
+    supabase.rpc("is_org_owner", { p_org_id: orgId }),
+    OrgMembersService.listMembers(supabase, orgId),
   ]);
 
   if (!memberResult.success) return notFound();
@@ -50,6 +65,21 @@ export default async function MemberDetailPage({ params }: MemberDetailPageProps
       }
       initialRoles={rolesResult.success ? rolesResult.data : []}
       initialBranches={branchesResult.success ? branchesResult.data : []}
+      plan={
+        billing.success
+          ? { name: billing.data.plan_name, modules: billing.data.enabled_modules }
+          : null
+      }
+      viewerIsOwner={ownerCheck.data === true}
+      viewerId={context.user.user.id}
+      orgName={profile.success ? (profile.data.name ?? "") : ""}
+      candidates={(membersResult.success ? membersResult.data : [])
+        .filter((m) => m.status === "active")
+        .map((m) => ({
+          userId: m.user_id,
+          name:
+            [m.user_first_name, m.user_last_name].filter(Boolean).join(" ") || m.user_email || "",
+        }))}
     />
   );
 }

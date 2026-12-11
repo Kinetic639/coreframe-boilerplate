@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { redirect } from "@/i18n/navigation";
+import { getPathname, redirect } from "@/i18n/navigation";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import { WAREHOUSE_INVENTORY_OPERATE, WAREHOUSE_INVENTORY_READ } from "@/lib/constants/permissions";
@@ -9,8 +9,12 @@ import { PutawayScanService } from "@/server/services/putaway-scan.service";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
 import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
 import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
-import { PutawayBoard } from "./_components/putaway-board";
+import { BranchWarehousesService } from "@/server/services/branch-warehouses.service";
+import { savedColumns } from "@/components/data-table/saved-columns";
+import { PutawayWorkspace } from "./_components/putaway-workspace";
+import { putawayColumnSet, unitOfNumber } from "./_components/putaway-rows";
 import type { RepairOrderInfo } from "./_components/putaway-utils";
+import "@/components/data-table/ambra-list.css";
 
 /**
  * Zone 5 -- "Rozlokowanie": everything waiting in the active branch's
@@ -45,13 +49,19 @@ export default async function PutawayPage() {
   // The QR codes of the organization load alongside: scans are then
   // recognised on the phone. Without them each scan asks the server (slower,
   // still correct), so a failed read does not block the screen.
-  const [pending, qrIndex, transfers, branches] = await Promise.all([
+  const [pending, qrIndex, transfers, branches, units] = await Promise.all([
     InventoryReceivingService.listPending(supabase, context.app.activeOrgId, branchId),
     PutawayScanService.listQrIndex(supabase, context.app.activeOrgId),
     // Between branches: arriving here, and reserved here by other branches.
     InternalOrderOperationsService.listTransfers(supabase, context.app.activeOrgId, branchId),
     InternalOrderOperationsService.listBranches(supabase, context.app.activeOrgId),
+    // Jednostki (3112, 3332...) and their magazyny: which an order belongs to.
+    BranchWarehousesService.list(supabase, context.app.activeOrgId, branchId),
   ]);
+  const unitByCode = new Map((units.success ? units.data : []).map((u) => [u.code, u]));
+  const warehouseById = new Map(
+    (units.success ? units.data : []).flatMap((u) => u.warehouses.map((w) => [w.id, { w, u }]))
+  );
 
   // Per repair order in the receiving zone: client and existing containers,
   // so the list says where each order already sits.
@@ -99,7 +109,7 @@ export default async function PutawayPage() {
       supabase
         .from("inventory_reservation_lines")
         .select(
-          "location_id, reserved_quantity, released_quantity, fulfilled_quantity, repair_order_lines!inner(repair_order_id), warehouse_locations(id, code, name)"
+          "location_id, warehouse_id, reserved_quantity, released_quantity, fulfilled_quantity, repair_order_lines!inner(repair_order_id), warehouse_locations(id, code, name)"
         )
         .eq("organization_id", context.app.activeOrgId)
         .eq("branch_id", branchId)
@@ -113,8 +123,10 @@ export default async function PutawayPage() {
       string,
       Map<string, NonNullable<RepairOrderInfo["looseLocations"]>[number]>
     >();
+    const warehousesByOrder = new Map<string, Set<string>>();
     for (const row of (looseRes.data ?? []) as unknown as Array<{
       location_id: string;
+      warehouse_id: string | null;
       reserved_quantity: number;
       released_quantity: number;
       fulfilled_quantity: number;
@@ -128,6 +140,11 @@ export default async function PutawayPage() {
       const rol = Array.isArray(row.repair_order_lines)
         ? row.repair_order_lines[0]
         : row.repair_order_lines;
+      if (open > 0 && rol && row.warehouse_id) {
+        const codes = warehousesByOrder.get(rol.repair_order_id) ?? new Set();
+        codes.add(row.warehouse_id);
+        warehousesByOrder.set(rol.repair_order_id, codes);
+      }
       if (open <= 0 || !rol || !row.warehouse_locations || row.location_id === receivingId)
         continue;
       const places = looseByOrder.get(rol.repair_order_id) ?? new Map();
@@ -140,7 +157,16 @@ export default async function PutawayPage() {
       client_name: string | null;
       vehicle_brand: string | null;
     }>) {
+      // The jednostka: of the magazyn its parts are reserved in, else the one
+      // in its number (ZL/174340/26/3112/BL).
+      const held = [...(warehousesByOrder.get(ro.id) ?? [])]
+        .map((id) => warehouseById.get(id))
+        .filter((x): x is NonNullable<typeof x> => !!x);
+      const unitCode = held[0]?.u.code ?? unitOfNumber(ro.zl_number);
       orders[ro.id] = {
+        unitCode,
+        unitName: (unitCode ? unitByCode.get(unitCode)?.name : null) ?? null,
+        warehouseCodes: [...new Set(held.map((x) => x.w.code))].sort(),
         zlNumber: ro.zl_number,
         clientName: ro.client_name,
         vehicleBrand: ro.vehicle_brand,
@@ -150,8 +176,36 @@ export default async function PutawayPage() {
     }
   }
 
+  const tl = await getTranslations("modules.warehouse.putaway.list");
+  const labels: Record<string, string> = {
+    locale,
+    close: tl("close"),
+    notFound: tl("notFound"),
+    loadError: tl("loadError"),
+    retry: tl("retry"),
+    loading: tl("loading"),
+    countSuffix: "",
+    emptyFiltered: tl("emptyFiltered"),
+    search: tl("search"),
+    ...Object.fromEntries(
+      Object.entries(tl.raw("columns") as Record<string, string>).map(([id, label]) => [
+        `column_${id}`,
+        label,
+      ])
+    ),
+  };
+  const set = putawayColumnSet(labels);
+  const cookie = `ambra_putaway_${context.user.user?.id}_${context.app.activeOrgId}`;
+  const { layout, widths } = await savedColumns(set, cookie);
+
   return (
-    <PutawayBoard
+    <PutawayWorkspace
+      path={getPathname({ locale, href: "/dashboard/warehouse/putaway" })}
+      set={set}
+      layout={layout}
+      widths={widths}
+      cookie={cookie}
+      labels={labels}
       branchId={branchId}
       organizationId={context.app.activeOrgId}
       qrCodes={qrIndex.success ? qrIndex.data : []}

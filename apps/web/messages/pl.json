@@ -3467,7 +3467,16 @@
           "locationInBranch": "Ta etykieta jest z oddziału {branch} — aktywny jest inny oddział. Zeskanuj etykietę z tego oddziału albo przełącz oddział.",
           "notAssignedHere": "Ta lokalizacja przyjmuje tylko przypisane produkty",
           "offFixedPicked": "{count, plural, one {# zaznaczona część ma} few {# zaznaczone części mają} other {# zaznaczonych części ma}} swoje miejsce gdzie indziej. Możesz je odznaczyć albo odłożyć tutaj świadomie.",
-          "putLooseAnyway": "Odłóż mimo to ({count})"
+          "putLooseAnyway": "Odłóż mimo to ({count})",
+          "otherOrderContainer": "To kontener innego zlecenia ({order}). Zeskanuj kontener tego zlecenia albo półkę.",
+          "orderScanExplain": "Podejdź do miejsca i zeskanuj kontener albo półkę. Pusta etykieta zaczyna nowe miejsce. Odłożą się zaznaczone części.",
+          "orderPlaces": "Gdzie leży to zlecenie",
+          "orderNoPlaces": "Jeszcze nigdzie. Naklej etykietę i zeskanuj ją albo zeskanuj półkę.",
+          "loosePlace": "luzem",
+          "orderPicked": "Odkładasz {count} z {total}",
+          "newPlace": "Nowe miejsce",
+          "closeOrder": "Gotowe: wróć do listy",
+          "scanToPut": "Zeskanuj, żeby odłożyć ({count})"
         },
         "changes": {
           "range": {
@@ -3557,6 +3566,64 @@
           "statusDraft": "wstrzymane",
           "statusInTransit": "w drodze",
           "withdrawn": "Wycofano — rezerwacja wróciła"
+        },
+        "list": {
+          "close": "Zamknij",
+          "notFound": "Nie ma już tego w strefie przyjęć",
+          "loadError": "Nie udało się wczytać",
+          "retry": "Spróbuj ponownie",
+          "loading": "Wczytywanie…",
+          "emptyFiltered": "Nic nie pasuje do filtrów",
+          "search": "Szukaj: końcówka ZL, klient, jednostka, część, dostawa…",
+          "columns": {
+            "order": "Zlecenie",
+            "todo": "Co zrobić",
+            "unit": "Jednostka / mag.",
+            "client": "Klient / marka",
+            "parts": "Do rozłożenia",
+            "places": "Gdzie już leży",
+            "documents": "Dostawa",
+            "arrived": "Przyjęto"
+          },
+          "kind": {
+            "add": "Dołóż",
+            "new": "Nowe miejsce",
+            "fixed": "Stałe miejsca",
+            "free": "Bez zlecenia",
+            "internal": "Do wysłania (ZW)"
+          },
+          "filters": {
+            "todo": "Co zrobić",
+            "unit": "Jednostka",
+            "delivery": "Dostawa"
+          },
+          "zone": "{count, plural, one {Strefa przyjęć: # pozycja} few {Strefa przyjęć: # pozycje} other {Strefa przyjęć: # pozycji}}",
+          "scan": "Skanuj",
+          "openOrder": "Otwórz zlecenie",
+          "fixedRow": "Na stałe miejsca",
+          "freeRow": "Bez zlecenia",
+          "unit": "Jednostka / magazyn",
+          "client": "Klient / marka",
+          "delivery": "Dostawa",
+          "arrived": "Przyjęto do strefy",
+          "where": "Gdzie już leży",
+          "whereHint": "Najpierw dołóż tam, gdzie jest miejsce",
+          "loose": "Luzem",
+          "addHere": "Dołóż tutaj",
+          "noRoom": "Brak miejsca? Nowe miejsce: naklej etykietę i zeskanuj półkę",
+          "nowhere": "To zlecenie nie ma jeszcze miejsca na magazynie.",
+          "nowhereSticker": "1. Naklej pustą etykietę QR na karton lub część i ją zeskanuj.",
+          "nowhereShelf": "2. Odłóż na półkę i zeskanuj jej kod.",
+          "nowhereLegacy": "Karton sprzed Ambry już leży na półce? Tak samo: naklej na niego etykietę, zeskanuj ją i półkę. Od tej chwili Ambra go zna.",
+          "newPlace": "Nowe miejsce lub karton z półki",
+          "parts": "Do rozłożenia ({count})",
+          "ticked": "Zaznaczone {count} z {total}",
+          "tickedHint": "Odznacz to, czego jeszcze nie odkładasz",
+          "tickAll": "Zaznacz wszystkie",
+          "footHint": "Zeskanuj telefonem lub czytnikiem, albo wybierz miejsce z listy.",
+          "pickPlace": "Wybierz miejsce",
+          "scanAdd": "Odłóż {count}: zeskanuj kontener lub półkę",
+          "scanNew": "Odłóż {count}: zeskanuj etykietę lub półkę"
         }
       },
       "stockCommitments": {
@@ -4348,6 +4415,20 @@
             "self__read": "Podgląd własnego profilu",
             "self__update": "Edycja własnego profilu"
           }
+        },
+        "errors": {
+          "grantNotAllowed": "Nie możesz nadać tej roli ani uprawnienia, bo daje więcej, niż sam masz. Poproś właściciela organizacji.",
+          "lastOwner": "To jedyny właściciel organizacji. Najpierw nadaj rolę Właściciel innej osobie.",
+          "unknownPermissions": "Niektóre uprawnienia nie istnieją. Odśwież stronę i spróbuj ponownie.",
+          "unknownAccessLevel": "Nieznany poziom dostępu. Odśwież stronę i spróbuj ponownie.",
+          "ownerOnly": "To może zrobić tylko właściciel organizacji.",
+          "confirmNameMismatch": "Wpisana nazwa nie zgadza się z nazwą organizacji.",
+          "transferTargetInvalid": "Wybierz innego, aktywnego członka organizacji.",
+          "seatLimit": "Plan nie pozwala na kolejne osoby z dostępem do ERP."
+        },
+        "systemRoles": {
+          "org_owner": "Właściciel",
+          "org_member": "Członek (podstawowy)"
         }
       },
       "members": {
@@ -4446,6 +4527,184 @@
           "saving": "Zapisywanie…",
           "create": "Utwórz",
           "save": "Zapisz"
+        }
+      },
+      "access": {
+        "common": {
+          "cancel": "Anuluj",
+          "close": "Zamknij"
+        },
+        "apps": {
+          "erp": "ERP",
+          "requests": "Zgłoszenia",
+          "none": "Bez aplikacji",
+          "open": "otwarta",
+          "closed": "zamknięta"
+        },
+        "roles": {
+          "noDescription": "Bez opisu",
+          "levels": "Poziomy w modułach",
+          "open": "Otwórz rolę",
+          "edit": "Edytuj rolę"
+        },
+        "editor": {
+          "copyOf": "Kopia: {name}",
+          "newTitle": "Nowa rola",
+          "backToRoles": "Role",
+          "fromTemplate": "Na podstawie roli startowej „{name}”",
+          "duplicate": "Duplikuj",
+          "compare": "Porównaj z inną rolą",
+          "restore": "Przywróć szablon",
+          "delete": "Usuń rolę",
+          "ownerTitle": "Właściciel ma dostęp do wszystkiego",
+          "ownerBody": "Ma dostęp do wszystkiego, także do przyszłych funkcji, i jako jedyny zarządza płatnościami. Tej roli nie da się zmienić.",
+          "readOnly": "Możesz tylko oglądać tę rolę. Zmienia ją osoba z prawem zarządzania ludźmi.",
+          "customListNote": "Ta rola była zapisana jako lista pojedynczych uprawnień. Poniżej widać, jakim poziomom odpowiada. Po zapisie będzie działać na poziomach.",
+          "name": "Nazwa",
+          "namePlaceholder": "np. Magazynier zmiany nocnej",
+          "description": "Dla kogo jest ta rola",
+          "descriptionPlaceholder": "Jedno zdanie, które pomoże wybrać rolę przy zapraszaniu",
+          "modulesTitle": "Dostęp do modułów",
+          "modulesHint": "Wybierz poziom w każdym module. Wyższy poziom zawiera wszystko z niższych.",
+          "custom": "Własny",
+          "customHint": "Pojedyncze uprawnienia zmienione ręcznie w sekcji Zaawansowane",
+          "notInPlan": "Niedostępne w planie {plan}",
+          "noAccess": "Brak dostępu do tego modułu.",
+          "none": "Brak",
+          "advanced": "Zaawansowane",
+          "autoFromLevel": "automatycznie z poziomu {level}",
+          "allPermissions": "Wszystkie uprawnienia modułu",
+          "manualOff": "wyłączone ręcznie",
+          "manualOn": "dodane ręcznie",
+          "apps": "Aplikacje",
+          "appsHint": "Wynikają z poziomów: każdy moduł roboczy otwiera ERP, Zgłoszenia mają osobną aplikację.",
+          "holders": "Kto ma tę rolę",
+          "holdersCount": "{count, plural, =0 {Nikt jeszcze jej nie ma} one {# osoba} few {# osoby} many {# osób} other {# osoby}}",
+          "holdersLink": "Pokaż te osoby",
+          "impact": "{count, plural, =0 {Nikt jeszcze nie ma tej roli} one {Ta zmiana dotknie # osoby} other {Ta zmiana dotknie # osób}}",
+          "changed": "Zmienione: {list}",
+          "discard": "Odrzuć zmiany",
+          "saving": "Zapisywanie…",
+          "create": "Utwórz rolę",
+          "save": "Zapisz rolę",
+          "deleteTitle": "Usunąć rolę {name}?",
+          "deleteBody": "{count, plural, =0 {Nikt nie ma tej roli.} one {# osoba straci dostęp, który daje ta rola.} few {# osoby stracą dostęp, który daje ta rola.} many {# osób straci dostęp, który daje ta rola.} other {# osoby stracą dostęp, który daje ta rola.}}",
+          "deleteConfirm": "Usuń rolę {name}",
+          "compareTitle": "Porównaj role",
+          "comparePick": "Wybierz rolę do porównania",
+          "module": "Moduł"
+        },
+        "invite": {
+          "title": "Zaproś osobę",
+          "subtitle": "Wybierz rolę i miejsce. Resztę możesz zmienić później.",
+          "email": "E-mail",
+          "firstName": "Imię",
+          "lastName": "Nazwisko",
+          "role": "Rola",
+          "default": "domyślna",
+          "locked": "Nie możesz jej nadać: daje więcej, niż masz.",
+          "outOfPlan": "W planie {plan} nie działają: {modules}. Zaczną działać po zmianie planu.",
+          "where": "Gdzie",
+          "wholeOrg": "Cała organizacja",
+          "someBranches": "Wybrane oddziały",
+          "pickBranch": "Zaznacz co najmniej jeden oddział.",
+          "seatLimit": "Plan pozwala na {limit} osób z dostępem do ERP i limit jest wykorzystany. Zgłaszający się nie liczą.",
+          "sending": "Wysyłanie…",
+          "send": "Wyślij zaproszenie"
+        },
+        "member": {
+          "ownerNote": "Właściciel ma pełny dostęp do wszystkiego, w tym płatności. Tego nie ogranicza żadna rola.",
+          "roles": "Role",
+          "wholeOrg": "Cała organizacja",
+          "orgRoleLabel": "Rola osoby {name} w całej organizacji",
+          "noOrgRole": "Bez roli",
+          "removeAccess": "Usuń dostęp: {place}",
+          "branch": "Oddział {name}",
+          "branchLabel": "Oddział",
+          "pickBranch": "Wybierz oddział",
+          "roleLabel": "Rola",
+          "pickRole": "Wybierz rolę",
+          "add": "Dodaj",
+          "addBranch": "Dodaj dostęp do oddziału",
+          "canTitle": "Co ta osoba może",
+          "viewIn": "Pokaż dostęp w",
+          "level": "Poziom",
+          "source": "Skąd",
+          "everything": "Wszystko",
+          "plus": "+ pojedyncze uprawnienia",
+          "ownerSource": "Właściciel",
+          "none": "brak",
+          "highestWins": "Gdy dwie role się nakładają, liczy się wyższy poziom.",
+          "inBranches": "{count, plural, one {+ # oddział} few {+ # oddziały} many {+ # oddziałów} other {+ # oddziału}}",
+          "noRead": "Nie masz dostępu do listy członków.",
+          "back": "Członkowie",
+          "profileTab": "Profil",
+          "accessTab": "Dostęp"
+        },
+        "transfer": {
+          "open": "Przekaż własność organizacji",
+          "done": "Własność przekazana. Zostajesz Administratorem.",
+          "failed": "Nie udało się przekazać własności.",
+          "title": "Przekaż własność organizacji",
+          "body": "Nowy właściciel dostanie pełny dostęp i płatności. Ty zostaniesz Administratorem. Cofnąć to może tylko nowy właściciel.",
+          "to": "Nowy właściciel",
+          "pick": "Wybierz osobę",
+          "typeName": "Wpisz nazwę organizacji „{name}”, żeby potwierdzić",
+          "confirm": "Przekaż własność",
+          "confirmTo": "Przekaż własność: {name}"
+        },
+        "roleChanged": "Rola zmieniona",
+        "roleChangeFailed": "Nie udało się zmienić roli",
+        "toasts": {
+          "roleCreated": "Rola utworzona",
+          "roleUpdated": "Rola zapisana",
+          "roleDeleted": "Rola usunięta"
+        },
+        "start": {
+          "title": "Pierwsze kroki",
+          "titleNamed": "Pierwsze kroki, {name}",
+          "progress": "{done} z {total}",
+          "progressLabel": "Postęp pierwszych kroków",
+          "intro": "Masz już gotowe role: od Administratora po Zgłaszającego. Nie musisz niczego ustawiać, żeby zaprosić ludzi.",
+          "markDone": "Oznacz jako zrobione: {step}",
+          "markUndone": "Oznacz jako niezrobione: {step}",
+          "hide": "Ukryj tę kartę",
+          "steps": {
+            "org": {
+              "title": "Uzupełnij dane firmy",
+              "desc": "Nazwa, logo i opis. Pojawią się w aplikacji i na dokumentach.",
+              "cta": "Uzupełnij"
+            },
+            "branch": {
+              "title": "Dodaj oddziały, jeśli masz więcej niż jeden",
+              "desc": "Wtedy możesz dawać ludziom dostęp tylko do ich oddziału.",
+              "cta": "Dodaj oddział"
+            },
+            "roles": {
+              "title": "Przejrzyj gotowe role",
+              "desc": "Zobacz, co daje każda rola. Zmienisz ją poziomami, bez listy uprawnień.",
+              "cta": "Otwórz role"
+            },
+            "invite": {
+              "title": "Zaproś pierwszą osobę",
+              "desc": "Wybierz rolę z listy. Bez wyboru dostanie rolę Pracownik.",
+              "cta": "Zaproś osobę"
+            },
+            "plan": {
+              "title": "Sprawdź swój plan",
+              "desc": "Twój plan to {plan}. Moduły spoza planu są w rolach oznaczone.",
+              "cta": "Zobacz plan"
+            }
+          }
+        },
+        "denied": {
+          "notInPlanTitle": "Modułu {module} nie ma w planie {plan}",
+          "noAccessTo": "Nie masz dostępu do modułu {module}",
+          "notInPlanOwner": "Zmień plan, a moduł zacznie działać dla wszystkich, którzy mają go w roli.",
+          "notInPlanMember": "Moduł zacznie działać, gdy właściciel zmieni plan.",
+          "neededLevel": "Potrzebny poziom: {module} – {level}.",
+          "askContacts": "Poproś o dostęp: {names}.",
+          "seePlans": "Zobacz plany"
         }
       }
     },

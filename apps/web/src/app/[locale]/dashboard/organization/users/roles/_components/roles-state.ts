@@ -22,7 +22,7 @@ import type { OrgRole } from "@/server/services/organization.service";
 // kind filters, the sort, the page and the role open in the side panel.
 
 export const ROLE_PAGE_SIZES = [20, 50, 100] as const;
-export const ROLE_SORTS = ["name", "scope_type", "permissions"] as const;
+export const ROLE_SORTS = ["name", "scope_type", "permissions", "people"] as const;
 export const ROLE_SCOPES = ["org", "branch", "both"] as const;
 /** System roles (basic, read-only) and the organization's own. */
 export const ROLE_KINDS = ["systemowa", "wlasna"] as const;
@@ -58,7 +58,12 @@ export function rolePage(rows: OrgRole[], state: RoleState) {
   );
   const sorted = sortRows(
     matching,
-    (role) => (state.sort === "permissions" ? role.permission_slugs.length : role[state.sort]),
+    (role) =>
+      state.sort === "permissions"
+        ? role.permission_slugs.length
+        : state.sort === "people"
+          ? (role.holder_count ?? 0)
+          : role[state.sort],
     state.direction,
     (role) => role.id
   );
@@ -80,11 +85,11 @@ export function migrateRoleSearchParams(raw: Record<string, string | string[] | 
 }
 
 export function roleColumnSet(labels: Record<string, string>): ColumnSet<string> {
-  const ids = ["scope", "permissions", "description"];
+  const ids = ["apps", "people", "description"];
   return {
     ids,
     labels: Object.fromEntries(ids.map((id) => [id, labels[`column_${id}`]])),
-    widths: { scope: 150, permissions: 130, description: 380 },
+    widths: { apps: 170, people: 110, description: 420 },
     shownByDefault: ids,
     pinned: { id: "role", label: labels.column_role, width: 300 },
   };

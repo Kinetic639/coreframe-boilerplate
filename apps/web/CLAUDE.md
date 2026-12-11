@@ -45,10 +45,10 @@ The application uses a modular architecture where features are organized as modu
 
 ### Authentication & Authorization
 
-- Supabase-based authentication with role-based access control (RBAC)
-- Role validation utilities in `src/utils/auth/`
-- Components for role-based rendering: `HasAnyRoleClient`, `HasAnyRoleServer`
-- JWT-based role extraction and validation
+- Supabase authentication; access comes only from roles (no per-person exceptions)
+- A role holds an access level per module and is given for the whole organization or for chosen branches
+- Permissions are compiled into `user_effective_permissions`; check them with `usePermissions().can(slug)` (UI), `checkPermission(snapshot, slug)` (server) and the RLS helpers below
+- Full guide, including how to add a permission: `docs/guides/18-roles-and-permissions.md`
 
 ### Internationalization
 
@@ -132,7 +132,7 @@ import { toast } from "sonner"; // Wrong library
 - **Never modify or delete existing policies** in a destructive way
 - **Add new policies incrementally** - create new policies rather than replacing existing ones
 - **Test RLS policies thoroughly** to ensure they don't block legitimate operations
-- Use the database `public.authorize()` function for server-side permission validation
+- RLS helpers: `has_branch_permission` / `has_row_permission` for rows with a branch, `has_permission_anywhere` for data shared by the organization, `has_permission` for organization settings and administration
 
 #### 2. Permission System
 
@@ -153,7 +153,7 @@ import { toast } from "sonner"; // Wrong library
 Before implementing database operations:
 
 - ✅ RLS policies in place for all affected tables
-- ✅ Proper permission validation using `public.authorize()`
+- ✅ Permission validated in RLS and in the server action
 - ✅ User context and organization/branch isolation
 - ✅ Server-side validation in API routes/server actions
 - ✅ No direct client-side database modifications
@@ -167,65 +167,14 @@ Before implementing database operations:
 
 **Remember**: Security is implemented in layers - database RLS, permission validation, server-side checks, and client-side guards. All layers must be properly configured for robust security.
 
-#### 6. Wildcard Permission System
+#### 6. Roles and access levels
 
-The application uses a hierarchical wildcard permission system for flexible access control:
+- Roles are made of access levels per module (`packages/contracts/src/access-levels.ts`, table `module_access_levels`); extra single permissions sit under "Zaawansowane" in the role editor.
+- New organizations get starter roles from `role_templates` (`seed_organization_access`); the owner (`org_owner`) always holds the whole catalog.
+- A new permission is: a migration row in `permissions` and `module_access_levels`, the slug in the manifest and `packages/contracts/src/permissions.ts`, and a label. Recompiling happens by itself. Tests fail when the manifest and the migrations disagree.
+- Check permissions by their exact slug, e.g. `can("warehouse.products.delete")`. Wildcards (`warehouse.*`) are expanded by the compiler; code never relies on them.
 
-**How Wildcards Work:**
-
-- **Pattern**: `module.*` grants access to all `module.X` permissions
-- **Hierarchy**: High-level roles like `org_owner` have wildcard permissions (`warehouse.*`, `teams.*`, `admin.*`, `system.*`) for full module access
-- **Matching**: System checks exact match first, then wildcard patterns using `startsWith()` logic
-- **Deny-First**: Deny permissions take precedence over allow, even with wildcards
-
-**Permission Check Examples:**
-
-```typescript
-// User has: warehouse.*
-can("warehouse.products.read"); // ✅ ALLOWED (matches warehouse.*)
-can("warehouse.products.delete"); // ✅ ALLOWED (matches warehouse.*)
-can("warehouse.movements.approve"); // ✅ ALLOWED (matches warehouse.*)
-can("teams.members.invite"); // ❌ DENIED (no teams.* permission)
-```
-
-**When to Use Wildcards:**
-
-- ✅ High-level roles needing full module access (e.g., `org_owner`, `module_admin`)
-- ✅ Simplify permission management and reduce database rows
-- ✅ Future-proof permissions (new features automatically inherit access)
-
-**When to Use Granular Permissions:**
-
-- ✅ Fine-grained role control (e.g., `warehouse_viewer` can only read)
-- ✅ Explicit permission requirements for compliance/audit
-- ✅ Need different access levels within a single module
-
-**Implementation Pattern:**
-When implementing new features, always check permissions using granular strings even if wildcards cover them:
-
-```typescript
-import { usePermissions } from "@/hooks/v2/use-permissions";
-
-export function DeleteProductButton({ productId }: { productId: string }) {
-  const { can } = usePermissions();
-
-  // Check granular permission (will match warehouse.* wildcard automatically)
-  if (!can("warehouse.products.delete")) {
-    return null;
-  }
-
-  return <button onClick={() => deleteProduct(productId)}>Delete</button>;
-}
-```
-
-**Best Practices:**
-
-1. Use permission checks like `can('warehouse.products.delete')` in your code
-2. Don't worry about creating every granular permission in the database if wildcards cover it
-3. Add granular permissions only when you need role differentiation (e.g., read-only roles)
-4. Document permission requirements in your feature documentation
-
-See [Security Patterns - Wildcard Permissions](docs/guides/13-security-patterns.md#wildcard-permissions) for detailed examples and migration patterns.
+See `docs/guides/18-roles-and-permissions.md`.
 
 ### Documentation and Library Reference
 
@@ -424,9 +373,8 @@ mcp__context7__get-library-docs: "/supabase/supabase"
 
 ### Role-Based Access
 
-- Menu items define `allowedUsers` with `role` + `scope`
-- Dynamic RBAC via `HasAnyRole*` components
-- Scopes: branch, organization
+- Menu items declare the permission and plan module they need (`requiresPermissions`, `requiresModules`)
+- Scopes: a role is given for the organization or for chosen branches
 
 ### Internationalization in Modules
 

@@ -17,6 +17,7 @@ import {
 import { EmailService } from "@/server/services/email.service";
 import { eventService } from "@/server/services/event.service";
 import { withActivity } from "@/server/audit/record-activity";
+import { localizeRoleResult } from "@/server/permissions/localize-role-error";
 import { headers } from "next/headers";
 import { getTrustedRequestOrigin } from "@/lib/urls";
 import { bumpDashboardContextVersion } from "@/server/loaders/v2/load-dashboard-context-rpc.v2";
@@ -29,6 +30,8 @@ const roleAssignmentSchema = z.object({
 
 const createInviteSchema = z.object({
   email: z.string().email("Invalid email address"),
+  invited_first_name: z.string().trim().max(100).nullable().optional(),
+  invited_last_name: z.string().trim().max(100).nullable().optional(),
   role_assignments: z.array(roleAssignmentSchema).max(20).optional(),
 });
 
@@ -150,7 +153,7 @@ export async function createInvitationAction(rawInput: unknown) {
       return { ...result, emailDelivered, ...(emailError ? { emailError } : {}) };
     }
 
-    return result;
+    return await localizeRoleResult(result);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };

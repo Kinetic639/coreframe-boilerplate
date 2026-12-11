@@ -1,5 +1,23 @@
 # @repo/app-version
 
+## 1.22.0 (2026-12-11)
+
+### Nowe funkcje
+
+- Rozlokowanie od zlecenia: ekran „Do rozlokowania” to teraz jedna lista (tabela na komputerze, karty na telefonie), z wierszem na każde zlecenie. Lista pokazuje jednostkę i magazyn zlecenia (np. 3112 Volkswagen · 115) oraz to, gdzie zlecenie już leży. Można ją filtrować po tym, co trzeba zrobić, po jednostce i po dostawie, a zlecenie znaleźć po końcówce numeru. Po otwarciu zlecenia widać jego kontenery i części, wszystkie zaznaczone. Jeden przycisk otwiera skaner: zeskanuj kontener albo półkę, a zaznaczone części się odłożą. Pusta etykieta zaczyna nowe miejsce, tak samo dla kartonu sprzed Ambry, który już stoi na półce. Po odłożeniu skaner wraca do zlecenia i pokazuje, co jeszcze zostało.
+
+- Role i uprawnienia: każda organizacja ma gotowe role do wyboru: Administrator, Kierownik, Pracownik, Magazynier, Obsługa klienta, Tylko podgląd i Zgłaszający. Zgłaszający ma dostęp tylko do aplikacji Zgłoszenia, bez ERP. Osoba zaproszona bez wybranej roli dostaje rolę Pracownik, a dotychczasowi członkowie przeszli na nią automatycznie i zachowali swój dostęp.
+
+- Role i uprawnienia w nowej odsłonie. Rolę edytujesz na osobnej stronie, wybierając poziom dostępu dla każdego modułu (szczegółowe uprawnienia są w sekcji „Zaawansowane”), a pasek u dołu pokazuje, ilu osób dotknie zmiana. Zaproszenie pozwala wybrać rolę z opisem i miejsce: całą organizację albo wybrane oddziały; role, których nie możesz nadać, są zablokowane z wyjaśnieniem. Na liście członków zmienisz rolę od razu w tabeli i przefiltrujesz osoby po roli i oddziale, a karta osoby ma zakładkę „Dostęp” z tabelą „Co ta osoba może”. Właściciel może przekazać własność organizacji po wpisaniu jej nazwy. Ekran braku dostępu podpowiada potrzebny poziom i do kogo się zwrócić, moduły spoza planu są oznaczone, limit użytkowników planu jest pilnowany przy zapraszaniu, a na stronie Start pojawiła się karta „Pierwsze kroki”.
+
+### Poprawki
+
+- Magazyn: historia ruchów (dziennik stanów, log dokumentów, zdarzenia rezerwacji i blokad) jest lepiej chroniona przed usunięciem i zmianą, a log zmian jest przechowywany 6 lat zamiast 2.
+
+- Role i uprawnienia: nikt nie może już nadać innym (ani sobie) roli lub uprawnienia, którego sam nie ma, a organizacja nie może zostać bez właściciela. Właściciel zawsze ma komplet uprawnień, także po dodaniu nowych do systemu. Role systemowe mają czytelne nazwy „Właściciel” i „Członek (podstawowy)”, a odmowy są wyjaśnione po polsku.
+
+- Role przypisane w oddziale działają teraz w każdym module. Osoba z rolą tylko w jednym oddziale widzi wspólne dane organizacji (katalog produktów, kontrahentów, kody QR) oraz dane swojego oddziału w magazynie, CRM, planowaniu, helpdesku i WDD, ale nie widzi danych innych oddziałów. Ustawienia modułów i zarządzanie zespołem nadal wymagają roli dla całej organizacji. Przy okazji usunęliśmy nieużywane wyjątki uprawnień dla pojedynczych osób, więc dostęp zawsze wynika z ról.
+
 ## 1.21.0 (2026-12-11)
 
 ### Nowe funkcje

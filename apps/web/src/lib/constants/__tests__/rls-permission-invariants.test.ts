@@ -25,7 +25,7 @@
  *
  * ─── FULL RLS SLUG INVENTORY (updated 2026-04-02 via Supabase MCP) ─────────
  * The following 12 permission slugs appear in RLS policy expressions across
- * the public schema tables (user_role_assignments, user_permission_overrides,
+ * the public schema tables (user_role_assignments,
  * organization_members, branches, org_positions, org_profiles, invitations,
  * user_effective_permissions, warehouse_locations):
  *
@@ -90,7 +90,7 @@ import {
  * The COMPLETE list of permission slugs used in RLS policies (pg_policies).
  * Verified against the live DB on 2026-03-04 via regexp_matches on pg_policies.
  *
- * Source tables: user_role_assignments, user_permission_overrides, organization_members,
+ * Source tables: user_role_assignments, organization_members,
  * branches, org_positions, org_profiles, invitations, user_effective_permissions.
  */
 const RLS_GATE_SLUGS = [
