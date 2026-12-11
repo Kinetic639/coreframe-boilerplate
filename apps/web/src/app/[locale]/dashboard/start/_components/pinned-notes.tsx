@@ -367,7 +367,7 @@ function NoteCard({
                   </span>
                 </DropdownMenuItem>
               ) : null}
-              {note.pinnedByMe ? (
+              {note.pinnedByMe && !note.pinnedForAudience ? (
                 <DropdownMenuItem onSelect={onUnpinForMe}>
                   <PinOff className="mr-2 size-3.5" />
                   {t("unpinForMe")}
@@ -453,7 +453,7 @@ function NotePreviewDialog({
                 {note.title}
               </DialogTitle>
               <DialogDescription className="sr-only">{t("startSection.preview")}</DialogDescription>
-              {note.pinnedByMe ? (
+              {note.pinnedByMe && !note.pinnedForAudience ? (
                 <PreviewIconButton label={t("unpinForMe")} onClick={() => onUnpinForMe(note)}>
                   <PinOff className="size-4" />
                 </PreviewIconButton>
