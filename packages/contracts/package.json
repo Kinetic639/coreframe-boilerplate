@@ -9,7 +9,8 @@
     "./modules": "./src/modules.ts",
     "./entitlements": "./src/entitlements.ts",
     "./auth": "./src/auth.ts",
-    "./admin-entitlements": "./src/admin-entitlements.ts"
+    "./admin-entitlements": "./src/admin-entitlements.ts",
+    "./access-levels": "./src/access-levels.ts"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
