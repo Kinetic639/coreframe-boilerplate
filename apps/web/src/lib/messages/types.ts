@@ -154,9 +154,12 @@ export interface ChatReplyPreview {
 /** Emoji → user ids, in the order people reacted */
 export type ChatReactions = Record<string, string[]>;
 
-/** A GIF picked from the GIF provider; the file stays on the provider's CDN */
+/** What a picked KLIPY item is: an animated GIF, a transparent sticker or a still meme */
+export type ChatMediaKind = "gif" | "sticker" | "meme";
+
+/** A GIF, sticker or meme picked from KLIPY; the file stays on KLIPY's CDN */
 export interface ChatMedia {
-  kind: "gif";
+  kind: ChatMediaKind;
   provider: "klipy" | "giphy" | "tenor";
   id: string;
   url: string;

@@ -12680,7 +12680,19 @@
       "notConfigured": "GIFs are not turned on yet. An administrator needs to add the KLIPY key.",
       "rateLimited": "The GIF search limit for this hour is used up. Try again shortly.",
       "failed": "GIFs could not be loaded. Try again.",
-      "empty": "No GIFs for this search"
+      "empty": "No results for this search",
+      "tabs": "Content type",
+      "tabGif": "GIFs",
+      "tabSticker": "Stickers",
+      "tabMeme": "Memes",
+      "trending": "Trending",
+      "recent": "Recent",
+      "recentEmpty": "GIFs, stickers and memes you send will show up here.",
+      "removeRecent": "Remove from recent",
+      "categories": "Categories",
+      "suggestions": "Suggestions",
+      "related": "Related",
+      "clear": "Clear search"
     },
     "reactions": {
       "who": "{emoji} {names}",
@@ -12710,7 +12722,7 @@
     },
     "window": {
       "emoji": "Emoji",
-      "gif": "Send a GIF",
+      "gif": "GIFs, stickers and memes",
       "removeFile": "Remove file",
       "download": "Download",
       "openFull": "Open in full view",
@@ -12762,7 +12774,9 @@
       "jumpToOriginal": "Go to message",
       "originalNotFound": "Could not find the original message",
       "newMessages": "{count, plural, one {# new message} other {# new messages}}",
-      "toLatest": "Latest"
+      "toLatest": "Latest",
+      "quoteSticker": "Sticker",
+      "quoteMeme": "Meme"
     },
     "system": {
       "created": "{actor} created the group “{name}”",
@@ -13081,7 +13095,9 @@
         "unknown": "Unknown device",
         "name": "{browser} on {os}"
       },
-      "replied": "{name} replied to your message"
+      "replied": "{name} replied to your message",
+      "sticker": "Sticker",
+      "meme": "Meme"
     }
   },
   "avatarCrop": {

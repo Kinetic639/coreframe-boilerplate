@@ -613,7 +613,7 @@ export function ChatThread({
                                 )}
                               </div>
                             ) : null}
-                            {message.media?.kind === "gif" ? (
+                            {message.media ? (
                               message.failed ? (
                                 <button
                                   type="button"

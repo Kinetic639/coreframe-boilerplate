@@ -83,6 +83,15 @@ describe("buildPushPayload", () => {
     });
   });
 
+  it("a GIF, sticker or meme without text is named by its kind", async () => {
+    const body = async (media_kind?: string) =>
+      (await buildPushPayload(chat({ body_plain: "", gif: true, media_kind }))).body;
+    expect(await body()).toBe("GIF");
+    expect(await body("gif")).toBe("GIF");
+    expect(await body("sticker")).toBe("Naklejka");
+    expect(await body("meme")).toBe("Mem");
+  });
+
   it("a reply to my message says so and opens at the reply", async () => {
     const direct = await buildPushPayload(chat({ reply_to_me: true }));
     expect(direct.title).toBe("Kacper S odpowiedział(a) na Twoją wiadomość");
