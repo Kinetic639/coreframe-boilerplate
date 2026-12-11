@@ -40,7 +40,13 @@ async function loadSearchContext() {
     context.user.permissionSnapshot,
     entitlements?.enabled_modules ?? []
   );
-  return { supabase, orgId, branchId: context.app.activeBranchId, allowed };
+  return {
+    supabase,
+    orgId,
+    branchId: context.app.activeBranchId,
+    userId: context.user.user?.id ?? null,
+    allowed,
+  };
 }
 
 /**
@@ -69,7 +75,12 @@ export async function globalSearchAction(
     const sources = new Set(scope ? ctx.allowed.filter((source) => source === scope) : ctx.allowed);
     if (sources.size === 0) return { success: true, data: EMPTY };
 
-    const searchScope = { orgId: ctx.orgId, branchId: ctx.branchId, sources };
+    const searchScope = {
+      orgId: ctx.orgId,
+      branchId: ctx.branchId,
+      userId: ctx.userId,
+      sources,
+    };
     // A slow or failed fragment search must not hide the exact hits
     const [exact, text, otherBranches] = await Promise.all([
       detected.length ? GlobalSearchService.findExactHits(ctx.supabase, searchScope, detected) : [],

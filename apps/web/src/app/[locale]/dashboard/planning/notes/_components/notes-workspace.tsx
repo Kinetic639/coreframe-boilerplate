@@ -77,7 +77,7 @@ export function NotesWorkspace({
   const [layout, setLayout] = useState(savedLayout);
   const [creating, setCreating] = useState(false);
   /** The note just created: it opens with its title selected and its text editor open. */
-  const [newId, setNewId] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<{ id: string; noteNumber: string } | null>(null);
 
   /** Same page, new address: Next keeps useSearchParams in step with it. */
   const navigate = useCallback((href: string) => {
@@ -91,8 +91,19 @@ export function NotesWorkspace({
     (selected: string | null) => navigate(href({ selected })),
     [navigate, href]
   );
-  const keys = useMemo(() => page.rows.map((row) => row.id), [page.rows]);
+  const keys = useMemo(() => page.rows.map((row) => row.noteNumber), [page.rows]);
   useListKeys(keys, state.selected, preview);
+
+  // The address holds the note's number; an old link by id moves to it.
+  const selectedNote =
+    all.find((note) => note.noteNumber === state.selected || note.id === state.selected) ?? null;
+  const selectedRef = state.selected
+    ? (selectedNote?.id ?? (fresh?.noteNumber === state.selected ? fresh.id : state.selected))
+    : null;
+  useEffect(() => {
+    if (selectedNote && state.selected === selectedNote.id)
+      window.history.replaceState(null, "", href({ selected: selectedNote.noteNumber }));
+  }, [href, selectedNote, state.selected]);
 
   // A page past the end (a filter narrowed): go to the last one.
   useEffect(() => {
@@ -116,21 +127,21 @@ export function NotesWorkspace({
       );
       return;
     }
-    setNewId(result.data.id);
+    setFresh(result.data);
     refresh();
-    preview(result.data.id);
+    preview(result.data.noteNumber);
   };
 
   /** A new note closed untouched (default title, no text) is not kept. */
   const closeNote = (id: string) => {
-    if (id === newId) {
+    if (id === fresh?.id) {
       const note = queryClient.getQueryData<{ note: { title: string; version: number } }>(
         noteKeys.note(orgId, id)
       )?.note;
       if (note && note.version === 1 && note.title === t("untitled")) {
         void archiveNoteAction({ id }).then(refresh);
       }
-      setNewId(null);
+      setFresh(null);
     }
     preview(null);
   };
@@ -172,7 +183,7 @@ export function NotesWorkspace({
     direction: state.sort === field ? state.direction : null,
   });
   const rowHref = (row: PlanningNoteListItem) =>
-    href({ selected: state.selected === row.id ? null : row.id });
+    href({ selected: state.selected === row.noteNumber ? null : row.noteNumber });
 
   const ScopeIcon = ({ scope }: { scope: NoteScope }) => {
     const Icon = scope === "private" ? Lock : scope === "people" ? Users : MapPin;
@@ -254,7 +265,6 @@ export function NotesWorkspace({
     return value(row, id);
   };
   const filtered = !!(state.q || state.zasieg.length || state.start.length || state.autor.length);
-  const selectedNote = all.find((note) => note.id === state.selected) ?? null;
 
   return (
     <TableNavigationProvider navigate={navigate}>
@@ -294,7 +304,7 @@ export function NotesWorkspace({
               size={state.wierszy}
               sizes={NOTE_PAGE_SIZES}
               selected={state.selected}
-              rowKey={(row) => row.id}
+              rowKey={(row) => row.noteNumber}
               rowHref={rowHref}
               pageHref={(strona) => href({ strona, selected: null })}
               sizeHref={(wierszy) =>
@@ -314,6 +324,8 @@ export function NotesWorkspace({
                       {row.title}
                     </span>
                     <span className="block truncate text-[11px] leading-4 font-normal text-muted-foreground">
+                      <span className="font-mono">{row.noteNumber}</span>
+                      {" · "}
                       {row.preview || t("emptyContent")}
                     </span>
                   </span>
@@ -331,25 +343,25 @@ export function NotesWorkspace({
               onRetry={() => void list.refetch()}
               onPreview={preview}
             />
-            {state.selected ? (
+            {selectedRef ? (
               <aside
                 aria-label={selectedNote?.title ?? labels.title}
                 className="dt-list-panel fixed inset-y-0 right-0 z-[var(--z-modal)] flex w-full max-w-5xl flex-col overflow-hidden border-l bg-background shadow-2xl xl:static xl:z-auto xl:min-w-0 xl:flex-1 xl:max-w-none xl:shadow-none"
               >
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <NoteEditor
-                    key={state.selected}
+                    key={selectedRef}
                     orgId={orgId}
-                    noteId={state.selected}
+                    noteId={selectedRef}
                     people={people}
                     currentUserId={currentUserId}
                     permissions={permissions}
                     branchName={branchName}
                     showClose
                     onChanged={refresh}
-                    isNew={state.selected === newId}
+                    isNew={selectedRef === fresh?.id}
                     onOpenNote={preview}
-                    onClose={() => closeNote(state.selected!)}
+                    onClose={() => closeNote(selectedRef)}
                   />
                 </div>
               </aside>

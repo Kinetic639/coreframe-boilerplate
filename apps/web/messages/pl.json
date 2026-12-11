@@ -12568,6 +12568,7 @@
       "repairOrder": "Zlecenie",
       "ticket": "Zgłoszenie",
       "task": "Zadanie",
+      "note": "Notatka",
       "document": "Dokument magazynowy",
       "container": "Kontener",
       "location": "Lokalizacja",
@@ -12618,6 +12619,7 @@
       "document": "Dokumenty magazynowe",
       "ticket": "Zgłoszenia",
       "task": "Zadania",
+      "note": "Notatki",
       "person": "Osoby",
       "party": "Kontrahenci i dostawcy",
       "contact": "Kontakty",
@@ -12649,10 +12651,17 @@
         "inventory_container": "kontener",
         "helpdesk_ticket": "zgłoszenie",
         "planning_task": "zadanie",
+        "planning_note": "notatka",
         "workshop_repair_order": "zlecenie",
         "planning_kanban_card": "karta tablicy"
       },
-      "expires": "ważne do {date}"
+      "expires": "ważne do {date}",
+      "noteScopes": {
+        "private": "Prywatna",
+        "branch": "Oddział",
+        "people": "Wybrane osoby"
+      },
+      "important": "Ważna"
     },
     "scopes": {
       "repairOrders": "Zlecenia",
@@ -12662,6 +12671,7 @@
       "documents": "Dokumenty",
       "tickets": "Zgłoszenia",
       "tasks": "Zadania",
+      "notes": "Notatki",
       "people": "Osoby",
       "parties": "Kontrahenci",
       "contacts": "Kontakty",

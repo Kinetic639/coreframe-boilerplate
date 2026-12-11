@@ -23,6 +23,15 @@ describe("objectRoute", () => {
     );
   });
 
+  it("opens a note by its number in the notes list, or by id without one", () => {
+    expect(objectHref(objectRoute("note", { id: ID, code: "NT-000007" })!)).toBe(
+      "/dashboard/planning/notes?selected=NT-000007"
+    );
+    expect(objectHref(objectRoute("note", { id: ID })!)).toBe(
+      `/dashboard/planning/notes?selected=${ID}`
+    );
+  });
+
   it.each([
     ["repairOrder", `/dashboard/workshop/${ID}`],
     ["item", `/dashboard/warehouse/items/${ID}`],

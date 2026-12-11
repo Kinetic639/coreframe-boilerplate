@@ -17,10 +17,11 @@ describe("detectSearchIds", () => {
     expect(kinds("ZL/174232/2026/3122")).toEqual(["repairOrderFull"]);
   });
 
-  it("normalizes HD- and PT- numbers to their stored form", () => {
+  it("normalizes HD-, PT- and NT- numbers to their stored form", () => {
     expect(detectSearchIds("hd-12")).toEqual([{ kind: "ticket", value: "HD-000012" }]);
     expect(detectSearchIds("HD000031")).toEqual([{ kind: "ticket", value: "HD-000031" }]);
     expect(detectSearchIds("pt-14")).toEqual([{ kind: "task", value: "PT-000014" }]);
+    expect(detectSearchIds("nt7")).toEqual([{ kind: "note", value: "NT-000007" }]);
   });
 
   it("recognizes stock document numbers", () => {

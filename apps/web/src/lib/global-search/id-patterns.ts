@@ -15,6 +15,7 @@ export type SearchIdKind =
   | "vin"
   | "ticket"
   | "task"
+  | "note"
   | "document"
   | "code";
 
@@ -24,6 +25,7 @@ export type DetectedSearchId =
   | { kind: "vin"; value: string }
   | { kind: "ticket"; value: string }
   | { kind: "task"; value: string }
+  | { kind: "note"; value: string }
   | { kind: "document"; value: string }
   | { kind: "code"; value: string };
 
@@ -31,6 +33,7 @@ export type DetectedSearchId =
 const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
 const TICKET_RE = /^HD-?(\d{1,9})$/;
 const TASK_RE = /^PT-?(\d{1,9})$/;
+const NOTE_RE = /^NT-?(\d{1,9})$/;
 // PZ/2026/000024, MM/2026/9, INW/2026/000018 ...
 const DOCUMENT_RE = /^([A-Z]{2,4})\/(\d{4})\/(\d{1,9})$/;
 const ORDER_NUMBER_RE = /^\d{5,7}$/;
@@ -63,6 +66,9 @@ export function detectSearchIds(raw: string): DetectedSearchId[] {
 
   const task = value.match(TASK_RE);
   if (task) return [{ kind: "task", value: `PT-${padded(task[1]!)}` }];
+
+  const note = value.match(NOTE_RE);
+  if (note) return [{ kind: "note", value: `NT-${padded(note[1]!)}` }];
 
   const document = value.match(DOCUMENT_RE);
   if (document) {
