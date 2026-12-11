@@ -53,6 +53,7 @@ import {
   type OnlyAssigned,
   type RepairOrderInfo,
 } from "./putaway-utils";
+import { orderLabel } from "./putaway-rows";
 
 type Step =
   | { kind: "scan" }
@@ -69,7 +70,13 @@ type Step =
   | { kind: "scanLocation"; back: Extract<Step, { kind: "new" }> }
   | { kind: "scanSticker"; back: Extract<Step, { kind: "new" }> }
   /** Putting away one order's part from the list: pick its container. */
-  | { kind: "order"; repairOrderId: string; focusKey: string | null };
+  | { kind: "order"; repairOrderId: string; focusKey: string | null }
+  /**
+   * Opened from an order on the list: where the order lies and its parts
+   * (ticked); scanning its container or a shelf puts them there, a blank
+   * sticker starts a new place.
+   */
+  | { kind: "orderScan"; repairOrderId: string };
 
 export type ScanFlowStep = Step;
 
@@ -86,13 +93,23 @@ type Props = {
   initialStep?: Step;
   /** Locations that take only their assigned products (see placementWarning). */
   onlyAssigned?: OnlyAssigned;
+  /** Opened on an order: only these of its parts come ticked (itemKey). */
+  preselect?: string[] | null;
 };
+
+/** The sheet's title on an order: its number and jednostka. */
+function orderTitle(number: string | null, info: RepairOrderInfo | undefined) {
+  const unit = info?.unitCode
+    ? ` · ${info.unitCode}${info.unitName ? ` ${info.unitName}` : ""}`
+    : "";
+  return `${orderLabel(number)}${unit}`;
+}
 
 const CONTAINER_TARGET = "inventory.container";
 const LOCATION_TARGET = "warehouse.location";
 
 /** Steps that wait for a code: the camera strip arms itself on them. */
-const SCAN_STEPS = new Set<Step["kind"]>(["scan", "scanLocation", "scanSticker"]);
+const SCAN_STEPS = new Set<Step["kind"]>(["scan", "scanLocation", "scanSticker", "orderScan"]);
 
 /**
  * The scan-driven putaway, in a bottom sheet sized for a phone. One scan
@@ -111,6 +128,7 @@ export function ScanFlow({
   initialStep,
   scanIndex,
   onlyAssigned,
+  preselect = null,
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway.scan");
   const tErr = useTranslations("modules.warehouse.putaway.scan.errors");
@@ -126,18 +144,27 @@ export function ScanFlow({
           ? initialStep.repairOrderId
           : initialStep?.kind === "scanSticker"
             ? initialStep.back.repairOrderId
-            : null;
+            : initialStep?.kind === "orderScan"
+              ? initialStep.repairOrderId
+              : null;
     if (orderId) {
-      return initialPick(
-        items.filter((i) => i.repairOrderId === orderId && isContainerPart(i)),
-        true
-      );
+      const parts = items.filter((i) => i.repairOrderId === orderId && isContainerPart(i));
+      const pick = initialPick(parts, true);
+      if (preselect) {
+        for (const key of Object.keys(pick)) pick[key].checked = preselect.includes(key);
+      }
+      return pick;
     }
     if (initialStep?.kind !== "order" || !initialStep.focusKey) return {};
     const focused = items.find((i) => itemKey(i) === initialStep.focusKey);
     return focused ? { [initialStep.focusKey]: { checked: true, quantity: focused.quantity } } : {};
   });
   const [busy, setBusy] = useState(false);
+  // Opened on an order: after each putaway the sheet comes back to it.
+  const [homeOrder] = useState(
+    initialStep?.kind === "orderScan" ? initialStep.repairOrderId : null
+  );
+  const [lastDone, setLastDone] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const tScan = useTranslations("qrScanner");
   // Armed: the next code read is taken. Re-armed whenever a step waits for
@@ -171,8 +198,19 @@ export function ScanFlow({
   const goScan = () => {
     setPick({});
     setQuery("");
-    setStep({ kind: "scan" });
+    setStep(homeOrder ? { kind: "orderScan", repairOrderId: homeOrder } : { kind: "scan" });
   };
+
+  // Back on the order after a putaway: what still waits comes ticked again
+  // once the refreshed list arrives (nothing is ticked until then, so the
+  // parts just put away cannot be sent twice).
+  const homeParts = homeOrder ? containerPartsByOrder.get(homeOrder) : undefined;
+  const [staleParts, setStaleParts] = useState<ReceivingPendingItem[] | undefined | null>(null);
+  useEffect(() => {
+    if (staleParts === null || homeParts === staleParts) return;
+    setStaleParts(null);
+    setPick(initialPick(homeParts ?? [], true));
+  }, [homeParts, staleParts]);
 
   const startNew = (patch: Partial<Extract<Step, { kind: "new" }>> = {}) => {
     const orderIds = [...containerPartsByOrder.keys()];
@@ -336,6 +374,74 @@ export function ScanFlow({
     return null;
   }
 
+  /**
+   * A scan on an order: its container (add to it), a shelf (its container
+   * there, or a new place there) or a blank sticker (a new place). The ticked
+   * parts stay ticked.
+   */
+  async function handleOrderScan(
+    repairOrderId: string,
+    resolution: Extract<ScanResolution, { ok: true }>
+  ): Promise<string | null> {
+    const target = resolution.lookup.assignment;
+    const info = orders[repairOrderId];
+    const newPlace = {
+      kind: "new" as const,
+      qrCodeId: null,
+      location: null,
+      repairOrderId,
+    };
+    if (!target) {
+      setStep({ ...newPlace, qrCodeId: resolution.lookup.id });
+      return null;
+    }
+    if (target.target_type === CONTAINER_TARGET) {
+      const container = resolution.container ?? scanIndex.containers.get(target.target_id) ?? null;
+      if (!container) return t("containerNotHere");
+      if (container.repairOrderId !== repairOrderId) {
+        return t("otherOrderContainer", { order: container.zlNumber ?? "—" });
+      }
+      setStep({ kind: "container", container });
+      return null;
+    }
+    if (target.target_type === LOCATION_TARGET) {
+      if (target.target_id === receivingLocationId) return t("scanIsReceiving");
+      const here = (info?.containers ?? []).find(
+        (c) => c.status === "active" && c.location?.id === target.target_id
+      );
+      if (here) {
+        setStep({
+          kind: "container",
+          container: {
+            id: here.id,
+            code: here.code,
+            status: here.status,
+            location: here.location,
+            repairOrderId,
+            zlNumber: info?.zlNumber ?? null,
+            clientName: info?.clientName ?? null,
+            vehicleBrand: info?.vehicleBrand ?? null,
+          },
+        });
+        return null;
+      }
+      const match = locations.find((l) => l.id === target.target_id);
+      if (match) {
+        setStep({
+          ...newPlace,
+          location: { id: match.id, code: match.code ?? null, name: match.name },
+        });
+        return null;
+      }
+      const checked = await confirmLocation(target.target_id);
+      if (!checked) return t("offline");
+      if (!checked.contents) return notHere(checked.otherBranch);
+      setStep({ ...newPlace, location: checked.contents.location });
+      return null;
+    }
+    return t("unknownCode");
+  }
+
   async function handleCode(text: string): Promise<string | null> {
     // Known codes are answered on the phone; only unknown ones ask the server.
     const resolved = await scanIndex.resolve(text);
@@ -349,7 +455,9 @@ export function ScanFlow({
         ? await handleLocationScan(step.back, ok.lookup)
         : step.kind === "scanSticker"
           ? await handleStickerScan(step.back, ok.lookup)
-          : await handleStartScan(ok);
+          : step.kind === "orderScan"
+            ? await handleOrderScan(step.repairOrderId, ok)
+            : await handleStartScan(ok);
     // One scan, one action: pause after a taken code.
     if (!error) setArmed(false);
     return error;
@@ -394,7 +502,20 @@ export function ScanFlow({
         toast.success(t("doneLoose", { count: data.lineCount }) + doc);
       }
       router.refresh();
-      goScan();
+      if (homeOrder) {
+        setLastDone(
+          data.containerCode
+            ? t("doneContainer", { code: data.containerCode, count: data.lineCount }) + doc
+            : t("doneLoose", { count: data.lineCount }) + doc
+        );
+        // Nothing ticked until the refreshed list says what still waits.
+        setStaleParts(homeParts);
+        setPick({});
+        setQuery("");
+        setStep({ kind: "orderScan", repairOrderId: homeOrder });
+      } else {
+        goScan();
+      }
     } catch {
       toast.error(tErr("unexpected"));
     } finally {
@@ -434,7 +555,134 @@ export function ScanFlow({
   let body: React.ReactNode = null;
   let foot: React.ReactNode = null;
 
-  if (step.kind === "scan") {
+  if (step.kind === "orderScan") {
+    const s = step;
+    const info = orders[s.repairOrderId];
+    const parts = containerPartsByOrder.get(s.repairOrderId) ?? [];
+    const containers = (info?.containers ?? []).filter(
+      (c) => c.status === "active" && !!c.location
+    );
+    const loosePlaces = info?.looseLocations ?? [];
+    const lines = pickedLines(parts, pick);
+    const newPlace = {
+      kind: "new" as const,
+      qrCodeId: null,
+      location: null,
+      repairOrderId: s.repairOrderId,
+    };
+    title = orderTitle(info?.zlNumber ?? parts[0]?.zlNumber ?? null, info);
+    body = (
+      <div className="flex flex-col gap-4 p-4" data-testid="scan-flow-order-scan">
+        {lastDone ? (
+          <p
+            className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-300"
+            data-testid="scan-flow-order-done"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {lastDone}
+          </p>
+        ) : null}
+        {parts.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-6 text-center text-sm">
+            <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+            {t("orderDone")}
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-sm">{t("orderScanExplain")}</p>
+        )}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">{t("orderPlaces")}</h3>
+          {containers.length === 0 && loosePlaces.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("orderNoPlaces")}</p>
+          ) : null}
+          {containers.map((c) => (
+            <button
+              type="button"
+              key={c.id}
+              className="hover:bg-muted flex items-center justify-between gap-3 rounded-lg border p-3 text-left"
+              onClick={() =>
+                setStep({
+                  kind: "container",
+                  container: {
+                    id: c.id,
+                    code: c.code,
+                    status: c.status,
+                    location: c.location,
+                    repairOrderId: s.repairOrderId,
+                    zlNumber: info?.zlNumber ?? null,
+                    clientName: info?.clientName ?? null,
+                    vehicleBrand: info?.vehicleBrand ?? null,
+                  },
+                })
+              }
+              data-testid="scan-flow-order-place"
+            >
+              <span className="flex min-w-0 items-start gap-2.5">
+                <Box className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block font-mono text-sm font-semibold">{c.code}</span>
+                  <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    {locLabel(c.location!.code, c.location!.name)}
+                  </span>
+                </span>
+              </span>
+            </button>
+          ))}
+          {loosePlaces.map((l) => (
+            <div key={l.id} className="flex items-center gap-2.5 rounded-lg border p-3">
+              <MapPin className="text-muted-foreground h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate text-sm">
+                {locLabel(l.code, l.name)}{" "}
+                <span className="text-muted-foreground text-xs">{t("loosePlace")}</span>
+              </span>
+            </div>
+          ))}
+        </section>
+        {parts.length > 0 ? (
+          <>
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">
+                {t("orderPicked", { count: lines.length, total: parts.length })}
+              </h3>
+              <PartPicker items={parts} pick={pick} onChange={setPick} />
+            </section>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12"
+                onClick={() => setStep({ kind: "scanSticker", back: newPlace })}
+                data-testid="scan-flow-order-new-place"
+              >
+                <Tag className="mr-2 h-4 w-4" />
+                {t("newPlace")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12"
+                onClick={() => setStep(newPlace)}
+                data-testid="scan-flow-order-oversize"
+              >
+                <PackagePlus className="mr-2 h-4 w-4" />
+                {t("newOversize")}
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    );
+    foot =
+      parts.length === 0
+        ? footer(t("closeOrder"), false, () => onOpenChange(false), "scan-flow-order-close")
+        : footer(
+            t("scanToPut", { count: lines.length }),
+            true,
+            () => undefined,
+            "scan-flow-order-waiting"
+          );
+  } else if (step.kind === "scan") {
     body = (
       <div className="flex flex-col gap-3 p-4" data-testid="scan-flow-idle">
         <p className="text-muted-foreground text-sm">{t("scanExplain")}</p>

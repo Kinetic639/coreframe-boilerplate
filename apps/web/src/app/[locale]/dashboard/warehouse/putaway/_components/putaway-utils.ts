@@ -44,6 +44,11 @@ export type RepairOrderInfo = {
   }>;
   /** Locations where parts of the order lie reserved outside containers (bulk). */
   looseLocations?: Array<{ id: string; code: string | null; name: string | null }>;
+  /** The jednostka of the order (3112) and its name (Volkswagen). */
+  unitCode?: string | null;
+  unitName?: string | null;
+  /** Magazyny its reserved parts are booked to (115, 315...). */
+  warehouseCodes?: string[];
 };
 
 /** Locations that take only their assigned products, each with the waiting products it takes. */
