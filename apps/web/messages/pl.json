@@ -3467,7 +3467,16 @@
           "locationInBranch": "Ta etykieta jest z oddziału {branch} — aktywny jest inny oddział. Zeskanuj etykietę z tego oddziału albo przełącz oddział.",
           "notAssignedHere": "Ta lokalizacja przyjmuje tylko przypisane produkty",
           "offFixedPicked": "{count, plural, one {# zaznaczona część ma} few {# zaznaczone części mają} other {# zaznaczonych części ma}} swoje miejsce gdzie indziej. Możesz je odznaczyć albo odłożyć tutaj świadomie.",
-          "putLooseAnyway": "Odłóż mimo to ({count})"
+          "putLooseAnyway": "Odłóż mimo to ({count})",
+          "otherOrderContainer": "To kontener innego zlecenia ({order}). Zeskanuj kontener tego zlecenia albo półkę.",
+          "orderScanExplain": "Podejdź do miejsca i zeskanuj kontener albo półkę. Pusta etykieta zaczyna nowe miejsce. Odłożą się zaznaczone części.",
+          "orderPlaces": "Gdzie leży to zlecenie",
+          "orderNoPlaces": "Jeszcze nigdzie. Naklej etykietę i zeskanuj ją albo zeskanuj półkę.",
+          "loosePlace": "luzem",
+          "orderPicked": "Odkładasz {count} z {total}",
+          "newPlace": "Nowe miejsce",
+          "closeOrder": "Gotowe: wróć do listy",
+          "scanToPut": "Zeskanuj, żeby odłożyć ({count})"
         },
         "changes": {
           "range": {
@@ -3557,6 +3566,64 @@
           "statusDraft": "wstrzymane",
           "statusInTransit": "w drodze",
           "withdrawn": "Wycofano — rezerwacja wróciła"
+        },
+        "list": {
+          "close": "Zamknij",
+          "notFound": "Nie ma już tego w strefie przyjęć",
+          "loadError": "Nie udało się wczytać",
+          "retry": "Spróbuj ponownie",
+          "loading": "Wczytywanie…",
+          "emptyFiltered": "Nic nie pasuje do filtrów",
+          "search": "Szukaj: końcówka ZL, klient, jednostka, część, dostawa…",
+          "columns": {
+            "order": "Zlecenie",
+            "todo": "Co zrobić",
+            "unit": "Jednostka / mag.",
+            "client": "Klient / marka",
+            "parts": "Do rozłożenia",
+            "places": "Gdzie już leży",
+            "documents": "Dostawa",
+            "arrived": "Przyjęto"
+          },
+          "kind": {
+            "add": "Dołóż",
+            "new": "Nowe miejsce",
+            "fixed": "Stałe miejsca",
+            "free": "Bez zlecenia",
+            "internal": "Do wysłania (ZW)"
+          },
+          "filters": {
+            "todo": "Co zrobić",
+            "unit": "Jednostka",
+            "delivery": "Dostawa"
+          },
+          "zone": "{count, plural, one {Strefa przyjęć: # pozycja} few {Strefa przyjęć: # pozycje} other {Strefa przyjęć: # pozycji}}",
+          "scan": "Skanuj",
+          "openOrder": "Otwórz zlecenie",
+          "fixedRow": "Na stałe miejsca",
+          "freeRow": "Bez zlecenia",
+          "unit": "Jednostka / magazyn",
+          "client": "Klient / marka",
+          "delivery": "Dostawa",
+          "arrived": "Przyjęto do strefy",
+          "where": "Gdzie już leży",
+          "whereHint": "Najpierw dołóż tam, gdzie jest miejsce",
+          "loose": "Luzem",
+          "addHere": "Dołóż tutaj",
+          "noRoom": "Brak miejsca? Nowe miejsce: naklej etykietę i zeskanuj półkę",
+          "nowhere": "To zlecenie nie ma jeszcze miejsca na magazynie.",
+          "nowhereSticker": "1. Naklej pustą etykietę QR na karton lub część i ją zeskanuj.",
+          "nowhereShelf": "2. Odłóż na półkę i zeskanuj jej kod.",
+          "nowhereLegacy": "Karton sprzed Ambry już leży na półce? Tak samo: naklej na niego etykietę, zeskanuj ją i półkę. Od tej chwili Ambra go zna.",
+          "newPlace": "Nowe miejsce lub karton z półki",
+          "parts": "Do rozłożenia ({count})",
+          "ticked": "Zaznaczone {count} z {total}",
+          "tickedHint": "Odznacz to, czego jeszcze nie odkładasz",
+          "tickAll": "Zaznacz wszystkie",
+          "footHint": "Zeskanuj telefonem lub czytnikiem, albo wybierz miejsce z listy.",
+          "pickPlace": "Wybierz miejsce",
+          "scanAdd": "Odłóż {count}: zeskanuj kontener lub półkę",
+          "scanNew": "Odłóż {count}: zeskanuj etykietę lub półkę"
         }
       },
       "stockCommitments": {

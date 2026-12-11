@@ -3496,7 +3496,16 @@
           "locationInBranch": "This label belongs to branch {branch} — another branch is active. Scan a label of this branch or switch branch.",
           "notAssignedHere": "This location takes only its assigned products",
           "offFixedPicked": "{count, plural, one {# ticked part has} other {# ticked parts have}} a place elsewhere. Untick them, or put them here on purpose.",
-          "putLooseAnyway": "Put here anyway ({count})"
+          "putLooseAnyway": "Put here anyway ({count})",
+          "otherOrderContainer": "This is another order's container ({order}). Scan this order's container or a shelf.",
+          "orderScanExplain": "Go to the place and scan the container or the shelf. A blank label starts a new place. The ticked parts are put away.",
+          "orderPlaces": "Where this order lies",
+          "orderNoPlaces": "Nowhere yet. Stick a label and scan it, or scan a shelf.",
+          "loosePlace": "loose",
+          "orderPicked": "Putting away {count} of {total}",
+          "newPlace": "New place",
+          "closeOrder": "Done: back to the list",
+          "scanToPut": "Scan to put away ({count})"
         },
         "changes": {
           "range": {
@@ -3586,6 +3595,64 @@
           "statusDraft": "held",
           "statusInTransit": "in transit",
           "withdrawn": "Withdrawn — reservation restored"
+        },
+        "list": {
+          "close": "Close",
+          "notFound": "This is no longer in the receiving zone",
+          "loadError": "Could not load",
+          "retry": "Try again",
+          "loading": "Loading…",
+          "emptyFiltered": "Nothing matches the filters",
+          "search": "Search: end of the order number, client, unit, part, delivery…",
+          "columns": {
+            "order": "Order",
+            "todo": "To do",
+            "unit": "Unit / warehouse",
+            "client": "Client / make",
+            "parts": "To put away",
+            "places": "Already lies at",
+            "documents": "Delivery",
+            "arrived": "Received"
+          },
+          "kind": {
+            "add": "Add",
+            "new": "New place",
+            "fixed": "Fixed places",
+            "free": "No order",
+            "internal": "To ship (ZW)"
+          },
+          "filters": {
+            "todo": "To do",
+            "unit": "Unit",
+            "delivery": "Delivery"
+          },
+          "zone": "{count, plural, one {Receiving zone: # item} other {Receiving zone: # items}}",
+          "scan": "Scan",
+          "openOrder": "Open order",
+          "fixedRow": "To fixed places",
+          "freeRow": "No order",
+          "unit": "Unit / warehouse",
+          "client": "Client / make",
+          "delivery": "Delivery",
+          "arrived": "Received into the zone",
+          "where": "Already lies at",
+          "whereHint": "Add where there is room first",
+          "loose": "Loose",
+          "addHere": "Add here",
+          "noRoom": "No room? New place: stick a label and scan the shelf",
+          "nowhere": "This order has no place in the warehouse yet.",
+          "nowhereSticker": "1. Stick a blank QR label on the box or part and scan it.",
+          "nowhereShelf": "2. Put it on a shelf and scan the shelf.",
+          "nowhereLegacy": "A box from before Ambra already on a shelf? The same: stick a label on it, scan it and the shelf. From then on Ambra knows it.",
+          "newPlace": "New place or a box on a shelf",
+          "parts": "To put away ({count})",
+          "ticked": "Ticked {count} of {total}",
+          "tickedHint": "Untick what you are not putting away yet",
+          "tickAll": "Tick all",
+          "footHint": "Scan with the phone or a reader, or pick a place from the list.",
+          "pickPlace": "Pick a place",
+          "scanAdd": "Put away {count}: scan a container or shelf",
+          "scanNew": "Put away {count}: scan a label or shelf"
         }
       },
       "stockCommitments": {
