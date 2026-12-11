@@ -28,10 +28,21 @@ import {
 } from "@/lib/messages/cache";
 import { createReadBatcher } from "@/lib/messages/read-batcher";
 import {
+  autocompleteUrl,
+  categoriesUrl,
   gifSearchUrl,
-  gifShareUrl,
+  hideRecentUrl,
+  itemsUrl,
+  parseCategories,
   parseGifResponse,
+  parseTerms,
+  recentUrl,
+  shareUrl,
+  suggestionsUrl,
+  type GifResult,
   type GifSearchPage,
+  type KlipyAccess,
+  type KlipyKind,
 } from "@/lib/messages/gif";
 import { createClient } from "@/utils/supabase/client";
 import type {
@@ -319,20 +330,20 @@ export function useReactToMessage(meId: string | null | undefined) {
 }
 
 /**
- * KLIPY key for the GIF picker, from our server to signed-in users only.
- * Searches themselves go from the browser straight to KLIPY (its requirement).
+ * KLIPY access for the picker (key + anonymous customer id), from our server
+ * to signed-in users only. Everything else goes from the browser straight to
+ * KLIPY, as its integration requirements ask.
  */
-export function useKlipyKey(enabled: boolean) {
+export function useKlipyAccess(enabled: boolean) {
   return useQuery({
-    queryKey: ["messages", "gifs", "key"] as const,
-    queryFn: async (): Promise<string> => {
+    queryKey: ["messages", "gifs", "access"] as const,
+    queryFn: async (): Promise<KlipyAccess> => {
       const response = await fetch("/api/chat/gifs");
-      const body = (await response.json().catch(() => null)) as {
-        key?: string;
-        error?: string;
-      } | null;
-      if (!response.ok || !body?.key) throw new Error(body?.error ?? "failed");
-      return body.key;
+      const body = (await response.json().catch(() => null)) as
+        | (Partial<KlipyAccess> & { error?: string })
+        | null;
+      if (!response.ok || !body?.key || !body.customerId) throw new Error(body?.error ?? "failed");
+      return { key: body.key, customerId: body.customerId };
     },
     enabled,
     staleTime: Infinity,
@@ -340,42 +351,172 @@ export function useKlipyKey(enabled: boolean) {
   });
 }
 
-/**
- * GIF search for the picker (Trending without a query); pages load on scroll.
- * Called straight from the browser to api.klipy.com, results kept in KLIPY's
- * order. Only this session's memory holds a page, briefly; nothing is stored.
- */
-export function useGifSearch(query: string, locale: string, enabled: boolean) {
-  const keyQuery = useKlipyKey(enabled);
-  const key = keyQuery.data;
-  const search = useInfiniteQuery({
-    queryKey: ["messages", "gifs", "search", locale, query] as const,
-    queryFn: async ({ pageParam, signal }): Promise<GifSearchPage> => {
-      const response = await fetch(gifSearchUrl(key!, query, locale, pageParam), { signal });
-      if (!response.ok) throw new Error(response.status === 429 ? "rate_limited" : "failed");
-      return parseGifResponse(await response.json());
-    },
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.next,
-    enabled: enabled && !!key,
-    staleTime: 60_000,
-    gcTime: 5 * 60_000,
-    retry: (count, error) => error.message !== "rate_limited" && count < 1,
-  });
-  return { search, keyError: keyQuery.error?.message ?? null, key: key ?? null };
+async function klipyJson(url: string, signal?: AbortSignal, init?: RequestInit): Promise<unknown> {
+  const response = await fetch(url, { ...init, signal });
+  if (!response.ok) throw new Error(response.status === 429 ? "rate_limited" : "failed");
+  return response.json();
 }
 
 /**
- * Tells KLIPY that a GIF was sent (Register Share), from the browser.
- * Fire and forget: a failure never stops the message.
+ * Recently sent items, kept on this device as KLIPY slugs only (never files
+ * or links): shown fresh from KLIPY's Items API when KLIPY's own Recent list
+ * for the user is still empty.
  */
-export function registerGifShare(key: string | null, id: string, query: string, locale: string) {
-  if (!key) return;
+const RECENT_MAX = 30;
+function recentStoreKey(access: KlipyAccess, kind: KlipyKind) {
+  return `ambra.klipy.recent.${access.customerId}.${kind}`;
+}
+function readLocalRecent(access: KlipyAccess, kind: KlipyKind): string[] {
   try {
-    void fetch(gifShareUrl(key, id, query, locale), { keepalive: true }).catch(() => {});
+    const list = JSON.parse(localStorage.getItem(recentStoreKey(access, kind)) ?? "[]");
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function writeLocalRecent(access: KlipyAccess, kind: KlipyKind, slugs: string[]) {
+  try {
+    localStorage.setItem(recentStoreKey(access, kind), JSON.stringify(slugs.slice(0, RECENT_MAX)));
+  } catch {
+    // storage full or blocked: Recent simply stays as KLIPY keeps it
+  }
+}
+
+export type KlipyFeed = "browse" | "recent";
+
+/**
+ * KLIPY items for the picker: Trending (no query) or Search, or the user's
+ * Recent list; pages load on scroll. Called straight from the browser,
+ * results kept in KLIPY's order. Only this session's memory holds a page,
+ * briefly; nothing is stored.
+ */
+export function useGifSearch(
+  kind: KlipyKind,
+  query: string,
+  locale: string,
+  feed: KlipyFeed,
+  enabled: boolean
+) {
+  const accessQuery = useKlipyAccess(enabled);
+  const access = accessQuery.data;
+  const search = useInfiniteQuery({
+    queryKey: ["messages", "gifs", feed, kind, locale, feed === "recent" ? "" : query] as const,
+    queryFn: async ({ pageParam, signal }): Promise<GifSearchPage> => {
+      if (feed === "recent") {
+        const page = parseGifResponse(
+          await klipyJson(recentUrl(access!, kind, pageParam), signal),
+          kind
+        );
+        if (page.results.length > 0 || pageParam) return page;
+        const slugs = readLocalRecent(access!, kind);
+        if (slugs.length === 0) return page;
+        const items = parseGifResponse(
+          await klipyJson(itemsUrl(access!, kind, slugs), signal),
+          kind
+        );
+        return { results: items.results, next: null };
+      }
+      return parseGifResponse(
+        await klipyJson(gifSearchUrl(access!, kind, query, locale, pageParam), signal),
+        kind
+      );
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next,
+    enabled: enabled && !!access,
+    staleTime: feed === "recent" ? 0 : 60_000,
+    gcTime: 5 * 60_000,
+    retry: (count, error) => error.message !== "rate_limited" && count < 1,
+  });
+  return { search, accessError: accessQuery.error?.message ?? null, access: access ?? null };
+}
+
+/** KLIPY's categories for a content type (chips before anything is typed) */
+export function useKlipyCategories(access: KlipyAccess | null, kind: KlipyKind, locale: string) {
+  return useQuery({
+    queryKey: ["messages", "gifs", "categories", kind, locale] as const,
+    queryFn: async ({ signal }) =>
+      parseCategories(await klipyJson(categoriesUrl(access!, kind, locale), signal)),
+    enabled: !!access,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/**
+ * Search help from KLIPY: completions while typing ("autocomplete") or related
+ * searches for the finished query ("suggestions").
+ */
+export function useKlipyTerms(
+  access: KlipyAccess | null,
+  mode: "autocomplete" | "suggestions",
+  text: string
+) {
+  const value = text.trim();
+  return useQuery({
+    queryKey: ["messages", "gifs", mode, value] as const,
+    queryFn: async ({ signal }) =>
+      parseTerms(
+        await klipyJson(
+          mode === "autocomplete"
+            ? autocompleteUrl(access!, value)
+            : suggestionsUrl(access!, value),
+          signal
+        )
+      ),
+    enabled: !!access && value.length >= (mode === "autocomplete" ? 2 : 1),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+/**
+ * Tells KLIPY that an item was sent (Share Trigger: analytics, personalisation
+ * and the user's Recent list), from the browser, and keeps its slug for the
+ * local Recent fallback. Fire and forget: a failure never stops the message.
+ */
+export function registerGifShare(access: KlipyAccess | null, gif: GifResult, query: string) {
+  if (!access) return;
+  const slugs = readLocalRecent(access, gif.kind).filter((slug) => slug !== gif.id);
+  writeLocalRecent(access, gif.kind, [gif.id, ...slugs]);
+  try {
+    void fetch(shareUrl(access, gif.kind, gif.id), {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customer_id: access.customerId, q: query.trim().slice(0, 100) }),
+    }).catch(() => {});
   } catch {
     // never block sending
   }
+}
+
+/** Removes an item from the user's Recent list, at KLIPY and on this device */
+export function useHideRecent(access: KlipyAccess | null, kind: KlipyKind, locale: string) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (slug: string) => {
+      if (!access) return;
+      writeLocalRecent(
+        access,
+        kind,
+        readLocalRecent(access, kind).filter((item) => item !== slug)
+      );
+      queryClient.setQueryData<{ pages: GifSearchPage[]; pageParams: unknown[] }>(
+        ["messages", "gifs", "recent", kind, locale, ""],
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              results: page.results.filter((gif) => gif.id !== slug),
+            })),
+          }
+      );
+      void fetch(hideRecentUrl(access, kind, slug), { method: "DELETE" }).catch(() => {});
+    },
+    [access, kind, locale, queryClient]
+  );
 }
 
 const readBatcher = createReadBatcher((conversationId) => {

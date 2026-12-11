@@ -21,7 +21,16 @@ describe("replyExcerpt (quote of the answered message)", () => {
       width: 10,
       height: 10,
     };
-    expect(replyExcerpt({ ...base, media: gif }, t).kind).toBe("gif");
+    expect(replyExcerpt({ ...base, media: gif }, t)).toEqual({
+      text: "window.quoteGif",
+      kind: "gif",
+    });
+    expect(replyExcerpt({ ...base, media: { ...gif, kind: "sticker" as const } }, t).text).toBe(
+      "window.quoteSticker"
+    );
+    expect(replyExcerpt({ ...base, media: { ...gif, kind: "meme" as const } }, t).text).toBe(
+      "window.quoteMeme"
+    );
     expect(replyExcerpt({ ...base, attachment_ids: ["a"] }, t)).toEqual({
       text: "window.quoteFile",
       kind: "file",

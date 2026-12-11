@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { attachmentFilePath } from "@/components/primitives/attachments/attachment-download";
 import { isImageMimeType } from "@/components/primitives/attachments/attachment-utils";
 import { attachmentImageSrc, retryAttachmentImage } from "@/lib/attachments/image-variants";
-import { fitGif, isAllowedGifUrl } from "@/lib/messages/gif";
+import { MEDIA_BOX, fitGif, isAllowedGifUrl } from "@/lib/messages/gif";
 import { memberName } from "@/lib/messages/display";
 import {
   CHAT_QUICK_REACTIONS,
@@ -31,7 +31,15 @@ export function replyExcerpt(
   if (preview.deleted_at) return { text: t("window.quoteDeleted"), kind: "deleted" };
   const text = preview.body_plain.replace(/\s+/g, " ").trim();
   if (text) return { text, kind: "text" };
-  if (preview.media) return { text: t("window.quoteGif"), kind: "gif" };
+  if (preview.media) {
+    const label =
+      preview.media.kind === "sticker"
+        ? t("window.quoteSticker")
+        : preview.media.kind === "meme"
+          ? t("window.quoteMeme")
+          : t("window.quoteGif");
+    return { text: label, kind: "gif" };
+  }
   if (preview.attachment_ids.length > 0) return { text: t("window.quoteFile"), kind: "file" };
   return { text: "", kind: "text" };
 }
@@ -270,22 +278,25 @@ export function QuickReactions({
 }
 
 /**
- * A GIF message: the animation at its own ratio, at most 240 × 200. A KLIPY
- * GIF carries KLIPY's semi-transparent white watermark in the bottom-left
- * corner, as its attribution guidelines recommend (official asset in
- * public/brand/klipy).
+ * A GIF, sticker or meme message at its own ratio (GIF at most 240 × 200,
+ * sticker 140 × 140 without a background, meme 240 × 260). A KLIPY item
+ * carries KLIPY's semi-transparent white watermark in the bottom-left corner,
+ * as its attribution guidelines recommend (official asset in public/brand/klipy).
  */
 export function ChatGif({ media, pending }: { media: ChatMedia; pending?: boolean }) {
-  const size = fitGif(media);
+  const box = MEDIA_BOX[media.kind] ?? MEDIA_BOX.gif;
+  const size = fitGif(media, box.width, box.height);
+  const sticker = media.kind === "sticker";
   const className = cn(
-    "block rounded-lg bg-muted object-cover [contain:strict] [transform:translateZ(0)]",
+    "block [contain:strict] [transform:translateZ(0)]",
+    sticker ? "object-contain" : "rounded-lg bg-muted object-cover",
     pending && "opacity-60"
   );
   const style = { width: size.width, height: size.height };
-  const video = isAllowedGifUrl(media.mp4_url) ? media.mp4_url : null;
+  const video = media.kind === "gif" && isAllowedGifUrl(media.mp4_url) ? media.mp4_url : null;
 
   return (
-    <span className="relative block" style={style}>
+    <span className="relative block" style={style} data-media-kind={media.kind}>
       {video ? (
         <ChatGifVideo
           src={video}
