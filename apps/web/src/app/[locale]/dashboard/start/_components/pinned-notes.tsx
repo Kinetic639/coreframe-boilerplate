@@ -438,7 +438,17 @@ function NotePreviewDialog({
   const author = note ? (people.find((person) => person.user_id === note.createdBy) ?? null) : null;
   return (
     <Dialog open={note !== null} onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent hideClose className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0">
+      <DialogContent
+        hideClose
+        className="flex max-h-[85vh] max-w-2xl flex-col gap-0 p-0"
+        // Focus the text, not the first icon button: that would open its tooltip.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement)
+            .querySelector<HTMLElement>("[data-preview-body]")
+            ?.focus();
+        }}
+      >
         {note ? (
           <TooltipProvider delayDuration={300}>
             <header className="flex items-center gap-2 border-b py-2 pl-4 pr-2">
@@ -467,7 +477,11 @@ function NotePreviewDialog({
                 <X className="size-4" />
               </PreviewIconButton>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+            <div
+              data-preview-body
+              tabIndex={-1}
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-3 outline-none"
+            >
               <RichTextRenderer value={note.content} emptyText={t("emptyContent")} />
             </div>
             <footer className="flex items-center gap-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
