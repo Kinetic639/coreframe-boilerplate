@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Package,
   Paperclip,
+  StickyNote,
   QrCode,
   Tags,
   Ticket,
@@ -36,6 +37,7 @@ export const HIT_ICONS: Record<ExactHitType, LucideIcon> = {
   repairOrder: Car,
   ticket: Ticket,
   task: CheckSquare,
+  note: StickyNote,
   document: FileText,
   container: Boxes,
   location: MapPin,
@@ -128,6 +130,14 @@ export function hitDetails(
     case "task":
       if (meta.date) parts.push(t("details.due", { date: String(meta.date) }));
       break;
+    case "note": {
+      const scope = meta.scope ? String(meta.scope) : null;
+      parts.push(
+        scope && t.has(`details.noteScopes.${scope}`) ? t(`details.noteScopes.${scope}`) : null
+      );
+      if (meta.important) parts.push(t("details.important"));
+      break;
+    }
     case "audit":
     case "matcherSession":
       parts.push(meta.date ? String(meta.date) : null);

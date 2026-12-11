@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NOTE_SCOPES } from "@/lib/types/planning-notes";
+import { NOTE_SCOPES, parseNoteNumber } from "@/lib/types/planning-notes";
 
 /** A Tiptap document; the database caps its size. */
 const richTextSchema = z
@@ -36,6 +36,11 @@ export const updateNoteSettingsSchema = z
   .refine((v) => Object.keys(v).length > 1, { message: "Nothing to change" });
 
 export const noteIdSchema = z.object({ id: noteId });
+
+/** A note by its id or its number (NT-000001). */
+export const noteRefSchema = z.object({
+  id: z.union([noteId, z.string().refine((value) => parseNoteNumber(value) !== null)]),
+});
 
 export const setNoteSharesSchema = z.object({
   id: noteId,

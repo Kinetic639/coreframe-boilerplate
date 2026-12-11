@@ -8,6 +8,7 @@ const OTHER = "00000000-0000-0000-0000-000000000002";
 function note(patch: Partial<PlanningNoteListItem>): PlanningNoteListItem {
   return {
     id: "n",
+    noteNumber: "NT-000001",
     branchId: "b",
     title: "Notatka",
     scope: "branch",

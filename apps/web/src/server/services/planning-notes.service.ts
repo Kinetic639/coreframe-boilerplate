@@ -7,6 +7,7 @@ import {
   NOTE_PIN_LIMIT_ERROR,
   NOTE_SCOPES,
   NOTE_VERSION_CONFLICT,
+  parseNoteNumber,
   type NoteAccess,
   type NotePermissions,
   type NoteRevision,
@@ -22,7 +23,7 @@ import type {
 } from "@/lib/validations/planning-notes";
 
 const NOTE_FIELDS =
-  "id, branch_id, title, scope, branch_can_edit, pinned_for_audience, is_important, " +
+  "id, note_number, branch_id, title, scope, branch_can_edit, pinned_for_audience, is_important, " +
   "important_dismissible, show_until, card_wide, pinned_at, pinned_by, version, created_by, " +
   "created_at, updated_by, content_updated_at";
 const LIST_LIMIT = 300;
@@ -70,6 +71,7 @@ function mapBase(row: Row, access: NoteAccess, state: Row | undefined) {
     : "private";
   return {
     id: String(row.id),
+    noteNumber: String(row.note_number ?? ""),
     branchId: String(row.branch_id),
     title: String(row.title ?? ""),
     scope,
@@ -185,22 +187,25 @@ export const PlanningNotesService = {
     }
   },
 
+  /** One note by its id or its number (`NT-000001`). */
   async get(
     supabase: SupabaseClient,
     viewer: NoteViewer,
-    id: string
+    ref: string
   ): Promise<ServiceResult<{ note: PlanningNote; shares: NoteShare[] }>> {
     try {
+      const number = parseNoteNumber(ref);
       const { data, error } = await supabase
         .from("planning_notes")
         .select(`${NOTE_FIELDS}, content`)
-        .eq("id", id)
+        .eq(number ? "note_number" : "id", number ?? ref)
         .eq("organization_id", viewer.orgId)
         .is("deleted_at", null)
         .maybeSingle();
       if (error) return { success: false, error: noteError(error.message, error.hint) };
       if (!data) return { success: false, error: "Not found" };
       const row = data as unknown as Row;
+      const id = String(row.id);
       const [states, shares] = await Promise.all([
         myStates(supabase, [id]),
         sharesOf(supabase, [id]),
@@ -253,7 +258,7 @@ export const PlanningNotesService = {
     supabase: SupabaseClient,
     viewer: NoteViewer,
     input: CreateNoteInput
-  ): Promise<ServiceResult<{ id: string }>> {
+  ): Promise<ServiceResult<{ id: string; noteNumber: string }>> {
     try {
       const content = (input.content as RichTextValue | undefined) ?? emptyDoc();
       const { data, error } = await supabase
@@ -267,10 +272,13 @@ export const PlanningNotesService = {
           content,
           content_text: textFor(content),
         })
-        .select("id")
+        .select("id, note_number")
         .single();
       if (error) return { success: false, error: noteError(error.message, error.hint) };
-      return { success: true, data: { id: String((data as Row).id) } };
+      return {
+        success: true,
+        data: { id: String((data as Row).id), noteNumber: String((data as Row).note_number) },
+      };
     } catch (e) {
       return failure(e);
     }

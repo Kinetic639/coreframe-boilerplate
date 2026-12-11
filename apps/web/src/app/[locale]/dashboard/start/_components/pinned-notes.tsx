@@ -291,7 +291,7 @@ function NoteCard({
   });
   const author = people.find((person) => person.user_id === note.createdBy) ?? null;
   const hideable = canHideNote(note);
-  const href = noteInListHref(note.id);
+  const href = noteInListHref(note.noteNumber);
 
   return (
     <article
@@ -415,8 +415,8 @@ function NoteCard({
 }
 
 /** The note in the notes list (selected there), where it can be edited. */
-function noteInListHref(id: string) {
-  return { pathname: "/dashboard/planning/notes", query: { selected: id } } as const;
+function noteInListHref(noteNumber: string) {
+  return { pathname: "/dashboard/planning/notes", query: { selected: noteNumber } } as const;
 }
 
 /** A note opened from Start: read it here, edit it in the notes list. */
@@ -498,7 +498,7 @@ function NotePreviewDialog({
                 {format.relativeTime(new Date(note.contentUpdatedAt))}
               </span>
               <Button asChild variant="outline" size="sm" className="ml-auto h-8 gap-1.5 text-xs">
-                <Link href={noteInListHref(note.id)}>
+                <Link href={noteInListHref(note.noteNumber)}>
                   <ExternalLink className="size-3.5" />
                   {t("startSection.openInNotes")}
                 </Link>

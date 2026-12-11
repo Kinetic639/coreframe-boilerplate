@@ -1,5 +1,6 @@
 import {
   createLoader,
+  createParser,
   createSerializer,
   parseAsArrayOf,
   parseAsInteger,
@@ -8,9 +9,11 @@ import {
   parseAsStringLiteral,
   type inferParserType,
 } from "nuqs/server";
-import { matchesSearch, pageOf, parseAsUuid, sortRows } from "@/components/data-table/local-list";
+import { matchesSearch, pageOf, sortRows } from "@/components/data-table/local-list";
 import type { ColumnSet } from "@/components/data-table/columns";
-import type { PlanningNoteListItem } from "@/lib/types/planning-notes";
+import { parseNoteNumber, type PlanningNoteListItem } from "@/lib/types/planning-notes";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The notes list's whole state is its address: the search, the filters, the
 // sort, the page and the note open beside the list. Every note the person
@@ -31,7 +34,11 @@ export const noteParsers = {
   wierszy: parseAsNumberLiteral(NOTE_PAGE_SIZES).withDefault(50),
   sort: parseAsStringLiteral(NOTE_SORTS).withDefault("updated"),
   direction: parseAsStringLiteral(["asc", "desc"] as const).withDefault("desc"),
-  selected: parseAsUuid,
+  /** The open note: its number (`NT-000001`); an id from an older link is accepted too. */
+  selected: createParser({
+    parse: (value) => parseNoteNumber(value) ?? (UUID_RE.test(value) ? value : null),
+    serialize: (value: string) => value,
+  }),
   zasieg: parseAsArrayOf(parseAsStringLiteral(NOTE_SCOPE_FILTER)).withDefault([]),
   start: parseAsArrayOf(parseAsStringLiteral(NOTE_START_FILTER)).withDefault([]),
   autor: parseAsArrayOf(parseAsStringLiteral(NOTE_AUTHOR_FILTER)).withDefault([]),
@@ -56,7 +63,7 @@ export function startPlace(note: Pick<PlanningNoteListItem, "pinnedForAudience" 
 export function filterNotes(rows: PlanningNoteListItem[], state: NoteState, userId: string) {
   const matching = rows.filter(
     (note) =>
-      matchesSearch(state.q, note.title, note.preview) &&
+      matchesSearch(state.q, note.noteNumber, note.title, note.preview) &&
       (state.zasieg.length === 0 || state.zasieg.includes(note.scope)) &&
       (state.start.length === 0 || state.start.includes(startPlace(note))) &&
       (state.autor.length === 0 ||

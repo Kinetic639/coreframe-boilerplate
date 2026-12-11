@@ -11,6 +11,7 @@ import {
   createNoteSchema,
   listNotesSchema,
   noteIdSchema,
+  noteRefSchema,
   saveNoteContentSchema,
   setMyNoteStateSchema,
   setNoteSharesSchema,
@@ -84,7 +85,7 @@ export async function getNoteAction(
   input: NoteIdInput
 ): Promise<ActionResult<{ note: PlanningNote; shares: NoteShare[] }>> {
   return run("get", async (ctx) => {
-    const parsed = noteIdSchema.safeParse(input);
+    const parsed = noteRefSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
     return PlanningNotesService.get(ctx.supabase, ctx.viewer, parsed.data.id);
   });
@@ -92,7 +93,7 @@ export async function getNoteAction(
 
 export async function createNoteAction(
   input: CreateNoteInput
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; noteNumber: string }>> {
   return run("create", async (ctx) => {
     if (!ctx.viewer.permissions.canCreate) {
       return { success: false, error: "Insufficient permissions" };

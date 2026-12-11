@@ -12485,6 +12485,7 @@
       "repairOrder": "Repair order",
       "ticket": "Request",
       "task": "Task",
+      "note": "Note",
       "document": "Stock document",
       "container": "Container",
       "location": "Location",
@@ -12535,6 +12536,7 @@
       "document": "Stock documents",
       "ticket": "Requests",
       "task": "Tasks",
+      "note": "Notes",
       "person": "People",
       "party": "Partners and suppliers",
       "contact": "Contacts",
@@ -12566,10 +12568,17 @@
         "inventory_container": "container",
         "helpdesk_ticket": "request",
         "planning_task": "task",
+        "planning_note": "note",
         "workshop_repair_order": "repair order",
         "planning_kanban_card": "board card"
       },
-      "expires": "valid until {date}"
+      "expires": "valid until {date}",
+      "noteScopes": {
+        "private": "Private",
+        "branch": "Branch",
+        "people": "Selected people"
+      },
+      "important": "Important"
     },
     "scopes": {
       "repairOrders": "Orders",
@@ -12579,6 +12588,7 @@
       "documents": "Documents",
       "tickets": "Requests",
       "tasks": "Tasks",
+      "notes": "Notes",
       "people": "People",
       "parties": "Partners",
       "contacts": "Contacts",
