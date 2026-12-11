@@ -34,5 +34,17 @@
       "/home/user/coreframe-boilerplate/src/app/[locale]/dashboard/tools",
       "/home/user/coreframe-boilerplate"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh"
+          }
+        ]
+      }
+    ]
   }
 }
