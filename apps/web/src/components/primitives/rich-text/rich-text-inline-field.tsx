@@ -62,7 +62,7 @@ export interface RichTextInlineFieldLabels {
 
 interface RichTextInlineFieldProps {
   /** The section's heading (icon and title); the Edit button and the badge go beside it. */
-  heading: React.ReactNode;
+  heading?: React.ReactNode;
   value: RichTextValue | null | undefined;
   /** Plain text shown when there is no rich value (older records). */
   fallbackText?: string | null;
@@ -192,33 +192,39 @@ export function RichTextInlineField({
   };
 
   const empty = !current || isRichTextEmpty(current);
+  // A draft only matters to someone who may edit (another account in this
+  // browser may have left one).
+  const showDraft = hasDraft && !editing && !disabled;
+  const showEdit = !disabled && !editing && !empty;
 
   return (
     <section className={cn("space-y-2", className)}>
-      <div className="flex min-h-8 items-center gap-2">
-        <div className="min-w-0">{heading}</div>
-        {hasDraft && !editing ? (
-          <button
-            type="button"
-            onClick={open}
-            className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
-          >
-            {labels.unsaved}
-          </button>
-        ) : null}
-        {!disabled && !editing && !empty ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="ml-auto h-8 gap-1.5 rounded-md border-input bg-transparent px-2.5 text-sm font-normal text-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
-            onClick={open}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            {labels.edit}
-          </Button>
-        ) : null}
-      </div>
+      {heading || showDraft || showEdit ? (
+        <div className="flex min-h-8 items-center gap-2">
+          {heading ? <div className="min-w-0">{heading}</div> : null}
+          {showDraft ? (
+            <button
+              type="button"
+              onClick={open}
+              className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
+            >
+              {labels.unsaved}
+            </button>
+          ) : null}
+          {showEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto h-8 gap-1.5 rounded-md border-input bg-transparent px-2.5 text-sm font-normal text-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+              onClick={open}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {labels.edit}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {editing ? (
         <div

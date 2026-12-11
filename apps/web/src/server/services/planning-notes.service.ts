@@ -421,17 +421,23 @@ export const PlanningNotesService = {
         .select("pinned, hidden_version")
         .eq("note_id", id)
         .maybeSingle();
+      // Pinned for me and hidden for me exclude each other: the newer choice wins.
       const row = {
         note_id: id,
         user_id: userId,
-        pinned: change.pinned ?? (existing as Row | null)?.pinned === true,
+        pinned:
+          change.hidden === true
+            ? false
+            : (change.pinned ?? (existing as Row | null)?.pinned === true),
         // The database stamps the note's current version on hide.
         hidden_version:
-          change.hidden === undefined
-            ? ((existing as Row | null)?.hidden_version ?? null)
-            : change.hidden
-              ? 0
-              : null,
+          change.pinned === true
+            ? null
+            : change.hidden === undefined
+              ? ((existing as Row | null)?.hidden_version ?? null)
+              : change.hidden
+                ? 0
+                : null,
       };
       const { error } = await supabase
         .from("planning_note_user_state")
