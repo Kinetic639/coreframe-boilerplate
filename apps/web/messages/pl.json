@@ -12832,7 +12832,9 @@
       "quoteDeleted": "Wiadomość usunięta",
       "quoteMissing": "Wiadomość niedostępna",
       "jumpToOriginal": "Przejdź do wiadomości",
-      "originalNotFound": "Nie udało się znaleźć oryginalnej wiadomości"
+      "originalNotFound": "Nie udało się znaleźć oryginalnej wiadomości",
+      "newMessages": "{count, plural, one {# nowa wiadomość} few {# nowe wiadomości} many {# nowych wiadomości} other {# nowej wiadomości}}",
+      "toLatest": "Najnowsze"
     },
     "system": {
       "created": "{actor} utworzył(a) grupę „{name}”",

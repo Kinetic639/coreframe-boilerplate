@@ -12749,7 +12749,9 @@
       "quoteDeleted": "Message deleted",
       "quoteMissing": "Message unavailable",
       "jumpToOriginal": "Go to message",
-      "originalNotFound": "Could not find the original message"
+      "originalNotFound": "Could not find the original message",
+      "newMessages": "{count, plural, one {# new message} other {# new messages}}",
+      "toLatest": "Latest"
     },
     "system": {
       "created": "{actor} created the group “{name}”",
