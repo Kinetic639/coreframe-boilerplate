@@ -31,6 +31,15 @@ export type ServiceResult<T> = { success: true; data: T } | { success: false; er
  * to a human-readable string so raw Postgres text never reaches client toasts.
  */
 function normalizeDbError(error: { code?: string; message: string }): string {
+  // Role guards in the database: keep their stable prefix so the action layer
+  // can show a translated message.
+  if (
+    error.message?.startsWith("ROLE_GRANT_NOT_ALLOWED") ||
+    error.message?.startsWith("LAST_OWNER") ||
+    error.message?.startsWith("UNKNOWN_PERMISSIONS")
+  ) {
+    return error.message;
+  }
   if (
     error.code === "42501" ||
     error.message?.includes("row-level security") ||
@@ -440,6 +449,8 @@ export interface OrgInvitation {
   invited_first_name: string | null;
   invited_last_name: string | null;
   role_summary: string | null; // computed from IRA rows (comma-separated role names)
+  /** Role names on the invitation, as stored (system roles still need a display name). */
+  role_names?: string[];
 }
 
 export interface InvitationRoleAssignment {
@@ -476,15 +487,16 @@ export class OrgInvitationsService {
       const ira = row.invitation_role_assignments as unknown as
         | { role_id: string; roles: { name: string } | null }[]
         | null;
-      const roleNames = (ira ?? [])
+      const names = (ira ?? [])
         .map((r) => r.roles?.name)
-        .filter(Boolean)
-        .sort()
-        .join(", ");
+        .filter((n): n is string => Boolean(n))
+        .sort();
+      const roleNames = names.join(", ");
       return {
         ...row,
         invitation_role_assignments: undefined,
         role_summary: roleNames || null,
+        role_names: names,
       } as OrgInvitation;
     });
 
@@ -775,7 +787,11 @@ export class OrgRolesService {
         role.id,
         input.permission_slugs
       );
-      if (!setResult.success) return setResult as { success: false; error: string };
+      if (!setResult.success) {
+        // Do not leave an empty role behind when its permissions were refused.
+        await supabase.rpc("delete_org_role", { p_role_id: role.id });
+        return setResult as { success: false; error: string };
+      }
     }
 
     return {
@@ -830,37 +846,22 @@ export class OrgRolesService {
     return { success: true, data: undefined };
   }
 
+  /**
+   * Replace a role's permissions. The database function saves only the
+   * difference, refuses permissions the caller does not hold, and recompiles
+   * every holder of the role once.
+   */
   static async setRolePermissions(
     supabase: SupabaseClient,
     roleId: string,
     slugs: string[]
   ): Promise<ServiceResult<void>> {
-    // Resolve slugs to permission IDs
-    const { data: perms, error: permErr } = await supabase
-      .from("permissions")
-      .select("id, slug")
-      .in("slug", slugs);
+    const { error } = await supabase.rpc("set_role_permissions", {
+      p_role_id: roleId,
+      p_slugs: Array.from(new Set(slugs)),
+    });
 
-    if (permErr) return { success: false, error: permErr.message };
-
-    const permIds = (perms ?? []).map((p) => p.id);
-
-    // Delete existing assignments
-    const { error: delErr } = await supabase
-      .from("role_permissions")
-      .delete()
-      .eq("role_id", roleId);
-
-    if (delErr) return { success: false, error: delErr.message };
-
-    // Re-insert
-    if (permIds.length > 0) {
-      const { error: insErr } = await supabase
-        .from("role_permissions")
-        .insert(permIds.map((pid) => ({ role_id: roleId, permission_id: pid })));
-      if (insErr) return { success: false, error: insErr.message };
-    }
-
+    if (error) return { success: false, error: normalizeDbError(error) };
     return { success: true, data: undefined };
   }
 

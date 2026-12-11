@@ -15,6 +15,7 @@ import {
   BRANCH_ROLES_MANAGE,
 } from "@/lib/constants/permissions";
 import { validateBranchRolePermissions } from "@repo/domain/organization";
+import { localizeRoleResult } from "@/server/permissions/localize-role-error";
 
 const createRoleSchema = z.object({
   name: z.string().min(1).max(100),
@@ -141,7 +142,7 @@ export async function createRoleAction(rawInput: unknown) {
       }
     }
 
-    return result;
+    return await localizeRoleResult(result);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
@@ -224,7 +225,7 @@ export async function updateRoleAction(rawInput: unknown) {
       }
     }
 
-    return result;
+    return await localizeRoleResult(result);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
@@ -280,7 +281,7 @@ export async function deleteRoleAction(rawInput: unknown) {
       }
     }
 
-    return result;
+    return await localizeRoleResult(result);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
@@ -362,7 +363,7 @@ export async function assignRoleToUserAction(rawInput: unknown) {
       }
     }
 
-    return result;
+    return await localizeRoleResult(result);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };
@@ -442,7 +443,7 @@ export async function removeRoleFromUserAction(rawInput: unknown) {
       }
     }
 
-    return result;
+    return await localizeRoleResult(result);
   } catch (error) {
     const mapped = mapEntitlementError(error);
     if (mapped) return { success: false, error: mapped.message };

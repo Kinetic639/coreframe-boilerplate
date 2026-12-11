@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryStates } from "nuqs";
 import { useTranslations } from "next-intl";
+import { useRoleDisplayName } from "@/hooks/use-role-display-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -104,6 +105,7 @@ export function RolesWorkspace({
   canManage,
 }: RolesWorkspaceProps) {
   const t = useTranslations("modules.organizationManagement.roles");
+  const roleLabel = useRoleDisplayName();
   const [state] = useQueryStates(roleParsers);
   const roles = useRolesQuery(initialRoles);
   const all = useMemo(() => roles.data ?? [], [roles.data]);
@@ -233,7 +235,7 @@ export function RolesWorkspace({
   };
 
   const handleDelete = (role: OrgRole) => {
-    if (!window.confirm(labels.confirmDelete.replace("{name}", role.name))) return;
+    if (!window.confirm(labels.confirmDelete.replace("{name}", roleLabel(role.name)))) return;
     deleteMutation.mutate(
       { roleId: role.id },
       { onSuccess: () => state.selected === role.id && preview(null) }
@@ -292,7 +294,7 @@ export function RolesWorkspace({
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg font-semibold leading-tight">{role.name}</h2>
+            <h2 className="text-lg font-semibold leading-tight">{roleLabel(role.name)}</h2>
             {role.is_basic && (
               <Badge variant="secondary" className="text-xs">
                 {t("systemBadge")}
@@ -431,8 +433,11 @@ export function RolesWorkspace({
                   {roleIcon(row)}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-medium" title={row.name}>
-                    {row.name}
+                  <span
+                    className="block truncate text-[13px] font-medium"
+                    title={roleLabel(row.name)}
+                  >
+                    {roleLabel(row.name)}
                   </span>
                   {row.is_basic ? (
                     <span className="block truncate text-[11px] leading-4 font-normal text-muted-foreground">
@@ -464,7 +469,7 @@ export function RolesWorkspace({
           {state.selected ? (
             <ListSidePanel
               titleId="org-role-panel-title"
-              title={selected?.name ?? labels.notFound}
+              title={selected ? roleLabel(selected.name) : labels.notFound}
               backLabel={labels.title}
               closeLabel={labels.close}
               onClose={() => preview(null)}
