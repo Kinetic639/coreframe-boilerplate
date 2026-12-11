@@ -15,7 +15,6 @@ export const TRACKED_TABLES = [
   "organization_profiles",
   "roles",
   "invitations",
-  "user_permission_overrides",
   "organization_entitlements",
   "organization_subscriptions",
   "organization_limit_overrides",
