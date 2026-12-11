@@ -12,6 +12,14 @@
 
 BEGIN;
 
+-- Fixtures: the tests run in the org "Ambra – testy" (the only test org on
+-- supabase-target). The test part and its variant are created here and
+-- rolled back with everything else.
+INSERT INTO inventory_products (id, organization_id, name, base_unit_id)
+VALUES ('00000000-0000-4000-8000-0000000fe364', '50dc463a-0164-4ccb-b9aa-5e5511975bb9', 'RETEST part', '70672c45-7705-4b3f-91af-f892581246e1');
+INSERT INTO inventory_variants (id, organization_id, product_id, sku)
+VALUES ('fe364ce2-1f72-4df5-ab92-6361ec95e0da', '50dc463a-0164-4ccb-b9aa-5e5511975bb9', '00000000-0000-4000-8000-0000000fe364', 'RETEST-STD');
+
 SELECT plan(6);
 
 CREATE TEMP TABLE fx (
@@ -20,11 +28,11 @@ CREATE TEMP TABLE fx (
 );
 GRANT SELECT, UPDATE ON fx TO authenticated;
 INSERT INTO fx SELECT
-  '9f98fe91-63b8-4986-a2b3-65bdd47684c9'::uuid,
+  '50dc463a-0164-4ccb-b9aa-5e5511975bb9'::uuid,
   gen_random_uuid(),
-  'c4a24371-42db-4bb8-ab5e-379ebbf7d9c4'::uuid,
+  '3282eefa-5f29-4f60-9143-97ad3111dfc3'::uuid,
   'fe364ce2-1f72-4df5-ab92-6361ec95e0da'::uuid,
-  '571dfd6c-eba2-42c2-8ad9-f39a2d103b6d'::uuid,
+  '70672c45-7705-4b3f-91af-f892581246e1'::uuid,
   gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
   null, gen_random_uuid(), gen_random_uuid(), gen_random_uuid();
 
@@ -74,7 +82,7 @@ BEGIN
     '152 likwidacja', NULL, (SELECT m2 FROM fx));
   INSERT INTO test_log(line) SELECT fail('T1: expected scrapping 2 from a magazyn holding 1 to be refused');
 EXCEPTION WHEN sqlstate '22023' THEN
-  INSERT INTO test_log(line) SELECT ok(SQLERRM LIKE 'The magazyn holds only 1 %',
+  INSERT INTO test_log(line) SELECT ok(SQLERRM ~ '^The magazyn holds only 1(\.0+)? of',
     'T1: scrapping 2 from a magazyn holding 1 is refused: ' || SQLERRM);
 END $$;
 
@@ -93,7 +101,7 @@ BEGIN
     '152 likwidacja bez magazynu', NULL, NULL);
   INSERT INTO test_log(line) SELECT fail('T3: expected scrapping without a magazyn to be refused');
 EXCEPTION WHEN sqlstate '22023' THEN
-  INSERT INTO test_log(line) SELECT ok(SQLERRM LIKE 'Stock without magazyn holds only 0 %',
+  INSERT INTO test_log(line) SELECT ok(SQLERRM ~ '^Stock without magazyn holds only 0(\.0+)? of',
     'T3: scrapping without a magazyn may not take stock of a magazyn: ' || SQLERRM);
 END $$;
 
@@ -148,7 +156,7 @@ BEGIN
   PERFORM inventory_approve_count_session((SELECT cs3 FROM fx), (SELECT e2e_user FROM fx));
   INSERT INTO test_log(line) SELECT fail('T6: expected a shortage without magazyn to be refused');
 EXCEPTION WHEN sqlstate '22023' THEN
-  INSERT INTO test_log(line) SELECT ok(SQLERRM LIKE 'Stock without magazyn holds only 0 %',
+  INSERT INTO test_log(line) SELECT ok(SQLERRM ~ '^Stock without magazyn holds only 0(\.0+)? of',
     'T6: a count shortage without a magazyn may not take stock of a magazyn: ' || SQLERRM);
 END $$;
 
