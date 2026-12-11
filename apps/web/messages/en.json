@@ -4272,7 +4272,12 @@
         "errors": {
           "grantNotAllowed": "You can't grant this role or permission because it gives more than you hold. Ask an organization owner.",
           "lastOwner": "This is the organization's only owner. Make someone else an Owner first.",
-          "unknownPermissions": "Some permissions don't exist. Refresh the page and try again."
+          "unknownPermissions": "Some permissions don't exist. Refresh the page and try again.",
+          "unknownAccessLevel": "Unknown access level. Refresh the page and try again.",
+          "ownerOnly": "Only the organization's owner can do this.",
+          "confirmNameMismatch": "The typed name does not match the organization's name.",
+          "transferTargetInvalid": "Pick another, active member of the organization.",
+          "seatLimit": "The plan allows no more people with ERP access."
         },
         "systemRoles": {
           "org_owner": "Owner",
@@ -4375,6 +4380,184 @@
           "saving": "Saving…",
           "create": "Create",
           "save": "Save"
+        }
+      },
+      "access": {
+        "common": {
+          "cancel": "Cancel",
+          "close": "Close"
+        },
+        "apps": {
+          "erp": "ERP",
+          "requests": "Requests",
+          "none": "No apps",
+          "open": "open",
+          "closed": "closed"
+        },
+        "roles": {
+          "noDescription": "No description",
+          "levels": "Levels per module",
+          "open": "Open role",
+          "edit": "Edit role"
+        },
+        "editor": {
+          "copyOf": "Copy of {name}",
+          "newTitle": "New role",
+          "backToRoles": "Roles",
+          "fromTemplate": "Based on the starter role “{name}”",
+          "duplicate": "Duplicate",
+          "compare": "Compare with another role",
+          "restore": "Restore template",
+          "delete": "Delete role",
+          "ownerTitle": "The owner has access to everything",
+          "ownerBody": "Has access to everything, including future features, and is the only one who manages billing. This role cannot be changed.",
+          "readOnly": "You can only view this role. People who manage members can change it.",
+          "customListNote": "This role was saved as a list of single permissions. Below are the levels it matches. Once saved, it works on levels.",
+          "name": "Name",
+          "namePlaceholder": "e.g. Night shift warehouse worker",
+          "description": "Who this role is for",
+          "descriptionPlaceholder": "One sentence that helps pick the role when inviting",
+          "modulesTitle": "Module access",
+          "modulesHint": "Pick a level in each module. A higher level includes everything below it.",
+          "custom": "Custom",
+          "customHint": "Single permissions changed by hand under Advanced",
+          "notInPlan": "Not in the {plan} plan",
+          "noAccess": "No access to this module.",
+          "none": "None",
+          "advanced": "Advanced",
+          "autoFromLevel": "automatic from {level}",
+          "allPermissions": "All permissions of the module",
+          "manualOff": "switched off by hand",
+          "manualOn": "added by hand",
+          "apps": "Apps",
+          "appsHint": "They follow from the levels: any work module opens the ERP, Requests is its own app.",
+          "holders": "Who has this role",
+          "holdersCount": "{count, plural, =0 {Nobody has it yet} one {# person} other {# people}}",
+          "holdersLink": "Show these people",
+          "impact": "{count, plural, =0 {Nobody has this role yet} one {This change affects # person} other {This change affects # people}}",
+          "changed": "Changed: {list}",
+          "discard": "Discard changes",
+          "saving": "Saving…",
+          "create": "Create role",
+          "save": "Save role",
+          "deleteTitle": "Delete the role {name}?",
+          "deleteBody": "{count, plural, =0 {Nobody has this role.} one {# person loses the access this role gives.} other {# people lose the access this role gives.}}",
+          "deleteConfirm": "Delete role {name}",
+          "compareTitle": "Compare roles",
+          "comparePick": "Pick a role to compare",
+          "module": "Module"
+        },
+        "invite": {
+          "title": "Invite a person",
+          "subtitle": "Pick a role and a place. You can change the rest later.",
+          "email": "Email",
+          "firstName": "First name",
+          "lastName": "Last name",
+          "role": "Role",
+          "default": "default",
+          "locked": "You cannot give it: it gives more than you have.",
+          "outOfPlan": "Not working in the {plan} plan: {modules}. They start working when the plan changes.",
+          "where": "Where",
+          "wholeOrg": "Whole organization",
+          "someBranches": "Selected branches",
+          "pickBranch": "Select at least one branch.",
+          "seatLimit": "The plan allows {limit} people with ERP access and the limit is used up. Requesters do not count.",
+          "sending": "Sending…",
+          "send": "Send invitation"
+        },
+        "member": {
+          "ownerNote": "The owner has full access to everything, billing included. No role limits it.",
+          "roles": "Roles",
+          "wholeOrg": "Whole organization",
+          "orgRoleLabel": "{name}'s role in the whole organization",
+          "noOrgRole": "No role",
+          "removeAccess": "Remove access: {place}",
+          "branch": "Branch {name}",
+          "branchLabel": "Branch",
+          "pickBranch": "Pick a branch",
+          "roleLabel": "Role",
+          "pickRole": "Pick a role",
+          "add": "Add",
+          "addBranch": "Add access to a branch",
+          "canTitle": "What this person can do",
+          "viewIn": "Show access in",
+          "level": "Level",
+          "source": "From",
+          "everything": "Everything",
+          "plus": "+ single permissions",
+          "ownerSource": "Owner",
+          "none": "none",
+          "highestWins": "When two roles overlap, the higher level counts.",
+          "inBranches": "{count, plural, one {+ # branch} other {+ # branches}}",
+          "noRead": "You do not have access to the member list.",
+          "back": "Members",
+          "profileTab": "Profile",
+          "accessTab": "Access"
+        },
+        "transfer": {
+          "open": "Transfer ownership",
+          "done": "Ownership transferred. You stay on as Administrator.",
+          "failed": "Could not transfer ownership.",
+          "title": "Transfer ownership of the organization",
+          "body": "The new owner gets full access and billing. You become Administrator. Only the new owner can undo it.",
+          "to": "New owner",
+          "pick": "Pick a person",
+          "typeName": "Type the organization's name “{name}” to confirm",
+          "confirm": "Transfer ownership",
+          "confirmTo": "Transfer ownership to {name}"
+        },
+        "roleChanged": "Role changed",
+        "roleChangeFailed": "Could not change the role",
+        "toasts": {
+          "roleCreated": "Role created",
+          "roleUpdated": "Role saved",
+          "roleDeleted": "Role deleted"
+        },
+        "start": {
+          "title": "First steps",
+          "titleNamed": "First steps, {name}",
+          "progress": "{done} of {total}",
+          "progressLabel": "First steps progress",
+          "intro": "Your roles are ready, from Administrator to Requester. You do not need to set anything up to invite people.",
+          "markDone": "Mark as done: {step}",
+          "markUndone": "Mark as not done: {step}",
+          "hide": "Hide this card",
+          "steps": {
+            "org": {
+              "title": "Fill in your company details",
+              "desc": "Name, logo and description. They show in the app and on documents.",
+              "cta": "Fill in"
+            },
+            "branch": {
+              "title": "Add branches if you have more than one",
+              "desc": "Then you can give people access to their branch only.",
+              "cta": "Add branch"
+            },
+            "roles": {
+              "title": "Look through the ready roles",
+              "desc": "See what each role gives. Change it with levels, no permission lists.",
+              "cta": "Open roles"
+            },
+            "invite": {
+              "title": "Invite the first person",
+              "desc": "Pick a role from the list. Without a choice they get Employee.",
+              "cta": "Invite person"
+            },
+            "plan": {
+              "title": "Check your plan",
+              "desc": "Your plan is {plan}. Modules outside it are marked in roles.",
+              "cta": "See plan"
+            }
+          }
+        },
+        "denied": {
+          "notInPlanTitle": "{module} is not in the {plan} plan",
+          "noAccessTo": "You do not have access to {module}",
+          "notInPlanOwner": "Change the plan and the module starts working for everyone who has it in their role.",
+          "notInPlanMember": "The module starts working when the owner changes the plan.",
+          "neededLevel": "Needed level: {module} – {level}.",
+          "askContacts": "Ask for access: {names}.",
+          "seePlans": "See plans"
         }
       }
     },

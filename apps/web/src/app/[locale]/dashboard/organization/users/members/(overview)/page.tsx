@@ -3,13 +3,15 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { getPathname, redirect } from "@/i18n/navigation";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
-import { MEMBERS_MANAGE, MEMBERS_READ } from "@/lib/constants/permissions";
+import { INVITES_CREATE, MEMBERS_MANAGE, MEMBERS_READ } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
 import {
   OrgMembersService,
   OrgPositionsService,
   OrgRolesService,
   OrgBranchesService,
+  OrgBillingService,
+  OrgProfileService,
 } from "@/server/services/organization.service";
 import { savedColumns } from "@/components/data-table/saved-columns";
 import { MembersWorkspace } from "../_components/members-workspace";
@@ -49,14 +51,25 @@ export default async function MembersPage({ searchParams }: PageProps = {}) {
 
   const supabase = await createClient();
   const orgId = context.app.activeOrgId;
-  const [membersResult, positionsResult, assignmentsResult, rolesResult, branchesResult] =
-    await Promise.all([
-      OrgMembersService.listMembers(supabase, orgId),
-      OrgPositionsService.listPositions(supabase, orgId),
-      OrgPositionsService.listAssignmentsForOrg(supabase, orgId),
-      OrgRolesService.listRoles(supabase, orgId),
-      OrgBranchesService.listBranches(supabase, orgId),
-    ]);
+  const [
+    membersResult,
+    positionsResult,
+    assignmentsResult,
+    rolesResult,
+    branchesResult,
+    billing,
+    profile,
+    ownerCheck,
+  ] = await Promise.all([
+    OrgMembersService.listMembers(supabase, orgId),
+    OrgPositionsService.listPositions(supabase, orgId),
+    OrgPositionsService.listAssignmentsForOrg(supabase, orgId),
+    OrgRolesService.listRoles(supabase, orgId),
+    OrgBranchesService.listBranches(supabase, orgId),
+    OrgBillingService.getBillingOverview(supabase, orgId),
+    OrgProfileService.getProfile(supabase, orgId),
+    supabase.rpc("is_org_owner", { p_org_id: orgId }),
+  ]);
 
   const pl = locale === "pl";
   const labels: Record<string, string> = {
@@ -65,6 +78,9 @@ export default async function MembersPage({ searchParams }: PageProps = {}) {
     column_member: t("columns.member"),
     column_status: t("columns.status"),
     column_roles: t("columns.roles"),
+    column_branches: pl ? "Oddziały" : "Branches",
+    allBranches: pl ? "Wszystkie" : "All",
+    invite: pl ? "Zaproś osobę" : "Invite person",
     column_position: t("columns.position"),
     column_joined_at: t("columns.joined"),
     confirmRemove: pl ? "Usunąć {name} z organizacji?" : "Remove {name} from the organization?",
@@ -97,6 +113,15 @@ export default async function MembersPage({ searchParams }: PageProps = {}) {
       cookie={cookie}
       labels={labels}
       canManage={checkPermission(context.user.permissionSnapshot, MEMBERS_MANAGE)}
+      canInvite={checkPermission(context.user.permissionSnapshot, INVITES_CREATE)}
+      plan={
+        billing.success
+          ? { name: billing.data.plan_name, modules: billing.data.enabled_modules }
+          : null
+      }
+      viewerIsOwner={ownerCheck.data === true}
+      viewerId={context.user.user.id}
+      orgName={profile.success ? (profile.data.name ?? "") : ""}
     />
   );
 }

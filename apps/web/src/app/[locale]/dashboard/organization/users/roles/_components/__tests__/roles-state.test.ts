@@ -42,3 +42,12 @@ describe("role list address", () => {
     expect(params).toMatchObject({ zakres: "branch", rodzaj: "wlasna" });
   });
 });
+
+describe("role list by people", () => {
+  it("sorts by how many people hold the role", () => {
+    const list = [role(4, { name: "A", holder_count: 1 }), role(5, { name: "B", holder_count: 7 })];
+    expect(
+      rolePage(list, loadRoleState({ sort: "people", direction: "desc" })).rows.map((r) => r.name)
+    ).toEqual(["B", "A"]);
+  });
+});

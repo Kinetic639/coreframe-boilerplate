@@ -4,12 +4,26 @@
  * Each starts with a stable prefix; the action layer swaps it for a
  * translated message.
  */
-export type RoleErrorKey = "grantNotAllowed" | "lastOwner" | "unknownPermissions";
+export type RoleErrorKey =
+  | "grantNotAllowed"
+  | "lastOwner"
+  | "unknownPermissions"
+  | "unknownAccessLevel"
+  | "ownerOnly"
+  | "confirmNameMismatch"
+  | "transferTargetInvalid"
+  | "seatLimit";
 
 const PREFIXES: ReadonlyArray<[string, RoleErrorKey]> = [
   ["ROLE_GRANT_NOT_ALLOWED", "grantNotAllowed"],
   ["LAST_OWNER", "lastOwner"],
   ["UNKNOWN_PERMISSIONS", "unknownPermissions"],
+  // Stage 2 and 3 (migrations 20270112090000, 20270119090000)
+  ["UNKNOWN_ACCESS_LEVEL", "unknownAccessLevel"],
+  ["OWNER_ONLY", "ownerOnly"],
+  ["CONFIRM_NAME_MISMATCH", "confirmNameMismatch"],
+  ["TRANSFER_TARGET_INVALID", "transferTargetInvalid"],
+  ["SEAT_LIMIT", "seatLimit"],
 ];
 
 export function roleErrorKey(message: string | null | undefined): RoleErrorKey | null {

@@ -259,6 +259,10 @@ export const routing = defineRouting({
       en: "/dashboard/organization/users/roles",
       pl: "/dashboard/organizacja/uzytkownicy/role",
     },
+    "/dashboard/organization/users/roles/[roleId]": {
+      en: "/dashboard/organization/users/roles/[roleId]",
+      pl: "/dashboard/organizacja/uzytkownicy/role/[roleId]",
+    },
     "/dashboard/organization/users/positions": {
       en: "/dashboard/organization/users/positions",
       pl: "/dashboard/organizacja/uzytkownicy/stanowiska",
