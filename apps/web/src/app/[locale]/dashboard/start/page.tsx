@@ -72,15 +72,6 @@ export default async function DashboardStartPage({
               putawayResult={putawayResult}
             />
           </Suspense>
-          {notesResult ? (
-            <Suspense fallback={<WidgetSkeleton label={copy.loading} />}>
-              <StartNotesSection
-                key={`notes:${context.orgId}:${context.branchId}`}
-                resultPromise={notesResult}
-                canCreate={context.notePermissions?.canCreate ?? false}
-              />
-            </Suspense>
-          ) : null}
           {context.orgId ? (
             <div
               className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] xl:[&:has([data-attention-compact])>*]:col-span-2"
@@ -90,6 +81,17 @@ export default async function DashboardStartPage({
                 <div className="order-2 xl:order-1 xl:col-span-2">
                   <Suspense fallback={<WidgetSkeleton label={copy.loading} />}>
                     <PlanningWidget resultPromise={planningResult} copy={copy} locale={locale} />
+                  </Suspense>
+                </div>
+              ) : null}
+              {notesResult ? (
+                <div className="order-2 xl:order-1 xl:col-span-2">
+                  <Suspense fallback={<WidgetSkeleton label={copy.loading} />}>
+                    <StartNotesSection
+                      key={`notes:${context.orgId}:${context.branchId}`}
+                      resultPromise={notesResult}
+                      canCreate={context.notePermissions?.canCreate ?? false}
+                    />
                   </Suspense>
                 </div>
               ) : null}

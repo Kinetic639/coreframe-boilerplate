@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CommentsThread } from "@/components/features/comments";
 import { RichTextInlineField } from "@/components/primitives/rich-text/rich-text-inline-field";
 import type { RichTextValue } from "@/components/primitives/rich-text/rich-text-types";
@@ -66,6 +67,7 @@ import { cn } from "@/utils";
 import { noteKeys, noteQuery } from "./note-queries";
 import { NoteShareDialog } from "./note-share-dialog";
 import { NoteActivity } from "./note-activity";
+import { NoteBreadcrumbs } from "./note-breadcrumbs";
 
 type NoteData = { note: PlanningNote; shares: NoteShare[] };
 type Settings = Omit<UpdateNoteSettingsInput, "id">;
@@ -89,6 +91,8 @@ export interface NoteEditorProps {
   onChanged?: () => void;
   /** A note just created: the title is selected and the text editor is open. */
   isNew?: boolean;
+  /** Opens another note from the top bar; without it the note's own page opens. */
+  onOpenNote?: (id: string) => void;
 }
 
 /**
@@ -186,6 +190,7 @@ function NoteEditorBody({
   onClose,
   onChanged,
   isNew = false,
+  onOpenNote,
 }: NoteEditorProps & { data: NoteData }) {
   const t = useTranslations("modules.planning.notes");
   const format = useFormatter();
@@ -197,11 +202,14 @@ function NoteEditorBody({
   const isOwner = note.access === "owner";
   const canEdit = note.access === "owner" || note.access === "editor";
   const isPrivate = note.scope === "private";
-  const canPinForAudience = permissions.canPublish && !isPrivate;
+  // Only people who edit the note change it; pinning and "Ważne" also take
+  // their own permission (the database checks the same).
+  const canPinForAudience = canEdit && permissions.canPublish && !isPrivate;
   // The author may always take their own note off the Start screen.
-  const canUnpinForAudience = permissions.canPublish || isOwner;
-  const canMarkImportant = permissions.canMarkImportant && !isPrivate;
-  const canArchive = isOwner || (permissions.canManage && !isPrivate);
+  const canUnpinForAudience = canEdit && (permissions.canPublish || isOwner);
+  const canMarkImportant = canEdit && permissions.canMarkImportant && !isPrivate;
+  const canArchive = isOwner || (canEdit && permissions.canManage && !isPrivate);
+  const canChangePin = note.pinnedForAudience ? canUnpinForAudience : canPinForAudience;
 
   const [conflict, setConflict] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -363,6 +371,14 @@ function NoteEditorBody({
   const author = personOf(note.createdBy);
   const hideable = canHideNote(note);
   const hiddenNow = note.hiddenVersion !== null && note.hiddenVersion >= note.version;
+  const startSummary = !note.pinnedForAudience
+    ? t("start.none")
+    : [
+        note.scope === "people" ? t("start.forPeople") : t("start.forBranch"),
+        note.isImportant ? t("start.important") : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
   const saving = settings.isPending || myState.isPending || content.isPending;
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -374,21 +390,54 @@ function NoteEditorBody({
   const toolbar = (
     <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3 sm:px-4">
       {showClose && onClose ? <CloseButton onClose={onClose} /> : null}
-      <span className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground">
-        {t("noteBadge")}
-      </span>
-      <SaveIndicator saving={saving} saved={settings.isSuccess || content.isSuccess} />
+      <NoteBreadcrumbs
+        orgId={orgId}
+        note={note}
+        scopeLabel={scopeText(t, note.scope, branchName)}
+        onOpenNote={onOpenNote}
+      />
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <SaveIndicator saving={saving} saved={settings.isSuccess || content.isSuccess} />
+        {canEdit ? (
+          <StartButton
+            note={note}
+            canPin={canPinForAudience}
+            canUnpin={canUnpinForAudience}
+            onAudience={(pinnedForAudience) => saveSettings({ pinnedForAudience })}
+            onMine={(pinned) => myState.mutate({ pinned })}
+          />
+        ) : (
+          <IconToggle
+            label={note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
+            pressed={note.pinnedByMe}
+            onClick={() => myState.mutate({ pinned: !note.pinnedByMe })}
+          >
+            <Pin className="h-4 w-4" />
+          </IconToggle>
+        )}
+        {canMarkImportant ? (
+          <IconToggle
+            label={note.isImportant ? t("start.unmarkImportant") : t("settings.important")}
+            pressed={note.isImportant}
+            tone="important"
+            onClick={() => saveSettings({ isImportant: !note.isImportant })}
+          >
+            <AlertTriangle className="h-4 w-4" />
+          </IconToggle>
+        ) : null}
+        {!canEdit && hideable ? (
+          <IconToggle
+            label={hiddenNow ? t("showOnMyStart") : t("hideOnMyStart")}
+            pressed={hiddenNow}
+            onClick={() => myState.mutate({ hidden: !hiddenNow })}
+          >
+            <EyeOff className="h-4 w-4" />
+          </IconToggle>
+        ) : null}
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "h-8 w-8 shrink-0",
-              !saving && !settings.isSuccess && !content.isSuccess && "ml-auto"
-            )}
-            aria-label={t("menu")}
-          >
+          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={t("menu")}>
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -451,16 +500,22 @@ function NoteEditorBody({
 
   const heading = (
     <div className="space-y-4 px-4 pt-4 sm:px-6">
-      <div className="space-y-1">
-        <p className="truncate text-xs text-muted-foreground">
-          {branchName ? `${t("title")} › ${branchName}` : t("title")}
-        </p>
-        <TitleField
-          value={note.title}
-          autoFocus={isNew}
-          disabled={!canEdit}
-          onSave={(title) => void saveContent({ title, content: note.content })}
-        />
+      <div className="flex items-start gap-2">
+        {note.isImportant ? (
+          <AlertTriangle
+            role="img"
+            aria-label={t("start.important")}
+            className="mt-2 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+          />
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <TitleField
+            value={note.title}
+            autoFocus={isNew}
+            disabled={!canEdit}
+            onSave={(title) => void saveContent({ title, content: note.content })}
+          />
+        </div>
       </div>
       {conflict ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
@@ -480,23 +535,37 @@ function NoteEditorBody({
         )}
       >
         <Property label={t("fields.scope")}>
-          <ScopeChip
-            scope={note.scope}
-            shareCount={shares.length}
-            branchName={branchName}
-            disabled={!isOwner}
-            onChange={(scope) => {
-              if (scope === "people") setSharing(true);
-              if (scope !== note.scope) saveSettings({ scope });
-            }}
-          />
+          {isOwner ? (
+            <ScopeChip
+              scope={note.scope}
+              shareCount={shares.length}
+              branchName={branchName}
+              onChange={(scope) => {
+                if (scope === "people") setSharing(true);
+                if (scope !== note.scope) saveSettings({ scope });
+              }}
+            />
+          ) : (
+            <ReadOnlyValue icon={note.scope === "people" ? Users : MapPin}>
+              {note.scope === "people" && shares.length > 0
+                ? t("scope.peopleCount", { count: shares.length })
+                : scopeText(t, note.scope, branchName)}
+            </ReadOnlyValue>
+          )}
         </Property>
         {!isPrivate ? (
           <Property label={t("fields.editing")}>
-            {note.scope === "branch" ? (
+            {!isOwner ? (
+              <ReadOnlyValue icon={canEdit ? Users : Lock}>
+                {note.scope === "people"
+                  ? t("editing.byShare")
+                  : note.branchCanEdit
+                    ? t("editing.branch")
+                    : t("editing.author")}
+              </ReadOnlyValue>
+            ) : note.scope === "branch" ? (
               <EditingChip
                 branchCanEdit={note.branchCanEdit}
-                disabled={!isOwner}
                 onChange={(branchCanEdit) => saveSettings({ branchCanEdit })}
               />
             ) : (
@@ -504,39 +573,12 @@ function NoteEditorBody({
                 variant="outline"
                 size="sm"
                 className={chipClass}
-                disabled={!isOwner}
                 onClick={() => setSharing(true)}
               >
                 <Users className="h-3.5 w-3.5" />
                 {t("editing.byShare")}
               </Button>
             )}
-          </Property>
-        ) : null}
-        <Property label={t("fields.start")}>
-          <StartChip
-            note={note}
-            canPin={canPinForAudience}
-            canUnpin={canUnpinForAudience}
-            onAudience={(pinnedForAudience) => saveSettings({ pinnedForAudience })}
-            onMine={(pinned) => myState.mutate({ pinned })}
-          />
-        </Property>
-        {!isPrivate ? (
-          <Property label={t("fields.important")}>
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn(
-                chipClass,
-                note.isImportant && "border-primary/50 text-amber-700 dark:text-amber-300"
-              )}
-              disabled={!canMarkImportant}
-              onClick={() => saveSettings({ isImportant: !note.isImportant })}
-            >
-              <AlertTriangle className="h-3.5 w-3.5" />
-              {note.isImportant ? t("yes") : t("no")}
-            </Button>
           </Property>
         ) : null}
         <Property label={t("fields.author")}>
@@ -631,49 +673,74 @@ function NoteEditorBody({
 
       <section className="space-y-1">
         <SideHeading>{t("details.start")}</SideHeading>
-        <SwitchRow
-          label={t("settings.pinForBranch")}
-          hint={
-            isPrivate
-              ? t("settings.privateHint")
-              : t("settings.pinForBranchHint", { limit: NOTE_BRANCH_PIN_LIMIT })
-          }
-          checked={note.pinnedForAudience}
-          disabled={note.pinnedForAudience ? !canUnpinForAudience : !canPinForAudience}
-          onChange={(pinnedForAudience) => saveSettings({ pinnedForAudience })}
-        />
-        <SwitchRow
-          label={t("settings.important")}
-          hint={t("settings.importantHint")}
-          checked={note.isImportant}
-          disabled={!canMarkImportant}
-          onChange={(isImportant) => saveSettings({ isImportant })}
-        />
-        <SwitchRow
-          label={t("settings.dismissible")}
-          hint={t("settings.dismissibleHint")}
-          checked={note.importantDismissible}
-          disabled={!canMarkImportant || !note.isImportant}
-          onChange={(importantDismissible) => saveSettings({ importantDismissible })}
-        />
-        <ShowUntilRow
-          value={note.showUntil}
-          disabled={!note.pinnedForAudience || !canUnpinForAudience}
-          onChange={(showUntil) => saveSettings({ showUntil })}
-        />
-        <SwitchRow
-          label={t("settings.wide")}
-          hint={t("settings.wideHint")}
-          checked={note.cardWide}
-          disabled={!canEdit}
-          onChange={(cardWide) => saveSettings({ cardWide })}
-        />
+        {canChangePin ? (
+          <SwitchRow
+            label={t("settings.pinForBranch")}
+            hint={t("settings.pinForBranchHint", { limit: NOTE_BRANCH_PIN_LIMIT })}
+            checked={note.pinnedForAudience}
+            onChange={(pinnedForAudience) => saveSettings({ pinnedForAudience })}
+          />
+        ) : (
+          <SideRow label={t("details.audienceStart")}>{startSummary}</SideRow>
+        )}
+        {canMarkImportant ? (
+          <>
+            <SwitchRow
+              label={t("settings.important")}
+              hint={t("settings.importantHint")}
+              checked={note.isImportant}
+              onChange={(isImportant) => saveSettings({ isImportant })}
+            />
+            {note.isImportant ? (
+              <SwitchRow
+                label={t("settings.dismissible")}
+                hint={t("settings.dismissibleHint")}
+                checked={note.importantDismissible}
+                onChange={(importantDismissible) => saveSettings({ importantDismissible })}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {note.pinnedForAudience ? (
+          canUnpinForAudience ? (
+            <ShowUntilRow
+              value={note.showUntil}
+              onChange={(showUntil) => saveSettings({ showUntil })}
+            />
+          ) : (
+            <SideRow label={t("settings.showUntil")}>
+              {note.showUntil
+                ? format.dateTime(new Date(note.showUntil), { dateStyle: "medium" })
+                : t("settings.noEnd")}
+            </SideRow>
+          )
+        ) : null}
+        {canEdit ? (
+          <SwitchRow
+            label={t("settings.wide")}
+            hint={t("settings.wideHint")}
+            checked={note.cardWide}
+            onChange={(cardWide) => saveSettings({ cardWide })}
+          />
+        ) : null}
+      </section>
+
+      <section className="space-y-1">
+        <SideHeading>{t("details.myStart")}</SideHeading>
         <SwitchRow
           label={t("settings.pinForMe")}
           hint={t("settings.pinForMeHint")}
           checked={note.pinnedByMe}
           onChange={(pinned) => myState.mutate({ pinned })}
         />
+        {hideable ? (
+          <SwitchRow
+            label={t("hideOnMyStart")}
+            hint={t("settings.hideHint")}
+            checked={hiddenNow}
+            onChange={(hidden) => myState.mutate({ hidden })}
+          />
+        ) : null}
       </section>
 
       <section className="space-y-2">
@@ -699,17 +766,6 @@ function NoteEditorBody({
             <History className="h-3.5 w-3.5" />
             {t("versions", { count: note.version })}
           </Button>
-          {hideable ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full justify-start gap-1.5"
-              onClick={() => myState.mutate({ hidden: !hiddenNow })}
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-              {hiddenNow ? t("showOnMyStart") : t("hideOnMyStartShort")}
-            </Button>
-          ) : null}
           {canArchive ? (
             <Button
               variant="outline"
@@ -811,47 +867,49 @@ function NoteEditorBody({
   );
 
   return (
-    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
-      {toolbar}
-      {wide ? (
-        <div className="flex min-h-0 flex-1">
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-            {heading}
-            {work}
-          </div>
-          <aside className="flex min-h-0 w-[22rem] shrink-0 flex-col border-l bg-surface-inset xl:w-96">
-            <div className="shrink-0 p-3 pb-0">{tabBar}</div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {panel("details", details)}
-              {panel("comments", comments)}
-              {panel("activity", activity)}
+    <TooltipProvider delayDuration={300}>
+      <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
+        {toolbar}
+        {wide ? (
+          <div className="flex min-h-0 flex-1">
+            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+              {heading}
+              {work}
             </div>
-          </aside>
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto [--rich-text-toolbar-top:calc(3.5rem+1px)]">
-          {heading}
-          <div className="sticky top-0 z-20 mt-3 border-b bg-background/95 px-4 py-2 backdrop-blur sm:px-6">
-            {tabBar}
+            <aside className="flex min-h-0 w-[22rem] shrink-0 flex-col border-l bg-surface-inset xl:w-96">
+              <div className="shrink-0 p-3 pb-0">{tabBar}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {panel("details", details)}
+                {panel("comments", comments)}
+                {panel("activity", activity)}
+              </div>
+            </aside>
           </div>
-          {panel("note", work)}
-          {panel("details", details)}
-          {panel("comments", comments)}
-          {panel("activity", activity)}
-        </div>
-      )}
-      {isOwner ? (
-        <NoteShareDialog
-          open={sharing}
-          onOpenChange={setSharing}
-          note={note}
-          shares={shares}
-          people={people}
-          currentUserId={currentUserId}
-          onSaved={changed}
-        />
-      ) : null}
-    </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto [--rich-text-toolbar-top:calc(3.5rem+1px)]">
+            {heading}
+            <div className="sticky top-0 z-20 mt-3 border-b bg-background/95 px-4 py-2 backdrop-blur sm:px-6">
+              {tabBar}
+            </div>
+            {panel("note", work)}
+            {panel("details", details)}
+            {panel("comments", comments)}
+            {panel("activity", activity)}
+          </div>
+        )}
+        {isOwner ? (
+          <NoteShareDialog
+            open={sharing}
+            onOpenChange={setSharing}
+            note={note}
+            shares={shares}
+            people={people}
+            currentUserId={currentUserId}
+            onSaved={changed}
+          />
+        ) : null}
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -886,13 +944,11 @@ function ScopeChip({
   scope,
   shareCount,
   branchName,
-  disabled,
   onChange,
 }: {
   scope: NoteScope;
   shareCount: number;
   branchName?: string | null;
-  disabled: boolean;
   onChange: (scope: NoteScope) => void;
 }) {
   const t = useTranslations("modules.planning.notes");
@@ -903,11 +959,11 @@ function ScopeChip({
       : scopeText(t, scope, branchName);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
+      <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className={chipClass}>
           <Icon className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="max-w-[14rem] truncate">{label}</span>
-          {disabled ? null : <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />}
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
@@ -928,21 +984,19 @@ function ScopeChip({
 
 function EditingChip({
   branchCanEdit,
-  disabled,
   onChange,
 }: {
   branchCanEdit: boolean;
-  disabled: boolean;
   onChange: (branchCanEdit: boolean) => void;
 }) {
   const t = useTranslations("modules.planning.notes");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
+      <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className={chipClass}>
           <Users className="h-3.5 w-3.5 text-muted-foreground" />
           {branchCanEdit ? t("editing.branch") : t("editing.author")}
-          {disabled ? null : <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />}
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
@@ -957,7 +1011,47 @@ function EditingChip({
   );
 }
 
-function StartChip({
+/** An icon button that stays pressed while its setting is on; its name shows as a tooltip. */
+function IconToggle({
+  label,
+  pressed,
+  tone = "primary",
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  tone?: "primary" | "important";
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          aria-pressed={pressed}
+          onClick={onClick}
+          className={cn(
+            "h-8 w-8 shrink-0 border border-transparent text-muted-foreground",
+            pressed &&
+              (tone === "important"
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-600 hover:bg-amber-500/15 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-400"
+                : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary")
+          )}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Where the note shows on Start, as one pin icon; the menu pins it for others or just for me. */
+function StartButton({
   note,
   canPin,
   canUnpin,
@@ -971,48 +1065,50 @@ function StartChip({
   onMine: (pinned: boolean) => void;
 }) {
   const t = useTranslations("modules.planning.notes");
-  const label = note.isImportant
-    ? t("start.important")
-    : note.pinnedForAudience
-      ? note.scope === "people"
-        ? t("start.forPeople")
-        : t("start.forBranch")
-      : note.pinnedByMe
-        ? t("start.forMe")
-        : t("start.none");
+  const label = note.pinnedForAudience
+    ? note.scope === "people"
+      ? t("start.forPeople")
+      : t("start.forBranch")
+    : note.pinnedByMe
+      ? t("start.forMe")
+      : t("start.none");
   const active = note.pinnedForAudience || note.pinnedByMe;
+  const audienceItem = note.pinnedForAudience ? (
+    canUnpin ? (
+      <DropdownMenuItem onSelect={() => onAudience(false)}>
+        <PinOff className="mr-2 h-3.5 w-3.5" />
+        {note.scope === "people" ? t("start.unpinForPeople") : t("start.unpinForBranch")}
+      </DropdownMenuItem>
+    ) : null
+  ) : canPin ? (
+    <DropdownMenuItem onSelect={() => onAudience(true)}>
+      <Pin className="mr-2 h-3.5 w-3.5" />
+      {note.scope === "people" ? t("start.pinForPeople") : t("start.pinForBranch")}
+    </DropdownMenuItem>
+  ) : null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn(
-            chipClass,
-            active && "border-primary/50 text-amber-700 dark:text-amber-300"
-          )}
-        >
-          {active ? (
-            <Pin className="h-3.5 w-3.5" />
-          ) : (
-            <PinOff className="h-3.5 w-3.5 text-muted-foreground" />
-          )}
-          {label}
-          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        {note.pinnedForAudience ? (
-          <DropdownMenuItem disabled={!canUnpin} onSelect={() => onAudience(false)}>
-            <PinOff className="mr-2 h-3.5 w-3.5" />
-            {note.scope === "people" ? t("start.unpinForPeople") : t("start.unpinForBranch")}
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem disabled={!canPin} onSelect={() => onAudience(true)}>
-            <Pin className="mr-2 h-3.5 w-3.5" />
-            {note.scope === "people" ? t("start.pinForPeople") : t("start.pinForBranch")}
-          </DropdownMenuItem>
-        )}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`${t("fields.start")}: ${label}`}
+              className={cn(
+                "h-8 w-8 shrink-0 border border-transparent text-muted-foreground",
+                active &&
+                  "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+              )}
+            >
+              <Pin className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{`${t("fields.start")}: ${label}`}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-64">
+        {audienceItem}
         <DropdownMenuItem onSelect={() => onMine(!note.pinnedByMe)}>
           {note.pinnedByMe ? (
             <PinOff className="mr-2 h-3.5 w-3.5" />
@@ -1021,13 +1117,29 @@ function StartChip({
           )}
           {note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
         </DropdownMenuItem>
-        {!canPin && !note.pinnedForAudience ? (
+        {!audienceItem && !note.pinnedForAudience ? (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
             {note.scope === "private" ? t("settings.privateHint") : t("start.noPublishHint")}
           </p>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** A setting the caller cannot change, as plain text (no button look). */
+function ReadOnlyValue({
+  icon: Icon,
+  children,
+}: {
+  icon: typeof Users;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-8 items-center gap-1.5 text-sm">
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <span className="max-w-[16rem] truncate">{children}</span>
+    </div>
   );
 }
 
@@ -1067,28 +1179,20 @@ function SwitchRow({
 
 function ShowUntilRow({
   value,
-  disabled,
   onChange,
 }: {
   value: string | null;
-  disabled: boolean;
   onChange: (value: string | null) => void;
 }) {
   const t = useTranslations("modules.planning.notes");
   const day = value ? value.slice(0, 10) : "";
   return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm",
-        disabled && "opacity-60"
-      )}
-    >
+    <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm">
       <span>{t("settings.showUntil")}</span>
       <div className="flex items-center gap-1">
         <Input
           type="date"
           value={day}
-          disabled={disabled}
           aria-label={t("settings.showUntil")}
           className="h-8 w-[9.5rem]"
           onChange={(event) => {
@@ -1097,7 +1201,7 @@ function ShowUntilRow({
             onChange(next ? new Date(`${next}T23:59:59`).toISOString() : null);
           }}
         />
-        {value && !disabled ? (
+        {value ? (
           <Button
             variant="ghost"
             size="icon"
