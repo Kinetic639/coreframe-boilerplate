@@ -31,12 +31,15 @@ const LEGACY_MESSAGE_COLUMNS =
 const MESSAGE_COLUMNS = `${LEGACY_MESSAGE_COLUMNS}, reactions, media`;
 /** Columns of a quoted message (ChatReplyPreview) */
 const REPLY_PREVIEW_COLUMNS = "id, author_id, kind, body_plain, deleted_at, media, attachment_ids";
-/** With replies and the quoted message (migration 20270101090000_chat_message_replies.sql) */
-const REPLY_MESSAGE_COLUMNS = `${MESSAGE_COLUMNS}, reply_to_id, reply_to:chat_messages!chat_messages_reply_to_id_fkey(${REPLY_PREVIEW_COLUMNS})`;
-/** Postgres "undefined column": the reactions migration is not applied yet */
+/**
+ * With the replied-to message id (migration 20270101090000_chat_message_replies.sql).
+ * The quoted messages are read in a second query, not embedded: a PostgREST
+ * embed over the table's own foreign key can be refused as ambiguous, which
+ * dropped reply_to_id from every message loaded from the server.
+ */
+const REPLY_MESSAGE_COLUMNS = `${MESSAGE_COLUMNS}, reply_to_id`;
+/** Postgres "undefined column": the reactions / replies migration is not applied yet */
 const UNDEFINED_COLUMN = "42703";
-/** PostgREST: no relationship for the embed (the replies migration is not applied yet) */
-const UNDEFINED_RELATIONSHIP = "PGRST200";
 /**
  * A newer chat function is not in the database yet: Postgres "undefined
  * function", or PostgREST's "function not found in the schema cache".
@@ -138,6 +141,18 @@ async function withGroupAvatars<T extends { id: string; kind: string; avatar_url
   return conversations;
 }
 
+function toReplyPreview(m: ChatMessage): ChatReplyPreview {
+  return {
+    id: m.id,
+    author_id: m.author_id,
+    kind: m.kind,
+    body_plain: m.body_plain,
+    deleted_at: m.deleted_at,
+    media: m.media ?? null,
+    attachment_ids: m.attachment_ids,
+  };
+}
+
 export class ChatService {
   static async listConversations(
     supabase: SupabaseClient,
@@ -204,15 +219,14 @@ export class ChatService {
 
     let { data, error } = await page(REPLY_MESSAGE_COLUMNS);
     // Before the replies / reactions migrations are applied the chat keeps working without them
-    if (error?.code === UNDEFINED_COLUMN || error?.code === UNDEFINED_RELATIONSHIP) {
-      ({ data, error } = await page(MESSAGE_COLUMNS));
-    }
+    if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(MESSAGE_COLUMNS));
     if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(LEGACY_MESSAGE_COLUMNS));
     if (error) return fail(error, "listMessages");
 
     const rows = (data ?? []) as unknown as ChatMessage[];
     const hasMore = rows.length > limit;
     const newest = rows.slice(0, limit);
+    await ChatService.attachReplyPreviews(supabase, newest);
     const oldest = newest[newest.length - 1];
     return {
       success: true,
@@ -221,6 +235,35 @@ export class ChatService {
         nextCursor: hasMore && oldest ? { createdAt: oldest.created_at, id: oldest.id } : null,
       },
     };
+  }
+
+  /**
+   * Fills `reply_to` on replies whose original is not on the same page. A
+   * failed read leaves the quotes to be fetched one by one in the browser.
+   */
+  private static async attachReplyPreviews(
+    supabase: SupabaseClient,
+    messages: ChatMessage[]
+  ): Promise<void> {
+    const onPage = new Map(messages.map((m) => [m.id, m]));
+    const missing = new Set<string>();
+    for (const m of messages) {
+      if (!m.reply_to_id) continue;
+      const original = onPage.get(m.reply_to_id);
+      if (original) m.reply_to = toReplyPreview(original);
+      else missing.add(m.reply_to_id);
+    }
+    if (missing.size === 0) return;
+
+    const { data, error } = await supabase
+      .from("chat_messages")
+      .select(REPLY_PREVIEW_COLUMNS)
+      .in("id", [...missing]);
+    if (error || !data) return;
+    const previews = new Map((data as unknown as ChatReplyPreview[]).map((p) => [p.id, p]));
+    for (const m of messages) {
+      if (m.reply_to_id && !m.reply_to) m.reply_to = previews.get(m.reply_to_id) ?? null;
+    }
   }
 
   /** One message for a quote, when the original is not among the loaded pages (RLS: members) */
