@@ -13,6 +13,9 @@
 
 import "server-only";
 
+import { roleErrorKey } from "@/lib/permissions/role-errors";
+import type { AccessMap } from "@repo/contracts/access-levels";
+
 import { SupabaseClient } from "@supabase/supabase-js";
 import { groupMembersByBranch } from "@repo/domain/organization";
 import { getSignedAvatarUrl, getSignedAvatarUrls } from "@/server/storage/avatar-signed-url";
@@ -33,11 +36,7 @@ export type ServiceResult<T> = { success: true; data: T } | { success: false; er
 function normalizeDbError(error: { code?: string; message: string }): string {
   // Role guards in the database: keep their stable prefix so the action layer
   // can show a translated message.
-  if (
-    error.message?.startsWith("ROLE_GRANT_NOT_ALLOWED") ||
-    error.message?.startsWith("LAST_OWNER") ||
-    error.message?.startsWith("UNKNOWN_PERMISSIONS")
-  ) {
+  if (roleErrorKey(error.message)) {
     return error.message;
   }
   if (
@@ -522,6 +521,14 @@ export class OrgInvitationsService {
       return { success: false, error: reason };
     }
 
+    // The plan's user limit: people with the ERP app take a seat, requesters do not.
+    const seat = await OrgRolesService.checkInvitationSeat(supabase, orgId, [
+      ...new Set((input.role_assignments ?? []).map((ra) => ra.role_id)),
+    ]);
+    if (seat.success && !seat.data.allowed) {
+      return { success: false, error: "SEAT_LIMIT" };
+    }
+
     const token = crypto.randomUUID();
     const expiresAt =
       input.expires_at ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days
@@ -652,6 +659,14 @@ export interface OrgRole {
   scope_type: string;
   deleted_at: string | null;
   permission_slugs: string[];
+  /** Level per module; null = a hand-picked permission list. */
+  access?: AccessMap | null;
+  /** Single permissions switched on above the levels. */
+  extra_permissions?: string[];
+  /** The starter role this role was made from. */
+  template_key?: string | null;
+  /** How many people hold the role (organization and branches). */
+  holder_count?: number;
 }
 
 export interface CreateRoleInput {
@@ -659,6 +674,17 @@ export interface CreateRoleInput {
   description?: string | null;
   permission_slugs?: string[];
   scope_type?: "org" | "branch";
+  /** Levels instead of a permission list. */
+  access?: AccessMap;
+  extra_permissions?: string[];
+}
+
+export interface SeatStatus {
+  /** organization.max_users from the plan; -1 = no limit. */
+  limit: number;
+  members: number;
+  pending: number;
+  used: number;
 }
 
 export interface OrgRoleAssignment {
@@ -725,7 +751,9 @@ export class OrgRolesService {
   ): Promise<ServiceResult<OrgRole[]>> {
     const { data: roles, error } = await supabase
       .from("roles")
-      .select("id, organization_id, name, description, is_basic, scope_type, deleted_at")
+      .select(
+        "id, organization_id, name, description, is_basic, scope_type, deleted_at, access, extra_permissions, template_key"
+      )
       .or(`organization_id.eq.${orgId},organization_id.is.null`)
       .is("deleted_at", null)
       .order("is_basic", { ascending: false });
@@ -751,10 +779,27 @@ export class OrgRolesService {
       permMap.set(rp.role_id, [...existing, slug]);
     }
 
+    // Holders: one row per person and place; counted per person.
+    const { data: holders } = await supabase
+      .from("user_role_assignments")
+      .select("role_id, user_id")
+      .in("role_id", roleIds)
+      .is("deleted_at", null);
+    const holderMap = new Map<string, Set<string>>();
+    for (const h of (holders ?? []) as { role_id: string; user_id: string }[]) {
+      const set = holderMap.get(h.role_id) ?? new Set<string>();
+      set.add(h.user_id);
+      holderMap.set(h.role_id, set);
+    }
+
     const result: OrgRole[] = (roles ?? []).map((r) => ({
       ...r,
       organization_id: r.organization_id ?? null,
+      access: (r.access as AccessMap | null) ?? null,
+      extra_permissions: (r.extra_permissions as string[] | null) ?? [],
+      template_key: (r.template_key as string | null) ?? null,
       permission_slugs: permMap.get(r.id) ?? [],
+      holder_count: holderMap.get(r.id)?.size ?? 0,
     }));
 
     return { success: true, data: result };
@@ -779,6 +824,32 @@ export class OrgRolesService {
 
     if (error) return { success: false, error: error.message };
     if (!role) return { success: false, error: "Role creation failed" };
+
+    // Levels: the database works out the permissions.
+    if (input.access) {
+      const setResult = await OrgRolesService.setRoleAccess(
+        supabase,
+        role.id,
+        input.access,
+        input.extra_permissions ?? []
+      );
+      if (!setResult.success) {
+        await supabase.rpc("delete_org_role", { p_role_id: role.id });
+        return setResult as { success: false; error: string };
+      }
+      return {
+        success: true,
+        data: {
+          ...role,
+          organization_id: role.organization_id ?? null,
+          access: input.access,
+          extra_permissions: input.extra_permissions ?? [],
+          template_key: null,
+          permission_slugs: [],
+          holder_count: 0,
+        },
+      };
+    }
 
     // Assign permissions if provided
     if (input.permission_slugs && input.permission_slugs.length > 0) {
@@ -822,7 +893,15 @@ export class OrgRolesService {
       if (error) return { success: false, error: error.message };
     }
 
-    if (input.permission_slugs !== undefined) {
+    if (input.access !== undefined) {
+      const setResult = await OrgRolesService.setRoleAccess(
+        supabase,
+        roleId,
+        input.access,
+        input.extra_permissions ?? []
+      );
+      if (!setResult.success) return setResult;
+    } else if (input.permission_slugs !== undefined) {
       const setResult = await OrgRolesService.setRolePermissions(
         supabase,
         roleId,
@@ -863,6 +942,109 @@ export class OrgRolesService {
 
     if (error) return { success: false, error: normalizeDbError(error) };
     return { success: true, data: undefined };
+  }
+
+  /** Give a role levels and switches; the database writes the permissions. */
+  static async setRoleAccess(
+    supabase: SupabaseClient,
+    roleId: string,
+    access: AccessMap,
+    extra: string[]
+  ): Promise<ServiceResult<void>> {
+    const { error } = await supabase.rpc("set_role_access", {
+      p_role_id: roleId,
+      p_access: access,
+      p_extra: Array.from(new Set(extra)),
+    });
+    if (error) return { success: false, error: normalizeDbError(error) };
+    return { success: true, data: undefined };
+  }
+
+  /** The roles the caller may give (in the organization, or in one branch). */
+  static async grantableRoleIds(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string | null = null
+  ): Promise<ServiceResult<string[]>> {
+    const { data, error } = await supabase.rpc("grantable_roles", {
+      p_org_id: orgId,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: error.message };
+    const rows = (data ?? []) as unknown[];
+    return {
+      success: true,
+      data: rows.map((r) =>
+        typeof r === "string" ? r : (Object.values(r as Record<string, string>)[0] ?? "")
+      ),
+    };
+  }
+
+  /** Seats taken against the plan's user limit. */
+  static async seatStatus(
+    supabase: SupabaseClient,
+    orgId: string
+  ): Promise<ServiceResult<SeatStatus>> {
+    const { data, error } = await supabase.rpc("organization_seat_status", { p_org_id: orgId });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: data as SeatStatus };
+  }
+
+  /** Whether one more person with these roles fits in the plan's user limit. */
+  static async checkInvitationSeat(
+    supabase: SupabaseClient,
+    orgId: string,
+    roleIds: string[]
+  ): Promise<ServiceResult<SeatStatus & { allowed: boolean; erp: boolean }>> {
+    const { data, error } = await supabase.rpc("check_invitation_seat", {
+      p_org_id: orgId,
+      p_role_ids: roleIds,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: data as SeatStatus & { allowed: boolean; erp: boolean } };
+  }
+
+  /** The owner hands the organization over; they stay as Administrator. */
+  static async transferOwnership(
+    supabase: SupabaseClient,
+    orgId: string,
+    newOwnerId: string,
+    confirmName: string
+  ): Promise<ServiceResult<void>> {
+    const { error } = await supabase.rpc("transfer_org_ownership", {
+      p_org_id: orgId,
+      p_new_owner_id: newOwnerId,
+      p_confirm_name: confirmName,
+    });
+    if (error) return { success: false, error: normalizeDbError(error) };
+    return { success: true, data: undefined };
+  }
+
+  /**
+   * What a person may do: their compiled permissions in the organization
+   * (branch null) and per branch.
+   */
+  static async getEffectivePermissions(
+    supabase: SupabaseClient,
+    orgId: string,
+    userId: string
+  ): Promise<ServiceResult<{ org: string[]; branches: Record<string, string[]> }>> {
+    const { data, error } = await supabase
+      .from("user_effective_permissions")
+      .select("permission_slug_exact, branch_id")
+      .eq("organization_id", orgId)
+      .eq("user_id", userId);
+    if (error) return { success: false, error: error.message };
+    const org: string[] = [];
+    const branches: Record<string, string[]> = {};
+    for (const row of (data ?? []) as {
+      permission_slug_exact: string;
+      branch_id: string | null;
+    }[]) {
+      if (row.branch_id) (branches[row.branch_id] ??= []).push(row.permission_slug_exact);
+      else org.push(row.permission_slug_exact);
+    }
+    return { success: true, data: { org, branches } };
   }
 
   static async assignRoleToUser(

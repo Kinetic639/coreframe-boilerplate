@@ -24,6 +24,9 @@ export interface AccessLevelDef {
   rank: number;
   namePl: string;
   nameEn: string;
+  /** One sentence on what this level lets a person do. */
+  descPl: string;
+  descEn: string;
   /** Permissions this level adds to the level below it. */
   adds: readonly string[];
 }
@@ -34,6 +37,8 @@ export interface AccessModuleDef {
   nameEn: string;
   /** A level in this module opens the ERP app (and the ERP bundle). */
   erp: boolean;
+  /** The plan module (subscription_plans / entitlements) this access area needs. */
+  planModule: string;
   levels: readonly AccessLevelDef[];
 }
 
@@ -54,6 +59,7 @@ export const ERP_BUNDLE = [
 export const ACCESS_MODULES: readonly AccessModuleDef[] = [
   {
     key: "warehouse",
+    planModule: "warehouse",
     namePl: "Magazyn",
     nameEn: "Warehouse",
     erp: true,
@@ -63,6 +69,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 1,
         namePl: "Podgląd",
         nameEn: "View",
+        descPl: "Ogląda towary, stany, lokalizacje i raporty.",
+        descEn: "Views products, stock, locations and reports.",
         adds: [
           "module.warehouse.access",
           "warehouse.read",
@@ -81,6 +89,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 2,
         namePl: "Pracownik",
         nameEn: "Employee",
+        descPl: "Przyjmuje, wydaje i przesuwa towar, przypisuje kody QR.",
+        descEn: "Receives, issues and moves stock, assigns QR codes.",
         adds: ["warehouse.inventory.operate", "qr.assign", "crm.parties.quick_create"],
       },
       {
@@ -88,6 +98,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 3,
         namePl: "Kierownik",
         nameEn: "Manager",
+        descPl: "Zarządza katalogiem, lokalizacjami, inwentaryzacjami, cenami i ustawieniami.",
+        descEn: "Manages the catalog, locations, audits, prices and settings.",
         adds: [
           "warehouse.products.manage",
           "warehouse.products.archive",
@@ -112,16 +124,27 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
   },
   {
     key: "wdd_matcher",
+    planModule: "tools",
     namePl: "Dopasowanie WZ",
     nameEn: "Delivery note matching",
     erp: true,
     levels: [
-      { key: "view", rank: 1, namePl: "Podgląd", nameEn: "View", adds: ["wdd_matcher.read"] },
+      {
+        key: "view",
+        rank: 1,
+        namePl: "Podgląd",
+        nameEn: "View",
+        descPl: "Ogląda dopasowania dokumentów WZ.",
+        descEn: "Views delivery note matches.",
+        adds: ["wdd_matcher.read"],
+      },
       {
         key: "work",
         rank: 2,
         namePl: "Pracownik",
         nameEn: "Employee",
+        descPl: "Wgrywa pliki i sprawdza dopasowania.",
+        descEn: "Uploads files and reviews matches.",
         adds: ["wdd_matcher.upload", "wdd_matcher.review"],
       },
       {
@@ -129,12 +152,15 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 3,
         namePl: "Kierownik",
         nameEn: "Manager",
+        descPl: "Zatwierdza dopasowania.",
+        descEn: "Approves matches.",
         adds: ["wdd_matcher.approve"],
       },
     ],
   },
   {
     key: "planning",
+    planModule: "planning",
     namePl: "Planowanie",
     nameEn: "Planning",
     erp: true,
@@ -144,6 +170,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 1,
         namePl: "Podgląd",
         nameEn: "View",
+        descPl: "Ogląda tablice, zadania i notatki.",
+        descEn: "Views boards, tasks and notes.",
         adds: [
           "module.planning.access",
           "planning.read",
@@ -158,6 +186,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 2,
         namePl: "Pracownik",
         nameEn: "Employee",
+        descPl: "Tworzy i aktualizuje zadania, tablice i notatki.",
+        descEn: "Creates and updates tasks, boards and notes.",
         adds: [
           "planning.boards.create",
           "planning.boards.update",
@@ -172,6 +202,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 3,
         namePl: "Kierownik",
         nameEn: "Manager",
+        descPl: "Usuwa, publikuje, zarządza nieobecnościami, zasobami i ustawieniami.",
+        descEn: "Deletes, publishes, manages absences, resources and settings.",
         adds: [
           "planning.boards.delete",
           "planning.tasks.delete",
@@ -187,6 +219,7 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
   },
   {
     key: "crm",
+    planModule: "crm",
     namePl: "CRM",
     nameEn: "CRM",
     erp: true,
@@ -196,6 +229,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 1,
         namePl: "Podgląd",
         nameEn: "View",
+        descPl: "Ogląda kontrahentów i kontakty.",
+        descEn: "Views parties and contacts.",
         adds: ["module.crm.access", "crm.read", "crm.parties.read", "crm.contacts.read"],
       },
       {
@@ -203,6 +238,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 2,
         namePl: "Pracownik",
         nameEn: "Employee",
+        descPl: "Dodaje i edytuje kontrahentów i kontakty.",
+        descEn: "Adds and edits parties and contacts.",
         adds: [
           "crm.parties.create",
           "crm.parties.update",
@@ -216,12 +253,15 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 3,
         namePl: "Kierownik",
         nameEn: "Manager",
+        descPl: "Usuwa kontrahentów i kontakty, zmienia ustawienia CRM.",
+        descEn: "Deletes parties and contacts, changes CRM settings.",
         adds: ["crm.parties.delete", "crm.contacts.delete", "crm.settings.manage"],
       },
     ],
   },
   {
     key: "helpdesk",
+    planModule: "help-desk",
     namePl: "Zgłoszenia",
     nameEn: "Requests",
     // Requests is its own app: sending requests does not open the ERP.
@@ -232,6 +272,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 1,
         namePl: "Wysyłanie",
         nameEn: "Send",
+        descPl: "Wysyła zgłoszenia i widzi swoje.",
+        descEn: "Sends requests and sees their own.",
         adds: [
           "module.helpdesk.access",
           "helpdesk.read",
@@ -244,6 +286,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 2,
         namePl: "Obsługa",
         nameEn: "Handle",
+        descPl: "Obsługuje zgłoszenia innych.",
+        descEn: "Handles other people's requests.",
         adds: ["helpdesk.tickets.manage"],
       },
       {
@@ -251,12 +295,15 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 3,
         namePl: "Kierownik",
         nameEn: "Manager",
+        descPl: "Zarządza zgłoszeniami, typami zgłoszeń i ustawieniami.",
+        descEn: "Manages requests, request types and settings.",
         adds: ["helpdesk.manage", "helpdesk.settings.manage", "helpdesk.ticket-types.manage"],
       },
     ],
   },
   {
     key: "workshop",
+    planModule: "workshop",
     namePl: "Warsztat",
     nameEn: "Workshop",
     erp: true,
@@ -266,6 +313,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 1,
         namePl: "Podgląd",
         nameEn: "View",
+        descPl: "Ogląda zlecenia naprawy.",
+        descEn: "Views repair orders.",
         adds: ["module.workshop.access", "workshop.read", "workshop.repair_orders.read"],
       },
       {
@@ -273,6 +322,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 2,
         namePl: "Pracownik",
         nameEn: "Employee",
+        descPl: "Prowadzi własne zlecenia naprawy.",
+        descEn: "Works on their own repair orders.",
         adds: ["workshop.repair_orders.manage_own"],
       },
       {
@@ -280,12 +331,15 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 3,
         namePl: "Kierownik",
         nameEn: "Manager",
+        descPl: "Prowadzi wszystkie zlecenia i ustawienia warsztatu.",
+        descEn: "Runs all repair orders and workshop settings.",
         adds: ["workshop.repair_orders.manage_all", "workshop.manage"],
       },
     ],
   },
   {
     key: "admin",
+    planModule: "organization-management",
     namePl: "Administracja",
     nameEn: "Administration",
     erp: true,
@@ -295,6 +349,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 1,
         namePl: "Zarządzanie ludźmi",
         nameEn: "People",
+        descPl: "Zaprasza ludzi i nadaje role, w granicach własnego dostępu.",
+        descEn: "Invites people and gives roles, within their own access.",
         adds: [
           "module.organization-management.access",
           "members.read",
@@ -309,6 +365,8 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         rank: 2,
         namePl: "Pełna",
         nameEn: "Full",
+        descPl: "Dane organizacji, oddziały, analityka i dziennik zdarzeń.",
+        descEn: "Organization data, branches, analytics and the event log.",
         adds: [
           "org.update",
           "branches.read",

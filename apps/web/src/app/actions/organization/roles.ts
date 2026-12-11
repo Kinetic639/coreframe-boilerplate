@@ -22,6 +22,9 @@ const createRoleSchema = z.object({
   description: z.string().max(500).nullable().optional(),
   permission_slugs: z.array(z.string()).optional(),
   scope_type: z.enum(["org", "branch"]).optional(),
+  /** Levels per module (the role editor); the database checks the level names. */
+  access: z.record(z.string(), z.string()).optional(),
+  extra_permissions: z.array(z.string()).max(200).optional(),
 });
 
 const updateRoleSchema = z.object({
@@ -29,6 +32,8 @@ const updateRoleSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   description: z.string().max(500).nullable().optional(),
   permission_slugs: z.array(z.string()).optional(),
+  access: z.record(z.string(), z.string()).optional(),
+  extra_permissions: z.array(z.string()).max(200).optional(),
 });
 
 const deleteRoleSchema = z.object({ roleId: z.string().uuid() });
@@ -99,7 +104,10 @@ export async function createRoleAction(rawInput: unknown) {
     const parsed = createRoleSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
 
-    const refused = await refuseUnassignable(supabase, parsed.data.permission_slugs);
+    const refused = await refuseUnassignable(supabase, [
+      ...(parsed.data.permission_slugs ?? []),
+      ...(parsed.data.extra_permissions ?? []),
+    ]);
     if (refused) return refused;
 
     // P2: branch-scoped roles may not contain org-only permissions
@@ -167,7 +175,10 @@ export async function updateRoleAction(rawInput: unknown) {
 
     const { roleId, ...updateInput } = parsed.data;
 
-    const refused = await refuseUnassignable(supabase, updateInput.permission_slugs);
+    const refused = await refuseUnassignable(supabase, [
+      ...(updateInput.permission_slugs ?? []),
+      ...(updateInput.extra_permissions ?? []),
+    ]);
     if (refused) return refused;
 
     // G2: branch-scoped roles may not contain org-only permissions (mirrors createRoleAction guard)
