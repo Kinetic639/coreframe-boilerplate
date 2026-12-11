@@ -12,6 +12,8 @@
 
 BEGIN;
 
+SELECT plan(7);
+
 CREATE TEMP TABLE r (seq serial, line text);
 GRANT INSERT, SELECT ON r TO authenticated;
 GRANT USAGE ON SEQUENCE r_seq_seq TO authenticated;
@@ -82,5 +84,9 @@ INSERT INTO r(line) SELECT ok(
   'audit.maintain_partitions trzyma 72 miesiące');
 
 SELECT line FROM r ORDER BY seq;
+SELECT * FROM finish();
 
 ROLLBACK;
+
+-- Wynik 2026-12-11 (po wgraniu migracji): 7/7 ok, użytkownik testowy ma
+-- warehouse.settings.manage, więc test 6 sprawdza realną blokadę.
