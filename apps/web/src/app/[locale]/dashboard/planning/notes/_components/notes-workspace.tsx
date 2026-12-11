@@ -4,7 +4,7 @@ import { useCallback, useMemo, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
 import { useFormatter, useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, Lock, MapPin, Pin, Plus, StickyNote, Users } from "lucide-react";
+import { AlertTriangle, Loader2, Lock, MapPin, Pin, Plus, Users } from "lucide-react";
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
@@ -183,20 +183,29 @@ export function NotesWorkspace({
     const place = startPlace(row);
     if (place === "none") return <span className="text-muted-foreground">—</span>;
     return (
-      <span
-        className={cn(
-          "inline-flex items-center gap-1.5",
-          place === "branch" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"
-        )}
-      >
-        {row.isImportant ? <AlertTriangle className="size-3.5" /> : <Pin className="size-3.5" />}
-        {row.isImportant
-          ? t("start.important")
-          : place === "branch"
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <Pin
+          className={cn(
+            "size-3.5 shrink-0",
+            place === "branch" ? "text-primary" : "text-muted-foreground"
+          )}
+        />
+        <span className="truncate">
+          {place === "branch"
             ? row.scope === "people"
               ? t("start.forPeople")
               : t("start.forBranch")
             : t("start.forMe")}
+        </span>
+        {row.isImportant ? (
+          <AlertTriangle
+            role="img"
+            aria-label={t("start.important")}
+            className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+          >
+            <title>{t("start.important")}</title>
+          </AlertTriangle>
+        ) : null}
       </span>
     );
   };
@@ -301,13 +310,6 @@ export function NotesWorkspace({
               pinnedSort={sortOf("title")}
               identity={(row) => (
                 <>
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-muted/40">
-                    {row.pinnedForAudience || row.pinnedByMe ? (
-                      <Pin className="size-3.5 text-primary" />
-                    ) : (
-                      <StickyNote className="size-3.5 text-muted-foreground" />
-                    )}
-                  </span>
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-medium" title={row.title}>
                       {row.title}

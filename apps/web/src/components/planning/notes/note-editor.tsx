@@ -16,7 +16,6 @@ import {
   Lock,
   MapPin,
   MoreHorizontal,
-  Pencil,
   Pin,
   PinOff,
   Plus,
@@ -268,9 +267,16 @@ function NoteEditorBody({
     mutationFn: (change: { pinned?: boolean; hidden?: boolean }) =>
       unwrap(setMyNoteStateAction({ id: note.id, ...change })),
     onMutate: (change) => {
-      if (change.pinned !== undefined) setNote({ pinnedByMe: change.pinned });
+      // As the server: pinning for me shows the note again, hiding unpins it.
+      if (change.pinned !== undefined) {
+        setNote(change.pinned ? { pinnedByMe: true, hiddenVersion: null } : { pinnedByMe: false });
+      }
       if (change.hidden !== undefined) {
-        setNote({ hiddenVersion: change.hidden ? note.version : null });
+        setNote(
+          change.hidden
+            ? { hiddenVersion: note.version, pinnedByMe: false }
+            : { hiddenVersion: null }
+        );
       }
     },
     onSuccess: (_data, change) => {
@@ -406,7 +412,7 @@ function NoteEditorBody({
             onAudience={(pinnedForAudience) => saveSettings({ pinnedForAudience })}
             onMine={(pinned) => myState.mutate({ pinned })}
           />
-        ) : (
+        ) : !note.pinnedForAudience ? (
           <IconToggle
             label={note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
             pressed={note.pinnedByMe}
@@ -414,7 +420,7 @@ function NoteEditorBody({
           >
             <Pin className="h-4 w-4" />
           </IconToggle>
-        )}
+        ) : null}
         {canMarkImportant ? (
           <IconToggle
             label={note.isImportant ? t("start.unmarkImportant") : t("settings.important")}
@@ -460,14 +466,16 @@ function NoteEditorBody({
             {t("copyLink")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => myState.mutate({ pinned: !note.pinnedByMe })}>
-            {note.pinnedByMe ? (
-              <PinOff className="mr-2 h-3.5 w-3.5" />
-            ) : (
-              <Pin className="mr-2 h-3.5 w-3.5" />
-            )}
-            {note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
-          </DropdownMenuItem>
+          {!note.pinnedForAudience ? (
+            <DropdownMenuItem onSelect={() => myState.mutate({ pinned: !note.pinnedByMe })}>
+              {note.pinnedByMe ? (
+                <PinOff className="mr-2 h-3.5 w-3.5" />
+              ) : (
+                <Pin className="mr-2 h-3.5 w-3.5" />
+              )}
+              {note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
+            </DropdownMenuItem>
+          ) : null}
           {hideable ? (
             <DropdownMenuItem onSelect={() => myState.mutate({ hidden: !hiddenNow })}>
               <EyeOff className="mr-2 h-3.5 w-3.5" />
@@ -597,14 +605,8 @@ function NoteEditorBody({
   );
 
   const work = (
-    <div className="surface-stack space-y-4 px-4 py-5 sm:px-6">
+    <div className="px-4 py-5 sm:px-6">
       <RichTextInlineField
-        heading={
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-            <Pencil className="h-4 w-4 text-muted-foreground" />
-            {t("fields.content")}
-          </h3>
-        }
         mode="document"
         startEditing={isNew}
         value={note.content}
@@ -725,23 +727,28 @@ function NoteEditorBody({
         ) : null}
       </section>
 
-      <section className="space-y-1">
-        <SideHeading>{t("details.myStart")}</SideHeading>
-        <SwitchRow
-          label={t("settings.pinForMe")}
-          hint={t("settings.pinForMeHint")}
-          checked={note.pinnedByMe}
-          onChange={(pinned) => myState.mutate({ pinned })}
-        />
-        {hideable ? (
-          <SwitchRow
-            label={t("hideOnMyStart")}
-            hint={t("settings.hideHint")}
-            checked={hiddenNow}
-            onChange={(hidden) => myState.mutate({ hidden })}
-          />
-        ) : null}
-      </section>
+      {/* A note pinned for everyone is already on my Start: I can only hide it.
+          Otherwise I can pin it just for me. */}
+      {!note.pinnedForAudience || hideable ? (
+        <section className="space-y-1">
+          <SideHeading>{t("details.myStart")}</SideHeading>
+          {note.pinnedForAudience ? (
+            <SwitchRow
+              label={t("hideOnMyStart")}
+              hint={t("settings.hideHint")}
+              checked={hiddenNow}
+              onChange={(hidden) => myState.mutate({ hidden })}
+            />
+          ) : (
+            <SwitchRow
+              label={t("settings.pinForMe")}
+              hint={t("settings.pinForMeHint")}
+              checked={note.pinnedByMe}
+              onChange={(pinned) => myState.mutate({ pinned })}
+            />
+          )}
+        </section>
+      ) : null}
 
       <section className="space-y-2">
         <SideHeading>{t("details.actions")}</SideHeading>
@@ -1109,14 +1116,16 @@ function StartButton({
       </Tooltip>
       <DropdownMenuContent align="end" className="w-64">
         {audienceItem}
-        <DropdownMenuItem onSelect={() => onMine(!note.pinnedByMe)}>
-          {note.pinnedByMe ? (
-            <PinOff className="mr-2 h-3.5 w-3.5" />
-          ) : (
-            <Pin className="mr-2 h-3.5 w-3.5" />
-          )}
-          {note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
-        </DropdownMenuItem>
+        {!note.pinnedForAudience ? (
+          <DropdownMenuItem onSelect={() => onMine(!note.pinnedByMe)}>
+            {note.pinnedByMe ? (
+              <PinOff className="mr-2 h-3.5 w-3.5" />
+            ) : (
+              <Pin className="mr-2 h-3.5 w-3.5" />
+            )}
+            {note.pinnedByMe ? t("unpinForMe") : t("pinForMe")}
+          </DropdownMenuItem>
+        ) : null}
         {!audienceItem && !note.pinnedForAudience ? (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
             {note.scope === "private" ? t("settings.privateHint") : t("start.noPublishHint")}
