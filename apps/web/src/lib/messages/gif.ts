@@ -2,10 +2,64 @@ import type { ChatMedia } from "./types";
 
 /**
  * GIFs in chat come from KLIPY (Tenor's API was shut down on 30 June 2026;
- * KLIPY serves the same v2 API). The picker searches through our own route,
- * so the API key never reaches the browser; a sent GIF is stored as a link to
- * the provider's CDN (chat_messages.media), never copied to storage.
+ * KLIPY serves the same v2 API). KLIPY's integration requirements
+ * (docs.klipy.com/integration-requirements) are followed as written:
+ * - API calls and media loads go straight from the user's browser to
+ *   api.klipy.com and static*.klipy.com, never through our server or a cache;
+ * - media URLs are used exactly as returned (no rewriting, no trimmed params);
+ * - Search and Trending results are shown in the order and number returned;
+ * - the search field's placeholder is "Search KLIPY".
+ * A sent GIF is stored as the link KLIPY returned (chat_messages.media), never
+ * copied to storage. Our server only hands the key to signed-in users.
  */
+
+export const KLIPY_API_BASE = "https://api.klipy.com/v2";
+/** Required by KLIPY's attribution guidelines, word for word, in every language */
+export const KLIPY_SEARCH_PLACEHOLDER = "Search KLIPY";
+export const GIF_PAGE_SIZE = 24;
+const MEDIA_FILTER = "tinygif,nanogif,mediumgif,gif,tinymp4,mp4,nanomp4";
+
+function klipyLocale(locale: string) {
+  const english = locale === "en";
+  return { locale: english ? "en_US" : "pl_PL", country: english ? "US" : "PL" };
+}
+
+/** KLIPY Search (with a query) or Trending ("featured", without one) URL, called from the browser */
+export function gifSearchUrl(
+  key: string,
+  query: string,
+  locale: string,
+  pos?: string | null
+): string {
+  const q = query.trim().slice(0, 100);
+  const url = new URL(`${KLIPY_API_BASE}/${q ? "search" : "featured"}`);
+  url.searchParams.set("key", key);
+  // The query goes as typed, which KLIPY asks for (punctuation included)
+  if (q) url.searchParams.set("q", q);
+  url.searchParams.set("client_key", "ambra-chat");
+  url.searchParams.set("limit", String(GIF_PAGE_SIZE));
+  // KLIPY's own rating filter (an API parameter, not filtering on our side)
+  url.searchParams.set("contentfilter", "medium");
+  url.searchParams.set("media_filter", MEDIA_FILTER);
+  const { locale: klipy, country } = klipyLocale(locale);
+  url.searchParams.set("locale", klipy);
+  url.searchParams.set("country", country);
+  if (pos) url.searchParams.set("pos", pos);
+  return url.toString();
+}
+
+/** KLIPY Register Share URL: tells KLIPY which GIF was sent and for which search */
+export function gifShareUrl(key: string, id: string, query: string, locale: string): string {
+  const url = new URL(`${KLIPY_API_BASE}/registershare`);
+  url.searchParams.set("key", key);
+  url.searchParams.set("id", id);
+  const q = query.trim().slice(0, 100);
+  if (q) url.searchParams.set("q", q);
+  const { locale: klipy, country } = klipyLocale(locale);
+  url.searchParams.set("locale", klipy);
+  url.searchParams.set("country", country);
+  return url.toString();
+}
 
 /** Hosts a GIF may be shown from (same list as _chat_valid_media in the database) */
 const GIF_HOST = /^([a-z0-9-]+\.)*(klipy\.com|klipy\.co|giphy\.com|tenor\.com)$/i;
@@ -60,14 +114,18 @@ function pick(formats: TenorResult["media_formats"], names: string[]): TenorMedi
   return null;
 }
 
-/** Tenor-v2-shaped response (KLIPY) → results with known hosts and sizes only */
+/**
+ * Tenor-v2-shaped response (KLIPY) → results in KLIPY's order. Nothing is
+ * sorted, deduplicated or filtered here; an item is left out only when it has
+ * no file that can be shown at all (no https URL on a KLIPY host, or no size).
+ */
 export function parseGifResponse(body: unknown): GifSearchPage {
   const raw = body as { results?: TenorResult[]; next?: string | number | null } | null;
   const results: GifResult[] = [];
   for (const item of raw?.results ?? []) {
     const formats = item.media_formats;
     // A medium-size GIF for the message (a few hundred KB), a tiny one for the grid
-    const full = pick(formats, ["mediumgif", "gif", "tinygif"]);
+    const full = pick(formats, ["mediumgif", "gif", "tinygif", "nanogif"]);
     const preview = pick(formats, ["tinygif", "nanogif", "mediumgif", "gif"]);
     // A video plays smoothly while the chat scrolls; a big animated GIF stutters
     const video = pick(formats, ["tinymp4", "mp4", "nanomp4"]);
