@@ -1,5 +1,11 @@
 # @repo/app-version
 
+## 1.22.1 (2026-12-11)
+
+### Poprawki
+
+- Naprawiono błąd, przez który wydanie z nowym widokiem rozkładania dostaw nie mogło się zbudować i wdrożyć.
+
 ## 1.22.0 (2026-12-11)
 
 ### Nowe funkcje

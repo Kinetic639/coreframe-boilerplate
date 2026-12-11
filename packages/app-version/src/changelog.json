@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.22.1",
+    "date": "2026-12-11",
+    "groups": [
+      {
+        "kind": "patch",
+        "items": [
+          "Naprawiono błąd, przez który wydanie z nowym widokiem rozkładania dostaw nie mogło się zbudować i wdrożyć."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.22.0",
     "date": "2026-12-11",
     "groups": [
