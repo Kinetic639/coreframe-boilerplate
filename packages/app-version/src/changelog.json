@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-11",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Czat: oprócz GIF-ów można wysyłać naklejki i memy z KLIPY (osobne zakładki w wyszukiwarce). Wyszukiwarka pokazuje też kategorie, ostatnio wysłane pozycje, podpowiedzi podczas pisania i podobne wyszukiwania."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.20.1",
     "date": "2026-12-11",
     "groups": [

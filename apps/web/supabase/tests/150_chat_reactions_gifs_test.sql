@@ -78,6 +78,20 @@ SELECT pg_temp.attempt('gif_bad_host', format(
   (SELECT v #>> '{}' FROM results WHERE k = 'conv'), '',
   '{"kind":"gif","provider":"klipy","id":"7","url":"https://evil.test/b.gif","width":300,"height":200}'));
 
+-- Stickers and memes (20270104090000_chat_klipy_stickers_memes.sql)
+INSERT INTO results SELECT 'sticker', to_jsonb(public.chat_send(
+  p_conversation_id => (SELECT v #>> '{}' FROM results WHERE k = 'conv')::uuid,
+  p_body_plain => '',
+  p_media => '{"kind":"sticker","provider":"klipy","id":"cat--k1","url":"https://static.klipy.com/ii/a/s.webp","width":108,"height":112}'::jsonb));
+INSERT INTO results SELECT 'meme', to_jsonb(public.chat_send(
+  p_conversation_id => (SELECT v #>> '{}' FROM results WHERE k = 'conv')::uuid,
+  p_body_plain => '',
+  p_media => '{"kind":"meme","provider":"klipy","id":"work--k2","url":"https://static.klipy.com/ii/a/m.webp","width":498,"height":481}'::jsonb));
+SELECT pg_temp.attempt('media_bad_kind', format(
+  'SELECT public.chat_send(p_conversation_id => %L, p_body_plain => %L, p_media => %L::jsonb)',
+  (SELECT v #>> '{}' FROM results WHERE k = 'conv'), '',
+  '{"kind":"video","provider":"klipy","id":"7","url":"https://static.klipy.com/ii/a/b.mp4","width":300,"height":200}'));
+
 -- Delete clears reactions and the GIF
 INSERT INTO results SELECT 'gif_react', to_jsonb(public.chat_react(
   (SELECT (v ->> 'id')::uuid FROM results WHERE k = 'gif'), '😂', true));
@@ -108,6 +122,14 @@ INSERT INTO test_log (line) SELECT ok(
 );
 INSERT INTO test_log (line) SELECT is(
   (SELECT v #>> '{}' FROM results WHERE k = 'gif_bad_host'), '22023', 'a GIF from another host is refused'
+);
+INSERT INTO test_log (line) SELECT ok(
+  (SELECT v -> 'media' ->> 'kind' = 'sticker' FROM results WHERE k = 'sticker')
+    AND (SELECT v -> 'media' ->> 'kind' = 'meme' FROM results WHERE k = 'meme'),
+  'a KLIPY sticker and meme are sent like a GIF'
+);
+INSERT INTO test_log (line) SELECT is(
+  (SELECT v #>> '{}' FROM results WHERE k = 'media_bad_kind'), '22023', 'an unknown media kind is refused'
 );
 INSERT INTO test_log (line) SELECT ok(
   (SELECT v -> 'reactions' = '{}'::jsonb AND v -> 'media' = 'null'::jsonb FROM results WHERE k = 'gif_deleted')

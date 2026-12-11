@@ -1,5 +1,11 @@
 # @repo/app-version
 
+## 1.21.0 (2026-12-11)
+
+### Nowe funkcje
+
+- Czat: oprócz GIF-ów można wysyłać naklejki i memy z KLIPY (osobne zakładki w wyszukiwarce). Wyszukiwarka pokazuje też kategorie, ostatnio wysłane pozycje, podpowiedzi podczas pisania i podobne wyszukiwania.
+
 ## 1.20.1 (2026-12-11)
 
 ### Poprawki

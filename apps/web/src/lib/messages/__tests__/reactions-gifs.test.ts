@@ -2,12 +2,21 @@ import { describe, expect, it } from "vitest";
 import { applyReaction, setMessageReactions, type MessagesInfiniteData } from "../cache";
 import {
   KLIPY_SEARCH_PLACEHOLDER,
+  autocompleteUrl,
+  categoriesUrl,
   fitGif,
   gifSearchUrl,
-  gifShareUrl,
   gifToMedia,
+  hideRecentUrl,
   isAllowedGifUrl,
+  itemsUrl,
+  parseCategories,
   parseGifResponse,
+  parseKlipyItem,
+  parseTerms,
+  recentUrl,
+  shareUrl,
+  suggestionsUrl,
   type GifResult,
 } from "../gif";
 import { gifRows } from "@/components/v2/messages/gif-picker";
@@ -51,45 +60,62 @@ describe("GIFs", () => {
     expect(isAllowedGifUrl("javascript:alert(1)")).toBe(false);
   });
 
-  it("reads a Tenor-v2-shaped answer and skips results without a usable file", () => {
-    const page = parseGifResponse({
-      next: "24",
-      results: [
-        {
-          id: 7,
-          title: "Kot",
-          media_formats: {
-            mediumgif: { url: "https://static.klipy.com/m.gif", dims: [300, 200] },
-            tinygif: { url: "https://static.klipy.com/t.gif", dims: [150, 100] },
-            tinymp4: { url: "https://static.klipy.com/t.mp4", dims: [300, 200] },
-          },
+  const f = (url: string, width = 300, height = 200) => ({ url, width, height });
+
+  it("reads KLIPY's answer, picks light files and skips items without a usable file", () => {
+    const page = parseGifResponse(
+      {
+        result: true,
+        data: {
+          current_page: 1,
+          has_next: true,
+          data: [
+            {
+              slug: "kot--k1",
+              title: "Kot",
+              type: "gif",
+              file: {
+                md: {
+                  webp: f("https://static.klipy.com/m.webp"),
+                  gif: f("https://static.klipy.com/m.gif"),
+                  mp4: f("https://static.klipy.com/m.mp4"),
+                },
+                sm: { webp: f("https://static.klipy.com/s.webp", 150, 100) },
+              },
+            },
+            {
+              slug: "pies--k2",
+              type: "gif",
+              file: {
+                hd: { gif: f("https://static.klipy.com/h.gif", 200, 200) },
+                md: { mp4: f("https://evil.test/v.mp4") },
+              },
+            },
+            { slug: "zly--k3", file: { md: { gif: f("https://evil.test/x.gif") } } },
+            { slug: "ad--k4", type: "ad", file: {} },
+          ],
         },
-        {
-          id: 9,
-          media_formats: {
-            gif: { url: "https://static.klipy.com/g.gif", dims: [200, 200] },
-            mp4: { url: "https://evil.test/v.mp4", dims: [200, 200] },
-          },
-        },
-        { id: 8, media_formats: { gif: { url: "https://evil.test/x.gif", dims: [1, 1] } } },
-      ],
-    });
-    expect(page.next).toBe("24");
+      },
+      "gif"
+    );
+    expect(page.next).toBe("2");
     expect(page.results).toEqual([
       {
-        id: "7",
+        id: "kot--k1",
+        kind: "gif",
         title: "Kot",
-        url: "https://static.klipy.com/m.gif",
-        preview_url: "https://static.klipy.com/t.gif",
-        mp4_url: "https://static.klipy.com/t.mp4",
+        url: "https://static.klipy.com/m.webp",
+        preview_url: "https://static.klipy.com/s.webp",
+        mp4_url: "https://static.klipy.com/m.mp4",
         width: 300,
         height: 200,
       },
       {
-        id: "9",
+        id: "pies--k2",
+        kind: "gif",
         title: "",
-        url: "https://static.klipy.com/g.gif",
-        preview_url: "https://static.klipy.com/g.gif",
+        url: "https://static.klipy.com/h.gif",
+        preview_url: "https://static.klipy.com/h.gif",
         mp4_url: null,
         width: 200,
         height: 200,
@@ -98,10 +124,42 @@ describe("GIFs", () => {
     expect(gifToMedia(page.results[0])).toMatchObject({
       kind: "gif",
       provider: "klipy",
-      mp4_url: "https://static.klipy.com/t.mp4",
+      mp4_url: "https://static.klipy.com/m.mp4",
     });
     expect(gifToMedia(page.results[1])).not.toHaveProperty("mp4_url");
-    expect(parseGifResponse({ results: [], next: "" }).next).toBeNull();
+    expect(parseGifResponse({ data: { data: [], has_next: false } }).next).toBeNull();
+  });
+
+  it("reads stickers and memes as their own kinds, never with a video", () => {
+    const item = {
+      slug: "s--k",
+      file: {
+        md: {
+          webp: f("https://static.klipy.com/a.webp"),
+          png: f("https://static.klipy.com/a.png"),
+        },
+        sm: { png: f("https://static.klipy.com/b.png", 100, 100) },
+      },
+    };
+    const sticker = parseKlipyItem(item, "sticker");
+    expect(sticker).toMatchObject({
+      kind: "sticker",
+      url: "https://static.klipy.com/a.webp",
+      preview_url: "https://static.klipy.com/b.png",
+      mp4_url: null,
+    });
+    expect(gifToMedia(sticker!).kind).toBe("sticker");
+    expect(parseKlipyItem(item, "meme")).toMatchObject({ kind: "meme", mp4_url: null });
+  });
+
+  it("reads categories and search terms", () => {
+    expect(
+      parseCategories({
+        data: { categories: [{ category: "hello", query: "hello" }, { category: "x" }] },
+      })
+    ).toEqual([{ name: "hello", query: "hello" }]);
+    expect(parseTerms({ data: ["kot", "", 3, "kotek"] })).toEqual(["kot", "kotek"]);
+    expect(parseTerms({ data: null })).toEqual([]);
   });
 
   it("fits a GIF in the message box keeping its ratio", () => {
@@ -127,46 +185,64 @@ describe("isEmojiOnly", () => {
 });
 
 describe("KLIPY requirements", () => {
-  it("calls KLIPY directly for Trending and Search, with the query as typed", () => {
-    const trending = new URL(gifSearchUrl("k", "  ", "pl"));
-    expect(trending.origin + trending.pathname).toBe("https://api.klipy.com/v2/featured");
-    expect(trending.searchParams.get("q")).toBeNull();
-    expect(trending.searchParams.get("locale")).toBe("pl_PL");
+  const access = { key: "k", customerId: "c1" };
+  const f = (url: string, width = 300, height = 200) => ({ url, width, height });
 
-    const search = new URL(gifSearchUrl("k", "kot!?", "en", "24"));
-    expect(search.origin + search.pathname).toBe("https://api.klipy.com/v2/search");
+  it("calls KLIPY directly for Trending and Search, with the query as typed", () => {
+    const trending = new URL(gifSearchUrl(access, "gif", "  ", "pl"));
+    expect(trending.origin + trending.pathname).toBe(
+      "https://api.klipy.com/api/v1/k/gifs/trending"
+    );
+    expect(trending.searchParams.get("q")).toBeNull();
+    expect(trending.searchParams.get("customer_id")).toBe("c1");
+    expect(trending.searchParams.get("locale")).toBe("pl");
+
+    const search = new URL(gifSearchUrl(access, "meme", "kot!?", "en", "2"));
+    expect(search.origin + search.pathname).toBe(
+      "https://api.klipy.com/api/v1/k/static-memes/search"
+    );
     expect(search.searchParams.get("q")).toBe("kot!?");
-    expect(search.searchParams.get("pos")).toBe("24");
-    expect(search.searchParams.get("locale")).toBe("en_US");
+    expect(search.searchParams.get("page")).toBe("2");
+    expect(new URL(gifSearchUrl(access, "sticker", "", "pl")).pathname).toBe(
+      "/api/v1/k/stickers/trending"
+    );
   });
 
-  it("registers a share with the GIF id and the search", () => {
-    const url = new URL(gifShareUrl("k", "123", "kot", "pl"));
-    expect(url.origin + url.pathname).toBe("https://api.klipy.com/v2/registershare");
-    expect(url.searchParams.get("id")).toBe("123");
-    expect(url.searchParams.get("q")).toBe("kot");
+  it("builds Share, Recent, Items, categories and search-help URLs", () => {
+    expect(shareUrl(access, "sticker", "a--b")).toBe(
+      "https://api.klipy.com/api/v1/k/stickers/share/a--b"
+    );
+    expect(new URL(recentUrl(access, "gif")).pathname).toBe("/api/v1/k/gifs/recent/c1");
+    expect(new URL(hideRecentUrl(access, "gif", "x")).searchParams.get("slug")).toBe("x");
+    expect(new URL(itemsUrl(access, "meme", ["a", "b"])).searchParams.get("slugs")).toBe("a,b");
+    expect(new URL(categoriesUrl(access, "gif", "pl")).pathname).toBe("/api/v1/k/gifs/categories");
+    expect(new URL(autocompleteUrl(access, "ko t")).pathname).toBe("/api/v1/k/autocomplete/ko%20t");
+    expect(new URL(suggestionsUrl(access, "kot")).pathname).toBe(
+      "/api/v1/k/search-suggestions/kot"
+    );
   });
 
   it("keeps media URLs with all their parameters, and KLIPY's order", () => {
-    const tracked = "https://static.klipy.com/ii/a/b.gif?cid=x&rid=y&ct=g";
-    const item = (id: number) => ({
-      id,
-      media_formats: { gif: { url: `${tracked}&n=${id}`, dims: [10 + id, 10] } },
+    const tracked = "https://static.klipy.com/ii/a/b.webp?cid=x&rid=y&ct=g";
+    const item = (n: number) => ({
+      slug: `s${n}`,
+      file: { md: { webp: f(`${tracked}&n=${n}`, 10 + n, 10) } },
     });
-    const page = parseGifResponse({ results: [item(3), item(1), item(2), item(1)] });
-    expect(page.results.map((gif) => gif.id)).toEqual(["3", "1", "2", "1"]);
+    const page = parseGifResponse({ data: { data: [item(3), item(1), item(2), item(1)] } });
+    expect(page.results.map((gif) => gif.id)).toEqual(["s3", "s1", "s2", "s1"]);
     expect(page.results[0].url).toBe(`${tracked}&n=3`);
     expect(page.results[0].preview_url).toBe(`${tracked}&n=3`);
     expect(gifToMedia(page.results[0]).url).toBe(`${tracked}&n=3`);
   });
 
   it("lays the picker out row by row in the same order", () => {
-    const gifs = ["a", "b", "c"].map((id) => ({ id }) as GifResult);
+    const gifs = ["a", "b", "c", "d"].map((id) => ({ id }) as GifResult);
     expect(
       gifRows(gifs)
         .flat()
         .map((gif) => gif.id)
-    ).toEqual(["a", "b", "c"]);
+    ).toEqual(["a", "b", "c", "d"]);
+    expect(gifRows(gifs, 3).map((row) => row.length)).toEqual([3, 1]);
   });
 
   it("uses KLIPY's required placeholder word for word", () => {

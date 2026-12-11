@@ -12763,7 +12763,19 @@
       "notConfigured": "GIF-y nie są jeszcze włączone. Administrator musi dodać klucz KLIPY.",
       "rateLimited": "Limit wyszukiwań GIF-ów na tę godzinę się wyczerpał. Spróbuj za chwilę.",
       "failed": "Nie udało się wczytać GIF-ów. Spróbuj ponownie.",
-      "empty": "Brak GIF-ów dla tego wyszukiwania"
+      "empty": "Brak wyników dla tego wyszukiwania",
+      "tabs": "Rodzaj treści",
+      "tabGif": "GIF-y",
+      "tabSticker": "Naklejki",
+      "tabMeme": "Memy",
+      "trending": "Na czasie",
+      "recent": "Ostatnie",
+      "recentEmpty": "Tu pojawią się GIF-y, naklejki i memy, które wyślesz.",
+      "removeRecent": "Usuń z ostatnich",
+      "categories": "Kategorie",
+      "suggestions": "Podpowiedzi",
+      "related": "Podobne",
+      "clear": "Wyczyść wyszukiwanie"
     },
     "reactions": {
       "who": "{emoji} {names}",
@@ -12793,7 +12805,7 @@
     },
     "window": {
       "emoji": "Emoji",
-      "gif": "Wyślij GIF",
+      "gif": "GIF-y, naklejki i memy",
       "removeFile": "Usuń plik",
       "download": "Pobierz",
       "openFull": "Otwórz w pełnym widoku",
@@ -12845,7 +12857,9 @@
       "jumpToOriginal": "Przejdź do wiadomości",
       "originalNotFound": "Nie udało się znaleźć oryginalnej wiadomości",
       "newMessages": "{count, plural, one {# nowa wiadomość} few {# nowe wiadomości} many {# nowych wiadomości} other {# nowej wiadomości}}",
-      "toLatest": "Najnowsze"
+      "toLatest": "Najnowsze",
+      "quoteSticker": "Naklejka",
+      "quoteMeme": "Mem"
     },
     "system": {
       "created": "{actor} utworzył(a) grupę „{name}”",
@@ -13164,7 +13178,9 @@
         "unknown": "Nieznane urządzenie",
         "name": "{browser} na {os}"
       },
-      "replied": "{name} odpowiedział(a) na Twoją wiadomość"
+      "replied": "{name} odpowiedział(a) na Twoją wiadomość",
+      "sticker": "Naklejka",
+      "meme": "Mem"
     }
   },
   "avatarCrop": {

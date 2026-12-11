@@ -32,6 +32,8 @@ export interface ClaimedChatMessage {
   body_plain: string;
   attachment_count: number;
   gif: boolean;
+  /** "gif", "sticker" or "meme" (missing before 20270104090000) */
+  media_kind?: string | null;
   created_at: string;
   author: Person | null;
   /** An answer to the recipient's own message (missing before 20270102090000) */
@@ -116,7 +118,11 @@ export async function buildPushPayload(claimed: ClaimedPush): Promise<PushPayloa
     const text =
       clip(message.body_plain) ||
       (message.gif
-        ? tp("gif")
+        ? message.media_kind === "sticker"
+          ? tp("sticker")
+          : message.media_kind === "meme"
+            ? tp("meme")
+            : tp("gif")
         : message.attachment_count > 0
           ? tp("attachments", { count: message.attachment_count })
           : "");

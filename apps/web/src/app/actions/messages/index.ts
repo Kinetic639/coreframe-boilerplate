@@ -60,7 +60,7 @@ const sendSchema = z.object({
   attachmentIds: z.array(uuid).max(10).optional(),
   media: z
     .object({
-      kind: z.literal("gif"),
+      kind: z.enum(["gif", "sticker", "meme"]),
       provider: z.enum(["klipy", "giphy", "tenor"]),
       id: z.string().min(1).max(200),
       url: z.string().refine(isAllowedGifUrl),
