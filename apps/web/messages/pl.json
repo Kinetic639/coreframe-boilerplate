@@ -4348,6 +4348,15 @@
             "self__read": "Podgląd własnego profilu",
             "self__update": "Edycja własnego profilu"
           }
+        },
+        "errors": {
+          "grantNotAllowed": "Nie możesz nadać tej roli ani uprawnienia, bo daje więcej, niż sam masz. Poproś właściciela organizacji.",
+          "lastOwner": "To jedyny właściciel organizacji. Najpierw nadaj rolę Właściciel innej osobie.",
+          "unknownPermissions": "Niektóre uprawnienia nie istnieją. Odśwież stronę i spróbuj ponownie."
+        },
+        "systemRoles": {
+          "org_owner": "Właściciel",
+          "org_member": "Członek (podstawowy)"
         }
       },
       "members": {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryStates } from "nuqs";
 import { useTranslations } from "next-intl";
+import { useRoleDisplayName } from "@/hooks/use-role-display-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -103,6 +104,7 @@ export function MembersWorkspace({
   canManage,
 }: MembersWorkspaceProps) {
   const t = useTranslations("modules.organizationManagement.members");
+  const roleLabel = useRoleDisplayName();
   const activeOrgId = useAppStoreV2((s) => s.activeOrgId);
   useMembersRealtimeSync(activeOrgId);
 
@@ -384,7 +386,7 @@ export function MembersWorkspace({
         if (branchName) ex.branchNames.push(branchName);
       } else {
         unique.set(r.id, {
-          name: r.name,
+          name: roleLabel(r.name),
           scope: r.scope,
           branchNames: branchName ? [branchName] : [],
         });
@@ -422,7 +424,7 @@ export function MembersWorkspace({
       label: labels.column_roles,
       options: availableRoles
         .filter((role) => !role.deleted_at)
-        .map((role) => ({ value: role.id, label: role.name })),
+        .map((role) => ({ value: role.id, label: roleLabel(role.name) })),
     },
     {
       kind: "list",
@@ -748,7 +750,7 @@ export function MembersWorkspace({
                         className={`flex-1 ${role.is_basic ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
                       >
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium">{role.name}</span>
+                          <span className="text-sm font-medium">{roleLabel(role.name)}</span>
                           {role.is_basic && (
                             <Badge variant="secondary" className="text-xs">
                               {t("manageRolesDialog.systemBadge")}

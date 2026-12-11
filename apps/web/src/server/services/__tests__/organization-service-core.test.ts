@@ -1100,12 +1100,42 @@ describe("OrgRolesService", () => {
         storage: { from: vi.fn() },
       } as any;
 
+      supabase.rpc.mockResolvedValue({ data: { added: 1, removed: 0 }, error: null });
+
       const result = await OrgRolesService.createRole(supabase, ORG_ID, {
         name: "Manager",
         permission_slugs: ["members.manage"],
       });
 
       expect(result.success).toBe(true);
+      expect(supabase.rpc).toHaveBeenCalledWith("set_role_permissions", {
+        p_role_id: sampleRole.id,
+        p_slugs: ["members.manage"],
+      });
+    });
+
+    it("removes the new role when its permissions are refused", async () => {
+      const supabase = {
+        from: vi.fn().mockReturnValue(makeChain({ data: sampleRole, error: null })),
+        rpc: vi
+          .fn()
+          .mockImplementation((fn: string) =>
+            Promise.resolve(
+              fn === "set_role_permissions"
+                ? { data: null, error: { code: "42501", message: "ROLE_GRANT_NOT_ALLOWED: x" } }
+                : { data: null, error: null }
+            )
+          ),
+        storage: { from: vi.fn() },
+      } as any;
+
+      const result = await OrgRolesService.createRole(supabase, ORG_ID, {
+        name: "Manager",
+        permission_slugs: ["crm.read"],
+      });
+
+      expect(result.success).toBe(false);
+      expect(supabase.rpc).toHaveBeenCalledWith("delete_org_role", { p_role_id: sampleRole.id });
     });
 
     it("returns failure when role insert returns null", async () => {
@@ -1177,6 +1207,8 @@ describe("OrgRolesService", () => {
         storage: { from: vi.fn() },
       } as any;
 
+      supabase.rpc.mockResolvedValue({ data: { added: 1, removed: 0 }, error: null });
+
       const result = await OrgRolesService.updateRole(supabase, ROLE_ID, {
         permission_slugs: ["members.manage"],
       });
@@ -1226,102 +1258,63 @@ describe("OrgRolesService", () => {
   });
 
   describe("setRolePermissions", () => {
-    it("returns success when all steps succeed", async () => {
-      const supabase = {
-        from: vi.fn().mockImplementation((table: string) => {
-          if (table === "permissions") {
-            return makeChain({ data: { id: "perm-1", slug: "members.manage" }, error: null }, [
-              { id: "perm-1", slug: "members.manage" },
-            ]);
-          }
-          if (table === "role_permissions") {
-            return makeChain({ data: null, error: null });
-          }
-          return makeChain({ data: null, error: null });
-        }),
-        rpc: vi.fn(),
+    const rpcSupabase = (result: { data: unknown; error: unknown }) =>
+      ({
+        from: vi.fn(),
+        rpc: vi.fn().mockResolvedValue(result),
         storage: { from: vi.fn() },
-      } as any;
+      }) as any;
+
+    it("saves through set_role_permissions with each slug once", async () => {
+      const supabase = rpcSupabase({ data: { added: 1, removed: 0 }, error: null });
 
       const result = await OrgRolesService.setRolePermissions(supabase, ROLE_ID, [
+        "members.manage",
         "members.manage",
       ]);
 
       expect(result.success).toBe(true);
+      expect(supabase.rpc).toHaveBeenCalledWith("set_role_permissions", {
+        p_role_id: ROLE_ID,
+        p_slugs: ["members.manage"],
+      });
+      expect(supabase.from).not.toHaveBeenCalled();
     });
 
-    it("returns success when slug list is empty (skips re-insert)", async () => {
-      const supabase = {
-        from: vi.fn().mockImplementation((table: string) => {
-          if (table === "permissions") {
-            return makeChain({ data: null, error: null }, []);
-          }
-          if (table === "role_permissions") {
-            return makeChain({ data: null, error: null });
-          }
-          return makeChain({ data: null, error: null });
-        }),
-        rpc: vi.fn(),
-        storage: { from: vi.fn() },
-      } as any;
+    it("accepts an empty list (removes every permission)", async () => {
+      const supabase = rpcSupabase({ data: { added: 0, removed: 3 }, error: null });
 
       const result = await OrgRolesService.setRolePermissions(supabase, ROLE_ID, []);
 
       expect(result.success).toBe(true);
+      expect(supabase.rpc).toHaveBeenCalledWith("set_role_permissions", {
+        p_role_id: ROLE_ID,
+        p_slugs: [],
+      });
     });
 
-    it("returns failure when permissions fetch errors", async () => {
-      const supabase = {
-        from: vi.fn().mockImplementation((table: string) => {
-          if (table === "permissions") {
-            const q = makeChain({ data: null, error: { message: "Perms fetch error" } }, []);
-            (q as any)["then"] = (onFulfilled: (v: unknown) => unknown) =>
-              Promise.resolve({ data: null, error: { message: "Perms fetch error" } }).then(
-                onFulfilled
-              );
-            return q;
-          }
-          return makeChain({ data: null, error: null });
-        }),
-        rpc: vi.fn(),
-        storage: { from: vi.fn() },
-      } as any;
+    it("keeps the guard error prefix so the action can translate it", async () => {
+      const supabase = rpcSupabase({
+        data: null,
+        error: { code: "42501", message: "ROLE_GRANT_NOT_ALLOWED: permission crm.read" },
+      });
+
+      const result = await OrgRolesService.setRolePermissions(supabase, ROLE_ID, ["crm.read"]);
+
+      expect(result.success).toBe(false);
+      expect((result as { success: false; error: string }).error).toMatch(
+        /^ROLE_GRANT_NOT_ALLOWED/
+      );
+    });
+
+    it("returns failure on other database errors", async () => {
+      const supabase = rpcSupabase({ data: null, error: { message: "boom" } });
 
       const result = await OrgRolesService.setRolePermissions(supabase, ROLE_ID, [
         "members.manage",
       ]);
 
-      expect(result.success).toBe(false);
-    });
-
-    it("returns failure when role_permissions delete errors", async () => {
-      const supabase = {
-        from: vi.fn().mockImplementation((table: string) => {
-          if (table === "permissions") {
-            return makeChain({ data: { id: "perm-1", slug: "members.manage" }, error: null }, [
-              { id: "perm-1", slug: "members.manage" },
-            ]);
-          }
-          if (table === "role_permissions") {
-            // delete returns error
-            const q = makeChain({ data: null, error: { message: "Delete perms error" } });
-            (q as any)["then"] = (onFulfilled: (v: unknown) => unknown) =>
-              Promise.resolve({ data: null, error: { message: "Delete perms error" } }).then(
-                onFulfilled
-              );
-            return q;
-          }
-          return makeChain({ data: null, error: null });
-        }),
-        rpc: vi.fn(),
-        storage: { from: vi.fn() },
-      } as any;
-
-      const result = await OrgRolesService.setRolePermissions(supabase, ROLE_ID, [
-        "members.manage",
-      ]);
-
-      expect(result.success).toBe(false);
+      expect(result).toEqual({ success: false, error: "boom" });
     });
   });
 

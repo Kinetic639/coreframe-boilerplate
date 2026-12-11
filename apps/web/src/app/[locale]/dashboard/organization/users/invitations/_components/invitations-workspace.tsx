@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryStates } from "nuqs";
 import { useTranslations } from "next-intl";
+import { useRoleDisplayName } from "@/hooks/use-role-display-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,6 +86,9 @@ export function InvitationsWorkspace({
   canCancel,
 }: InvitationsWorkspaceProps) {
   const t = useTranslations("adminInvitations");
+  const roleLabel = useRoleDisplayName();
+  const roleSummary = (inv: OrgInvitation) =>
+    inv.role_names?.length ? inv.role_names.map(roleLabel).join(", ") : inv.role_summary;
 
   const activeOrgId = useAppStoreV2((s) => s.activeOrgId);
   useInvitationsRealtimeSync(activeOrgId);
@@ -302,7 +306,7 @@ export function InvitationsWorkspace({
             {t("detail.roles")}
           </p>
           <span className="text-sm">
-            {inv.role_summary ?? (
+            {roleSummary(inv) ?? (
               <span className="text-muted-foreground text-xs">{t("detail.noRoles")}</span>
             )}
           </span>
@@ -421,7 +425,7 @@ export function InvitationsWorkspace({
               id === "status" ? (
                 statusBadge(row)
               ) : id === "roles" ? (
-                <span className="text-muted-foreground">{row.role_summary || "—"}</span>
+                <span className="text-muted-foreground">{roleSummary(row) || "—"}</span>
               ) : id === "created_at" ? (
                 day(row.created_at)
               ) : (
@@ -502,7 +506,7 @@ export function InvitationsWorkspace({
                           />
                           <Label htmlFor={`inv-role-${role.id}`} className="flex-1 cursor-pointer">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-medium">{role.name}</span>
+                              <span className="text-sm font-medium">{roleLabel(role.name)}</span>
                               {role.scope_type === "branch" && (
                                 <Badge
                                   variant="outline"

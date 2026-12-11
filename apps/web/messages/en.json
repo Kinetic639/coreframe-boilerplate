@@ -4268,6 +4268,15 @@
           "search": "Search permissions…",
           "noMatch": "No permissions match the search.",
           "perms": {}
+        },
+        "errors": {
+          "grantNotAllowed": "You can't grant this role or permission because it gives more than you hold. Ask an organization owner.",
+          "lastOwner": "This is the organization's only owner. Make someone else an Owner first.",
+          "unknownPermissions": "Some permissions don't exist. Refresh the page and try again."
+        },
+        "systemRoles": {
+          "org_owner": "Owner",
+          "org_member": "Member (basic)"
         }
       },
       "members": {
