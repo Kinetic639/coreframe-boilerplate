@@ -10,9 +10,10 @@ export type { SearchSourceId };
  * Global search over operational data.
  *
  * - findExactHits: identifiers recognized in the query (repair order number,
- *   VIN, HD-/PT- numbers, document numbers, codes) → the object itself.
+ *   VIN, HD-/PT-/NT- numbers, document numbers, codes) → the object itself.
  * - searchText: fragment search through the search_global() RPC (trigram
- *   indexes, part numbers compared by fingerprint, orders found by their lines).
+ *   indexes, part numbers compared by fingerprint, orders found by their lines);
+ *   notes are searched beside it (searchNotes), with the notes list's audience.
  *
  * Runs with the user's Supabase client, so RLS applies on top of the source
  * gates decided by the caller. Branch-bound objects are looked up in the active
@@ -23,6 +24,7 @@ export type ExactHitType =
   | "repairOrder"
   | "ticket"
   | "task"
+  | "note"
   | "document"
   | "container"
   | "location"
@@ -157,6 +159,8 @@ export interface ExactSearchScope {
   branchId: string | null;
   /** Sources the user may search (permission + entitlement gates) */
   sources: ReadonlySet<SearchSourceId>;
+  /** The caller: notes are searched among those the notes list shows them */
+  userId?: string | null;
 }
 
 const LIMIT = 5;
@@ -252,6 +256,61 @@ async function tasks(db: Db, scope: ExactSearchScope, value: string) {
       ...hrefFor("task", { id: row.id, code: row.task_number }),
     })
   );
+}
+
+/**
+ * Notes the caller sees in the notes list: their own, shared with them, and the
+ * branch's notes of the active branch (RLS narrows the shared ones).
+ */
+function notesQuery(db: Db, scope: ExactSearchScope) {
+  const branch = scope.branchId ? `,and(scope.eq.branch,branch_id.eq.${scope.branchId})` : "";
+  return db
+    .from("planning_notes")
+    .select("id, note_number, title, scope, is_important")
+    .eq("organization_id", scope.orgId)
+    .is("deleted_at", null)
+    .or(`created_by.eq.${scope.userId},scope.eq.people${branch}`);
+}
+
+function noteHit(row: {
+  id: string;
+  note_number: string;
+  title: string;
+  scope: string;
+  is_important: boolean;
+}): SearchExactHit {
+  return {
+    type: "note",
+    id: row.id,
+    code: row.note_number,
+    title: row.title,
+    subtitle: null,
+    status: null,
+    meta: { scope: row.scope, ...(row.is_important ? { important: 1 } : {}) },
+    ...hrefFor("note", { id: row.id, code: row.note_number }),
+  };
+}
+
+async function notes(db: Db, scope: ExactSearchScope, value: string) {
+  if (!scope.userId) return [];
+  const { data } = await notesQuery(db, scope).eq("note_number", value).limit(1);
+  return (data ?? []).map(noteHit);
+}
+
+/** Notes whose number, title or text holds the fragment */
+async function searchNotes(db: Db, scope: ExactSearchScope, query: string, limit: number) {
+  if (!scope.userId || !scope.sources.has("notes")) return [];
+  // Like the notes list: wildcards and PostgREST filter syntax become spaces
+  const term = query.replace(/[%_,()"'\\]/g, " ").trim();
+  if (term.length < MIN_TEXT_QUERY) return [];
+  const pattern = `%${term}%`;
+  const { data, error } = await notesQuery(db, scope)
+    .or(`note_number.ilike.${pattern},title.ilike.${pattern},content_text.ilike.${pattern}`)
+    .order("content_updated_at", { ascending: false })
+    .limit(limit)
+    .abortSignal(AbortSignal.timeout(TEXT_SEARCH_TIMEOUT_MS));
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(noteHit);
 }
 
 async function documents(db: Db, scope: ExactSearchScope, value: string) {
@@ -426,17 +485,23 @@ export class GlobalSearchService {
     limit = 5
   ): Promise<SearchExactHit[]> {
     const sources = TEXT_SOURCES.filter((source) => scope.sources.has(source));
-    if (sources.length === 0 || query.trim().length < MIN_TEXT_QUERY) return [];
+    if (query.trim().length < MIN_TEXT_QUERY) return [];
 
-    const { data, error } = await supabase
-      .rpc("search_global", {
-        p_org: scope.orgId,
-        p_branch: scope.branchId,
-        p_query: query,
-        p_sources: sources,
-        p_limit: limit,
-      })
-      .abortSignal(AbortSignal.timeout(TEXT_SEARCH_TIMEOUT_MS));
+    const [global, noteHits] = await Promise.all([
+      sources.length
+        ? supabase
+            .rpc("search_global", {
+              p_org: scope.orgId,
+              p_branch: scope.branchId,
+              p_query: query,
+              p_sources: sources,
+              p_limit: limit,
+            })
+            .abortSignal(AbortSignal.timeout(TEXT_SEARCH_TIMEOUT_MS))
+        : Promise.resolve({ data: [], error: null }),
+      searchNotes(supabase, scope, query.trim(), limit),
+    ]);
+    const { data, error } = global;
     if (error) throw new Error(error.message);
 
     const rows = (data ?? []) as SearchGlobalRow[];
@@ -447,18 +512,21 @@ export class GlobalSearchService {
       : null;
     const slugFor = (id: string) => (slugs?.success ? slugs.data.get(id) : undefined);
 
-    return rows.map((row) => ({
-      type: row.type,
-      id: row.id,
-      code: row.code,
-      title: row.title,
-      subtitle: null,
-      status: row.status,
-      meta: row.meta ?? undefined,
-      ...(row.type === "person"
-        ? { href: personProfilePath(slugFor(row.id) ?? row.id) }
-        : hrefFor(row.type, row)),
-    }));
+    const hits = rows.map(
+      (row): SearchExactHit => ({
+        type: row.type,
+        id: row.id,
+        code: row.code,
+        title: row.title,
+        subtitle: null,
+        status: row.status,
+        meta: row.meta ?? undefined,
+        ...(row.type === "person"
+          ? { href: personProfilePath(slugFor(row.id) ?? row.id) }
+          : hrefFor(row.type, row)),
+      })
+    );
+    return [...hits, ...noteHits];
   }
 
   static async findExactHits(
@@ -477,6 +545,7 @@ export class GlobalSearchService {
     for (const id of detected) {
       if (id.kind === "ticket" && can("tickets")) jobs.push(tickets(supabase, scope, id.value));
       if (id.kind === "task" && can("tasks")) jobs.push(tasks(supabase, scope, id.value));
+      if (id.kind === "note" && can("notes")) jobs.push(notes(supabase, scope, id.value));
       if (id.kind === "document" && can("documents"))
         jobs.push(documents(supabase, scope, id.value));
       if (id.kind === "code") {

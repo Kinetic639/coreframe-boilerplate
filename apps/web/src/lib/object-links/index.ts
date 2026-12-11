@@ -55,10 +55,11 @@ export interface ObjectRef {
 const TARGET_TYPES: Record<string, string> = {
   "helpdesk.ticket": "ticket",
   "planning.task": "task",
+  "planning.note": "note",
   "workshop.repair_order": "repairOrder",
 };
 
-/** A ticket or task number (`HD-000001`, `PT-000042`); anything else is not one */
+/** A ticket, task or note number (`HD-000001`, `PT-000042`, `NT-000007`); anything else is not one */
 const NUMBER_RE = /^[A-Z][A-Z0-9]*-\d+$/i;
 
 const path = (pathname: string, query?: Record<string, string>): ObjectRoute =>
@@ -87,6 +88,9 @@ export function objectRoute(type: string, ref: ObjectRef): ObjectRoute | null {
       return number
         ? path("/dashboard/planning/tasks", { selected: number })
         : path(`/dashboard/planning/tasks/${seg}`);
+    case "note":
+      // The list opens a note by number or id (an id moves to the number)
+      return path("/dashboard/planning/notes", { selected: number ?? id });
     case "document":
       return path(`/dashboard/warehouse/inventory/movements/${seg}`);
     case "container":

@@ -27,6 +27,8 @@ export interface NoteShare {
 
 export interface PlanningNote {
   id: string;
+  /** The note's number in its organization (`NT-000001`), used in links. */
+  noteNumber: string;
   branchId: string;
   title: string;
   content: RichTextValue;
@@ -94,4 +96,10 @@ export function canHideNote(
   if (!note.pinnedForAudience) return false;
   if (note.access === "owner") return true;
   return !note.isImportant || note.importantDismissible;
+}
+
+/** A note number as typed or linked (`NT-000001`, `nt-1`), normalized; null when it is not one. */
+export function parseNoteNumber(value: string): string | null {
+  const match = /^NT-?(\d{1,9})$/i.exec(value.trim());
+  return match ? `NT-${match[1]!.padStart(6, "0")}` : null;
 }

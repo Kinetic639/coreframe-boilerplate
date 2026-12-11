@@ -8,6 +8,7 @@ import { PlanningNotesService } from "@/server/services/planning-notes.service";
 import { noteViewer } from "@/server/planning/notes-viewer";
 import { loadNotePeople } from "@/server/planning/note-people";
 import { NoteEditor, noteKeys } from "@/components/planning/notes";
+import { parseNoteNumber } from "@/lib/types/planning-notes";
 
 type PageProps = {
   params: Promise<{ noteId: string }>;
@@ -15,7 +16,7 @@ type PageProps = {
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
-/** A note on its own page: the same editor as beside the list. */
+/** A note on its own page, by its number (an old link by id moves there): the same editor as beside the list. */
 export default async function PlanningNotePage({ params }: PageProps) {
   const locale = await getLocale();
   const context = await loadDashboardContextV2();
@@ -38,14 +39,25 @@ export default async function PlanningNotePage({ params }: PageProps) {
     });
   }
 
-  const { noteId } = await params;
-  if (!UUID.test(noteId)) notFound();
+  const { noteId: ref } = await params;
+  const noteNumber = parseNoteNumber(ref);
+  if (!noteNumber && !UUID.test(ref)) notFound();
   const supabase = await createClient();
   const [note, people] = await Promise.all([
-    PlanningNotesService.get(supabase, viewer, noteId),
+    PlanningNotesService.get(supabase, viewer, noteNumber ?? ref),
     loadNotePeople(supabase, orgId),
   ]);
   if (!note.success) notFound();
+  if (note.data.note.noteNumber !== ref) {
+    return redirect({
+      href: {
+        pathname: "/dashboard/planning/notes/[noteId]",
+        params: { noteId: note.data.note.noteNumber },
+      },
+      locale,
+    });
+  }
+  const noteId = note.data.note.id;
 
   const queryClient = new QueryClient();
   queryClient.setQueryData(noteKeys.note(orgId, noteId), note.data);

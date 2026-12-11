@@ -13,6 +13,7 @@ import {
   MODULE_WORKSHOP_ACCESS,
   PERMISSION_TOOLS_READ,
   PLANNING_BOARDS_READ,
+  PLANNING_NOTES_READ,
   PLANNING_TASKS_READ,
   WAREHOUSE_AUDITS_READ,
   WAREHOUSE_INVENTORY_READ,
@@ -43,6 +44,7 @@ export type SearchSourceId =
   | "repairOrders"
   | "tickets"
   | "tasks"
+  | "notes"
   | "documents"
   | "containers"
   | "locations"
@@ -71,6 +73,7 @@ export const SOURCE_GATES: Record<SearchSourceId, { module?: string; permissions
     permissions: [MODULE_HELPDESK_ACCESS, HELPDESK_TICKETS_READ],
   },
   tasks: { module: MODULE_PLANNING, permissions: [MODULE_PLANNING_ACCESS, PLANNING_TASKS_READ] },
+  notes: { module: MODULE_PLANNING, permissions: [MODULE_PLANNING_ACCESS, PLANNING_NOTES_READ] },
   documents: {
     module: MODULE_WAREHOUSE,
     permissions: [MODULE_WAREHOUSE_ACCESS, WAREHOUSE_INVENTORY_READ],
@@ -151,6 +154,7 @@ export const SEARCH_SCOPES: { source: SearchSourceId; prefix: string }[] = [
   { source: "documents", prefix: "dok:" },
   { source: "tickets", prefix: "hd:" },
   { source: "tasks", prefix: "pt:" },
+  { source: "notes", prefix: "nt:" },
   { source: "people", prefix: "@" },
   { source: "parties", prefix: "kh:" },
   { source: "contacts", prefix: "kon:" },

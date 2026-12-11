@@ -73,6 +73,7 @@ type Settings = Omit<UpdateNoteSettingsInput, "id">;
 
 export interface NoteEditorProps {
   orgId: string;
+  /** The note's id or its number (NT-000001). */
   noteId: string;
   /** The organization's people (sharing, names). */
   people: PersonOption[];
@@ -91,7 +92,7 @@ export interface NoteEditorProps {
   /** A note just created: the title is selected and the text editor is open. */
   isNew?: boolean;
   /** Opens another note from the top bar; without it the note's own page opens. */
-  onOpenNote?: (id: string) => void;
+  onOpenNote?: (noteNumber: string) => void;
 }
 
 /**
@@ -101,8 +102,20 @@ export interface NoteEditorProps {
  * the text saves with Save and is checked against the version it started
  * from, so two people never overwrite each other.
  */
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
 export function NoteEditor(props: NoteEditorProps) {
-  const note = useQuery(noteQuery(props.orgId, props.noteId));
+  // A note number (NT-000001) is looked up once; the note then lives under its id,
+  // which every change of it updates.
+  const byId = UUID.test(props.noteId);
+  const lookup = useQuery({ ...noteQuery(props.orgId, props.noteId), enabled: !byId });
+  const id = byId ? props.noteId : lookup.data?.note.id;
+  const byIdQuery = useQuery({
+    ...noteQuery(props.orgId, id ?? props.noteId),
+    enabled: !!id,
+    initialData: byId ? undefined : lookup.data,
+  });
+  const note = id ? byIdQuery : lookup;
   if (note.isPending || note.isError) {
     return (
       <>
@@ -356,7 +369,10 @@ function NoteEditorBody({
     try {
       const path = getPathname({
         locale,
-        href: { pathname: "/dashboard/planning/notes/[noteId]", params: { noteId: note.id } },
+        href: {
+          pathname: "/dashboard/planning/notes/[noteId]",
+          params: { noteId: note.noteNumber },
+        },
       });
       await navigator.clipboard.writeText(`${window.location.origin}${path}`);
       toast.success(t("toasts.linkCopied"));
@@ -453,7 +469,7 @@ function NoteEditorBody({
               <Link
                 href={{
                   pathname: "/dashboard/planning/notes/[noteId]",
-                  params: { noteId: note.id },
+                  params: { noteId: note.noteNumber },
                 }}
               >
                 <ExternalLink className="mr-2 h-3.5 w-3.5" />
