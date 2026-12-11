@@ -8,6 +8,7 @@ const createGroup = vi.fn();
 const toastSuccess = vi.fn();
 
 vi.mock("next-intl", () => ({
+  useLocale: () => "pl",
   useTranslations: () => (key: string, values?: { count?: number }) =>
     values?.count !== undefined ? `${key}:${values.count}` : key,
 }));

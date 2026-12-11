@@ -232,7 +232,7 @@ export function ConversationDetails({
               <ChatAvatar
                 initials={memberInitials(member)}
                 src={member.avatar_url}
-                status={presence?.statusOf(member.user_id).availability ?? "offline"}
+                status={presence?.statusOf(member.user_id) ?? "offline"}
                 size={26}
                 ringClassName="ring-background"
               />

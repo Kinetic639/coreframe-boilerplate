@@ -60,10 +60,7 @@ export function noteAccess(
 ): NoteAccess {
   if (row.created_by === viewer.userId) return "owner";
   if (myShare) return myShare.canEdit ? "editor" : "viewer";
-  if (row.scope === "branch") {
-    if (viewer.permissions.canManage) return "editor";
-    return row.branch_can_edit === true ? "editor" : "viewer";
-  }
+  if (row.scope === "branch") return row.branch_can_edit === true ? "editor" : "viewer";
   return "viewer";
 }
 

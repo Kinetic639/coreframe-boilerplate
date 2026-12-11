@@ -38,7 +38,7 @@ const message = (over: Partial<ChatMessage>): ChatMessage => ({
   ...over,
 });
 
-const messages = [
+let messages: ChatMessage[] = [
   message({ id: "m1", body_plain: "Dostawa o 11:00" }),
   message({
     id: "m2",
@@ -50,7 +50,7 @@ const messages = [
 ];
 
 vi.mock("@/hooks/queries/messages", () => ({
-  useMessages: () => ({ messages, isLoading: false, isError: false, hasNextPage: false }),
+  useMessages: () => ({ messages: messages, isLoading: false, isError: false, hasNextPage: false }),
   useMessageChanges: () => ({ deleteMessage: { mutate: vi.fn() } }),
   useReactToMessage: () => ({ mutate: vi.fn() }),
   useReplyPreview: (_id: string, loaded: unknown) => ({ preview: loaded ?? null, missing: false }),
@@ -109,5 +109,61 @@ describe("ChatThread replies", () => {
     expect(replyButtons).toHaveLength(2);
     fireEvent.click(replyButtons[0]);
     expect(onReply).toHaveBeenCalledWith(expect.objectContaining({ id: "m1" }));
+  });
+});
+
+describe("ChatThread scrolling", () => {
+  // jsdom has no scrollTo
+  Element.prototype.scrollTo = function (this: Element, options?: ScrollToOptions | number) {
+    if (typeof options === "object" && options.top !== undefined) this.scrollTop = options.top;
+  } as Element["scrollTo"];
+  const renderThread = () =>
+    render(
+      <ChatThread conversationId="c1" conversation={conversation} typing={[]} onRetry={vi.fn()} />
+    );
+  const scrollBox = () => screen.getByTestId("chat-thread");
+  /** jsdom has no layout: give the box a height and put the reader somewhere */
+  const layout = (el: HTMLElement, scrollTop: number) => {
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 300 });
+    el.scrollTop = scrollTop;
+    fireEvent.scroll(el);
+  };
+
+  it("scrolled up: a new message offers a button instead of jumping", () => {
+    const { rerender } = renderThread();
+    const el = scrollBox();
+    layout(el, 100);
+    messages = [
+      ...messages,
+      message({ id: "m3", body_plain: "Nowa", created_at: "2026-12-10T09:40:00.000Z" }),
+    ];
+    rerender(
+      <ChatThread conversationId="c1" conversation={conversation} typing={[]} onRetry={vi.fn()} />
+    );
+    expect(el.scrollTop).toBe(100);
+    const button = screen.getByTestId("chat-scroll-bottom");
+    expect(button.textContent).toContain("window.newMessages");
+    fireEvent.click(button);
+    expect(el.scrollTop).toBe(1000);
+  });
+
+  it("my own message brings me to the bottom even when scrolled up", () => {
+    const { rerender } = renderThread();
+    const el = scrollBox();
+    layout(el, 100);
+    messages = [
+      ...messages,
+      message({
+        id: "m4",
+        author_id: "me",
+        body_plain: "Moja",
+        created_at: "2026-12-10T09:41:00.000Z",
+      }),
+    ];
+    rerender(
+      <ChatThread conversationId="c1" conversation={conversation} typing={[]} onRetry={vi.fn()} />
+    );
+    expect(el.scrollTop).toBe(1000);
   });
 });

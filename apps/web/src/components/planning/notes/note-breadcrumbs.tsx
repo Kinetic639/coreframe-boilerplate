@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
+import { AlertTriangle, ChevronDown, ChevronRight, StickyNote } from "lucide-react";
+import { Link, useRouter } from "@/i18n/navigation";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { PlanningNote } from "@/lib/types/planning-notes";
+import { cn } from "@/utils";
+import { noteListQuery } from "./note-queries";
+
+const crumbClass =
+  "shrink-0 rounded px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/**
+ * Where the note sits, in the editor's top bar: the notes list, the list
+ * narrowed to the note's audience, and the note itself, which opens a
+ * search over the other notes to jump between them.
+ */
+export function NoteBreadcrumbs({
+  orgId,
+  note,
+  scopeLabel,
+  onOpenNote,
+}: {
+  orgId: string;
+  note: PlanningNote;
+  scopeLabel: string;
+  /** Opens another note; without it the note's own page opens. */
+  onOpenNote?: (id: string) => void;
+}) {
+  const t = useTranslations("modules.planning.notes");
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const list = useQuery({ ...noteListQuery(orgId, note.branchId), enabled: open });
+
+  const openNote = (id: string) => {
+    setOpen(false);
+    if (id === note.id) return;
+    if (onOpenNote) onOpenNote(id);
+    else router.push({ pathname: "/dashboard/planning/notes/[noteId]", params: { noteId: id } });
+  };
+
+  return (
+    <nav aria-label={t("breadcrumbs")} className="flex min-w-0 items-center text-sm">
+      <Link href="/dashboard/planning/notes" className={crumbClass}>
+        {t("title")}
+      </Link>
+      <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/60" />
+      <Link
+        href={{ pathname: "/dashboard/planning/notes", query: { zasieg: note.scope } }}
+        className={cn(crumbClass, "hidden max-w-[14rem] truncate sm:block")}
+      >
+        {scopeLabel}
+      </Link>
+      <ChevronRight
+        aria-hidden="true"
+        className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block"
+      />
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="flex min-w-0 items-center gap-1 rounded px-1.5 py-1 font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t("switchNote")}
+          >
+            <span className="truncate">{note.title}</span>
+            <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 p-0">
+          <Command>
+            <CommandInput placeholder={t("switchNotePlaceholder")} />
+            <CommandList className="max-h-72">
+              <CommandEmpty>{list.isPending ? t("loading") : t("emptyFiltered")}</CommandEmpty>
+              {(list.data ?? []).map((item) => (
+                <CommandItem
+                  key={item.id}
+                  value={`${item.title} ${item.id}`}
+                  onSelect={() => openNote(item.id)}
+                  className={cn("gap-2", item.id === note.id && "font-medium")}
+                >
+                  {item.isImportant ? (
+                    <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  ) : (
+                    <StickyNote className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="truncate">{item.title}</span>
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </nav>
+  );
+}

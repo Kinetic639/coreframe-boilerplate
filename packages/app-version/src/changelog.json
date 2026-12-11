@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.19.0",
+    "date": "2026-12-11",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Notatki: kto nie może edytować notatki, widzi jej ustawienia jako zwykły tekst. Nie zmieni ważności ani przypięcia notatki ustawionej na „Tylko autor”, nawet jako kierownik. W górnym pasku notatki są klikalne okruszki z listą notatek do szybkiego przełączania, a Start i Ważne to ikony z podpowiedzią. Na Start notatki są pod panelem Dzisiaj/Zadania/Kanban, a kliknięcie otwiera podgląd w oknie z przyciskiem „Otwórz w notatkach”."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Czat: czytelniejsze dymki wiadomości. Nie mają już ramek, są bardziej zaokrąglone, mają większy tekst i więcej odstępu. Cytat odpowiedzi to teraz jedna szara linia „↳ Autor: tekst” nad dymkiem zamiast ciemnego pudełka w środku. Kliknięcie tej linii nadal przewija do oryginalnej wiadomości.",
+          "Czat: osoba, której ktoś odpowiedział na wiadomość, dostaje push „… odpowiedział(a) na Twoją wiadomość” zamiast zwykłego „nowa wiadomość”, także jeśli wcześniej zmieniała ustawienia powiadomień. Kliknięcie otwiera rozmowę przy odpowiedzi. Nowe odpowiedzi od razu pojawiają się też w zakładce „Wzmianki” w dzwonku.",
+          "Czat: rozmowa trzyma się najnowszych wiadomości. Gdy jesteś na dole, widok zostaje na dole także wtedy, gdy obrazki, GIF-y, reakcje czy „pisze…” doczytują się chwilę później. Własna wiadomość zawsze przewija na dół. Jeśli przewinąłeś wyżej, nowe wiadomości nie przerywają czytania: na dole pojawia się przycisk „↓ N nowe wiadomości”, a gdy jesteś daleko od końca, przycisk „Najnowsze”.",
+          "Przypięte notatki na Start wypełniają całą szerokość panelu: jedna notatka zajmuje cały wiersz, a kolejne dzielą go między siebie. Ikona „Ważne” stoi teraz przed tytułem, bez dodatkowych napisów „Ważne” i „Zaktualizowano”.",
+          "Notatki: „Nowa notatka” od razu otwiera pełny edytor (tytuł, treść z tabelą, kto widzi, przypięcie na Start) zamiast osobnego okienka z samym tytułem. Pusta notatka zamknięta bez zmian nie zostaje na liście. Naprawiony błąd, przez który nikt (także właściciel organizacji) nie mógł utworzyć notatki i widział komunikat o braku uprawnień.\n\nPrzypięte notatki na Start wyglądają jak pozostałe panele pulpitu (Dzisiaj, Zadania, Kanban): jeden panel z nagłówkiem, komórki rozdzielone cienką linią, mniejsze pismo, „Ważne” jako znacznik z boku zamiast kolorowej ramki.",
+          "Statusy są prostsze: przy osobach nie ma już napisów „Dostępny” czy „Niedostępny”, a stan widać po kropce przy avatarze i w podpowiedzi po najechaniu na nią. Pod nazwiskiem widać tylko status, który ktoś sam sobie ustawił. Zniknął pasek ze statusem nad polem wiadomości, a kropka przy avatarze w zwiniętym panelu bocznym nie jest już ucinana.\n\nEmoji, których brakuje w czcionce systemu (np. nowsze emoji na Windowsie), wyświetlają się teraz zamiast pustego kwadracika."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.18.0",
     "date": "2026-12-10",
     "groups": [

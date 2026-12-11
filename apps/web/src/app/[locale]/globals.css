@@ -53,7 +53,9 @@
   --shadow-surface-panel: var(--surface-shadow-panel);
   --shadow-surface-raised: var(--surface-shadow-raised);
 
-  --font-sans: var(--font-sans);
+  /* System emoji fonts first, then the bundled one for emoji they lack */
+  --font-sans:
+    var(--font-sans), "Apple Color Emoji", "Segoe UI Emoji", var(--font-emoji, "Noto Color Emoji");
   --font-mono: var(--font-mono);
   --font-serif: var(--font-serif);
 

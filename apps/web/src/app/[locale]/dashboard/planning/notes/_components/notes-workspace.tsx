@@ -7,17 +7,6 @@ import { useFormatter, useTranslations } from "next-intl";
 import { AlertTriangle, Loader2, Lock, MapPin, Pin, Plus, StickyNote, Users } from "lucide-react";
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { FilterBar, type FilterField } from "@/components/data-table/filter-bar";
 import type { ColumnLayout, ColumnSet, ColumnWidths } from "@/components/data-table/columns";
 import { TableNavigationProvider } from "@/components/data-table/table-navigation";
@@ -26,7 +15,7 @@ import { useListKeys } from "@/components/data-table/use-list-keys";
 import { MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { PersonBadge, type PersonOption } from "@/components/people";
 import { NoteEditor, noteKeys, noteListQuery, scopeText } from "@/components/planning/notes";
-import { createNoteAction } from "@/app/actions/planning/notes";
+import { archiveNoteAction, createNoteAction } from "@/app/actions/planning/notes";
 import type { NotePermissions, NoteScope, PlanningNoteListItem } from "@/lib/types/planning-notes";
 import { cn } from "@/utils";
 import {
@@ -87,6 +76,8 @@ export function NotesWorkspace({
   const page = useMemo(() => notePage(all, state, currentUserId), [all, state, currentUserId]);
   const [layout, setLayout] = useState(savedLayout);
   const [creating, setCreating] = useState(false);
+  /** The note just created: it opens with its title selected and its text editor open. */
+  const [newId, setNewId] = useState<string | null>(null);
 
   /** Same page, new address: Next keeps useSearchParams in step with it. */
   const navigate = useCallback((href: string) => {
@@ -113,6 +104,36 @@ export function NotesWorkspace({
     () => void queryClient.invalidateQueries({ queryKey: noteKeys.all(orgId) }),
     [orgId, queryClient]
   );
+
+  /** One click: an empty note opens in the editor, everything is set there. */
+  const createNow = async () => {
+    setCreating(true);
+    const result = await createNoteAction({ title: t("untitled"), scope: "private" });
+    setCreating(false);
+    if ("error" in result) {
+      toast.error(
+        result.error === "Insufficient permissions" ? t("errors.forbidden") : result.error
+      );
+      return;
+    }
+    setNewId(result.data.id);
+    refresh();
+    preview(result.data.id);
+  };
+
+  /** A new note closed untouched (default title, no text) is not kept. */
+  const closeNote = (id: string) => {
+    if (id === newId) {
+      const note = queryClient.getQueryData<{ note: { title: string; version: number } }>(
+        noteKeys.note(orgId, id)
+      )?.note;
+      if (note && note.version === 1 && note.title === t("untitled")) {
+        void archiveNoteAction({ id }).then(refresh);
+      }
+      setNewId(null);
+    }
+    preview(null);
+  };
 
   const personOf = (userId: string | null) =>
     userId ? (people.find((person) => person.user_id === userId) ?? null) : null;
@@ -237,8 +258,12 @@ export function NotesWorkspace({
               <span className="text-xs tabular-nums text-muted-foreground">{page.totalCount}</span>
             </div>
             {permissions.canCreate ? (
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <Plus className="mr-1.5 size-3.5" />
+              <Button size="sm" onClick={() => void createNow()} disabled={creating}>
+                {creating ? (
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                ) : (
+                  <Plus className="mr-1.5 size-3.5" />
+                )}
                 {t("create")}
               </Button>
             ) : null}
@@ -321,7 +346,9 @@ export function NotesWorkspace({
                     branchName={branchName}
                     showClose
                     onChanged={refresh}
-                    onClose={() => preview(null)}
+                    isNew={state.selected === newId}
+                    onOpenNote={preview}
+                    onClose={() => closeNote(state.selected!)}
                   />
                 </div>
               </aside>
@@ -329,111 +356,6 @@ export function NotesWorkspace({
           </div>
         </section>
       </MemberProfilesProvider>
-
-      <CreateNoteDialog
-        open={creating}
-        onOpenChange={setCreating}
-        branchName={branchName}
-        onCreated={(id) => {
-          refresh();
-          preview(id);
-        }}
-      />
     </TableNavigationProvider>
-  );
-}
-
-function CreateNoteDialog({
-  open,
-  onOpenChange,
-  branchName,
-  onCreated,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  branchName: string | null;
-  onCreated: (id: string) => void;
-}) {
-  const t = useTranslations("modules.planning.notes");
-  const [title, setTitle] = useState("");
-  const [scope, setScope] = useState<NoteScope>("private");
-  const [saving, setSaving] = useState(false);
-
-  const submit = async () => {
-    if (!title.trim()) return;
-    setSaving(true);
-    const result = await createNoteAction({ title: title.trim(), scope });
-    setSaving(false);
-    if ("error" in result) {
-      toast.error(
-        result.error === "Insufficient permissions" ? t("errors.forbidden") : result.error
-      );
-      return;
-    }
-    onOpenChange(false);
-    setTitle("");
-    setScope("private");
-    onCreated(result.data.id);
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("createTitle")}</DialogTitle>
-          <DialogDescription>{t("createHint")}</DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor="note-title">{t("fields.title")}</Label>
-            <Input
-              id="note-title"
-              value={title}
-              autoFocus
-              maxLength={160}
-              placeholder={t("titlePlaceholder")}
-              onChange={(event) => setTitle(event.target.value)}
-              disabled={saving}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>{t("fields.scope")}</Label>
-            <RadioGroup value={scope} onValueChange={(next) => setScope(next as NoteScope)}>
-              {(["private", "branch", "people"] as const).map((item) => (
-                <label key={item} className="flex cursor-pointer items-start gap-2.5 text-sm">
-                  <RadioGroupItem value={item} className="mt-0.5" />
-                  <span>
-                    <span className="block">{scopeText(t, item, branchName)}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t(`scope.${item}Hint`)}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </RadioGroup>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={saving}
-            >
-              {t("cancel")}
-            </Button>
-            <Button type="submit" disabled={saving || !title.trim()}>
-              {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-              {t("createSubmit")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

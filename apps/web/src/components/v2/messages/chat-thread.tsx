@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertCircle, CheckCheck, Loader2, Pencil, Reply, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDown, CheckCheck, Loader2, Pencil, Reply, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { TypingIndicator, type TypingPerson } from "@repo/rich-text/comments";
 import type { MentionItem } from "@repo/rich-text/mention-utils";
@@ -165,22 +165,63 @@ export function ChatThread({
     return readers.length > 0 ? { messageId: own.id, readers } : null;
   }, [messages, meId, others]);
 
+  // New messages that came in while the reader was scrolled up ("↓ N new" button)
+  const [unseenCount, setUnseenCount] = useState(0);
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    atBottomRef.current = true;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (smooth && !reduced) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    else el.scrollTop = el.scrollHeight;
+    setUnseenCount(0);
+    setAwayFromBottom(false);
+  }, []);
+
   // Keep the view pinned to the bottom; keep the position when older pages load
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const lastId = messages[messages.length - 1]?.id ?? null;
+    const last = messages[messages.length - 1];
+    const lastId = last?.id ?? null;
     if (heightBeforeOlderRef.current !== null) {
       el.scrollTop += el.scrollHeight - heightBeforeOlderRef.current;
       heightBeforeOlderRef.current = null;
-    } else if (
-      lastId !== lastIdRef.current &&
-      (atBottomRef.current || lastIdRef.current === null)
-    ) {
-      el.scrollTop = el.scrollHeight;
+    } else if (lastId !== lastIdRef.current) {
+      const first = lastIdRef.current === null;
+      // My own message always brings me down (like Messenger / Slack); a pending one
+      // turning into the stored one keeps the position
+      const mine = !!last && last.author_id === meId && !lastIdRef.current?.startsWith("pending:");
+      if (first || atBottomRef.current || mine) {
+        el.scrollTop = el.scrollHeight;
+        atBottomRef.current = true;
+        setUnseenCount(0);
+      } else if (last && last.kind === "text") {
+        setUnseenCount((count) => count + 1);
+      }
     }
     lastIdRef.current = lastId;
-  }, [messages]);
+  }, [messages, meId]);
+
+  // Content that grows after it is shown (images and GIFs loading, reactions, a quote,
+  // "typing…", fonts) keeps the view at the bottom while the reader is there
+  const contentRef = useRef<HTMLDivElement>(null);
+  const hasContent = !thread.isLoading && !thread.isError && messages.length > 0;
+  useEffect(() => {
+    const el = scrollRef.current;
+    const content = contentRef.current;
+    if (!el || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current && heightBeforeOlderRef.current === null) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    observer.observe(content);
+    // The box itself changes too (window expanded, composer growing, keyboard on phones)
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasContent]);
 
   const loadOlder = () => {
     const el = scrollRef.current;
@@ -201,6 +242,8 @@ export function ChatThread({
       `[data-message-id="${CSS.escape(id)}"]`
     );
     if (!el) return false;
+    // Going up to it: growing content must not pull the view back down meanwhile
+    atBottomRef.current = false;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
     setHighlightId(id);
@@ -255,397 +298,408 @@ export function ChatThread({
   const comfortable = density === "comfortable";
 
   return (
-    <div
-      ref={scrollRef}
-      onScroll={(event) => {
-        const el = event.currentTarget;
-        atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        if (el.scrollTop < 40 && thread.hasNextPage && !thread.isFetchingNextPage) loadOlder();
-      }}
-      className={cn("min-h-0 flex-1 overflow-y-auto", comfortable ? "px-5 py-4" : "px-2 pb-1 pt-2")}
-      data-testid="chat-thread"
-    >
-      {thread.isLoading ? (
-        <div className="flex h-full items-center justify-center text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-        </div>
-      ) : thread.isError ? (
-        <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-          {t("window.loadFailed")}
-          <button
-            type="button"
-            onClick={() => void thread.refetch()}
-            className="text-primary underline"
-          >
-            {t("window.retry")}
-          </button>
-        </div>
-      ) : messages.length === 0 ? (
-        <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-          {t("window.empty")}
-        </div>
-      ) : (
-        <div className={cn("flex flex-col", comfortable ? "gap-2" : "gap-1.5")}>
-          {thread.hasNextPage ? (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          atBottomRef.current = atBottom;
+          setAwayFromBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
+          if (atBottom) setUnseenCount(0);
+          if (el.scrollTop < 40 && thread.hasNextPage && !thread.isFetchingNextPage) loadOlder();
+        }}
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]",
+          comfortable ? "px-5 py-4" : "px-2 pb-1 pt-2"
+        )}
+        data-testid="chat-thread"
+      >
+        {thread.isLoading ? (
+          <div className="flex h-full items-center justify-center text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+          </div>
+        ) : thread.isError ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+            {t("window.loadFailed")}
             <button
               type="button"
-              onClick={loadOlder}
-              className="mx-auto text-[11px] text-muted-foreground hover:text-foreground"
+              onClick={() => void thread.refetch()}
+              className="text-primary underline"
             >
-              {thread.isFetchingNextPage ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                t("window.loadOlder")
-              )}
+              {t("window.retry")}
             </button>
-          ) : null}
-          {messages.map((message, index) => {
-            const previous = messages[index - 1];
-            const newDay =
-              !previous || chatDayKey(previous.created_at) !== chatDayKey(message.created_at);
-            const grouped =
-              !newDay &&
-              previous?.kind === "text" &&
-              message.kind === "text" &&
-              previous.author_id === message.author_id &&
-              new Date(message.created_at).getTime() - new Date(previous.created_at).getTime() <
-                CHAT_GROUP_WINDOW_MS;
-            const mine = message.author_id === meId;
-            const author = members.find((m) => m.user_id === message.author_id);
-
-            return (
-              <Fragment key={message.id}>
-                {newDay ? (
-                  <div className="my-1 flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                    <span className="h-px flex-1 bg-border/70" />
-                    {chatDayLabel(message.created_at, locale, {
-                      today: t("window.today"),
-                      yesterday: t("window.yesterday"),
-                    })}
-                    <span className="h-px flex-1 bg-border/70" />
-                  </div>
-                ) : null}
-
-                {message.kind === "system" ? (
-                  <p className="text-center text-[11px] text-muted-foreground">
-                    {systemEventText(message.system_event, message.author_id, members, meId, t)}
-                  </p>
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+            {t("window.empty")}
+          </div>
+        ) : (
+          <div ref={contentRef} className={cn("flex flex-col", comfortable ? "gap-2.5" : "gap-2")}>
+            {thread.hasNextPage ? (
+              <button
+                type="button"
+                onClick={loadOlder}
+                className="mx-auto text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                {thread.isFetchingNextPage ? (
+                  <Loader2 className="size-3 animate-spin" />
                 ) : (
-                  <div
-                    className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}
-                    data-message-id={message.id}
-                  >
-                    {!grouped ? (
-                      <span className="flex max-w-full min-w-0 px-0.5 text-[10px] text-muted-foreground">
-                        {!mine ? (
-                          <span
-                            className="min-w-0 truncate font-semibold text-foreground/80"
-                            title={author ? memberName(author) : undefined}
-                          >
-                            {author ? memberName(author) : t("system.someone")}
+                  t("window.loadOlder")
+                )}
+              </button>
+            ) : null}
+            {messages.map((message, index) => {
+              const previous = messages[index - 1];
+              const newDay =
+                !previous || chatDayKey(previous.created_at) !== chatDayKey(message.created_at);
+              const grouped =
+                !newDay &&
+                previous?.kind === "text" &&
+                message.kind === "text" &&
+                previous.author_id === message.author_id &&
+                new Date(message.created_at).getTime() - new Date(previous.created_at).getTime() <
+                  CHAT_GROUP_WINDOW_MS;
+              const mine = message.author_id === meId;
+              const author = members.find((m) => m.user_id === message.author_id);
+
+              return (
+                <Fragment key={message.id}>
+                  {newDay ? (
+                    <div className="my-1 flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <span className="h-px flex-1 bg-border/70" />
+                      {chatDayLabel(message.created_at, locale, {
+                        today: t("window.today"),
+                        yesterday: t("window.yesterday"),
+                      })}
+                      <span className="h-px flex-1 bg-border/70" />
+                    </div>
+                  ) : null}
+
+                  {message.kind === "system" ? (
+                    <p className="text-center text-[11px] text-muted-foreground">
+                      {systemEventText(message.system_event, message.author_id, members, meId, t)}
+                    </p>
+                  ) : (
+                    <div
+                      className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}
+                      data-message-id={message.id}
+                    >
+                      {!grouped ? (
+                        <span className="flex max-w-full min-w-0 px-0.5 text-[10px] text-muted-foreground">
+                          {!mine ? (
+                            <span
+                              className="min-w-0 truncate font-semibold text-foreground/80"
+                              title={author ? memberName(author) : undefined}
+                            >
+                              {author ? memberName(author) : t("system.someone")}
+                            </span>
+                          ) : null}
+                          {!mine ? <span className="shrink-0 whitespace-pre"> · </span> : null}
+                          <span className="shrink-0">
+                            {formatChatTime(message.created_at, locale)}
                           </span>
-                        ) : null}
-                        {!mine ? <span className="shrink-0 whitespace-pre"> · </span> : null}
-                        <span className="shrink-0">
-                          {formatChatTime(message.created_at, locale)}
                         </span>
-                      </span>
-                    ) : null}
-                    {message.deleted_at ? (
-                      <span className="rounded-md border border-dashed px-2 py-1 text-xs italic text-muted-foreground">
-                        {t("window.deleted")}
-                      </span>
-                    ) : (
-                      <div
-                        className={cn(
-                          "group/msg relative flex w-full",
-                          mine ? "justify-end" : "justify-start"
-                        )}
-                        onMouseLeave={() => setConfirmDeleteId(null)}
-                        onPointerDown={(event) => {
-                          if (
-                            event.pointerType !== "touch" ||
-                            !onReply ||
-                            message.pending ||
-                            message.failed
-                          ) {
-                            return;
-                          }
-                          swipeRef.current = {
-                            id: message.id,
-                            x: event.clientX,
-                            y: event.clientY,
-                            dx: 0,
-                            axis: null,
-                          };
-                        }}
-                        onPointerMove={(event) => {
-                          const current = swipeRef.current;
-                          if (!current || current.id !== message.id) return;
-                          const dx = event.clientX - current.x;
-                          const dy = event.clientY - current.y;
-                          if (!current.axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-                            current.axis = dx > 0 && Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-                          }
-                          if (current.axis !== "x") return;
-                          current.dx = Math.min(Math.max(dx, 0), SWIPE_MAX_PX);
-                          setSwipe({ id: message.id, dx: current.dx });
-                        }}
-                        onPointerCancel={endSwipe}
-                        onPointerUp={(event) => {
-                          const current = swipeRef.current;
-                          endSwipe();
-                          if (current?.axis === "x") {
-                            if (current.dx >= SWIPE_REPLY_PX && onReply) {
-                              navigator.vibrate?.(10);
-                              onReply(message);
-                            }
-                            return;
-                          }
-                          // Touch screens have no hover: a tap shows the message's actions
-                          if (event.pointerType === "touch") setActiveId(message.id);
-                        }}
-                        style={
-                          swipe?.id === message.id
-                            ? { transform: `translateX(${swipe.dx}px)` }
-                            : undefined
-                        }
-                      >
-                        {swipe?.id === message.id ? (
-                          <span
-                            aria-hidden
-                            className="absolute -left-9 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-primary/15 text-primary"
-                            style={{ opacity: Math.min(swipe.dx / SWIPE_REPLY_PX, 1) }}
-                          >
-                            <Reply className="size-3.5" />
-                          </span>
-                        ) : null}
-                        {!message.pending && !message.failed ? (
-                          <span
-                            className={cn(
-                              "absolute -top-3 z-10 flex items-center gap-0.5",
-                              // Over the empty side of the row, like Slack: the bubble stays readable
-                              mine ? "left-0" : "right-0"
-                            )}
-                          >
-                            <QuickReactions
-                              visible={activeId === message.id}
-                              onPick={(emoji) => react(message, emoji, true)}
-                            />
-                            {mine || onReply ? (
-                              <span
-                                className={cn(
-                                  "flex shrink-0 items-center gap-0.5 rounded-full border bg-background px-0.5 shadow-sm",
-                                  activeId === message.id
-                                    ? "opacity-100"
-                                    : "opacity-0 focus-within:opacity-100 group-hover/msg:opacity-100"
-                                )}
-                              >
-                                {onReply && confirmDeleteId !== message.id ? (
-                                  <button
-                                    type="button"
-                                    aria-label={t("window.reply")}
-                                    title={t("window.reply")}
-                                    onClick={() => {
-                                      setActiveId(null);
-                                      onReply(message);
-                                    }}
-                                    className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                                  >
-                                    <Reply className="size-3" />
-                                  </button>
-                                ) : null}
-                                {!mine ? null : confirmDeleteId === message.id ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => remove(message.id)}
-                                    className="rounded px-1 text-[10px] font-semibold text-destructive hover:bg-destructive/10"
-                                  >
-                                    {t("window.deleteConfirm")}
-                                  </button>
-                                ) : (
-                                  <>
-                                    {onEdit &&
-                                    message.body_plain &&
-                                    !message.media &&
-                                    now - new Date(message.created_at).getTime() <
-                                      CHAT_EDIT_WINDOW_MS ? (
-                                      <button
-                                        type="button"
-                                        aria-label={t("window.edit")}
-                                        title={t("window.edit")}
-                                        onClick={() => onEdit(message)}
-                                        className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                                      >
-                                        <Pencil className="size-3" />
-                                      </button>
-                                    ) : null}
-                                    <button
-                                      type="button"
-                                      aria-label={t("window.delete")}
-                                      title={t("window.delete")}
-                                      onClick={() => setConfirmDeleteId(message.id)}
-                                      className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
-                                    >
-                                      <Trash2 className="size-3" />
-                                    </button>
-                                  </>
-                                )}
-                              </span>
-                            ) : null}
-                          </span>
-                        ) : null}
+                      ) : null}
+                      {message.deleted_at ? (
+                        <span className="rounded-md border border-dashed px-2 py-1 text-xs italic text-muted-foreground">
+                          {t("window.deleted")}
+                        </span>
+                      ) : (
                         <div
                           className={cn(
-                            "flex min-w-0 max-w-[86%] flex-col gap-1 rounded-md transition-[background-color,box-shadow] duration-300",
-                            mine ? "items-end" : "items-start",
-                            highlightId === message.id &&
-                              "bg-primary/10 ring-2 ring-primary/50 ring-offset-2 ring-offset-background"
+                            "group/msg relative flex w-full",
+                            mine ? "justify-end" : "justify-start"
                           )}
+                          onMouseLeave={() => setConfirmDeleteId(null)}
+                          onPointerDown={(event) => {
+                            if (
+                              event.pointerType !== "touch" ||
+                              !onReply ||
+                              message.pending ||
+                              message.failed
+                            ) {
+                              return;
+                            }
+                            swipeRef.current = {
+                              id: message.id,
+                              x: event.clientX,
+                              y: event.clientY,
+                              dx: 0,
+                              axis: null,
+                            };
+                          }}
+                          onPointerMove={(event) => {
+                            const current = swipeRef.current;
+                            if (!current || current.id !== message.id) return;
+                            const dx = event.clientX - current.x;
+                            const dy = event.clientY - current.y;
+                            if (!current.axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                              current.axis = dx > 0 && Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+                            }
+                            if (current.axis !== "x") return;
+                            current.dx = Math.min(Math.max(dx, 0), SWIPE_MAX_PX);
+                            setSwipe({ id: message.id, dx: current.dx });
+                          }}
+                          onPointerCancel={endSwipe}
+                          onPointerUp={(event) => {
+                            const current = swipeRef.current;
+                            endSwipe();
+                            if (current?.axis === "x") {
+                              if (current.dx >= SWIPE_REPLY_PX && onReply) {
+                                navigator.vibrate?.(10);
+                                onReply(message);
+                              }
+                              return;
+                            }
+                            // Touch screens have no hover: a tap shows the message's actions
+                            if (event.pointerType === "touch") setActiveId(message.id);
+                          }}
+                          style={
+                            swipe?.id === message.id
+                              ? { transform: `translateX(${swipe.dx}px)` }
+                              : undefined
+                          }
                         >
-                          {message.reply_to_id &&
-                          (!message.body_plain || isEmojiOnly(message.body_plain)) ? (
-                            <ThreadReplyQuote
-                              message={message}
-                              messages={messages}
-                              members={members}
-                              meId={meId}
-                              mine={mine}
-                              comfortable={comfortable}
-                              attachmentById={attachmentById}
-                              standalone
-                              onJump={jumpTo}
-                            />
+                          {swipe?.id === message.id ? (
+                            <span
+                              aria-hidden
+                              className="absolute -left-9 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-primary/15 text-primary"
+                              style={{ opacity: Math.min(swipe.dx / SWIPE_REPLY_PX, 1) }}
+                            >
+                              <Reply className="size-3.5" />
+                            </span>
                           ) : null}
-                          {message.body_plain &&
-                          isEmojiOnly(message.body_plain) &&
-                          !message.failed ? (
+                          {!message.pending && !message.failed ? (
                             <span
                               className={cn(
-                                "px-0.5 text-[28px] leading-[34px]",
-                                message.pending && "opacity-60"
+                                "absolute -top-3 z-10 flex items-center gap-0.5",
+                                // Over the empty side of the row, like Slack: the bubble stays readable
+                                mine ? "left-0" : "right-0"
                               )}
                             >
-                              {message.body_plain}
-                            </span>
-                          ) : message.body_plain ? (
-                            /* A failed message is a button (retry); a sent one is text with links */
-                            <div
-                              role={message.failed ? "button" : undefined}
-                              tabIndex={message.failed ? 0 : undefined}
-                              onClick={message.failed ? () => onRetry(message) : undefined}
-                              onKeyDown={
-                                message.failed
-                                  ? (event) => {
-                                      if (event.key === "Enter") onRetry(message);
-                                    }
-                                  : undefined
-                              }
-                              className={cn(
-                                "max-w-full whitespace-pre-wrap break-words rounded-md border px-2 py-1 text-left text-xs leading-[17px]",
-                                message.failed && "cursor-pointer",
-                                comfortable && "text-[13px] leading-[19px]",
-                                mine ? "border-primary/30 bg-primary/15" : "bg-muted/60",
-                                message.pending && "opacity-60",
-                                message.failed && "border-destructive/60"
-                              )}
-                            >
-                              {message.reply_to_id ? (
-                                <ThreadReplyQuote
-                                  message={message}
-                                  messages={messages}
-                                  members={members}
-                                  meId={meId}
-                                  mine={mine}
-                                  comfortable={comfortable}
-                                  attachmentById={attachmentById}
-                                  onJump={jumpTo}
-                                />
+                              <QuickReactions
+                                visible={activeId === message.id}
+                                onPick={(emoji) => react(message, emoji, true)}
+                              />
+                              {mine || onReply ? (
+                                <span
+                                  className={cn(
+                                    "flex shrink-0 items-center gap-0.5 rounded-full border bg-background px-0.5 shadow-sm",
+                                    activeId === message.id
+                                      ? "opacity-100"
+                                      : "opacity-0 focus-within:opacity-100 group-hover/msg:opacity-100"
+                                  )}
+                                >
+                                  {onReply && confirmDeleteId !== message.id ? (
+                                    <button
+                                      type="button"
+                                      aria-label={t("window.reply")}
+                                      title={t("window.reply")}
+                                      onClick={() => {
+                                        setActiveId(null);
+                                        onReply(message);
+                                      }}
+                                      className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    >
+                                      <Reply className="size-3" />
+                                    </button>
+                                  ) : null}
+                                  {!mine ? null : confirmDeleteId === message.id ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => remove(message.id)}
+                                      className="rounded px-1 text-[10px] font-semibold text-destructive hover:bg-destructive/10"
+                                    >
+                                      {t("window.deleteConfirm")}
+                                    </button>
+                                  ) : (
+                                    <>
+                                      {onEdit &&
+                                      message.body_plain &&
+                                      !message.media &&
+                                      now - new Date(message.created_at).getTime() <
+                                        CHAT_EDIT_WINDOW_MS ? (
+                                        <button
+                                          type="button"
+                                          aria-label={t("window.edit")}
+                                          title={t("window.edit")}
+                                          onClick={() => onEdit(message)}
+                                          className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        >
+                                          <Pencil className="size-3" />
+                                        </button>
+                                      ) : null}
+                                      <button
+                                        type="button"
+                                        aria-label={t("window.delete")}
+                                        title={t("window.delete")}
+                                        onClick={() => setConfirmDeleteId(message.id)}
+                                        className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                                      >
+                                        <Trash2 className="size-3" />
+                                      </button>
+                                    </>
+                                  )}
+                                </span>
                               ) : null}
-                              {normalizeRichText(message.body_rich) ? (
-                                <RichTextRenderer
-                                  value={normalizeRichText(message.body_rich)}
-                                  prose={false}
-                                  renderMention={renderMention}
-                                  className="text-[length:inherit] [&_p]:leading-[inherit]"
-                                />
-                              ) : (
-                                message.body_plain
-                              )}
-                            </div>
+                            </span>
                           ) : null}
-                          {message.media?.kind === "gif" ? (
-                            message.failed ? (
-                              <button
-                                type="button"
-                                onClick={() => onRetry(message)}
-                                className="rounded-lg ring-1 ring-destructive/60"
+                          <div
+                            className={cn(
+                              "flex min-w-0 max-w-[86%] flex-col gap-1 rounded-xl transition-[background-color,box-shadow] duration-300",
+                              mine ? "items-end" : "items-start",
+                              highlightId === message.id &&
+                                "bg-primary/10 ring-2 ring-primary/50 ring-offset-2 ring-offset-background"
+                            )}
+                          >
+                            {message.reply_to_id ? (
+                              <ThreadReplyQuote
+                                message={message}
+                                messages={messages}
+                                members={members}
+                                meId={meId}
+                                mine={mine}
+                                comfortable={comfortable}
+                                attachmentById={attachmentById}
+                                onJump={jumpTo}
+                              />
+                            ) : null}
+                            {message.body_plain &&
+                            isEmojiOnly(message.body_plain) &&
+                            !message.failed ? (
+                              <span
+                                className={cn(
+                                  "px-0.5 text-[28px] leading-[34px]",
+                                  message.pending && "opacity-60"
+                                )}
                               >
-                                <ChatGif media={message.media} pending />
-                              </button>
-                            ) : (
-                              <ChatGif media={message.media} pending={message.pending} />
-                            )
-                          ) : null}
-                          <ChatAttachments
-                            ids={message.attachment_ids}
-                            attachmentById={attachmentById}
-                            mine={mine}
-                          />
+                                {message.body_plain}
+                              </span>
+                            ) : message.body_plain ? (
+                              /* A failed message is a button (retry); a sent one is text with links */
+                              <div
+                                role={message.failed ? "button" : undefined}
+                                tabIndex={message.failed ? 0 : undefined}
+                                onClick={message.failed ? () => onRetry(message) : undefined}
+                                onKeyDown={
+                                  message.failed
+                                    ? (event) => {
+                                        if (event.key === "Enter") onRetry(message);
+                                      }
+                                    : undefined
+                                }
+                                className={cn(
+                                  // No frame: the fill alone separates the bubble (own ones in the theme colour)
+                                  "max-w-full whitespace-pre-wrap break-words rounded-xl px-2.5 py-1.5 text-left text-[12.5px] leading-[18px]",
+                                  message.failed && "cursor-pointer",
+                                  comfortable && "px-3 text-[13px] leading-[19px]",
+                                  mine
+                                    ? "bg-primary/25 dark:bg-primary/[0.28]"
+                                    : "bg-foreground/[0.07] dark:bg-foreground/[0.09]",
+                                  message.pending && "opacity-60",
+                                  message.failed && "ring-1 ring-destructive/60"
+                                )}
+                              >
+                                {normalizeRichText(message.body_rich) ? (
+                                  <RichTextRenderer
+                                    value={normalizeRichText(message.body_rich)}
+                                    prose={false}
+                                    renderMention={renderMention}
+                                    className="text-[length:inherit] [&_p]:leading-[inherit]"
+                                  />
+                                ) : (
+                                  message.body_plain
+                                )}
+                              </div>
+                            ) : null}
+                            {message.media?.kind === "gif" ? (
+                              message.failed ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onRetry(message)}
+                                  className="rounded-lg ring-1 ring-destructive/60"
+                                >
+                                  <ChatGif media={message.media} pending />
+                                </button>
+                              ) : (
+                                <ChatGif media={message.media} pending={message.pending} />
+                              )
+                            ) : null}
+                            <ChatAttachments
+                              ids={message.attachment_ids}
+                              attachmentById={attachmentById}
+                              mine={mine}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {!message.deleted_at ? (
-                      <MessageReactions
-                        reactions={message.reactions}
-                        members={members}
-                        meId={meId}
-                        mine={mine}
-                        onToggle={(emoji, on) => react(message, emoji, on)}
-                        onAdd={(emoji) => react(message, emoji, true)}
-                      />
-                    ) : null}
-                    {message.edited_at && !message.deleted_at ? (
-                      <span className="px-0.5 text-[10px] italic text-muted-foreground">
-                        {t("window.edited")}
-                      </span>
-                    ) : null}
-                    {message.failed ? (
-                      <span className="flex items-center gap-1 text-[10px] text-destructive">
-                        <AlertCircle className="size-3" /> {t("window.failed")}
-                      </span>
-                    ) : message.pending ? (
-                      <span className="text-[10px] text-muted-foreground">
-                        {t("window.sending")}
-                      </span>
-                    ) : readInfo?.messageId === message.id ? (
-                      conversation?.kind === "group" ? (
-                        <ChatPeoplePopover
-                          people={readInfo.readers}
-                          title={t("window.readByList")}
-                          emptyText={t("window.noReaders")}
-                          side="top"
-                          align="end"
-                          className="text-[10px] text-muted-foreground"
-                        >
-                          <CheckCheck className="size-3 text-primary" />
-                          {t("window.readBy", { count: readInfo.readers.length })}
-                        </ChatPeoplePopover>
-                      ) : (
-                        <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                          <CheckCheck className="size-3 text-primary" />
-                          {t("window.read")}
+                      )}
+                      {!message.deleted_at ? (
+                        <MessageReactions
+                          reactions={message.reactions}
+                          members={members}
+                          meId={meId}
+                          mine={mine}
+                          onToggle={(emoji, on) => react(message, emoji, on)}
+                          onAdd={(emoji) => react(message, emoji, true)}
+                        />
+                      ) : null}
+                      {message.edited_at && !message.deleted_at ? (
+                        <span className="px-0.5 text-[10px] italic text-muted-foreground">
+                          {t("window.edited")}
                         </span>
-                      )
-                    ) : null}
-                  </div>
-                )}
-              </Fragment>
-            );
-          })}
-          <TypingIndicator people={typing} className="text-[10px]" />
-        </div>
-      )}
+                      ) : null}
+                      {message.failed ? (
+                        <span className="flex items-center gap-1 text-[10px] text-destructive">
+                          <AlertCircle className="size-3" /> {t("window.failed")}
+                        </span>
+                      ) : message.pending ? (
+                        <span className="text-[10px] text-muted-foreground">
+                          {t("window.sending")}
+                        </span>
+                      ) : readInfo?.messageId === message.id ? (
+                        conversation?.kind === "group" ? (
+                          <ChatPeoplePopover
+                            people={readInfo.readers}
+                            title={t("window.readByList")}
+                            emptyText={t("window.noReaders")}
+                            side="top"
+                            align="end"
+                            className="text-[10px] text-muted-foreground"
+                          >
+                            <CheckCheck className="size-3 text-primary" />
+                            {t("window.readBy", { count: readInfo.readers.length })}
+                          </ChatPeoplePopover>
+                        ) : (
+                          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                            <CheckCheck className="size-3 text-primary" />
+                            {t("window.read")}
+                          </span>
+                        )
+                      ) : null}
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
+            <TypingIndicator people={typing} className="text-[10px]" />
+          </div>
+        )}
+      </div>
+      {unseenCount > 0 || awayFromBottom ? (
+        <button
+          type="button"
+          onClick={() => scrollToBottom(true)}
+          className={cn(
+            "absolute bottom-2 left-1/2 z-10 flex h-7 -translate-x-1/2 items-center gap-1 rounded-full border bg-background px-2.5 text-[11px] font-medium shadow-md hover:bg-muted",
+            unseenCount > 0 ? "text-primary" : "text-muted-foreground"
+          )}
+          data-testid="chat-scroll-bottom"
+        >
+          <ArrowDown className="size-3" />
+          {unseenCount > 0 ? t("window.newMessages", { count: unseenCount }) : t("window.toLatest")}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -659,7 +713,6 @@ function ThreadReplyQuote({
   mine,
   comfortable,
   attachmentById,
-  standalone,
   onJump,
 }: {
   message: PendingChatMessage;
@@ -669,7 +722,6 @@ function ThreadReplyQuote({
   mine: boolean;
   comfortable: boolean;
   attachmentById: Map<string, AppAttachment>;
-  standalone?: boolean;
   onJump: (id: string) => void;
 }) {
   const t = useTranslations("chat");
@@ -697,7 +749,6 @@ function ThreadReplyQuote({
       authorName={authorName}
       mine={mine}
       comfortable={comfortable}
-      standalone={standalone}
       photo={photo}
       onJump={() => onJump(replyToId)}
     />

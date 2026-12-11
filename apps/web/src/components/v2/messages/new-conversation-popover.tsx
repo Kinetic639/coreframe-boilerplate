@@ -251,7 +251,7 @@ export function NewConversationPopover({
                   <ChatAvatar
                     initials={person.initials}
                     src={person.avatarUrl}
-                    status={presence?.statusOf(person.userId).availability ?? "offline"}
+                    status={presence?.statusOf(person.userId) ?? "offline"}
                     size={26}
                     ringClassName="ring-popover"
                   />

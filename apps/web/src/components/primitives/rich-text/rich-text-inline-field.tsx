@@ -82,6 +82,8 @@ interface RichTextInlineFieldProps {
   contentClassName?: string;
   /** The editor's tools: "full" (default) or "document" (also tables and checklists). */
   mode?: RichTextEditorFieldProps["mode"];
+  /** Opens with the editor already open (a record just created). */
+  startEditing?: boolean;
 }
 
 /**
@@ -109,9 +111,12 @@ export function RichTextInlineField({
   className,
   contentClassName,
   mode = "full",
+  startEditing = false,
 }: RichTextInlineFieldProps) {
   const current = normalizeRichText(value) ?? null;
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing && !disabled);
+  // Opened with the record: the cursor stays where the host put it (e.g. the title).
+  const openedWithRecord = useRef(startEditing);
   const [draft, setDraft] = useState<RichTextValue>(() => current ?? createEmptyRichText());
   const [hasDraft, setHasDraft] = useState(false);
   const pending = useRef<RichTextValue | null>(null);
@@ -144,6 +149,7 @@ export function RichTextInlineField({
 
   const open = () => {
     if (disabled || editing) return;
+    openedWithRecord.current = false;
     setDraft(readDraft(draftKey) ?? current ?? createEmptyRichText());
     setEditing(true);
   };
@@ -237,7 +243,7 @@ export function RichTextInlineField({
             mode={mode}
             mention={mention}
             maxLength={maxLength}
-            autoFocus
+            autoFocus={!openedWithRecord.current}
             stickyToolbar
             contentClassName={contentClassName}
           />
