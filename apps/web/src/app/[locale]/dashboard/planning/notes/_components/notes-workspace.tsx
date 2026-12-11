@@ -347,6 +347,7 @@ export function NotesWorkspace({
                     showClose
                     onChanged={refresh}
                     isNew={state.selected === newId}
+                    onOpenNote={preview}
                     onClose={() => closeNote(state.selected!)}
                   />
                 </div>

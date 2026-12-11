@@ -6116,7 +6116,6 @@
       },
       "notes": {
         "title": "Notatki",
-        "noteBadge": "Notatka",
         "create": "Nowa notatka",
         "search": "Szukaj w tytułach i treści…",
         "emptyAll": "Nie ma jeszcze notatek. Utwórz pierwszą, np. listę materiałów do zleceń.",
@@ -6131,7 +6130,6 @@
         "pinForMe": "Przypnij na moim Start",
         "unpinForMe": "Odepnij z mojego Startu",
         "hideOnMyStart": "Ukryj na moim Start",
-        "hideOnMyStartShort": "Ukryj u mnie",
         "showOnMyStart": "Pokaż znowu na moim Start",
         "share": {
           "title": "Udostępnij „{title}”",
@@ -6158,14 +6156,11 @@
         "contentPlaceholder": "Napisz, co trzeba wiedzieć. Tabelę wstawisz przyciskiem na pasku.",
         "formerMember": "Były członek",
         "versions": "Wersje ({count})",
-        "yes": "Tak",
-        "no": "Nie",
         "fields": {
           "title": "Tytuł",
           "scope": "Kto widzi",
           "editing": "Edytuje",
           "start": "Ekran Start",
-          "important": "Ważne",
           "author": "Autor",
           "content": "Treść"
         },
@@ -6217,7 +6212,8 @@
           "unpinForBranch": "Odepnij ze Startu oddziału",
           "pinForPeople": "Przypnij na Start odbiorców",
           "unpinForPeople": "Odepnij ze Startu odbiorców",
-          "noPublishHint": "Przypinanie dla innych mają kierownicy i admini. Możesz przypiąć ją u siebie."
+          "noPublishHint": "Przypinanie dla innych mają kierownicy i admini. Możesz przypiąć ją u siebie.",
+          "unmarkImportant": "Zdejmij oznaczenie Ważne"
         },
         "settings": {
           "pinForBranch": "Przypnij na Start oddziału",
@@ -6232,14 +6228,17 @@
           "wide": "Szeroka karta",
           "wideHint": "Dwie kolumny na Start, dobre dla tabel.",
           "pinForMe": "Przypnij na moim Start",
-          "pinForMeHint": "Tylko u Ciebie, nikt inny tego nie widzi."
+          "pinForMeHint": "Tylko u Ciebie, nikt inny tego nie widzi.",
+          "hideHint": "Zniknie tylko u Ciebie. Wróci, gdy treść się zmieni."
         },
         "details": {
           "sharing": "Udostępnienie",
           "start": "Ekran Start",
           "actions": "Akcje",
           "created": "Utworzono",
-          "updated": "Treść zmieniono"
+          "updated": "Treść zmieniono",
+          "audienceStart": "Start innych",
+          "myStart": "Mój Start"
         },
         "conflict": {
           "text": "W trakcie Twojej edycji ktoś inny zapisał tę notatkę. Twój tekst nie zginął: jest zachowany jako szkic. Wczytaj nową wersję, a potem otwórz edycję i wklej swoje poprawki.",
@@ -6294,9 +6293,14 @@
           "showAll": "Pokaż wszystkie ({count})",
           "showLess": "Zwiń",
           "open": "Otwórz notatkę",
-          "hideHint": "Zniknie tylko u Ciebie."
+          "hideHint": "Zniknie tylko u Ciebie.",
+          "openInNotes": "Otwórz w notatkach",
+          "preview": "Podgląd notatki"
         },
-        "untitled": "Nowa notatka"
+        "untitled": "Nowa notatka",
+        "breadcrumbs": "Ścieżka notatki",
+        "switchNote": "Przejdź do innej notatki",
+        "switchNotePlaceholder": "Szukaj notatki…"
       }
     },
     "crm": {

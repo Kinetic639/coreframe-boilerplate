@@ -6036,7 +6036,6 @@
       },
       "notes": {
         "title": "Notes",
-        "noteBadge": "Note",
         "create": "New note",
         "search": "Search titles and text…",
         "emptyAll": "No notes yet. Create the first one, e.g. a list of materials for orders.",
@@ -6051,7 +6050,6 @@
         "pinForMe": "Pin on my Start",
         "unpinForMe": "Unpin from my Start",
         "hideOnMyStart": "Hide on my Start",
-        "hideOnMyStartShort": "Hide for me",
         "showOnMyStart": "Show again on my Start",
         "share": {
           "title": "Share “{title}”",
@@ -6078,14 +6076,11 @@
         "contentPlaceholder": "Write what people need to know. Insert a table from the toolbar.",
         "formerMember": "Former member",
         "versions": "Versions ({count})",
-        "yes": "Yes",
-        "no": "No",
         "fields": {
           "title": "Title",
           "scope": "Who sees it",
           "editing": "Who edits",
           "start": "Start screen",
-          "important": "Important",
           "author": "Author",
           "content": "Text"
         },
@@ -6137,7 +6132,8 @@
           "unpinForBranch": "Unpin from the branch's Start",
           "pinForPeople": "Pin on the recipients' Start",
           "unpinForPeople": "Unpin from the recipients' Start",
-          "noPublishHint": "Managers and admins pin for others. You can pin it for yourself."
+          "noPublishHint": "Managers and admins pin for others. You can pin it for yourself.",
+          "unmarkImportant": "Remove the Important mark"
         },
         "settings": {
           "pinForBranch": "Pin on the branch's Start",
@@ -6152,14 +6148,17 @@
           "wide": "Wide card",
           "wideHint": "Two columns on Start, good for tables.",
           "pinForMe": "Pin on my Start",
-          "pinForMeHint": "Only for you; nobody else sees it."
+          "pinForMeHint": "Only for you; nobody else sees it.",
+          "hideHint": "Only for you. It comes back when the text changes."
         },
         "details": {
           "sharing": "Sharing",
           "start": "Start screen",
           "actions": "Actions",
           "created": "Created",
-          "updated": "Text changed"
+          "updated": "Text changed",
+          "audienceStart": "Start for others",
+          "myStart": "My Start"
         },
         "conflict": {
           "text": "Someone saved this note while you were editing it. Your text is not lost: it is kept as a draft. Load the new version, then open Edit and paste your changes.",
@@ -6214,9 +6213,14 @@
           "showAll": "Show all ({count})",
           "showLess": "Show less",
           "open": "Open note",
-          "hideHint": "Only you stop seeing it."
+          "hideHint": "Only you stop seeing it.",
+          "openInNotes": "Open in notes",
+          "preview": "Note preview"
         },
-        "untitled": "New note"
+        "untitled": "New note",
+        "breadcrumbs": "Note path",
+        "switchNote": "Go to another note",
+        "switchNotePlaceholder": "Search notes…"
       }
     },
     "crm": {
