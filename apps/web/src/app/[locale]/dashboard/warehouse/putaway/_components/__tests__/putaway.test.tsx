@@ -103,6 +103,8 @@ import {
   putawayListPage,
   putawayParsers,
   putawayRows,
+  rowProgress,
+  shortNumber,
   unitOfNumber,
 } from "../putaway-rows";
 import { defaultLayout } from "@/components/data-table/columns";
@@ -278,6 +280,7 @@ const state = (patch: Partial<Record<string, unknown>> = {}) =>
     co: [],
     jednostka: [],
     dostawa: [],
+    widok: "zlecenia",
     ...patch,
   }) as Parameters<typeof putawayListPage>[1];
 
@@ -626,5 +629,84 @@ describe("PutawayWorkspace — internal orders", () => {
       "board.internalInTransit"
     );
     expect(screen.queryByTestId("putaway-internal-ship")).toBeNull();
+  });
+});
+
+describe("PutawayWorkspace — phone list", () => {
+  it("counts what is left of the whole order and shortens its number", () => {
+    const rows = putawayRows([bumper], {
+      ...orders,
+      [RO1]: { ...orders[RO1], placedLineIds: ["rol-7", "rol-8", "rol-1"] },
+    });
+    expect(rowProgress(rows[0])).toEqual({ left: 1, total: 3 });
+    expect(shortNumber(ZL1)).toBe("184213");
+    expect(shortNumber("184213")).toBe("184213");
+  });
+
+  it("orders tab: Lp, short number with jednostka/magazyn, where it lies, left of total", () => {
+    renderBoard([bumper, fender, free]);
+    const phone = screen.getByTestId("putaway-phone");
+    const rows = within(phone).getAllByTestId("putaway-phone-row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "1184213/3112/115ZLC-011/ 1",
+      "2184257/3332none1/ 1",
+    ]);
+    expect(rows[0].getAttribute("href")).toContain(`selected=${RO1}`);
+    expect(within(phone).getByTestId("putaway-phone-tab-wolne").textContent).toBe("tabs.free 1");
+  });
+
+  it("free tab lists each part; a tap opens its putaway", () => {
+    render(
+      <NuqsTestingAdapter searchParams={{ widok: "wolne" }}>
+        <PutawayWorkspace
+          path="/dashboard/warehouse/putaway"
+          set={set}
+          layout={defaultLayout(set)}
+          widths={{}}
+          cookie="test_putaway"
+          labels={labels}
+          branchId="b1"
+          organizationId="o1"
+          receivingLocationId="prz"
+          items={[bumper, free]}
+          orders={orders}
+          loadError={false}
+          canOperate
+        />
+      </NuqsTestingAdapter>
+    );
+    const rows = within(screen.getByTestId("putaway-phone")).getAllByTestId("putaway-phone-row");
+    expect(rows.map((r) => r.textContent)).toEqual(["1FREE-1none3"]);
+    fireEvent.click(rows[0]);
+    expect(screen.getByTestId("putaway-dialog")).toBeInTheDocument();
+  });
+
+  it("a search spans every tab", () => {
+    render(
+      <NuqsTestingAdapter searchParams={{ q: "FREE" }}>
+        <PutawayWorkspace
+          path="/dashboard/warehouse/putaway"
+          set={set}
+          layout={defaultLayout(set)}
+          widths={{}}
+          cookie="test_putaway"
+          labels={labels}
+          branchId="b1"
+          organizationId="o1"
+          receivingLocationId="prz"
+          items={[bumper, free]}
+          orders={orders}
+          loadError={false}
+          canOperate
+        />
+      </NuqsTestingAdapter>
+    );
+    const phone = screen.getByTestId("putaway-phone");
+    expect(within(phone).queryByRole("tablist")).toBeNull();
+    expect(
+      within(phone)
+        .getAllByTestId("putaway-phone-row")
+        .map((r) => r.textContent)
+    ).toEqual(["1FREE-1none3"]);
   });
 });

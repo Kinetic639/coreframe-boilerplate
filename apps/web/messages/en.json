@@ -3652,7 +3652,14 @@
           "footHint": "Scan with the phone or a reader, or pick a place from the list.",
           "pickPlace": "Pick a place",
           "scanAdd": "Put away {count}: scan a container or shelf",
-          "scanNew": "Put away {count}: scan a label or shelf"
+          "scanNew": "Put away {count}: scan a label or shelf",
+          "tabs": {
+            "orders": "Orders",
+            "free": "Free",
+            "fixed": "Fixed"
+          },
+          "none": "None",
+          "phoneSearch": "Part or order number"
         }
       },
       "stockCommitments": {
