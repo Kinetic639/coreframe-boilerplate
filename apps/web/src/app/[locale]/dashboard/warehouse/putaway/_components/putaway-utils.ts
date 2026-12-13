@@ -49,6 +49,8 @@ export type RepairOrderInfo = {
   unitName?: string | null;
   /** Magazyny its reserved parts are booked to (115, 315...). */
   warehouseCodes?: string[];
+  /** Its order lines already put away outside the receiving zone. */
+  placedLineIds?: string[];
 };
 
 /** Locations that take only their assigned products, each with the waiting products it takes. */

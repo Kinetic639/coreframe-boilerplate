@@ -22,6 +22,7 @@ import {
   type ShipBranch,
 } from "../../internal-orders/_components/ship-internal-order-dialog";
 import { PutawayDialog } from "./putaway-dialog";
+import { PutawayPhoneList } from "./putaway-phone-list";
 import { ScanFlow, type ScanFlowStep } from "./scan-flow";
 import { unlockScanSound } from "./scan-feedback";
 import { useScanIndex } from "./scan-index";
@@ -108,7 +109,7 @@ export function PutawayWorkspace({
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway");
   const tl = useTranslations("modules.warehouse.putaway.list");
-  const [state] = useQueryStates(putawayParsers);
+  const [state, setState] = useQueryStates(putawayParsers);
   const rows = useMemo(() => putawayRows(items, orders), [items, orders]);
   const page = useMemo(() => putawayListPage(rows, state), [rows, state]);
   const href = useCallback(
@@ -434,7 +435,19 @@ export function PutawayWorkspace({
           </Button>
         </div>
       ) : (
-        list
+        <>
+          {!state.selected ? (
+            <PutawayPhoneList
+              rows={rows}
+              state={state}
+              href={href}
+              onSearch={(q) => void setState({ q, strona: 1, selected: null })}
+              onScan={canOperate && ready && putawayItems.length > 0 ? () => openScan() : null}
+              onPart={canOperate && ready ? setActive : null}
+            />
+          ) : null}
+          <div className={cn(!state.selected && "hidden sm:block")}>{list}</div>
+        </>
       )}
 
       {scan && (

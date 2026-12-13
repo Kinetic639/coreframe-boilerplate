@@ -109,7 +109,7 @@ export default async function PutawayPage() {
       supabase
         .from("inventory_reservation_lines")
         .select(
-          "location_id, warehouse_id, reserved_quantity, released_quantity, fulfilled_quantity, repair_order_lines!inner(repair_order_id), warehouse_locations(id, code, name)"
+          "location_id, warehouse_id, repair_order_line_id, reserved_quantity, released_quantity, fulfilled_quantity, repair_order_lines!inner(repair_order_id), warehouse_locations(id, code, name)"
         )
         .eq("organization_id", context.app.activeOrgId)
         .eq("branch_id", branchId)
@@ -124,8 +124,12 @@ export default async function PutawayPage() {
       Map<string, NonNullable<RepairOrderInfo["looseLocations"]>[number]>
     >();
     const warehousesByOrder = new Map<string, Set<string>>();
+    // Order lines already put away somewhere outside the zone: the list
+    // shows how many parts of the order are left of its whole.
+    const placedByOrder = new Map<string, Set<string>>();
     for (const row of (looseRes.data ?? []) as unknown as Array<{
       location_id: string;
+      repair_order_line_id: string | null;
       warehouse_id: string | null;
       reserved_quantity: number;
       released_quantity: number;
@@ -144,6 +148,11 @@ export default async function PutawayPage() {
         const codes = warehousesByOrder.get(rol.repair_order_id) ?? new Set();
         codes.add(row.warehouse_id);
         warehousesByOrder.set(rol.repair_order_id, codes);
+      }
+      if (open > 0 && rol && row.repair_order_line_id && row.location_id !== receivingId) {
+        const lines = placedByOrder.get(rol.repair_order_id) ?? new Set();
+        lines.add(row.repair_order_line_id);
+        placedByOrder.set(rol.repair_order_id, lines);
       }
       if (open <= 0 || !rol || !row.warehouse_locations || row.location_id === receivingId)
         continue;
@@ -172,6 +181,7 @@ export default async function PutawayPage() {
         vehicleBrand: ro.vehicle_brand,
         containers: containers[ro.id] ?? [],
         looseLocations: [...(looseByOrder.get(ro.id)?.values() ?? [])],
+        placedLineIds: [...(placedByOrder.get(ro.id) ?? [])],
       };
     }
   }

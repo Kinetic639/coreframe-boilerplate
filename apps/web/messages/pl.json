@@ -3623,7 +3623,14 @@
           "footHint": "Zeskanuj telefonem lub czytnikiem, albo wybierz miejsce z listy.",
           "pickPlace": "Wybierz miejsce",
           "scanAdd": "Odłóż {count}: zeskanuj kontener lub półkę",
-          "scanNew": "Odłóż {count}: zeskanuj etykietę lub półkę"
+          "scanNew": "Odłóż {count}: zeskanuj etykietę lub półkę",
+          "tabs": {
+            "orders": "Zlecenia",
+            "free": "Wolne",
+            "fixed": "Stałe"
+          },
+          "none": "Brak",
+          "phoneSearch": "Numer części lub zlecenia"
         }
       },
       "stockCommitments": {
