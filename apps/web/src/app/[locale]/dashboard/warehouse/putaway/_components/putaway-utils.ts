@@ -41,6 +41,13 @@ export type RepairOrderInfo = {
     code: string;
     status: string;
     location: { id: string; code: string | null; name: string | null } | null;
+    /** What already lies in it. */
+    lines?: Array<{
+      sku: string | null;
+      productName: string | null;
+      quantity: number;
+      unitCode: string | null;
+    }>;
   }>;
   /** Locations where parts of the order lie reserved outside containers (bulk). */
   looseLocations?: Array<{ id: string; code: string | null; name: string | null }>;

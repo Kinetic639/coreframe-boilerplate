@@ -3659,7 +3659,11 @@
             "fixed": "Fixed"
           },
           "none": "None",
-          "phoneSearch": "Part or order number"
+          "phoneSearch": "Part or order number",
+          "containers": "Containers",
+          "noLocation": "No location",
+          "newContainer": "New container",
+          "orderTitle": "Order"
         }
       },
       "stockCommitments": {

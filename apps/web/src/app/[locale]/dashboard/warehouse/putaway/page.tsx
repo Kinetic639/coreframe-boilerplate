@@ -9,6 +9,7 @@ import { PutawayScanService } from "@/server/services/putaway-scan.service";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
 import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
 import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
+import { InventoryContainersService } from "@/server/services/inventory-containers.service";
 import { BranchWarehousesService } from "@/server/services/branch-warehouses.service";
 import { savedColumns } from "@/components/data-table/saved-columns";
 import { PutawayWorkspace } from "./_components/putaway-workspace";
@@ -118,6 +119,13 @@ export default async function PutawayPage() {
     // Without them every order would look like it has nothing put away yet.
     if (roRes.error || !containersRes.success || looseRes.error) loadError = true;
     const containers = containersRes.success ? containersRes.data : {};
+    // What each container of these orders holds: the order view opens them.
+    // Without it the containers still show, only without their parts.
+    const contents = await InventoryContainersService.contentsOf(
+      supabase,
+      context.app.activeOrgId,
+      Object.values(containers).flatMap((list) => list.map((c) => c.id))
+    );
     const receivingId = pending.success ? pending.data.receivingLocationId : null;
     const looseByOrder = new Map<
       string,
@@ -179,7 +187,10 @@ export default async function PutawayPage() {
         zlNumber: ro.zl_number,
         clientName: ro.client_name,
         vehicleBrand: ro.vehicle_brand,
-        containers: containers[ro.id] ?? [],
+        containers: (containers[ro.id] ?? []).map((c) => ({
+          ...c,
+          lines: contents.success ? (contents.data.get(c.id) ?? []) : [],
+        })),
         looseLocations: [...(looseByOrder.get(ro.id)?.values() ?? [])],
         placedLineIds: [...(placedByOrder.get(ro.id) ?? [])],
       };

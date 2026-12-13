@@ -83,6 +83,8 @@ export interface PutawayRow {
   documents: string[];
   /** When the newest of its parts came into the zone. */
   arrivedAt: string | null;
+  /** Every active container of the order, also those not on a shelf yet, with what is in it. */
+  containers: RepairOrderInfo["containers"];
   /** Order lines of a repair order already put away outside the zone. */
   placedLineIds: string[];
 }
@@ -127,6 +129,7 @@ function base(id: string, kind: PutawayKind): PutawayRow {
     documents: [],
     arrivedAt: null,
     placedLineIds: [],
+    containers: [],
   };
 }
 
@@ -182,6 +185,7 @@ export function putawayRows(
           warehouseCodes: info?.warehouseCodes ?? [],
           places,
           placedLineIds: info?.placedLineIds ?? [],
+          containers: info?.containers ?? [],
         };
         byOrder.set(item.repairOrderId, row);
       }

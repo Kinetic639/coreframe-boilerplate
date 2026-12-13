@@ -346,17 +346,36 @@ describe("PutawayWorkspace", () => {
     expect(screen.getAllByTestId("putaway-row-places")[0].textContent).toContain("ZLC-01");
   });
 
-  it("an order beside the list: where it lies, its parts ticked, add here opens the sheet on that container", () => {
+  it("an order beside the list: short number with jednostka/magazyn and left of total", () => {
     renderBoard([bumper], true, RO1);
-    const panel = screen.getByTestId("putaway-panel-add");
-    expect(within(panel).getByTestId("putaway-panel-unit").textContent).toContain("3112");
-    expect(within(panel).getByTestId("putaway-panel-places").textContent).toContain("K-184213-02");
-    expect(within(panel).getByTestId("putaway-panel-ticked").textContent).toBe(
-      'ticked:{"count":1,"total":1}'
+    const head = screen.getByTestId("putaway-panel-head");
+    expect(head.textContent).toBe("184213/3112/1151/ 1");
+  });
+
+  it("its containers open to what lies in them; one without a shelf says so", () => {
+    renderBoard([bumper], true, RO1, {
+      orders: {
+        ...orders,
+        [RO1]: {
+          ...orders[RO1],
+          containers: [
+            {
+              ...orders[RO1].containers[0],
+              lines: [{ sku: "5H0807109", productName: "Belka", quantity: 2, unitCode: "szt" }],
+            },
+            { id: "c3", code: "K-184213-03", status: "active", location: null, lines: [] },
+          ],
+        },
+      },
+    });
+    const boxes = screen.getAllByTestId("putaway-container");
+    expect(boxes[0].textContent).toContain("ZLC-01");
+    expect(within(boxes[1]).getByTestId("putaway-container-unplaced").textContent).toBe(
+      "noLocation"
     );
-    fireEvent.click(within(panel).getByTestId("putaway-order-add"));
-    expect(screen.getByTestId("scan-flow-container")).toBeInTheDocument();
-    expect(screen.getByTestId("scan-flow-confirm").textContent).toContain('"count":1');
+    expect(screen.queryByTestId("putaway-container-lines")).toBeNull();
+    fireEvent.click(within(boxes[0]).getByRole("button"));
+    expect(screen.getByTestId("putaway-container-lines").textContent).toContain("5H0807109");
   });
 
   it("the main action opens the sheet on the order, ready to scan its container or a shelf", () => {
@@ -366,22 +385,21 @@ describe("PutawayWorkspace", () => {
     expect(within(sheet).getByTestId("scan-flow-order-place").textContent).toContain("K-184213-02");
   });
 
-  it("an untick in the panel carries into the sheet", () => {
+  it("nothing ticked: no new container and no scan", () => {
     const bumper2 = item({ ...bumper, variantId: "v-b2", repairOrderLineId: "rol-9" });
     renderBoard([bumper, bumper2], true, RO1);
     const boxes = within(screen.getByTestId("putaway-panel-parts")).getAllByRole("checkbox");
-    fireEvent.click(boxes[2]);
-    expect(screen.getByTestId("putaway-panel-ticked").textContent).toBe(
-      'ticked:{"count":1,"total":2}'
-    );
-    fireEvent.click(screen.getByTestId("putaway-order-add"));
-    expect(screen.getByTestId("scan-flow-confirm").textContent).toContain('"count":1');
+    fireEvent.click(boxes[0]);
+    expect(screen.getByTestId("putaway-order-scan")).not.toBeDisabled();
+    fireEvent.click(boxes[1]);
+    expect(screen.getByTestId("putaway-order-scan")).toBeDisabled();
+    expect(screen.getByTestId("putaway-order-new")).toBeDisabled();
   });
 
-  it("a new order has no place yet: a label and a shelf, the same for a box from before Ambra", () => {
+  it("an order with no container: only a new container, which asks for its label", () => {
     renderBoard([fender], true, RO2);
     const panel = screen.getByTestId("putaway-panel-new");
-    expect(panel.textContent).toContain("nowhereLegacy");
+    expect(within(panel).queryByTestId("putaway-order-scan")).toBeNull();
     fireEvent.click(within(panel).getByTestId("putaway-order-new"));
     expect(screen.getByTestId("scan-flow-scanSticker")).toBeInTheDocument();
   });
