@@ -490,7 +490,7 @@ export function PutawayWorkspace({
           branchId={branchId}
           receivingLocationId={receivingLocationId}
           onClose={() => setSequence(null)}
-          lookupToken={scanIndex.lookupToken}
+          resolve={scanIndex.resolve}
           sequence={{
             index: sequence.index,
             total: sequence.items.length,
@@ -520,7 +520,7 @@ export function PutawayWorkspace({
           branchId={branchId}
           receivingLocationId={receivingLocationId}
           onClose={() => setActive(null)}
-          lookupToken={scanIndex.lookupToken}
+          resolve={scanIndex.resolve}
           onlyAssigned={onlyAssigned}
         />
       )}

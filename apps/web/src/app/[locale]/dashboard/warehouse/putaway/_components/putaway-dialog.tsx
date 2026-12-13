@@ -3,18 +3,11 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "react-toastify";
-import { Camera, MapPin, TriangleAlert } from "lucide-react";
+import { Check, Minus, Plus, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
   Select,
   SelectContent,
@@ -22,14 +15,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { placementWarning, type OnlyAssigned } from "./putaway-utils";
+import { formatQty, placementWarning, type OnlyAssigned } from "./putaway-utils";
 import { useWarehouseLocationsQuery } from "@/hooks/queries/warehouse";
 import { putawayFromReceivingAction } from "@/app/actions/warehouse/receiving";
 import {
-  QrCameraScanner,
+  SharedCameraProvider,
+  resolveScannedQr,
   type QrScanLookup,
-  type TokenLookupResult,
 } from "@/components/features/qr/qr-camera-scanner";
+import { ScanStrip } from "./scan-strip";
+import type { ScanResolution } from "./scan-index";
 import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
 
 type Props = {
@@ -37,8 +32,8 @@ type Props = {
   branchId: string;
   receivingLocationId: string | null;
   onClose: () => void;
-  /** Recognises a scanned location on the phone (the putaway screen's code index). */
-  lookupToken?: (token: string) => Promise<TokenLookupResult>;
+  /** Recognises a scanned code on the phone (the putaway screen's code index). */
+  resolve?: (text: string) => Promise<ScanResolution>;
   /**
    * Walking a list one item after another ("Rozłóż po kolei"): where this
    * item is in it. The dialog then opens on the scanner, offers "skip",
@@ -73,16 +68,18 @@ export function PutawayDialog({
   branchId,
   receivingLocationId,
   onClose,
-  lookupToken,
+  resolve,
   sequence,
   onlyAssigned,
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway.dialog");
   const tErr = useTranslations("modules.warehouse.putaway.errors");
   const router = useRouter();
-  // In a sequence the next item opens straight on the scanner.
-  const [scanning, setScanning] = useState(!!sequence);
+  const tFlow = useTranslations("modules.warehouse.putaway.scan");
+  const tScan = useTranslations("qrScanner");
   const [destinationId, setDestinationId] = useState(suggestedLocationId(item) ?? "");
+  // Waiting for a shelf while none is chosen; a suggestion still takes a scan.
+  const [armed, setArmed] = useState(true);
   const [quantity, setQuantity] = useState(String(item.quantity));
   const [submitting, setSubmitting] = useState(false);
 
@@ -122,7 +119,6 @@ export function PutawayDialog({
         : t("scanNotAvailable");
     }
     setDestinationId(match.id);
-    setScanning(false);
     return null;
   }
 
@@ -161,12 +157,32 @@ export function PutawayDialog({
     }
   }
 
+  async function handleCode(text: string): Promise<string | null> {
+    const resolved = resolve
+      ? await resolve(text)
+      : await resolveScannedQr(text).then((r) => ({ ...r, local: false }) as ScanResolution);
+    if (!resolved.ok) return tScan((resolved as { reason: string }).reason);
+    const error = await handleScanned((resolved as Extract<ScanResolution, { ok: true }>).lookup);
+    if (!error) setArmed(false);
+    return error;
+  }
+
+  const fixed = item.defaultLocation;
+  const step = (delta: number) => {
+    const next = Math.min(Math.max((qtyValid ? parsedQty : 0) + delta, 1), item.quantity);
+    setQuantity(String(next));
+  };
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[min(460px,calc(100vw-2rem))]" style={{ maxWidth: "none" }}>
-        <DialogHeader>
-          <DialogTitle>
-            <span className="font-mono">{item.sku ?? "—"}</span>
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="bottom"
+        className="flex max-h-[94dvh] flex-col gap-0 rounded-t-2xl p-0 sm:mx-auto sm:max-w-lg [&>button]:hidden"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <div className="flex items-center gap-2 px-4 py-3">
+          <SheetTitle className="min-w-0 flex-1 truncate text-base">
+            {tFlow("title")}
             {sequence ? (
               <span
                 className="text-muted-foreground ml-2 text-sm font-normal"
@@ -175,75 +191,135 @@ export function PutawayDialog({
                 {t("position", { index: sequence.index + 1, total: sequence.total })}
               </span>
             ) : null}
-          </DialogTitle>
-          <DialogDescription>
-            {item.productName ?? ""}
-            {item.zlNumber ? ` · ZL ${item.zlNumber}` : ""}
-          </DialogDescription>
-        </DialogHeader>
-
-        {scanning ? (
-          <QrCameraScanner
-            onScanned={handleScanned}
-            lookupToken={lookupToken}
-            onBack={() => setScanning(false)}
-            backLabel={t("scanBack")}
-            hintLabel={t("scanHint")}
+          </SheetTitle>
+          <SheetDescription className="sr-only">{item.productName ?? ""}</SheetDescription>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-10 w-10 shrink-0"
+            onClick={onClose}
+            aria-label={t("cancel")}
+          >
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
+        <SharedCameraProvider>
+          <ScanStrip
+            armed={armed}
+            onArm={() => setArmed(true)}
+            onCode={handleCode}
+            hint={tFlow("scanLocationHint")}
           />
-        ) : (
-          <div className="flex flex-col gap-4" data-testid="putaway-dialog">
-            <Button
-              type="button"
-              onClick={() => setScanning(true)}
-              className="w-full"
-              data-testid="putaway-scan"
-            >
-              <Camera className="mr-2 h-4 w-4" />
-              {t("scan")}
-            </Button>
+          <div
+            className="flex items-baseline gap-3 border-b px-3 py-2.5 tabular-nums"
+            data-testid="putaway-holding"
+          >
+            <span className="min-w-0 flex-1 truncate">
+              <span className="font-mono text-xl font-semibold">{item.sku ?? "—"}</span>
+              <span className="text-muted-foreground block truncate text-xs">
+                {item.productName ?? ""}
+              </span>
+            </span>
+            <span className="shrink-0 text-xl font-semibold">
+              {formatQty(item.quantity)} {item.unitCode ?? ""}
+            </span>
+          </div>
+          <div
+            className="flex flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3"
+            data-testid="putaway-dialog"
+            onPointerDownCapture={() => setArmed(false)}
+          >
+            {destination ? (
+              <button
+                type="button"
+                className="text-left"
+                onClick={() => {
+                  setDestinationId("");
+                  setArmed(true);
+                }}
+              >
+                <div
+                  className="flex items-center gap-3 rounded-lg border-2 border-emerald-500 bg-emerald-500/10 px-3 py-2.5"
+                  data-testid="putaway-outcome"
+                >
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-black">
+                    <Check className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-mono text-lg font-bold">
+                      {destination.code ?? destination.name}
+                    </span>
+                    <span className="text-muted-foreground block truncate text-sm">
+                      {outcome()}
+                    </span>
+                  </span>
+                </div>
+              </button>
+            ) : (
+              <>
+                {fixed ? (
+                  <button
+                    type="button"
+                    className="hover:bg-muted rounded-lg border px-3 py-2 text-left"
+                    onClick={() => setDestinationId(fixed.id)}
+                    data-testid="putaway-fixed-tile"
+                  >
+                    <span className="block font-mono text-xl font-bold">
+                      {fixed.code ?? fixed.name}
+                    </span>
+                    <span className="text-muted-foreground block text-xs">{t("fixedPlace")}</span>
+                  </button>
+                ) : null}
+                <Select value={destinationId} onValueChange={setDestinationId}>
+                  <SelectTrigger className="h-12" data-testid="putaway-destination">
+                    <SelectValue
+                      placeholder={locationsQuery.isLoading ? t("loading") : t("orPick")}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {destinations.map((loc) => (
+                      <SelectItem key={loc.id} value={loc.id}>
+                        {locationLabel(loc)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </>
+            )}
 
-            <div className="flex flex-col gap-1.5">
-              <Label>{t("orPick")}</Label>
-              <Select value={destinationId} onValueChange={setDestinationId}>
-                <SelectTrigger data-testid="putaway-destination">
-                  <SelectValue
-                    placeholder={locationsQuery.isLoading ? t("loading") : t("placeholder")}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {destinations.map((loc) => (
-                    <SelectItem key={loc.id} value={loc.id}>
-                      {locationLabel(loc)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="putaway-qty">
-                {t("quantity", { max: item.quantity, unit: item.unitCode ?? "" })}
-              </Label>
-              <Input
-                id="putaway-qty"
-                inputMode="decimal"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                className="font-mono"
-                data-testid="putaway-qty"
-              />
-            </div>
-
-            <div
-              className="bg-muted/50 flex items-start gap-2 rounded-md p-3 text-sm"
-              data-testid="putaway-outcome"
-            >
-              <MapPin className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                <p className="font-medium">{destination ? locationLabel(destination) : "…"}</p>
-                <p className="text-muted-foreground text-xs">{outcome()}</p>
+            {item.quantity > 1 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-12 w-12 shrink-0"
+                  onClick={() => step(-1)}
+                  aria-label={tFlow("less")}
+                >
+                  <Minus className="h-5 w-5" />
+                </Button>
+                <Input
+                  inputMode="decimal"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="h-12 text-center font-mono text-2xl font-bold"
+                  aria-label={t("quantity", { max: item.quantity, unit: item.unitCode ?? "" })}
+                  data-testid="putaway-qty"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-12 w-12 shrink-0"
+                  onClick={() => step(1)}
+                  aria-label={tFlow("more")}
+                >
+                  <Plus className="h-5 w-5" />
+                </Button>
               </div>
-            </div>
+            ) : null}
 
             {warning ? (
               <div
@@ -262,39 +338,37 @@ export function PutawayDialog({
                 </p>
               </div>
             ) : null}
-
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              {sequence ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={sequence.onSkip}
-                  data-testid="putaway-skip"
-                >
-                  {t("skip")}
-                </Button>
-              ) : null}
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {t("cancel")}
-              </Button>
+          </div>
+          <div className="bg-background flex gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {sequence ? (
               <Button
                 type="button"
-                onClick={handleConfirm}
-                disabled={!destination || !qtyValid || submitting}
-                data-testid="putaway-confirm"
+                variant="outline"
+                className="h-14 flex-1 text-base"
+                onClick={sequence.onSkip}
+                data-testid="putaway-skip"
               >
-                {submitting
-                  ? t("confirming")
-                  : warning
-                    ? t("confirmAnyway")
-                    : sequence && sequence.index + 1 < sequence.total
-                      ? t("confirmNext")
-                      : t("confirm")}
+                {t("skip")}
               </Button>
-            </div>
+            ) : null}
+            <Button
+              type="button"
+              className="h-14 flex-1 text-base"
+              onClick={handleConfirm}
+              disabled={!destination || !qtyValid || submitting}
+              data-testid="putaway-confirm"
+            >
+              {submitting
+                ? t("confirming")
+                : warning
+                  ? t("confirmAnyway")
+                  : sequence && sequence.index + 1 < sequence.total
+                    ? t("confirmNext")
+                    : t("putQty", { qty: qtyValid ? formatQty(parsedQty) : "—" })}
+            </Button>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+        </SharedCameraProvider>
+      </SheetContent>
+    </Sheet>
   );
 }
