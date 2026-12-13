@@ -286,6 +286,15 @@ export class InventoryContainersService {
     return `${base}${String(n).padStart(2, "0")}`;
   }
 
+  /** What lies in each of these containers: its lines with sku, name and quantity. */
+  static async contentsOf(
+    supabase: SupabaseClient,
+    orgId: string,
+    containerIds: string[]
+  ): Promise<ServiceResult<Map<string, ContainerContentLine[]>>> {
+    return InventoryContainersService.loadLines(supabase, orgId, containerIds);
+  }
+
   private static async loadLines(
     supabase: SupabaseClient,
     orgId: string,
