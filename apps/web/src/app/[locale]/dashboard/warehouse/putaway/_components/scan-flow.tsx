@@ -4,9 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "react-toastify";
 import {
-  ArrowLeft,
   Box,
-  Camera,
+  Check,
   CheckCircle2,
   Loader2,
   MapPin,
@@ -14,9 +13,9 @@ import {
   Search,
   Tag,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -53,7 +52,8 @@ import {
   type OnlyAssigned,
   type RepairOrderInfo,
 } from "./putaway-utils";
-import { orderLabel } from "./putaway-rows";
+import { shortNumber } from "./putaway-rows";
+import { relocateContainerAction } from "@/app/actions/warehouse/relocate-container";
 
 type Step =
   | { kind: "scan" }
@@ -97,19 +97,126 @@ type Props = {
   preselect?: string[] | null;
 };
 
-/** The sheet's title on an order: its number and jednostka. */
-function orderTitle(number: string | null, info: RepairOrderInfo | undefined) {
-  const unit = info?.unitCode
-    ? ` · ${info.unitCode}${info.unitName ? ` ${info.unitName}` : ""}`
-    : "";
-  return `${orderLabel(number)}${unit}`;
-}
-
 const CONTAINER_TARGET = "inventory.container";
 const LOCATION_TARGET = "warehouse.location";
 
 /** Steps that wait for a code: the camera strip arms itself on them. */
 const SCAN_STEPS = new Set<Step["kind"]>(["scan", "scanLocation", "scanSticker", "orderScan"]);
+
+/**
+ * Whether a step waits for a code: the scan steps, a new container still
+ * missing its label or its shelf, a container not on a shelf yet.
+ */
+function waitsForCode(step: Step) {
+  if (SCAN_STEPS.has(step.kind)) return true;
+  if (step.kind === "new") return !!step.repairOrderId && (!step.qrCodeId || !step.location);
+  if (step.kind === "container") return !step.container.location;
+  return false;
+}
+
+/** What the user holds, in the list's row style: number /unit/wh and a count. */
+function Holding({ title, suffix, count }: { title: string; suffix?: string; count?: string }) {
+  return (
+    <div
+      className="flex items-baseline gap-3 border-b px-3 py-2.5 tabular-nums"
+      data-testid="scan-flow-holding"
+    >
+      <span className="min-w-0 flex-1 truncate">
+        <span className="text-xl font-semibold">{title}</span>
+        {suffix ? <span className="text-muted-foreground text-sm">{suffix}</span> : null}
+      </span>
+      {count ? <span className="shrink-0 text-xl font-semibold">{count}</span> : null}
+    </div>
+  );
+}
+
+/** The scanned code and what it means here. */
+function Hit({
+  tone,
+  top,
+  bottom,
+  testId,
+}: {
+  tone: "ok" | "bad" | "info";
+  top: string;
+  bottom?: React.ReactNode;
+  testId?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 rounded-lg border-2 px-3 py-2.5",
+        tone === "ok" && "border-emerald-500 bg-emerald-500/10",
+        tone === "bad" && "border-red-500 bg-red-500/10",
+        tone === "info" && "border-sky-500 bg-sky-500/10"
+      )}
+      data-testid={testId}
+    >
+      <span
+        className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-full",
+          tone === "ok" && "bg-emerald-500 text-black",
+          tone === "bad" && "bg-red-500 text-white",
+          tone === "info" && "bg-sky-500 text-black"
+        )}
+      >
+        {tone === "bad" ? (
+          <X className="h-4 w-4" />
+        ) : tone === "ok" ? (
+          <Check className="h-4 w-4" />
+        ) : (
+          <MapPin className="h-4 w-4" />
+        )}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-mono text-lg font-bold">{top}</span>
+        {bottom ? (
+          <span className="text-muted-foreground block truncate text-sm">{bottom}</span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+const Sec = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className="flex flex-col gap-1.5">
+    <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{title}</h3>
+    {children}
+  </section>
+);
+
+/** Places as big tiles: the location code large, what lies there below. */
+function Tiles({
+  items,
+  testId,
+}: {
+  items: Array<{ key: string; top: string; sub: string; onClick?: () => void }>;
+  testId?: string;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {items.map((x) =>
+        x.onClick ? (
+          <button
+            type="button"
+            key={x.key}
+            onClick={x.onClick}
+            className="hover:bg-muted rounded-lg border px-3 py-2 text-left"
+            data-testid={testId}
+          >
+            <span className="block font-mono text-xl font-bold">{x.top}</span>
+            <span className="text-muted-foreground block truncate font-mono text-xs">{x.sub}</span>
+          </button>
+        ) : (
+          <div key={x.key} className="rounded-lg border px-3 py-2" data-testid={testId}>
+            <span className="block font-mono text-xl font-bold">{x.top}</span>
+            <span className="text-muted-foreground block truncate font-mono text-xs">{x.sub}</span>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
 
 /**
  * The scan-driven putaway, in a bottom sheet sized for a phone. One scan
@@ -170,9 +277,9 @@ export function ScanFlow({
   // Armed: the next code read is taken. Re-armed whenever a step waits for
   // a code (start, "scan location", "scan sticker" -- also right after a
   // putaway), paused by any read and by touching the form below.
-  const [armed, setArmed] = useState(SCAN_STEPS.has((initialStep ?? { kind: "scan" }).kind));
+  const [armed, setArmed] = useState(waitsForCode(initialStep ?? { kind: "scan" }));
   useEffect(() => {
-    if (SCAN_STEPS.has(step.kind)) setArmed(true);
+    if (waitsForCode(step)) setArmed(true);
   }, [step]);
   const locationsQuery = useWarehouseLocationsQuery(open ? branchId : null);
   const locations = useMemo(
@@ -365,6 +472,49 @@ export function ScanFlow({
     return null;
   }
 
+  /** A new container still waiting: a blank label names it, a shelf places it. */
+  async function handleNewScan(
+    current: Extract<Step, { kind: "new" }>,
+    lookup: QrScanLookup
+  ): Promise<string | null> {
+    if (!lookup.assignment) {
+      if (current.qrCodeId) return t("scanNotLocation");
+      setStep({ ...current, qrCodeId: lookup.id });
+      return null;
+    }
+    if (lookup.assignment.target_type === LOCATION_TARGET) {
+      return handleLocationScan(current, lookup);
+    }
+    return current.qrCodeId ? t("scanNotLocation") : t("stickerTaken");
+  }
+
+  /** A container not on a shelf yet: the scanned shelf takes it, whole. */
+  async function handleRelocate(
+    container: ScannedContainer,
+    lookup: QrScanLookup
+  ): Promise<string | null> {
+    if (container.location) return t("unknownCode");
+    if (lookup.assignment?.target_type !== LOCATION_TARGET) return t("scanNotLocation");
+    const locationId = lookup.assignment.target_id;
+    if (locationId === receivingLocationId) return t("scanIsReceiving");
+    const match = locations.find((l) => l.id === locationId);
+    const result = await relocateContainerAction({
+      containerId: container.id,
+      destinationLocationId: locationId,
+    });
+    if (!result.success) {
+      const code = (result as { error: string }).error;
+      return tErr.has(code) ? tErr(code) : tErr("unexpected");
+    }
+    const location = { id: locationId, code: match?.code ?? null, name: match?.name ?? null };
+    toast.success(
+      t("relocated", { code: container.code, location: locLabel(location.code, location.name) })
+    );
+    router.refresh();
+    setStep({ kind: "container", container: { ...container, location } });
+    return null;
+  }
+
   async function handleStickerScan(
     back: Extract<Step, { kind: "new" }>,
     lookup: QrScanLookup
@@ -453,11 +603,15 @@ export function ScanFlow({
     const error =
       step.kind === "scanLocation"
         ? await handleLocationScan(step.back, ok.lookup)
-        : step.kind === "scanSticker"
-          ? await handleStickerScan(step.back, ok.lookup)
-          : step.kind === "orderScan"
-            ? await handleOrderScan(step.repairOrderId, ok)
-            : await handleStartScan(ok);
+        : step.kind === "new"
+          ? await handleNewScan(step, ok.lookup)
+          : step.kind === "container"
+            ? await handleRelocate(step.container, ok.lookup)
+            : step.kind === "scanSticker"
+              ? await handleStickerScan(step.back, ok.lookup)
+              : step.kind === "orderScan"
+                ? await handleOrderScan(step.repairOrderId, ok)
+                : await handleStartScan(ok);
     // One scan, one action: pause after a taken code.
     if (!error) setArmed(false);
     return error;
@@ -538,31 +692,62 @@ export function ScanFlow({
     </div>
   );
 
-  const backButton = (onClick: () => void) => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="-ml-2 h-9 self-start"
-      onClick={onClick}
-    >
-      <ArrowLeft className="mr-1 h-4 w-4" />
-      {t("back")}
-    </Button>
-  );
-
-  let title = t("title");
+  let holding: React.ReactNode = null;
   let body: React.ReactNode = null;
   let foot: React.ReactNode = null;
 
-  if (step.kind === "orderScan") {
-    const s = step;
-    const info = orders[s.repairOrderId];
-    const parts = containerPartsByOrder.get(s.repairOrderId) ?? [];
+  /** The order in hand: its short number with jednostka/magazyn and the ticked count. */
+  const orderHolding = (orderId: string, count: number) => {
+    const info = orders[orderId];
+    const number = info?.zlNumber ?? containerPartsByOrder.get(orderId)?.[0]?.zlNumber ?? null;
+    const unit = info?.unitCode
+      ? `/${info.unitCode}${info.warehouseCodes?.length ? `/${info.warehouseCodes.join(",")}` : ""}`
+      : undefined;
+    return <Holding title={shortNumber(number)} suffix={unit} count={t("partsShort", { count })} />;
+  };
+
+  /** Where the order already lies, as tiles; a container tile opens it. */
+  const orderTiles = (orderId: string) => {
+    const info = orders[orderId];
     const containers = (info?.containers ?? []).filter(
       (c) => c.status === "active" && !!c.location
     );
-    const loosePlaces = info?.looseLocations ?? [];
+    const items = [
+      ...containers.map((c) => ({
+        key: c.id,
+        top: c.location!.code ?? c.location!.name ?? "—",
+        sub: c.code,
+        onClick: () =>
+          setStep({
+            kind: "container",
+            container: {
+              id: c.id,
+              code: c.code,
+              status: c.status,
+              location: c.location,
+              repairOrderId: orderId,
+              zlNumber: info?.zlNumber ?? null,
+              clientName: info?.clientName ?? null,
+              vehicleBrand: info?.vehicleBrand ?? null,
+            },
+          }),
+      })),
+      ...(info?.looseLocations ?? []).map((l) => ({
+        key: `loose-${l.id}`,
+        top: l.code ?? l.name ?? "—",
+        sub: t("loosePlace"),
+      })),
+    ];
+    return items.length ? (
+      <Sec title={t("orderPlaces")}>
+        <Tiles items={items} testId="scan-flow-order-place" />
+      </Sec>
+    ) : null;
+  };
+
+  if (step.kind === "orderScan") {
+    const s = step;
+    const parts = containerPartsByOrder.get(s.repairOrderId) ?? [];
     const lines = pickedLines(parts, pick);
     const newPlace = {
       kind: "new" as const,
@@ -570,144 +755,52 @@ export function ScanFlow({
       location: null,
       repairOrderId: s.repairOrderId,
     };
-    title = orderTitle(info?.zlNumber ?? parts[0]?.zlNumber ?? null, info);
+    holding = orderHolding(s.repairOrderId, lines.length);
     body = (
-      <div className="flex flex-col gap-4 p-4" data-testid="scan-flow-order-scan">
-        {lastDone ? (
-          <p
-            className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-300"
-            data-testid="scan-flow-order-done"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {lastDone}
-          </p>
-        ) : null}
-        {parts.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-6 text-center text-sm">
-            <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-            {t("orderDone")}
-          </div>
-        ) : (
-          <p className="text-muted-foreground text-sm">{t("orderScanExplain")}</p>
-        )}
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">{t("orderPlaces")}</h3>
-          {containers.length === 0 && loosePlaces.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("orderNoPlaces")}</p>
-          ) : null}
-          {containers.map((c) => (
-            <button
-              type="button"
-              key={c.id}
-              className="hover:bg-muted flex items-center justify-between gap-3 rounded-lg border p-3 text-left"
-              onClick={() =>
-                setStep({
-                  kind: "container",
-                  container: {
-                    id: c.id,
-                    code: c.code,
-                    status: c.status,
-                    location: c.location,
-                    repairOrderId: s.repairOrderId,
-                    zlNumber: info?.zlNumber ?? null,
-                    clientName: info?.clientName ?? null,
-                    vehicleBrand: info?.vehicleBrand ?? null,
-                  },
-                })
-              }
-              data-testid="scan-flow-order-place"
-            >
-              <span className="flex min-w-0 items-start gap-2.5">
-                <Box className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block font-mono text-sm font-semibold">{c.code}</span>
-                  <span className="text-muted-foreground flex items-center gap-1 truncate text-xs">
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    {locLabel(c.location!.code, c.location!.name)}
-                  </span>
-                </span>
-              </span>
-            </button>
-          ))}
-          {loosePlaces.map((l) => (
-            <div key={l.id} className="flex items-center gap-2.5 rounded-lg border p-3">
-              <MapPin className="text-muted-foreground h-4 w-4 shrink-0" />
-              <span className="min-w-0 truncate text-sm">
-                {locLabel(l.code, l.name)}{" "}
-                <span className="text-muted-foreground text-xs">{t("loosePlace")}</span>
-              </span>
-            </div>
-          ))}
-        </section>
+      <div className="flex flex-col gap-3 p-3" data-testid="scan-flow-order-scan">
+        {lastDone ? <Hit tone="ok" top={lastDone} testId="scan-flow-order-done" /> : null}
+        {orderTiles(s.repairOrderId)}
         {parts.length > 0 ? (
-          <>
-            <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">
-                {t("orderPicked", { count: lines.length, total: parts.length })}
-              </h3>
-              <PartPicker items={parts} pick={pick} onChange={setPick} />
-            </section>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12"
-                onClick={() => setStep({ kind: "scanSticker", back: newPlace })}
-                data-testid="scan-flow-order-new-place"
-              >
-                <Tag className="mr-2 h-4 w-4" />
-                {t("newPlace")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12"
-                onClick={() => setStep(newPlace)}
-                data-testid="scan-flow-order-oversize"
-              >
-                <PackagePlus className="mr-2 h-4 w-4" />
-                {t("newOversize")}
-              </Button>
-            </div>
-          </>
+          <Sec title={lastDone ? t("left") : t("parts")}>
+            <PartPicker items={parts} pick={pick} onChange={setPick} />
+          </Sec>
         ) : null}
       </div>
     );
     foot =
-      parts.length === 0
-        ? footer(t("closeOrder"), false, () => onOpenChange(false), "scan-flow-order-close")
-        : footer(
-            t("scanToPut", { count: lines.length }),
-            true,
-            () => undefined,
-            "scan-flow-order-waiting"
-          );
+      parts.length === 0 ? (
+        footer(t("done"), false, () => onOpenChange(false), "scan-flow-order-close")
+      ) : (
+        <div className="bg-background border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-14 w-full text-base"
+            disabled={lines.length === 0 || busy}
+            onClick={() => setStep({ kind: "scanSticker", back: newPlace })}
+            data-testid="scan-flow-order-new-place"
+          >
+            <PackagePlus className="mr-2 h-5 w-5" />
+            {t("newContainer")}
+          </Button>
+        </div>
+      );
   } else if (step.kind === "scan") {
-    body = (
-      <div className="flex flex-col gap-3 p-4" data-testid="scan-flow-idle">
-        <p className="text-muted-foreground text-sm">{t("scanExplain")}</p>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12"
-          onClick={() => startNew()}
-          disabled={containerPartsByOrder.size === 0}
-          data-testid="scan-flow-new-without-sticker"
-        >
-          <PackagePlus className="mr-2 h-4 w-4" />
-          {t("newWithoutScan")}
-        </Button>
-      </div>
-    );
+    body = <div data-testid="scan-flow-idle" />;
   } else if (step.kind === "scanLocation" || step.kind === "scanSticker") {
     const back = step.back;
-    title = step.kind === "scanLocation" ? t("scanLocationTitle") : t("scanStickerTitle");
+    const parts = back.repairOrderId ? (containerPartsByOrder.get(back.repairOrderId) ?? []) : [];
+    if (back.repairOrderId) {
+      holding = orderHolding(back.repairOrderId, pickedLines(parts, pick).length);
+    }
     body = (
-      <div className="flex flex-col gap-3 p-4" data-testid={`scan-flow-${step.kind}`}>
-        {backButton(() => setStep(back))}
-        <p className="text-sm">
-          {step.kind === "scanLocation" ? t("scanLocationHint") : t("scanStickerHint")}
-        </p>
+      <div className="flex flex-col gap-3 p-3" data-testid={`scan-flow-${step.kind}`}>
+        {step.kind === "scanSticker" && parts.length ? (
+          <Sec title={t("newContainer")}>
+            <PartPicker items={parts} pick={pick} onChange={setPick} />
+          </Sec>
+        ) : null}
+        {step.kind === "scanLocation" && back.repairOrderId ? orderTiles(back.repairOrderId) : null}
       </div>
     );
   } else if (step.kind === "order") {
@@ -720,7 +813,6 @@ export function ScanFlow({
       location: null,
       repairOrderId: s.repairOrderId,
     };
-    title = `ZL ${info?.zlNumber ?? containerPartsByOrder.get(s.repairOrderId)?.[0]?.zlNumber ?? "—"}`;
     body = (
       <div className="flex flex-col gap-4 p-4" data-testid="scan-flow-order-step">
         <p className="text-muted-foreground text-sm">
@@ -796,20 +888,23 @@ export function ScanFlow({
   } else if (step.kind === "container") {
     const c = step.container;
     const parts = containerPartsByOrder.get(c.repairOrderId) ?? [];
-    title = c.code;
+    const lines = pickedLines(parts, pick);
+    holding = orderHolding(c.repairOrderId, lines.length);
     body = (
-      <div className="flex flex-col gap-3 p-4" data-testid="scan-flow-container">
-        {backButton(goScan)}
-        <div className="bg-muted/40 rounded-lg p-3 text-sm">
-          <p className="font-mono font-semibold">ZL {c.zlNumber ?? "—"}</p>
-          <p className="text-muted-foreground">
-            {[c.clientName, c.vehicleBrand].filter(Boolean).join(" · ") || "—"}
-          </p>
-          <p className="mt-1 flex items-center gap-1">
-            <MapPin className="h-3.5 w-3.5" />
-            {c.location ? locLabel(c.location.code, c.location.name) : t("noLocation")}
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 p-3" data-testid="scan-flow-container">
+        <Hit
+          tone="ok"
+          top={c.location ? `${c.code} · ${c.location.code ?? c.location.name ?? ""}` : c.code}
+          bottom={
+            c.location ? (
+              t("containerOfOrder")
+            ) : (
+              <span className="font-semibold text-red-500" data-testid="scan-flow-unplaced">
+                {t("noLocation")}
+              </span>
+            )
+          }
+        />
         {parts.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-6 text-center text-sm">
             <CheckCircle2 className="h-8 w-8 text-emerald-600" />
@@ -822,10 +917,10 @@ export function ScanFlow({
     );
     foot =
       parts.length === 0
-        ? footer(t("scanNext"), false, goScan, "scan-flow-next")
+        ? footer(homeOrder ? t("done") : t("scanNext"), false, goScan, "scan-flow-next")
         : footer(
-            t("putIntoContainer", { count: pickedLines(parts, pick).length }),
-            pickedLines(parts, pick).length === 0 || !c.location,
+            t("putIntoContainer", { count: lines.length }),
+            lines.length === 0 || !c.location,
             () =>
               submit({
                 locationId: null,
@@ -837,7 +932,6 @@ export function ScanFlow({
           );
   } else if (step.kind === "new") {
     const s = step;
-    const order = s.repairOrderId ? orders[s.repairOrderId] : null;
     const parts = s.repairOrderId ? (containerPartsByOrder.get(s.repairOrderId) ?? []) : [];
     const q = query.trim().toLowerCase();
     const candidates = [...containerPartsByOrder.entries()]
@@ -854,173 +948,119 @@ export function ScanFlow({
       })
       .sort((a, b) => b.list.length - a.list.length);
     const lines = pickedLines(parts, pick);
-    title = t("newTitle");
+    if (s.repairOrderId) holding = orderHolding(s.repairOrderId, lines.length);
     body = (
-      <div className="flex flex-col gap-4 p-4" data-testid="scan-flow-new">
-        {backButton(goScan)}
-        <div className="flex flex-wrap gap-2 text-xs">
-          <Badge variant={s.qrCodeId ? "default" : "outline"} className="gap-1">
-            <Tag className="h-3 w-3" />
-            {s.qrCodeId ? t("stickerScanned") : t("noSticker")}
-          </Badge>
-          {!s.qrCodeId && (
-            <button
-              type="button"
-              className="text-primary underline"
-              onClick={() => setStep({ kind: "scanSticker", back: s })}
-            >
-              {t("scanSticker")}
-            </button>
-          )}
-        </div>
-
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">{t("stepOrder")}</h3>
-          {order || s.repairOrderId ? (
-            <div className="border-primary bg-primary/5 flex items-center justify-between gap-2 rounded-lg border p-3">
-              <div className="min-w-0">
-                <p className="truncate font-mono text-sm font-semibold">
-                  ZL {order?.zlNumber ?? parts[0]?.zlNumber ?? "—"}
-                </p>
-                <p className="text-muted-foreground truncate text-xs">
-                  {[order?.clientName, order?.vehicleBrand].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setPick({});
-                  setStep({ ...s, repairOrderId: null });
-                }}
-              >
-                {t("change")}
-              </Button>
+      <div className="flex flex-col gap-3 p-3" data-testid="scan-flow-new">
+        {s.qrCodeId ? <Hit tone="ok" top={t("stickerOk")} testId="scan-flow-new-sticker" /> : null}
+        {s.location ? (
+          <button
+            type="button"
+            className="text-left"
+            onClick={() => setStep({ ...s, location: null })}
+            aria-label={t("change")}
+          >
+            <Hit
+              tone="ok"
+              top={s.location.code ?? s.location.name ?? "—"}
+              bottom={t("locationHit")}
+              testId="scan-flow-new-location"
+            />
+          </button>
+        ) : null}
+        {!s.repairOrderId ? (
+          <>
+            <div className="relative">
+              <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("orderSearch")}
+                className="h-12 pl-9 text-base"
+                data-testid="scan-flow-order-search"
+              />
             </div>
-          ) : (
-            <>
-              <div className="relative">
-                <Search className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t("orderSearch")}
-                  className="h-12 pl-9 text-base"
-                  autoFocus
-                  data-testid="scan-flow-order-search"
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                {candidates.map(({ id, list, info }) => (
-                  <button
-                    type="button"
-                    key={id}
-                    className="bg-card hover:bg-muted flex min-h-14 items-center justify-between gap-3 rounded-lg border p-3 text-left"
-                    onClick={() => {
-                      setPick(initialPick(list, false));
-                      setStep({ ...s, repairOrderId: id });
-                    }}
-                    data-testid="scan-flow-order"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-mono text-sm font-semibold">
-                        ZL {info?.zlNumber ?? list[0]?.zlNumber ?? "—"}
-                      </span>
-                      <span className="text-muted-foreground block truncate text-xs">
-                        {[info?.clientName, info?.vehicleBrand].filter(Boolean).join(" · ")}
-                      </span>
+            <div className="divide-y overflow-hidden rounded-lg border">
+              {candidates.map(({ id, list, info }) => (
+                <button
+                  type="button"
+                  key={id}
+                  className="hover:bg-muted flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left"
+                  onClick={() => {
+                    setPick(initialPick(list, true));
+                    setStep({ ...s, repairOrderId: id });
+                  }}
+                  data-testid="scan-flow-order"
+                >
+                  <span className="min-w-0 flex-1 truncate tabular-nums">
+                    <span className="text-lg font-semibold">
+                      {shortNumber(info?.zlNumber ?? list[0]?.zlNumber ?? null)}
                     </span>
-                    <Badge variant="secondary">{t("partsCount", { count: list.length })}</Badge>
-                  </button>
-                ))}
-                {candidates.length === 0 && (
-                  <p className="text-muted-foreground py-4 text-center text-sm">{t("noOrders")}</p>
-                )}
-              </div>
-            </>
-          )}
-        </section>
-
-        {s.repairOrderId && (
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">{t("stepParts")}</h3>
-            <PartPicker items={parts} pick={pick} onChange={setPick} />
-          </section>
-        )}
-
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">{t("stepLocation")}</h3>
-          {s.location ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-              <span className="flex min-w-0 items-center gap-2 text-sm">
-                <MapPin className="h-4 w-4 shrink-0" />
-                <span className="truncate">{locLabel(s.location.code, s.location.name)}</span>
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setStep({ kind: "scanLocation", back: s })}
-              >
-                {t("change")}
-              </Button>
+                    {info?.unitCode ? (
+                      <span className="text-muted-foreground text-sm">/{info.unitCode}</span>
+                    ) : null}
+                  </span>
+                  <span className="text-lg font-semibold">{list.length}</span>
+                </button>
+              ))}
+              {candidates.length === 0 && (
+                <p className="text-muted-foreground py-4 text-center text-sm">{t("noOrders")}</p>
+              )}
             </div>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12"
-                onClick={() => setStep({ kind: "scanLocation", back: s })}
-                data-testid="scan-flow-scan-location"
-              >
-                <Camera className="mr-2 h-4 w-4" />
-                {t("scanLocation")}
-              </Button>
-              <select
-                className="bg-background h-12 rounded-md border px-3 text-base"
-                value=""
-                onChange={(e) => {
-                  const l = locations.find((x) => x.id === e.target.value);
-                  if (l)
-                    setStep({ ...s, location: { id: l.id, code: l.code ?? null, name: l.name } });
-                }}
-                aria-label={t("pickLocation")}
-              >
-                <option value="">{t("pickLocation")}</option>
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {locLabel(l.code, l.name)}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-        </section>
+          </>
+        ) : (
+          <>
+            {!s.location ? (
+              <>
+                {orderTiles(s.repairOrderId)}
+                <select
+                  className="bg-background h-12 rounded-md border px-3 text-base"
+                  value=""
+                  onChange={(e) => {
+                    const l = locations.find((x) => x.id === e.target.value);
+                    if (l)
+                      setStep({ ...s, location: { id: l.id, code: l.code ?? null, name: l.name } });
+                  }}
+                  aria-label={t("pickLocation")}
+                  data-testid="scan-flow-pick-location"
+                >
+                  <option value="">{t("pickLocation")}</option>
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {locLabel(l.code, l.name)}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+            <Sec title={t("parts")}>
+              <PartPicker items={parts} pick={pick} onChange={setPick} />
+            </Sec>
+          </>
+        )}
       </div>
     );
-    foot = footer(
-      t("createContainer", { count: lines.length }),
-      !s.repairOrderId || lines.length === 0 || !s.location,
-      () =>
-        submit({
-          locationId: s.location!.id,
-          containerId: null,
-          newContainerRepairOrderId: s.repairOrderId,
-          qrCodeId: s.qrCodeId,
-          sourceItems: parts,
-        }),
-      "scan-flow-confirm"
-    );
+    foot = s.repairOrderId
+      ? footer(
+          t("createContainer", { count: lines.length }),
+          lines.length === 0 || !s.location,
+          () =>
+            submit({
+              locationId: s.location!.id,
+              containerId: null,
+              newContainerRepairOrderId: s.repairOrderId,
+              qrCodeId: s.qrCodeId,
+              sourceItems: parts,
+            }),
+          "scan-flow-confirm"
+        )
+      : null;
   } else if (step.kind === "location") {
     const { contents } = step;
     const loc = contents.location;
-    title = locLabel(loc.code, loc.name);
     const hasLoosePending = looseParts.length > 0;
     body = (
-      <div className="flex flex-col gap-4 p-4" data-testid="scan-flow-location">
-        {backButton(goScan)}
+      <div className="flex flex-col gap-3 p-3" data-testid="scan-flow-location">
+        <Hit tone="info" top={loc.code ?? loc.name ?? "—"} bottom={t("locationHit")} />
         <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
@@ -1144,14 +1184,9 @@ export function ScanFlow({
     const warned = looseParts.filter(
       (i) => pick[itemKey(i)]?.checked && placementWarning(i, loc.id, onlyAssigned)
     );
-    title = t("looseTitle");
     body = (
-      <div className="flex flex-col gap-3 p-4" data-testid="scan-flow-loose-step">
-        {backButton(goScan)}
-        <p className="flex items-center gap-2 text-sm">
-          <MapPin className="h-4 w-4" />
-          {locLabel(loc.code, loc.name)}
-        </p>
+      <div className="flex flex-col gap-3 p-3" data-testid="scan-flow-loose-step">
+        <Hit tone="info" top={loc.code ?? loc.name ?? "—"} bottom={t("locationHit")} />
         <PartPicker
           items={[...looseParts].sort(
             (a, b) =>
@@ -1211,12 +1246,8 @@ export function ScanFlow({
         className="flex h-[92dvh] flex-col gap-0 rounded-t-2xl p-0 sm:mx-auto sm:max-w-lg"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <SheetHeader className="border-b px-4 py-3 text-left">
-          <SheetTitle
-            className={cn("truncate pr-8 text-base", step.kind === "container" && "font-mono")}
-          >
-            {title}
-          </SheetTitle>
+        <SheetHeader className="px-4 py-3 text-left">
+          <SheetTitle className="truncate pr-8 text-base">{t("title")}</SheetTitle>
           <SheetDescription className="sr-only">{t("description")}</SheetDescription>
         </SheetHeader>
         {/* One camera session for the whole sheet: scanning again (next
@@ -1228,13 +1259,16 @@ export function ScanFlow({
             onArm={() => setArmed(true)}
             onCode={handleCode}
             hint={
-              step.kind === "scanLocation"
+              step.kind === "scanLocation" ||
+              (step.kind === "new" && !!step.qrCodeId) ||
+              step.kind === "container"
                 ? t("scanLocationHint")
-                : step.kind === "scanSticker"
+                : step.kind === "scanSticker" || step.kind === "new"
                   ? t("scanStickerHint")
                   : t("scanHint")
             }
           />
+          {holding}
           {/* Working on the form pauses scanning, so nothing in the
               background is picked up by accident. */}
           <div

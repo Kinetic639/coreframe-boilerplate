@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { cn } from "@/lib/utils";
 import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
 import { formatQty as fmt, itemKey } from "./putaway-utils";
 
@@ -42,7 +41,6 @@ type Props = {
  */
 export function PartPicker({ items, pick, onChange, hint }: Props) {
   const t = useTranslations("modules.warehouse.putaway.scan");
-  const allChecked = items.length > 0 && items.every((i) => pick[itemKey(i)]?.checked);
 
   const set = (
     item: ReceivingPendingItem,
@@ -64,77 +62,76 @@ export function PartPicker({ items, pick, onChange, hint }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-2" data-testid="part-picker">
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 w-full"
-        onClick={() =>
-          onChange(
-            Object.fromEntries(
-              items.map((i) => [itemKey(i), { checked: !allChecked, quantity: i.quantity }])
-            )
-          )
-        }
-        data-testid="part-picker-all"
-      >
-        {allChecked ? t("uncheckAll") : t("checkAll", { count: items.length })}
-      </Button>
-      {items.map((item) => {
+    <div className="divide-y overflow-hidden rounded-lg border" data-testid="part-picker">
+      {items.map((item, i) => {
         const p = pick[itemKey(item)] ?? { checked: false, quantity: item.quantity };
         const note = hint?.(item);
         return (
           <div
             key={itemKey(item)}
-            className={cn(
-              "flex items-center gap-3 rounded-lg border p-3 transition-colors",
-              p.checked ? "border-primary bg-primary/5" : "bg-card"
-            )}
+            className="flex min-h-12 items-stretch"
             data-testid="part-picker-row"
           >
+            <span className="bg-muted/30 text-primary flex w-11 shrink-0 items-center justify-center border-r text-sm font-medium tabular-nums">
+              {i + 1}
+            </span>
             <button
               type="button"
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left"
               onClick={() => set(item, { checked: !p.checked })}
               aria-pressed={p.checked}
             >
-              <Checkbox checked={p.checked} className="h-5 w-5 shrink-0" tabIndex={-1} />
-              <span className="min-w-0">
-                <span className="block font-mono text-sm font-semibold">{item.sku ?? "—"}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-sm font-medium">
+                  {item.sku ?? "—"}
+                </span>
                 <span className="text-muted-foreground block truncate text-xs">
                   {item.productName ?? ""}
                 </span>
-                {note && <span className="block text-xs text-amber-700">{note}</span>}
+                {note && <span className="block text-xs text-amber-500">{note}</span>}
               </span>
+              {item.quantity <= 1 ? (
+                <span className="shrink-0 font-mono text-sm font-semibold">{fmt(p.quantity)}</span>
+              ) : null}
             </button>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-10 w-10"
-                onClick={() => step(item, -1)}
-                aria-label={t("less")}
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-              <span className="w-12 text-center font-mono text-sm" data-testid="part-picker-qty">
-                {fmt(p.quantity)}
-                <span className="text-muted-foreground block text-[10px]">
-                  / {fmt(item.quantity)} {item.unitCode ?? ""}
+            {item.quantity > 1 ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9"
+                  onClick={() => step(item, -1)}
+                  aria-label={t("less")}
+                >
+                  <Minus className="h-4 w-4" />
+                </Button>
+                <span
+                  className="w-8 text-center font-mono text-sm font-semibold"
+                  data-testid="part-picker-qty"
+                >
+                  {fmt(p.quantity)}
                 </span>
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-10 w-10"
-                onClick={() => step(item, 1)}
-                aria-label={t("more")}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9"
+                  onClick={() => step(item, 1)}
+                  aria-label={t("more")}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className="flex shrink-0 items-center pr-3 pl-2"
+              onClick={() => set(item, { checked: !p.checked })}
+              aria-label={item.productName ?? item.sku ?? ""}
+            >
+              <Checkbox checked={p.checked} className="size-5" tabIndex={-1} />
+            </button>
           </div>
         );
       })}

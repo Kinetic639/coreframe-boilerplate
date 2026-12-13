@@ -9,6 +9,7 @@ import { PutawayScanService } from "@/server/services/putaway-scan.service";
 import { InternalOrderOperationsService } from "@/server/services/internal-orders.service";
 import { LocationFixedAssignmentsService } from "@/server/services/location-fixed-assignments.service";
 import type { ReceivingPendingItem } from "@/server/services/inventory-receiving.service";
+import { InventoryContainersService } from "@/server/services/inventory-containers.service";
 import { BranchWarehousesService } from "@/server/services/branch-warehouses.service";
 import { savedColumns } from "@/components/data-table/saved-columns";
 import { PutawayWorkspace } from "./_components/putaway-workspace";
@@ -109,7 +110,7 @@ export default async function PutawayPage() {
       supabase
         .from("inventory_reservation_lines")
         .select(
-          "location_id, warehouse_id, reserved_quantity, released_quantity, fulfilled_quantity, repair_order_lines!inner(repair_order_id), warehouse_locations(id, code, name)"
+          "location_id, warehouse_id, repair_order_line_id, reserved_quantity, released_quantity, fulfilled_quantity, repair_order_lines!inner(repair_order_id), warehouse_locations(id, code, name)"
         )
         .eq("organization_id", context.app.activeOrgId)
         .eq("branch_id", branchId)
@@ -118,14 +119,25 @@ export default async function PutawayPage() {
     // Without them every order would look like it has nothing put away yet.
     if (roRes.error || !containersRes.success || looseRes.error) loadError = true;
     const containers = containersRes.success ? containersRes.data : {};
+    // What each container of these orders holds: the order view opens them.
+    // Without it the containers still show, only without their parts.
+    const contents = await InventoryContainersService.contentsOf(
+      supabase,
+      context.app.activeOrgId,
+      Object.values(containers).flatMap((list) => list.map((c) => c.id))
+    );
     const receivingId = pending.success ? pending.data.receivingLocationId : null;
     const looseByOrder = new Map<
       string,
       Map<string, NonNullable<RepairOrderInfo["looseLocations"]>[number]>
     >();
     const warehousesByOrder = new Map<string, Set<string>>();
+    // Order lines already put away somewhere outside the zone: the list
+    // shows how many parts of the order are left of its whole.
+    const placedByOrder = new Map<string, Set<string>>();
     for (const row of (looseRes.data ?? []) as unknown as Array<{
       location_id: string;
+      repair_order_line_id: string | null;
       warehouse_id: string | null;
       reserved_quantity: number;
       released_quantity: number;
@@ -144,6 +156,11 @@ export default async function PutawayPage() {
         const codes = warehousesByOrder.get(rol.repair_order_id) ?? new Set();
         codes.add(row.warehouse_id);
         warehousesByOrder.set(rol.repair_order_id, codes);
+      }
+      if (open > 0 && rol && row.repair_order_line_id && row.location_id !== receivingId) {
+        const lines = placedByOrder.get(rol.repair_order_id) ?? new Set();
+        lines.add(row.repair_order_line_id);
+        placedByOrder.set(rol.repair_order_id, lines);
       }
       if (open <= 0 || !rol || !row.warehouse_locations || row.location_id === receivingId)
         continue;
@@ -170,8 +187,12 @@ export default async function PutawayPage() {
         zlNumber: ro.zl_number,
         clientName: ro.client_name,
         vehicleBrand: ro.vehicle_brand,
-        containers: containers[ro.id] ?? [],
+        containers: (containers[ro.id] ?? []).map((c) => ({
+          ...c,
+          lines: contents.success ? (contents.data.get(c.id) ?? []) : [],
+        })),
         looseLocations: [...(looseByOrder.get(ro.id)?.values() ?? [])],
+        placedLineIds: [...(placedByOrder.get(ro.id) ?? [])],
       };
     }
   }

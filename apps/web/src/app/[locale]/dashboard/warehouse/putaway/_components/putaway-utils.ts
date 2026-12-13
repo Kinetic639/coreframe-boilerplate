@@ -41,6 +41,13 @@ export type RepairOrderInfo = {
     code: string;
     status: string;
     location: { id: string; code: string | null; name: string | null } | null;
+    /** What already lies in it. */
+    lines?: Array<{
+      sku: string | null;
+      productName: string | null;
+      quantity: number;
+      unitCode: string | null;
+    }>;
   }>;
   /** Locations where parts of the order lie reserved outside containers (bulk). */
   looseLocations?: Array<{ id: string; code: string | null; name: string | null }>;
@@ -49,6 +56,8 @@ export type RepairOrderInfo = {
   unitName?: string | null;
   /** Magazyny its reserved parts are booked to (115, 315...). */
   warehouseCodes?: string[];
+  /** Its order lines already put away outside the receiving zone. */
+  placedLineIds?: string[];
 };
 
 /** Locations that take only their assigned products, each with the waiting products it takes. */

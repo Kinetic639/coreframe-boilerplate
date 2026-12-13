@@ -3,7 +3,18 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useQueryStates } from "nuqs";
 import { useTranslations } from "next-intl";
-import { Box, History, Inbox, MapPin, PackagePlus, ScanLine, Send, Tag, Truck } from "lucide-react";
+import {
+  Box,
+  ChevronDown,
+  ChevronRight,
+  History,
+  Inbox,
+  MapPin,
+  PackagePlus,
+  ScanLine,
+  Send,
+  Truck,
+} from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +33,7 @@ import {
   type ShipBranch,
 } from "../../internal-orders/_components/ship-internal-order-dialog";
 import { PutawayDialog } from "./putaway-dialog";
+import { PutawayPhoneList } from "./putaway-phone-list";
 import { ScanFlow, type ScanFlowStep } from "./scan-flow";
 import { unlockScanSound } from "./scan-feedback";
 import { useScanIndex } from "./scan-index";
@@ -40,6 +52,8 @@ import {
   putawayListPage,
   putawayParsers,
   putawayRows,
+  rowProgress,
+  shortNumber,
   type PutawayKind,
   type PutawayListState,
   type PutawayRow,
@@ -108,7 +122,7 @@ export function PutawayWorkspace({
 }: Props) {
   const t = useTranslations("modules.warehouse.putaway");
   const tl = useTranslations("modules.warehouse.putaway.list");
-  const [state] = useQueryStates(putawayParsers);
+  const [state, setState] = useQueryStates(putawayParsers);
   const rows = useMemo(() => putawayRows(items, orders), [items, orders]);
   const page = useMemo(() => putawayListPage(rows, state), [rows, state]);
   const href = useCallback(
@@ -347,7 +361,9 @@ export function PutawayWorkspace({
         </div>
       }
       empty={filtered ? labels.emptyFiltered : t("empty")}
-      panelTitle={(row) => (row ? rowTitle(row) : labels.notFound)}
+      panelTitle={(row) =>
+        row ? (row.repairOrderId ? tl("orderTitle") : rowTitle(row)) : labels.notFound
+      }
       panelActions={(row) =>
         row.repairOrderId ? (
           <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex">
@@ -434,7 +450,19 @@ export function PutawayWorkspace({
           </Button>
         </div>
       ) : (
-        list
+        <>
+          {!state.selected ? (
+            <PutawayPhoneList
+              rows={rows}
+              state={state}
+              href={href}
+              onSearch={(q) => void setState({ q, strona: 1, selected: null })}
+              onScan={canOperate && ready && putawayItems.length > 0 ? () => openScan() : null}
+              onPart={canOperate && ready ? setActive : null}
+            />
+          ) : null}
+          <div className={cn(!state.selected && "hidden sm:block")}>{list}</div>
+        </>
       )}
 
       {scan && (
@@ -462,7 +490,7 @@ export function PutawayWorkspace({
           branchId={branchId}
           receivingLocationId={receivingLocationId}
           onClose={() => setSequence(null)}
-          lookupToken={scanIndex.lookupToken}
+          resolve={scanIndex.resolve}
           sequence={{
             index: sequence.index,
             total: sequence.items.length,
@@ -492,7 +520,7 @@ export function PutawayWorkspace({
           branchId={branchId}
           receivingLocationId={receivingLocationId}
           onClose={() => setActive(null)}
-          lookupToken={scanIndex.lookupToken}
+          resolve={scanIndex.resolve}
           onlyAssigned={onlyAssigned}
         />
       )}
@@ -554,6 +582,7 @@ function RowPanel({
   const t = useTranslations("modules.warehouse.putaway");
   const tl = useTranslations("modules.warehouse.putaway.list");
   const isOrder = row.kind === "add" || row.kind === "new";
+  const [open, setOpen] = useState<string[]>([]);
   const ticked = row.items.filter((i) => !unticked.includes(itemKey(i)));
   const orderId = row.repairOrderId ?? "";
   const newPlace = { kind: "new" as const, qrCodeId: null, location: null, repairOrderId: orderId };
@@ -696,151 +725,198 @@ function RowPanel({
     </div>
   );
 
+  let head: ReactNode = null;
   let body: ReactNode = null;
   let foot: ReactNode = null;
 
   if (isOrder) {
+    const { left, total } = rowProgress(row);
+    const loose = row.places.filter((p) => !p.container);
+    head = (
+      <div className="flex flex-col gap-2" data-testid="putaway-panel-head">
+        <div className="flex items-baseline gap-3 tabular-nums">
+          <span className="min-w-0 flex-1 truncate">
+            <span className="text-2xl font-bold">{shortNumber(row.number)}</span>
+            {row.unitCode ? (
+              <span className="text-muted-foreground text-base" data-testid="putaway-panel-unit">
+                /{row.unitCode}
+                {row.warehouseCodes.length ? `/${row.warehouseCodes.join(",")}` : ""}
+              </span>
+            ) : null}
+          </span>
+          <span className="inline-flex shrink-0 items-baseline text-2xl">
+            <span className="font-semibold">{left}</span>
+            <span className="text-muted-foreground ml-1 text-lg">/ {total}</span>
+          </span>
+        </div>
+        <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+          <div
+            className="bg-primary h-full"
+            style={{ width: `${total ? ((total - left) / total) * 100 : 0}%` }}
+          />
+        </div>
+      </div>
+    );
     body = (
       <>
-        {row.kind === "add" ? (
-          <Section title={tl("where")} hint={tl("whereHint")} testId="putaway-panel-places">
-            {row.places.map((p) => (
-              <div
-                key={`${p.container?.id ?? "loose"}-${p.location.id}`}
-                className="flex items-center justify-between gap-3 rounded-lg border p-3"
-              >
-                <div className="flex min-w-0 items-start gap-2.5">
-                  {p.container ? (
-                    <Box className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
-                  ) : (
-                    <MapPin className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-mono text-sm font-semibold">
-                      {p.container?.code ?? tl("loose")}
-                    </p>
-                    <p className="text-muted-foreground flex items-center gap-1 truncate text-xs">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      {locLabel(p.location.code, p.location.name)}
-                    </p>
-                  </div>
-                </div>
-                {canOperate && p.container ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() =>
-                      openScan({
-                        kind: "container",
-                        container: {
-                          id: p.container!.id,
-                          code: p.container!.code,
-                          status: p.container!.status,
-                          location: p.location,
-                          repairOrderId: orderId,
-                          zlNumber: row.number,
-                          clientName: row.clientName,
-                          vehicleBrand: row.brand,
-                        },
-                      })
-                    }
-                    data-testid="putaway-order-add"
+        <Section title={tl("containers")} testId="putaway-panel-places">
+          {row.containers.length || loose.length ? (
+            <>
+              {row.containers.map((c) => {
+                const isOpen = open.includes(c.id);
+                const lines = c.lines ?? [];
+                return (
+                  <div
+                    key={c.id}
+                    className="overflow-hidden rounded-lg border"
+                    data-testid="putaway-container"
                   >
-                    {tl("addHere")}
-                  </Button>
-                ) : null}
-              </div>
-            ))}
-            {canOperate ? (
-              <button
-                type="button"
-                className="text-muted-foreground hover:bg-muted flex items-center gap-2 rounded-lg border border-dashed p-3 text-left text-sm"
-                onClick={() => openScan({ kind: "scanSticker", back: newPlace })}
-                data-testid="putaway-order-new"
-              >
-                <PackagePlus className="h-4 w-4 shrink-0" />
-                {tl("noRoom")}
-              </button>
-            ) : null}
-          </Section>
-        ) : (
-          <Section title={tl("where")} testId="putaway-panel-places">
-            <div className="rounded-lg border border-dashed p-4 text-sm">
-              <p className="font-medium">{tl("nowhere")}</p>
-              <ol className="text-muted-foreground mt-2 grid gap-1.5">
-                <li className="flex gap-2">
-                  <Tag className="mt-0.5 h-4 w-4 shrink-0" />
-                  {tl("nowhereSticker")}
-                </li>
-                <li className="flex gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-                  {tl("nowhereShelf")}
-                </li>
-                <li className="flex gap-2">
-                  <Box className="mt-0.5 h-4 w-4 shrink-0" />
-                  {tl("nowhereLegacy")}
-                </li>
-              </ol>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpen((ids) =>
+                          isOpen ? ids.filter((id) => id !== c.id) : [...ids, c.id]
+                        )
+                      }
+                      aria-expanded={isOpen}
+                      className="flex min-h-14 w-full items-center gap-2 py-2 pr-3 pl-1"
+                    >
+                      {isOpen ? (
+                        <ChevronDown className="text-primary h-5 w-5 shrink-0" />
+                      ) : (
+                        <ChevronRight className="text-primary h-5 w-5 shrink-0" />
+                      )}
+                      <span className="truncate font-mono text-sm">{c.code}</span>
+                      <span className="flex-1" />
+                      {c.location ? (
+                        <span className="font-mono text-lg font-semibold">
+                          {c.location.code ?? c.location.name}
+                        </span>
+                      ) : (
+                        <span
+                          className="text-lg font-semibold text-red-500"
+                          data-testid="putaway-container-unplaced"
+                        >
+                          {tl("noLocation")}
+                        </span>
+                      )}
+                      <span className="text-muted-foreground w-6 text-right font-mono text-sm">
+                        {lines.length}
+                      </span>
+                    </button>
+                    {isOpen ? (
+                      <div
+                        className="bg-muted/30 divide-y border-t"
+                        data-testid="putaway-container-lines"
+                      >
+                        {lines.length ? (
+                          lines.map((line, i) => (
+                            <div key={`${line.sku}-${i}`} className="flex min-h-12 items-stretch">
+                              <span className="bg-muted/30 text-primary flex w-11 shrink-0 items-center justify-center border-r text-sm font-medium tabular-nums">
+                                {i + 1}
+                              </span>
+                              <span className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5">
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-mono text-sm font-medium">
+                                    {line.sku ?? "—"}
+                                  </span>
+                                  <span className="text-muted-foreground block truncate text-xs">
+                                    {line.productName ?? ""}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-mono text-sm font-semibold">
+                                  {formatQty(line.quantity)}
+                                </span>
+                              </span>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-muted-foreground px-3 py-2 text-sm">{tl("none")}</p>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+              {loose.map((p) => (
+                <div
+                  key={`loose-${p.location.id}`}
+                  className="flex min-h-14 items-center gap-2 rounded-lg border px-3 py-2"
+                >
+                  <span className="text-muted-foreground text-sm">{tl("loose")}</span>
+                  <span className="flex-1" />
+                  <span className="font-mono text-lg font-semibold">
+                    {p.location.code ?? p.location.name}
+                  </span>
+                </div>
+              ))}
+            </>
+          ) : (
+            <div className="text-muted-foreground rounded-lg border px-3 py-2 text-sm">
+              {tl("none")}
             </div>
-            {canOperate ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 justify-start"
-                  onClick={() => openScan({ kind: "scanSticker", back: newPlace })}
-                  data-testid="putaway-order-new"
-                >
-                  <Tag className="mr-2 h-4 w-4" />
-                  {tl("newPlace")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 justify-start"
-                  onClick={() => openScan(newPlace)}
-                  data-testid="putaway-order-oversize"
-                >
-                  <PackagePlus className="mr-2 h-4 w-4" />
-                  {t("scan.newOversize")}
-                </Button>
-              </div>
-            ) : null}
-          </Section>
-        )}
+          )}
+        </Section>
         <Section title={tl("parts", { count: row.items.length })}>
-          {partsTable({ ticks: canOperate })}
+          <div className="divide-y rounded-lg border" data-testid="putaway-panel-parts">
+            {row.items.map((item) => {
+              const key = itemKey(item);
+              return (
+                <label
+                  key={key}
+                  className="flex min-h-12 items-center gap-3 px-3 py-1.5"
+                  data-testid="putaway-item"
+                >
+                  {canOperate ? (
+                    <Checkbox
+                      checked={!unticked.includes(key)}
+                      onCheckedChange={(v) => onTick(key, v === true)}
+                      aria-label={item.productName ?? item.sku ?? key}
+                      className="size-5"
+                    />
+                  ) : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-sm font-medium">
+                      {item.sku ?? "—"}
+                    </span>
+                    <span className="text-muted-foreground block truncate text-xs">
+                      {item.productName ?? ""}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-sm font-semibold">
+                    {formatQty(item.quantity)}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
         </Section>
       </>
     );
     foot = canOperate ? (
-      <>
-        <span className="text-muted-foreground hidden text-xs sm:inline">{tl("footHint")}</span>
-        <div className="ml-auto flex w-full gap-2 sm:w-auto">
+      <div className="flex w-full gap-2">
+        <Button
+          variant="outline"
+          className="h-12 flex-1 text-base"
+          disabled={ticked.length === 0}
+          onClick={() => openScan({ kind: "scanSticker", back: newPlace })}
+          data-testid="putaway-order-new"
+        >
+          <PackagePlus className="mr-2 h-5 w-5" />
+          {tl("newContainer")}
+        </Button>
+        {row.containers.length ? (
           <Button
-            variant="outline"
-            className="hidden h-10 sm:inline-flex"
-            onClick={() => openScan(newPlace)}
-            data-testid="putaway-order-pick"
-          >
-            <MapPin className="mr-2 h-4 w-4" />
-            {tl("pickPlace")}
-          </Button>
-          <Button
-            className="h-12 flex-1 text-base sm:h-10 sm:flex-none sm:text-sm"
+            className="h-12 flex-1 text-base"
             disabled={ticked.length === 0}
             onClick={() => openScan({ kind: "orderScan", repairOrderId: orderId })}
             data-testid="putaway-order-scan"
           >
-            <ScanLine className="mr-2 h-4 w-4" />
-            {row.kind === "add"
-              ? tl("scanAdd", { count: ticked.length })
-              : tl("scanNew", { count: ticked.length })}
+            <ScanLine className="mr-2 h-5 w-5" />
+            {tl("scan")}
           </Button>
-        </div>
-      </>
+        ) : null}
+      </div>
     ) : null;
   } else if (row.kind === "fixed" || row.kind === "free") {
     body = (
@@ -911,7 +987,7 @@ function RowPanel({
   return (
     <div className="flex min-h-full flex-col" data-testid={`putaway-panel-${row.kind}`}>
       <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 p-4">
-        {details}
+        {head ?? details}
         {body}
       </div>
       {foot ? (

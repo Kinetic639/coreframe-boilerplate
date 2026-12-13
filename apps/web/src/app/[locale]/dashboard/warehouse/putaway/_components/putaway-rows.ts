@@ -30,6 +30,10 @@ const KIND_RANK: Record<PutawayKind, number> = { add: 0, new: 1, fixed: 2, free:
 export const FIXED_ROW_ID = "00000000-0000-4000-8000-00000000f001";
 export const FREE_ROW_ID = "00000000-0000-4000-8000-00000000f002";
 
+/** The phone list's tabs: orders (and ZW), free stock, parts with a fixed place. */
+export const PUTAWAY_VIEWS = ["zlecenia", "wolne", "stale"] as const;
+export type PutawayView = (typeof PUTAWAY_VIEWS)[number];
+
 export const PUTAWAY_SORTS = ["todo", "order", "parts", "arrived"] as const;
 const PAGE_SIZES = [20, 50, 100] as const;
 
@@ -43,6 +47,7 @@ export const putawayParsers = {
   co: parseAsArrayOf(parseAsStringLiteral(PUTAWAY_KINDS)).withDefault([]),
   jednostka: parseAsArrayOf(parseAsString).withDefault([]),
   dostawa: parseAsArrayOf(parseAsString).withDefault([]),
+  widok: parseAsStringLiteral(PUTAWAY_VIEWS).withDefault("zlecenia"),
 };
 export type PutawayListState = inferParserType<typeof putawayParsers>;
 const serialize = createSerializer(putawayParsers);
@@ -78,6 +83,10 @@ export interface PutawayRow {
   documents: string[];
   /** When the newest of its parts came into the zone. */
   arrivedAt: string | null;
+  /** Every active container of the order, also those not on a shelf yet, with what is in it. */
+  containers: RepairOrderInfo["containers"];
+  /** Order lines of a repair order already put away outside the zone. */
+  placedLineIds: string[];
 }
 
 /** The documents (PZ, MM...) that brought an item into the receiving zone. */
@@ -119,6 +128,8 @@ function base(id: string, kind: PutawayKind): PutawayRow {
     places: [],
     documents: [],
     arrivedAt: null,
+    placedLineIds: [],
+    containers: [],
   };
 }
 
@@ -173,6 +184,8 @@ export function putawayRows(
           unitName: info?.unitName ?? null,
           warehouseCodes: info?.warehouseCodes ?? [],
           places,
+          placedLineIds: info?.placedLineIds ?? [],
+          containers: info?.containers ?? [],
         };
         byOrder.set(item.repairOrderId, row);
       }
@@ -192,6 +205,24 @@ export function putawayRows(
   ].map(finish);
 }
 
+/**
+ * How much of an order is left: its order lines still in the zone, of all
+ * its lines (those plus the ones already put away). Other rows: their parts.
+ */
+export function rowProgress(row: PutawayRow) {
+  const left = row.items.length;
+  if (!row.repairOrderId) return { left, total: left };
+  const lines = new Set(row.placedLineIds);
+  for (const item of row.items) if (item.repairOrderLineId) lines.add(item.repairOrderLineId);
+  return { left, total: Math.max(left, lines.size) };
+}
+
+/** The order number as the phone list shows it: ZL/24518/26/3332/BL -> 24518. */
+export function shortNumber(number: string | null | undefined) {
+  if (!number) return "—";
+  return number.includes("/") ? number.split("/")[1] || number : number;
+}
+
 /** The digits of a search, so "518" finds ZL/174518/26/3112/BL. */
 function digitsMatch(search: string, number: string | null) {
   const q = search.trim();
@@ -201,6 +232,11 @@ function digitsMatch(search: string, number: string | null) {
 }
 
 export function putawayListPage(rows: PutawayRow[], state: PutawayListState) {
+  return pageOf(putawayMatching(rows, state), state.strona, state.wierszy);
+}
+
+/** Every row that passes the filters and the search, sorted. */
+export function putawayMatching(rows: PutawayRow[], state: PutawayListState) {
   const matching = rows.filter(
     (row) =>
       (!state.co.length || (state.co as string[]).includes(row.kind)) &&
@@ -220,7 +256,7 @@ export function putawayListPage(rows: PutawayRow[], state: PutawayListState) {
         ) ||
         row.items.some((i) => matchesSearch(state.q, i.sku, i.productName)))
   );
-  const sorted = sortRows(
+  return sortRows(
     matching,
     (row) =>
       state.sort === "parts"
@@ -233,7 +269,6 @@ export function putawayListPage(rows: PutawayRow[], state: PutawayListState) {
     state.direction,
     (row) => row.id
   );
-  return pageOf(sorted, state.strona, state.wierszy);
 }
 
 export function putawayColumnSet(labels: Record<string, string>): ColumnSet<string> {

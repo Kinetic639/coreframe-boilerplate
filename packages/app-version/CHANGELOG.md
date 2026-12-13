@@ -1,5 +1,15 @@
 # @repo/app-version
 
+## 1.23.0 (2026-12-13)
+
+### Nowe funkcje
+
+- Rozlokowanie: prostszy widok zlecenia. Nagłówek jak na liście (numer z jednostką i magazynem, ile części zostało z całości, pasek postępu). Kontenery zlecenia rozwijają się i pokazują części, które w nich leżą. Kontener bez lokalizacji ma czerwony napis „Bez lokalizacji”. Na dole dwa przyciski: „Nowy kontener” i „Skanuj” (tylko gdy zlecenie ma kontenery).
+
+- Rozlokowanie na telefonie: nowa, prosta lista. U góry wyszukiwarka (numer części lub zlecenia) i przycisk skanowania, pod nią zakładki Zlecenia, Wolne i Stałe. Każdy wiersz pokazuje liczbę porządkową, numer zlecenia z jednostką i magazynem, gdzie zlecenie już leży oraz ile części zostało z całości.
+
+- Rozlokowanie: jeden widok skanowania dla wszystkich przypadków. Podgląd kamery to cienki pasek z ramką do celowania. Na górze pasek „co trzymasz” (zlecenie albo część), pod nim wynik skanu. Kontener bez lokalizacji odkładasz, skanując półkę. Nowy kontener: skan etykiety, potem półki, z podpowiedzią, gdzie zlecenie już leży. Części wolne i stałe odkładasz w tym samym widoku, z liczbą do odłożenia.
+
 ## 1.22.1 (2026-12-11)
 
 ### Poprawki

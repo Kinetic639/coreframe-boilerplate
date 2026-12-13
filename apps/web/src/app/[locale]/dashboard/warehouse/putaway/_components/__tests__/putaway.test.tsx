@@ -89,9 +89,33 @@ vi.mock("@/components/features/qr/qr-camera-scanner", () => ({
 }));
 
 vi.mock("../scan-strip", () => ({
-  ScanStrip: ({ armed }: { armed: boolean }) => (
-    <div data-testid="scan-strip" data-armed={armed ? "true" : "false"} />
+  ScanStrip: ({
+    armed,
+    onCode,
+  }: {
+    armed: boolean;
+    onCode: (text: string) => Promise<string | null>;
+  }) => (
+    <button
+      data-testid="fake-scan"
+      data-armed={armed ? "true" : "false"}
+      onClick={async () => {
+        h.scanResult.current = await onCode("scanned");
+      }}
+    >
+      scan
+    </button>
   ),
+}));
+// Every code is answered on the phone with the lookup the test sets.
+vi.mock("../scan-index", () => ({
+  useScanIndex: () => ({
+    resolve: async () => ({ ok: true, local: true, lookup: h.scanLookup.current }),
+    containers: new Map(),
+    lookupToken: vi.fn(),
+    bindSticker: vi.fn(),
+    locationContents: vi.fn(),
+  }),
 }));
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -103,6 +127,8 @@ import {
   putawayListPage,
   putawayParsers,
   putawayRows,
+  rowProgress,
+  shortNumber,
   unitOfNumber,
 } from "../putaway-rows";
 import { defaultLayout } from "@/components/data-table/columns";
@@ -278,6 +304,7 @@ const state = (patch: Partial<Record<string, unknown>> = {}) =>
     co: [],
     jednostka: [],
     dostawa: [],
+    widok: "zlecenia",
     ...patch,
   }) as Parameters<typeof putawayListPage>[1];
 
@@ -343,17 +370,36 @@ describe("PutawayWorkspace", () => {
     expect(screen.getAllByTestId("putaway-row-places")[0].textContent).toContain("ZLC-01");
   });
 
-  it("an order beside the list: where it lies, its parts ticked, add here opens the sheet on that container", () => {
+  it("an order beside the list: short number with jednostka/magazyn and left of total", () => {
     renderBoard([bumper], true, RO1);
-    const panel = screen.getByTestId("putaway-panel-add");
-    expect(within(panel).getByTestId("putaway-panel-unit").textContent).toContain("3112");
-    expect(within(panel).getByTestId("putaway-panel-places").textContent).toContain("K-184213-02");
-    expect(within(panel).getByTestId("putaway-panel-ticked").textContent).toBe(
-      'ticked:{"count":1,"total":1}'
+    const head = screen.getByTestId("putaway-panel-head");
+    expect(head.textContent).toBe("184213/3112/1151/ 1");
+  });
+
+  it("its containers open to what lies in them; one without a shelf says so", () => {
+    renderBoard([bumper], true, RO1, {
+      orders: {
+        ...orders,
+        [RO1]: {
+          ...orders[RO1],
+          containers: [
+            {
+              ...orders[RO1].containers[0],
+              lines: [{ sku: "5H0807109", productName: "Belka", quantity: 2, unitCode: "szt" }],
+            },
+            { id: "c3", code: "K-184213-03", status: "active", location: null, lines: [] },
+          ],
+        },
+      },
+    });
+    const boxes = screen.getAllByTestId("putaway-container");
+    expect(boxes[0].textContent).toContain("ZLC-01");
+    expect(within(boxes[1]).getByTestId("putaway-container-unplaced").textContent).toBe(
+      "noLocation"
     );
-    fireEvent.click(within(panel).getByTestId("putaway-order-add"));
-    expect(screen.getByTestId("scan-flow-container")).toBeInTheDocument();
-    expect(screen.getByTestId("scan-flow-confirm").textContent).toContain('"count":1');
+    expect(screen.queryByTestId("putaway-container-lines")).toBeNull();
+    fireEvent.click(within(boxes[0]).getByRole("button"));
+    expect(screen.getByTestId("putaway-container-lines").textContent).toContain("5H0807109");
   });
 
   it("the main action opens the sheet on the order, ready to scan its container or a shelf", () => {
@@ -363,22 +409,21 @@ describe("PutawayWorkspace", () => {
     expect(within(sheet).getByTestId("scan-flow-order-place").textContent).toContain("K-184213-02");
   });
 
-  it("an untick in the panel carries into the sheet", () => {
+  it("nothing ticked: no new container and no scan", () => {
     const bumper2 = item({ ...bumper, variantId: "v-b2", repairOrderLineId: "rol-9" });
     renderBoard([bumper, bumper2], true, RO1);
     const boxes = within(screen.getByTestId("putaway-panel-parts")).getAllByRole("checkbox");
-    fireEvent.click(boxes[2]);
-    expect(screen.getByTestId("putaway-panel-ticked").textContent).toBe(
-      'ticked:{"count":1,"total":2}'
-    );
-    fireEvent.click(screen.getByTestId("putaway-order-add"));
-    expect(screen.getByTestId("scan-flow-confirm").textContent).toContain('"count":1');
+    fireEvent.click(boxes[0]);
+    expect(screen.getByTestId("putaway-order-scan")).not.toBeDisabled();
+    fireEvent.click(boxes[1]);
+    expect(screen.getByTestId("putaway-order-scan")).toBeDisabled();
+    expect(screen.getByTestId("putaway-order-new")).toBeDisabled();
   });
 
-  it("a new order has no place yet: a label and a shelf, the same for a box from before Ambra", () => {
+  it("an order with no container: only a new container, which asks for its label", () => {
     renderBoard([fender], true, RO2);
     const panel = screen.getByTestId("putaway-panel-new");
-    expect(panel.textContent).toContain("nowhereLegacy");
+    expect(within(panel).queryByTestId("putaway-order-scan")).toBeNull();
     fireEvent.click(within(panel).getByTestId("putaway-order-new"));
     expect(screen.getByTestId("scan-flow-scanSticker")).toBeInTheDocument();
   });
@@ -407,7 +452,6 @@ describe("PutawayWorkspace", () => {
       status: "active",
       assignment: { target_type: "warehouse.location", target_id: "zlc" },
     };
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
     expect(screen.getByTestId("putaway-off-fixed")).toHaveTextContent("notAssigned");
@@ -456,8 +500,7 @@ describe("PutawayDialog", () => {
     expect(screen.getByTestId("putaway-sequence").textContent).toBe(
       'position:{"index":1,"total":3}'
     );
-    expect(screen.getByTestId("fake-scan")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("scanBack"));
+    expect(screen.getByTestId("fake-scan").dataset.armed).toBe("true");
     fireEvent.click(screen.getByTestId("putaway-skip"));
 
     // Item 2: scan a location, "put away, next".
@@ -493,7 +536,7 @@ describe("PutawayDialog", () => {
     h.scanResult.current = undefined;
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
-    expect(screen.getByTestId("putaway-confirm").textContent).toBe("confirm");
+    expect(screen.getByTestId("putaway-confirm").textContent).toBe('putQty:{"qty":"1"}');
     fireEvent.click(screen.getByTestId("putaway-confirm"));
     await waitFor(() => expect(screen.queryByTestId("putaway-sequence")).toBeNull());
     expect(h.putaway).toHaveBeenCalledTimes(2);
@@ -510,7 +553,6 @@ describe("PutawayDialog", () => {
       status: "active",
       assignment: { target_type: "warehouse.location", target_id: "zlc" },
     };
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
     expect(screen.getByTestId("putaway-outcome")).toHaveTextContent("outcome.loose");
@@ -546,7 +588,6 @@ describe("PutawayDialog", () => {
       status: "active",
       assignment: { target_type: "warehouse.location", target_id: "zlc" },
     };
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
     expect(screen.getByTestId("putaway-off-fixed")).toHaveTextContent(
@@ -563,7 +604,6 @@ describe("PutawayDialog", () => {
 
   it("refuses the receiving zone and non-location stickers", async () => {
     openFor(free);
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     h.scanLookup.current = {
       id: "q",
       token: "t",
@@ -626,5 +666,84 @@ describe("PutawayWorkspace — internal orders", () => {
       "board.internalInTransit"
     );
     expect(screen.queryByTestId("putaway-internal-ship")).toBeNull();
+  });
+});
+
+describe("PutawayWorkspace — phone list", () => {
+  it("counts what is left of the whole order and shortens its number", () => {
+    const rows = putawayRows([bumper], {
+      ...orders,
+      [RO1]: { ...orders[RO1], placedLineIds: ["rol-7", "rol-8", "rol-1"] },
+    });
+    expect(rowProgress(rows[0])).toEqual({ left: 1, total: 3 });
+    expect(shortNumber(ZL1)).toBe("184213");
+    expect(shortNumber("184213")).toBe("184213");
+  });
+
+  it("orders tab: Lp, short number with jednostka/magazyn, where it lies, left of total", () => {
+    renderBoard([bumper, fender, free]);
+    const phone = screen.getByTestId("putaway-phone");
+    const rows = within(phone).getAllByTestId("putaway-phone-row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "1184213/3112/115ZLC-011/ 1",
+      "2184257/3332none1/ 1",
+    ]);
+    expect(rows[0].getAttribute("href")).toContain(`selected=${RO1}`);
+    expect(within(phone).getByTestId("putaway-phone-tab-wolne").textContent).toBe("tabs.free 1");
+  });
+
+  it("free tab lists each part; a tap opens its putaway", () => {
+    render(
+      <NuqsTestingAdapter searchParams={{ widok: "wolne" }}>
+        <PutawayWorkspace
+          path="/dashboard/warehouse/putaway"
+          set={set}
+          layout={defaultLayout(set)}
+          widths={{}}
+          cookie="test_putaway"
+          labels={labels}
+          branchId="b1"
+          organizationId="o1"
+          receivingLocationId="prz"
+          items={[bumper, free]}
+          orders={orders}
+          loadError={false}
+          canOperate
+        />
+      </NuqsTestingAdapter>
+    );
+    const rows = within(screen.getByTestId("putaway-phone")).getAllByTestId("putaway-phone-row");
+    expect(rows.map((r) => r.textContent)).toEqual(["1FREE-1none3"]);
+    fireEvent.click(rows[0]);
+    expect(screen.getByTestId("putaway-dialog")).toBeInTheDocument();
+  });
+
+  it("a search spans every tab", () => {
+    render(
+      <NuqsTestingAdapter searchParams={{ q: "FREE" }}>
+        <PutawayWorkspace
+          path="/dashboard/warehouse/putaway"
+          set={set}
+          layout={defaultLayout(set)}
+          widths={{}}
+          cookie="test_putaway"
+          labels={labels}
+          branchId="b1"
+          organizationId="o1"
+          receivingLocationId="prz"
+          items={[bumper, free]}
+          orders={orders}
+          loadError={false}
+          canOperate
+        />
+      </NuqsTestingAdapter>
+    );
+    const phone = screen.getByTestId("putaway-phone");
+    expect(within(phone).queryByRole("tablist")).toBeNull();
+    expect(
+      within(phone)
+        .getAllByTestId("putaway-phone-row")
+        .map((r) => r.textContent)
+    ).toEqual(["1FREE-1none3"]);
   });
 });

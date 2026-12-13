@@ -212,7 +212,7 @@ export function ScanStrip({ armed, onArm, onCode, hint }: Props) {
       <div
         className={cn(
           "relative overflow-hidden bg-black transition-[height] duration-200",
-          live ? "h-[28dvh] max-h-60" : "h-0"
+          live ? "h-32" : "h-0"
         )}
       >
         <video ref={videoRef} className="h-full w-full object-cover" playsInline muted autoPlay />
@@ -220,18 +220,14 @@ export function ScanStrip({ armed, onArm, onCode, hint }: Props) {
         {live && (
           <>
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="h-[70%] aspect-square rounded-xl border-4 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+              <div className="border-primary size-24 rounded-lg border-[3px] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
             </div>
-            <div className="absolute inset-x-0 top-0 flex items-center justify-center gap-2 bg-emerald-600/90 px-3 py-1.5 text-sm font-medium text-white">
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ScanLine className="h-4 w-4" />
-              )}
+            <div className="absolute bottom-1.5 left-3 flex items-center gap-1.5 rounded bg-black/70 px-2 py-0.5 text-xs text-white">
+              {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
               {busy ? t("checking") : hint}
             </div>
             {message && (
-              <div className="bg-destructive/90 absolute inset-x-0 bottom-0 flex items-center gap-2 px-3 py-2 text-sm text-white">
+              <div className="bg-destructive/90 absolute inset-x-0 top-0 flex items-center gap-2 px-3 py-1.5 text-sm text-white">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span className="line-clamp-2">{message}</span>
               </div>
