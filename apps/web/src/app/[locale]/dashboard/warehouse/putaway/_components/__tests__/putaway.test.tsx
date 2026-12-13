@@ -89,9 +89,33 @@ vi.mock("@/components/features/qr/qr-camera-scanner", () => ({
 }));
 
 vi.mock("../scan-strip", () => ({
-  ScanStrip: ({ armed }: { armed: boolean }) => (
-    <div data-testid="scan-strip" data-armed={armed ? "true" : "false"} />
+  ScanStrip: ({
+    armed,
+    onCode,
+  }: {
+    armed: boolean;
+    onCode: (text: string) => Promise<string | null>;
+  }) => (
+    <button
+      data-testid="fake-scan"
+      data-armed={armed ? "true" : "false"}
+      onClick={async () => {
+        h.scanResult.current = await onCode("scanned");
+      }}
+    >
+      scan
+    </button>
   ),
+}));
+// Every code is answered on the phone with the lookup the test sets.
+vi.mock("../scan-index", () => ({
+  useScanIndex: () => ({
+    resolve: async () => ({ ok: true, local: true, lookup: h.scanLookup.current }),
+    containers: new Map(),
+    lookupToken: vi.fn(),
+    bindSticker: vi.fn(),
+    locationContents: vi.fn(),
+  }),
 }));
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -428,7 +452,6 @@ describe("PutawayWorkspace", () => {
       status: "active",
       assignment: { target_type: "warehouse.location", target_id: "zlc" },
     };
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
     expect(screen.getByTestId("putaway-off-fixed")).toHaveTextContent("notAssigned");
@@ -477,8 +500,7 @@ describe("PutawayDialog", () => {
     expect(screen.getByTestId("putaway-sequence").textContent).toBe(
       'position:{"index":1,"total":3}'
     );
-    expect(screen.getByTestId("fake-scan")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("scanBack"));
+    expect(screen.getByTestId("fake-scan").dataset.armed).toBe("true");
     fireEvent.click(screen.getByTestId("putaway-skip"));
 
     // Item 2: scan a location, "put away, next".
@@ -514,7 +536,7 @@ describe("PutawayDialog", () => {
     h.scanResult.current = undefined;
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
-    expect(screen.getByTestId("putaway-confirm").textContent).toBe("confirm");
+    expect(screen.getByTestId("putaway-confirm").textContent).toBe('putQty:{"qty":"1"}');
     fireEvent.click(screen.getByTestId("putaway-confirm"));
     await waitFor(() => expect(screen.queryByTestId("putaway-sequence")).toBeNull());
     expect(h.putaway).toHaveBeenCalledTimes(2);
@@ -531,7 +553,6 @@ describe("PutawayDialog", () => {
       status: "active",
       assignment: { target_type: "warehouse.location", target_id: "zlc" },
     };
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
     expect(screen.getByTestId("putaway-outcome")).toHaveTextContent("outcome.loose");
@@ -567,7 +588,6 @@ describe("PutawayDialog", () => {
       status: "active",
       assignment: { target_type: "warehouse.location", target_id: "zlc" },
     };
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     fireEvent.click(screen.getByTestId("fake-scan"));
     await waitFor(() => expect(h.scanResult.current).toBeNull());
     expect(screen.getByTestId("putaway-off-fixed")).toHaveTextContent(
@@ -584,7 +604,6 @@ describe("PutawayDialog", () => {
 
   it("refuses the receiving zone and non-location stickers", async () => {
     openFor(free);
-    fireEvent.click(screen.getByTestId("putaway-scan"));
     h.scanLookup.current = {
       id: "q",
       token: "t",

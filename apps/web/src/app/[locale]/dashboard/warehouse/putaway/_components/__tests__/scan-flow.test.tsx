@@ -21,6 +21,7 @@ vi.mock("next-intl", () => ({
 
 const h = vi.hoisted(() => ({
   batch: vi.fn(),
+  relocate: vi.fn(),
   getContainer: vi.fn(),
   getLocation: vi.fn(),
   refresh: vi.fn(),
@@ -39,6 +40,9 @@ vi.mock("@/app/actions/warehouse/putaway-scan", () => ({
   putawayBatchAction: (...a: unknown[]) => h.batch(...a),
   getScannedContainerAction: (...a: unknown[]) => h.getContainer(...a),
   getLocationContentsAction: (...a: unknown[]) => h.getLocation(...a),
+}));
+vi.mock("@/app/actions/warehouse/relocate-container", () => ({
+  relocateContainerAction: (...a: unknown[]) => h.relocate(...a),
 }));
 vi.mock("@/hooks/queries/warehouse", () => ({
   useWarehouseLocationsQuery: () => ({
@@ -247,17 +251,18 @@ describe("ScanFlow", () => {
     await scan({ id: "qr-blank", assignment: null });
 
     expect(await screen.findByTestId("scan-flow-new")).toBeInTheDocument();
-    expect(screen.getByTestId("scan-flow-confirm")).toBeDisabled();
+    expect(screen.queryByTestId("scan-flow-confirm")).toBeNull();
     // Search narrows the orders by ZL digits.
     fireEvent.change(screen.getByTestId("scan-flow-order-search"), { target: { value: "42" } });
     const orderButtons = screen.getAllByTestId("scan-flow-order");
     expect(orderButtons).toHaveLength(1);
     fireEvent.click(orderButtons[0]);
 
-    // Only this order's container parts, none preselected.
+    // Only this order's container parts, all ticked; untick what is not in hand.
     const rows = screen.getAllByTestId("part-picker-row");
     expect(rows).toHaveLength(2);
-    fireEvent.click(rows[0].querySelector("button")!);
+    fireEvent.click(rows[1].querySelector("button")!);
+    // No shelf yet.
     expect(screen.getByTestId("scan-flow-confirm")).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("pickLocation"), { target: { value: "zlc" } });
@@ -468,12 +473,12 @@ describe("ScanFlow — opened on an order", () => {
     expect(screen.getByTestId("scan-flow-order-place").textContent).toContain("K-0042-01");
     expect(screen.getAllByTestId("part-picker-row")).toHaveLength(2);
     expect(screen.getByTestId("fake-scan").dataset.armed).toBe("true");
-    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":2');
+    expect(screen.getByTestId("scan-flow-holding").textContent).toContain('partsShort:{"count":2}');
   });
 
   it("only the parts ticked on the list come ticked", () => {
     renderOrder(["v-bumper:rol-1"]);
-    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":1');
+    expect(screen.getByTestId("scan-flow-holding").textContent).toContain('partsShort:{"count":1}');
   });
 
   it("its own container: put the ticked parts in, then back on the order", async () => {
@@ -489,7 +494,7 @@ describe("ScanFlow — opened on an order", () => {
     });
     expect(await screen.findByTestId("scan-flow-order-done")).toBeInTheDocument();
     // Nothing ticked until the list refreshes: the bumper cannot go twice.
-    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":0');
+    expect(screen.getByTestId("scan-flow-holding").textContent).toContain('partsShort:{"count":0}');
     view.rerender(
       <ScanFlow
         open
@@ -503,7 +508,7 @@ describe("ScanFlow — opened on an order", () => {
         preselect={["v-bumper:rol-1"]}
       />
     );
-    expect(screen.getByTestId("scan-flow-order-waiting").textContent).toContain('"count":1');
+    expect(screen.getByTestId("scan-flow-holding").textContent).toContain('partsShort:{"count":1}');
   });
 
   it("another order's container is refused", async () => {
@@ -549,5 +554,47 @@ describe("ScanFlow — opened on an order", () => {
   it("nothing left: says so and closes", () => {
     renderOrder(null, [fender]);
     expect(screen.getByTestId("scan-flow-order-close")).toBeEnabled();
+  });
+
+  it("a new container: the label, then the shelf, waiting for the shelf after the label", async () => {
+    renderOrder();
+    fireEvent.click(screen.getByTestId("scan-flow-order-new-place"));
+    expect(screen.getByTestId("scan-flow-scanSticker")).toBeInTheDocument();
+    await scan({ id: "qr-blank", assignment: null });
+    expect(await screen.findByTestId("scan-flow-new-sticker")).toBeInTheDocument();
+    expect(screen.getByTestId("fake-scan").dataset.armed).toBe("true");
+    h.scanResult.current = undefined;
+    await scan({
+      id: "q-shelf",
+      assignment: { target_type: "warehouse.location", target_id: "zlc" },
+    });
+    expect(await screen.findByTestId("scan-flow-new-location")).toHaveTextContent("ZLC-01");
+    fireEvent.click(screen.getByTestId("scan-flow-confirm"));
+    await waitFor(() => expect(h.batch).toHaveBeenCalled());
+    expect(h.batch.mock.calls[0][0]).toMatchObject({
+      locationId: "zlc",
+      newContainerRepairOrderId: "ro-1",
+      qrCodeId: "qr-blank",
+    });
+  });
+
+  it("a container not on a shelf: the scanned shelf takes it", async () => {
+    h.getContainer.mockResolvedValue({
+      success: true,
+      data: { ...container("ro-1", "0042").data, location: null },
+    });
+    h.relocate.mockResolvedValue({ success: true, data: { containerId: "c1" } });
+    renderOrder();
+    await scan({ id: "q", assignment: { target_type: "inventory.container", target_id: "c1" } });
+    expect(await screen.findByTestId("scan-flow-unplaced")).toBeInTheDocument();
+    expect(screen.getByTestId("scan-flow-confirm")).toBeDisabled();
+    h.scanResult.current = undefined;
+    await scan({
+      id: "q-shelf",
+      assignment: { target_type: "warehouse.location", target_id: "zlc" },
+    });
+    expect(h.relocate).toHaveBeenCalledWith({ containerId: "c1", destinationLocationId: "zlc" });
+    await waitFor(() => expect(screen.queryByTestId("scan-flow-unplaced")).toBeNull());
+    expect(screen.getByTestId("scan-flow-confirm")).not.toBeDisabled();
   });
 });
