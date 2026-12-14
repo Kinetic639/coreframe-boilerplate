@@ -7,6 +7,9 @@ import type {
   SessionStatus,
 } from "@/lib/validations/wdd-matcher";
 
+/** How long a link to a session's original PDF stays valid. */
+const SOURCE_FILE_URL_TTL_SECONDS = 300;
+
 // ---------------------------------------------------------------------------
 // Session results — structured output for the simplified results view
 // ---------------------------------------------------------------------------
@@ -741,6 +744,40 @@ export class WddMatcherService {
     if (error) return { success: false, error: error.message };
     const buffer = await data.arrayBuffer();
     return { success: true, data: buffer };
+  }
+
+  /**
+   * Short-lived signed URL to a session's original PDF, for opening or downloading it.
+   * The file row is read through RLS first, so only files of the given session and
+   * organisation can be reached.
+   */
+  static async createSourceFileUrl(
+    supabase: SupabaseClient,
+    sessionId: string,
+    fileId: string,
+    orgId: string,
+    options: { download: boolean }
+  ): Promise<ServiceResult<string>> {
+    const { data: file, error } = await supabase
+      .from("wdd_matcher_session_files")
+      .select("file_path, file_name")
+      .eq("id", fileId)
+      .eq("session_id", sessionId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (error) return { success: false, error: normalizeDbError(error) };
+    if (!file) return { success: false, error: "File not found" };
+    if (!file.file_path) return { success: false, error: "Source file was not saved" };
+
+    const { data, error: signError } = await supabase.storage
+      .from("wdd-matcher-files")
+      .createSignedUrl(file.file_path as string, SOURCE_FILE_URL_TTL_SECONDS, {
+        download: options.download ? (file.file_name as string) : false,
+      });
+    if (signError || !data?.signedUrl) {
+      return { success: false, error: signError?.message ?? "Could not create file link" };
+    }
+    return { success: true, data: data.signedUrl };
   }
 
   static async markFileParsed(

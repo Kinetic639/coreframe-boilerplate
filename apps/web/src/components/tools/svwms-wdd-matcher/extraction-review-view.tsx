@@ -19,7 +19,9 @@ import {
   XCircle,
   HelpCircle,
   PackagePlus,
+  ExternalLink,
 } from "lucide-react";
+import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -47,7 +49,7 @@ import {
   useRunMatchingMutation,
   useApproveSessionMutation,
 } from "@/hooks/queries/tools/wdd-matcher";
-import { listSessionsAction } from "@/app/actions/tools/wdd-matcher";
+import { getSourceFileUrlAction, listSessionsAction } from "@/app/actions/tools/wdd-matcher";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import type {
   WddMatcherSession,
@@ -645,6 +647,7 @@ export function ExtractionReviewView({
                   onToggle={() => toggleFile(file.id)}
                   expandedBlocks={expandedBlocks}
                   onToggleBlock={toggleBlock}
+                  sessionId={sessionId}
                   t={t}
                 />
               ))}
@@ -779,6 +782,7 @@ interface FileRowProps {
   onToggle: () => void;
   expandedBlocks: Set<string>;
   onToggleBlock: (blockId: string) => void;
+  sessionId: string;
 
   t: any;
 }
@@ -790,6 +794,7 @@ function FileRow({
   onToggle,
   expandedBlocks,
   onToggleBlock,
+  sessionId,
   t,
 }: FileRowProps) {
   const nonExcluded = blocks.filter((b) => !b.block.is_excluded);
@@ -806,43 +811,46 @@ function FileRow({
   return (
     <div>
       {/* File header */}
-      <button
-        onClick={onToggle}
-        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors"
-      >
-        {isExpanded ? (
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        )}
-        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className="flex-1 text-sm font-medium truncate">{file.file_name}</span>
-
-        <span
-          className={`shrink-0 text-xs rounded-full px-2 py-0.5 font-medium uppercase ${roleCls[file.file_role] ?? "bg-muted text-muted-foreground"}`}
+      <div className="flex items-center hover:bg-muted/30 transition-colors">
+        <button
+          onClick={onToggle}
+          className="flex-1 min-w-0 flex items-center gap-3 pl-4 pr-2 py-3 text-left"
         >
-          {file.file_role}
-        </span>
+          {isExpanded ? (
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          )}
+          <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="flex-1 text-sm font-medium truncate">{file.file_name}</span>
 
-        {hasError ? (
-          <span className="shrink-0 flex items-center gap-1 text-xs text-destructive">
-            <AlertCircle className="h-3.5 w-3.5" />
-            {t("extractionReview.parseError")}
+          <span
+            className={`shrink-0 text-xs rounded-full px-2 py-0.5 font-medium uppercase ${roleCls[file.file_role] ?? "bg-muted text-muted-foreground"}`}
+          >
+            {file.file_role}
           </span>
-        ) : (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {t("extractionReview.fileStats", {
-              blocks: blocks.length,
-              lines: totalLines,
-            })}
-            {excluded.length > 0 && (
-              <span className="ml-1 text-muted-foreground/60">
-                ({excluded.length} {t("extractionReview.excluded")})
-              </span>
-            )}
-          </span>
-        )}
-      </button>
+
+          {hasError ? (
+            <span className="shrink-0 flex items-center gap-1 text-xs text-destructive">
+              <AlertCircle className="h-3.5 w-3.5" />
+              {t("extractionReview.parseError")}
+            </span>
+          ) : (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t("extractionReview.fileStats", {
+                blocks: blocks.length,
+                lines: totalLines,
+              })}
+              {excluded.length > 0 && (
+                <span className="ml-1 text-muted-foreground/60">
+                  ({excluded.length} {t("extractionReview.excluded")})
+                </span>
+              )}
+            </span>
+          )}
+        </button>
+        {file.file_path && <SourceFileActions sessionId={sessionId} file={file} t={t} />}
+      </div>
 
       {/* Blocks list */}
       {isExpanded && (
@@ -866,6 +874,95 @@ function FileRow({
         </div>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Source file actions — open or download the PDF the session was created from
+// ---------------------------------------------------------------------------
+
+function SourceFileActions({
+  sessionId,
+  file,
+  t,
+}: {
+  sessionId: string;
+  file: WddMatcherSessionFile;
+
+  t: any;
+}) {
+  const [pending, setPending] = useState<"open" | "download" | null>(null);
+
+  const handle = async (mode: "open" | "download") => {
+    // Open the tab synchronously so pop-up blockers allow it, then point it at the link.
+    const tab = mode === "open" ? window.open("", "_blank") : null;
+    setPending(mode);
+    try {
+      const result = await getSourceFileUrlAction(sessionId, file.id, mode === "download");
+      if (!result.success) throw new Error((result as { error: string }).error);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = result.data;
+      } else {
+        const anchor = document.createElement("a");
+        anchor.href = result.data;
+        anchor.download = file.file_name;
+        anchor.rel = "noopener";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      }
+    } catch {
+      tab?.close();
+      toast.error(t("extractionReview.sourceFile.error"));
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <TooltipProvider>
+      <div className="flex shrink-0 items-center gap-1 pr-3">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              disabled={pending !== null}
+              onClick={() => void handle("open")}
+              aria-label={t("extractionReview.sourceFile.open")}
+            >
+              {pending === "open" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ExternalLink className="h-4 w-4" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("extractionReview.sourceFile.open")}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              disabled={pending !== null}
+              onClick={() => void handle("download")}
+              aria-label={t("extractionReview.sourceFile.download")}
+            >
+              {pending === "download" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("extractionReview.sourceFile.download")}</TooltipContent>
+        </Tooltip>
+      </div>
+    </TooltipProvider>
   );
 }
 

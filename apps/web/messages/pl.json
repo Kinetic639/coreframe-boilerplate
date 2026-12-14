@@ -7523,6 +7523,11 @@
             "empty": "Uruchom dopasowanie, aby zobaczyć wyniki w tej zakładce.",
             "pending": "Dopasowanie trwa. Wyniki pojawią się tutaj automatycznie."
           },
+          "sourceFile": {
+            "open": "Otwórz oryginalny plik",
+            "download": "Pobierz oryginalny plik",
+            "error": "Nie udało się otworzyć pliku. Spróbuj ponownie."
+          },
           "noFiles": "Brak plików dla tej sesji.",
           "parseError": "Błąd parsowania",
           "fileStats": "{blocks} bloków · {lines} pozycji",
