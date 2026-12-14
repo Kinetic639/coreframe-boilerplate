@@ -13292,7 +13292,7 @@
     },
     "commands": {
       "title": "Komendy",
-      "gra": "Zagraj z tą rozmową",
+      "gra": "Rzuć wyzwanie tej rozmowie",
       "gry": "Moje gry"
     },
     "cards": {
@@ -13918,7 +13918,7 @@
       "waiting": "Gry: czeka na Ciebie"
     },
     "list": {
-      "empty": "Nie masz jeszcze gier. Wpisz /gra w rozmowie, żeby zaprosić do gry.",
+      "empty": "Nie masz jeszcze gier. Wpisz /gra w rozmowie, żeby rzucić wyzwanie.",
       "section": {
         "waiting": "Czeka na Ciebie",
         "running": "W toku",
@@ -13935,8 +13935,9 @@
       "title": "Nowa gra",
       "chainReaction": "Kulki rosną i wybuchają na sąsiednie pola, przejmując je. Wygrywa ostatni gracz z kulkami.",
       "length": "Długość gry",
-      "hint": "Zaproszenie trafi do tej rozmowy. Dołączyć może każdy jej uczestnik.",
-      "create": "Utwórz lobby"
+      "hint": "Wyzwanie pojawi się w tej rozmowie na 2 minuty. Nic nie zostaje w czacie: po odpowiedzi albo po czasie znika.",
+      "create": "Wyślij wyzwanie",
+      "pick": "Kogo wyzywasz (do {max} osób)"
     },
     "length": {
       "short": "Krótka",
@@ -13983,7 +13984,8 @@
       "full": "Lobby jest pełne.",
       "limit": "Masz już za dużo otwartych gier.",
       "outdated": "Ta gra wymaga nowszej wersji aplikacji.",
-      "failed": "Coś poszło nie tak. Spróbuj ponownie."
+      "failed": "Coś poszło nie tak. Spróbuj ponownie.",
+      "expired": "Wyzwanie wygasło."
     },
     "lobby": {
       "host": "gospodarz",
@@ -13991,11 +13993,16 @@
       "players": "Gracze ({count} z {max})",
       "free": "{count, plural, one {Wolne miejsce} few {# wolne miejsca} many {# wolnych miejsc} other {# wolnego miejsca}}",
       "boardAtStart": "Plansza dobierana przy starcie",
-      "waitingForPlayers": "Potrzebny jest co najmniej jeden gracz więcej. Zaproszenie czeka w rozmowie.",
+      "waitingForPlayers": "Potrzebny jest co najmniej jeden gracz więcej. Wyzwanie czeka w rozmowie.",
       "waitingForHost": "Czekamy, aż gospodarz rozpocznie grę.",
       "start": "Rozpocznij ({count, plural, one {# gracz} few {# graczy} many {# graczy} other {# gracza}})",
       "join": "Dołącz do gry",
-      "full": "Lobby jest pełne."
+      "full": "Lobby jest pełne.",
+      "waitingFor": "czeka · {time}",
+      "declined": "odrzucił(a)",
+      "noAnswer": "nie odpowiedział(a)",
+      "reinvite": "Wyzwij ponownie",
+      "closed": "Wyzwanie już nie czeka na Ciebie."
     },
     "play": {
       "yourTurn": "Twój ruch",
@@ -14043,6 +14050,22 @@
       "rankingHint": "Rating graczy jest zapisywany od pierwszej partii. Ekranu rankingu jeszcze nie ma, a ta opcja zdecyduje, czy będzie widoczny dla całej organizacji.",
       "saved": "Zapisano ustawienia gier.",
       "failed": "Nie udało się zapisać ustawień gier."
+    },
+    "challenge": {
+      "received": "{name} wyzywa Cię: {game}",
+      "sent": "Wyzwanie wysłane: {game} ({count, plural, one {czeka # osoba} few {czekają # osoby} many {czeka # osób} other {czeka # osoby}})",
+      "left": "zostało {time}",
+      "accept": "Przyjmij",
+      "decline": "Odrzuć",
+      "lobby": "Lobby"
+    },
+    "chat": {
+      "toggle": "Czat gry",
+      "title": "Czat gry",
+      "close": "Zamknij czat",
+      "empty": "Wiadomości widzą tylko gracze i nigdzie się nie zapisują. Znikną po zamknięciu gry.",
+      "placeholder": "Napisz do graczy…",
+      "send": "Wyślij"
     }
   }
 }

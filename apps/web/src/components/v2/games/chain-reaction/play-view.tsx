@@ -4,14 +4,22 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { canPlace, orbsBySeat } from "@repo/games/chain-reaction";
 import { cn } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePlayGameMove, useResignGame } from "@/hooks/queries/games";
+import { applyPeerMove } from "@/lib/games/peer-move";
+import { gamesKeys } from "@/lib/games/query-keys";
 import { seatColor } from "@/lib/games/colors";
 import type { GameDetail } from "@/lib/games/types";
+import { GameChatToggle } from "../game-chat";
+import { useGameChannel } from "../game-channel";
 import { GameFooter, SecondaryButton, SeatDot } from "../game-ui";
 import { useGameErrorToast } from "../use-game-error";
 import { useGamePeople } from "../use-game-people";
 import { ChainReactionBoard } from "./board";
 import { useChainReaction } from "./use-chain-reaction";
+
+const STALE_RETRIES = 5;
+const STALE_RETRY_MS = 300;
 
 /**
  * A running game: players with their orbs, whose turn, the board and
@@ -25,6 +33,8 @@ export function ChainReactionPlayView({ game }: { game: GameDetail }) {
   const resign = useResignGame();
   const onError = useGameErrorToast();
   const [confirmResign, setConfirmResign] = useState(false);
+  const channel = useGameChannel();
+  const queryClient = useQueryClient();
 
   const bySeat = useMemo(() => {
     const seats = new Map<number, string>();
@@ -53,17 +63,37 @@ export function ChainReactionPlayView({ game }: { game: GameDetail }) {
 
   const onPlay = (cell: number) => {
     if (mySeat === null || !playLocally(mySeat, cell)) return;
-    play
-      .mutateAsync({
-        gameId: game.id,
-        expectedVersion: game.version,
-        move: { cell },
-        clientId: crypto.randomUUID(),
-      })
-      .catch((error) => {
-        reset();
-        onError(error);
-      });
+    const version = game.version;
+    // The others see the move at once; the server stores it meanwhile
+    channel.sendMove({ version, seat: mySeat, cell });
+    const next = applyPeerMove(game, { version, seat: mySeat, cell, userId: meId });
+    if (next) queryClient.setQueryData(gamesKeys.game(game.id), next);
+    const input = {
+      gameId: game.id,
+      expectedVersion: version,
+      move: { cell },
+      clientId: crypto.randomUUID(),
+    };
+    void (async () => {
+      // The previous move may reach me before the server stored it: wait for it briefly
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await play.mutateAsync(input);
+          return;
+        } catch (error) {
+          const stale = error instanceof Error && error.message === "stale";
+          if (stale && attempt < STALE_RETRIES) {
+            await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_MS));
+            continue;
+          }
+          channel.sendRevert(version);
+          await queryClient.invalidateQueries({ queryKey: gamesKeys.game(game.id) });
+          reset();
+          onError(error);
+          return;
+        }
+      }
+    })();
   };
 
   const onResign = () => {
@@ -137,6 +167,11 @@ export function ChainReactionPlayView({ game }: { game: GameDetail }) {
             playable={playable}
             exploding={shown.exploding}
             lastCell={shown.lastCell}
+            flights={shown.flights}
+            flightSeat={shown.flightSeat}
+            flightMs={shown.flightMs}
+            landed={shown.landed}
+            step={shown.step}
             ownerName={nameOfSeat}
             labels={{
               board: t("play.board"),
@@ -152,6 +187,7 @@ export function ChainReactionPlayView({ game }: { game: GameDetail }) {
         </div>
       </div>
       <GameFooter>
+        <GameChatToggle gameId={game.id} />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {mySeat === null ? t("play.watching") : t("play.move", { count: state.moveCount })}
         </span>

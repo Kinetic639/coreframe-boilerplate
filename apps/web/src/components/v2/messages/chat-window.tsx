@@ -25,6 +25,7 @@ import { usePersonStatus } from "@/components/v2/presence/presence-provider";
 import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatPeoplePopover } from "./chat-people-popover";
 import { useChat } from "./chat-provider";
+import { GameChallengeStrip } from "@/components/v2/games/challenge-strip";
 import { ChatThread } from "./chat-thread";
 import { ChatWindowOptions } from "./chat-window-options";
 
@@ -201,6 +202,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
             onEdit={(message) => composerRef.current?.edit(message)}
             onReply={(message) => composerRef.current?.reply(message)}
           />
+          <GameChallengeStrip conversationId={conversationId} />
           <ChatComposer
             ref={composerRef}
             conversationId={conversationId}

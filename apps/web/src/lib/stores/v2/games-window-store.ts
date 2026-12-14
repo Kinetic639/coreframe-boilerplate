@@ -21,6 +21,9 @@ interface GamesWindowStore {
   view: GamesView | null;
   /** Folded to its header (desktop) */
   collapsed: boolean;
+  /** The game's chat panel is open */
+  chatOpen: boolean;
+  toggleChat: (open?: boolean) => void;
   /** Opens (expanded) at this view */
   open: (view: GamesView) => void;
   close: () => void;
@@ -30,7 +33,9 @@ interface GamesWindowStore {
 export const useGamesWindowStore = create<GamesWindowStore>((set) => ({
   view: null,
   collapsed: false,
-  open: (view) => set({ view, collapsed: false }),
-  close: () => set({ view: null, collapsed: false }),
+  chatOpen: false,
+  toggleChat: (open) => set((s) => ({ chatOpen: open ?? !s.chatOpen })),
+  open: (view) => set({ view, collapsed: false, chatOpen: false }),
+  close: () => set({ view: null, collapsed: false, chatOpen: false }),
   toggleCollapsed: () => set((s) => ({ collapsed: !s.collapsed })),
 }));

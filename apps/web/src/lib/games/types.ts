@@ -27,6 +27,8 @@ export interface GamePlayer {
   /** Lost access; the server resigns the player on the next read */
   forfeitRequested: boolean;
   joinedAt: string | null;
+  /** An open challenge lapses then (only while invited) */
+  inviteExpiresAt: string | null;
 }
 
 export interface GameSummary {
@@ -67,6 +69,8 @@ export interface GameDetail extends GameSummary {
   state: unknown;
   /** Moves after the version the client asked from, oldest first */
   moves: GameMoveRecord[] | null;
+  /** Set when the app applied a move before the server stored it (ms) */
+  optimisticAt?: number;
 }
 
 /** Realtime event "game" on user:<id>:inbox (no state: clients refetch) */
@@ -92,6 +96,7 @@ export type GameErrorCode =
   | "full"
   | "limit"
   | "outdated"
+  | "expired"
   | "failed";
 
 export type GameResult<T> = { success: true; data: T } | { success: false; error: GameErrorCode };
