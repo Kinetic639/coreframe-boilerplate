@@ -49,6 +49,7 @@ Packages are organized into two tiers. Import direction flows Tier 2 → Tier 1 
 Tier 1 — Foundational leaves (no cross-package deps allowed):
   @repo/contracts   — types and constants only; depends on no other @repo package
   @repo/supabase    — generated DB types + config interfaces; depends on no other @repo package
+  @repo/games       — pure rules of the hidden games; depends on no other @repo package
 
 Tier 2 — Depend on Tier 1 only:
   @repo/auth        — may depend on @repo/contracts only
@@ -68,6 +69,7 @@ Tier 2 — Depend on Tier 1 only:
 | ----------------- | ----------------- | ----------------------------------------------------------- |
 | `@repo/contracts` | _(nothing)_       | Any other `@repo/*` package                                 |
 | `@repo/supabase`  | _(nothing)_       | Any other `@repo/*` package                                 |
+| `@repo/games`     | _(nothing)_       | Any other `@repo/*` package                                 |
 | `@repo/auth`      | `@repo/contracts` | `@repo/domain`, `@repo/supabase`, `@repo/testing`, `apps/*` |
 | `@repo/domain`    | `@repo/contracts` | `@repo/auth`, `@repo/supabase`, `@repo/testing`, `apps/*`   |
 | `@repo/testing`   | `@repo/contracts` | `@repo/auth`, `@repo/domain`, `@repo/supabase`, `apps/*`    |
@@ -174,6 +176,28 @@ retired. Do not remove the legacy path without a coordinated schema and hook mig
 
 **Critical pattern:** Domain functions receive data (e.g., `PermissionSnapshot`) as parameters.
 They never fetch it. Data fetching always stays in the app layer.
+
+---
+
+### `@repo/games`
+
+**Purpose:** Pure rules of the hidden multiplayer games (easter eggs). One shared contract
+(`GameDefinition` in `core/`) and one folder per game (`chain-reaction/`), registered in `GAMES`.
+
+**Owns:**
+
+- The game contract: config and move validation, initial state, moves, resigning, outcome
+- Game rules, board topologies, board catalogs, seeded RNG
+- Bots and balance simulations (tests and tooling; later also play against the computer)
+
+**Does not own:**
+
+- Lobby, invitations, storing games, turn checks against the database, ratings (`openskill`)
+  — app layer (`apps/web`) and the generic `games` tables
+- UI (the games window and board views live in `apps/web`)
+- Any I/O, clock or runtime dependency
+
+**Consumers:** `apps/web` (server actions validate and apply moves; the client renders state)
 
 ---
 

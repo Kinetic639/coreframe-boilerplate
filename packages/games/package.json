@@ -1,0 +1,27 @@
+{
+  "name": "@repo/games",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core/index.ts",
+    "./chain-reaction": "./src/chain-reaction/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:run": "vitest run",
+    "test:watch": "vitest",
+    "simulate": "vitest run --config vitest.simulate.config.ts --reporter=verbose"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "eslint": "^9.39.2",
+    "fast-check": "^4.11.0",
+    "typescript": "^5.9.2",
+    "vitest": "^4.0.18"
+  }
+}
