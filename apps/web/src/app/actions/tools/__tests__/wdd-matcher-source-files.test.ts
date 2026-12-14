@@ -101,7 +101,7 @@ function pdf(name = "wdd.pdf") {
   return new File([new Uint8Array([37, 80, 68, 70])], name, { type: "application/pdf" });
 }
 
-const service = vi.mocked(WddMatcherService);
+const service = vi.mocked(WddMatcherService, true);
 
 beforeEach(() => {
   vi.clearAllMocks();
