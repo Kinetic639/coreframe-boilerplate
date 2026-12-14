@@ -4,10 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Info, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "react-toastify";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  auditKeys,
+  type EnrichedCountSessionDetail,
+  useAddUnexpectedLineMutation,
   useCountSessionDetailQuery,
   useUpdateCountSessionStatusMutation,
 } from "@/hooks/queries/warehouse/audits";
+import type { CountCodeResolution } from "@/lib/warehouse/count-session-types";
 import { LoadingOverlay } from "@/components/branding";
 import { useUiStoreV2 } from "@/lib/stores/v2/ui-store";
 import { useCountSessionState } from "./use-count-session-state";
@@ -20,6 +25,8 @@ import { CountNotesModal } from "./count-notes-modal";
 import { CountInterruptDialog } from "./count-interrupt-dialog";
 import { CountLocationJumpSheet } from "./count-location-jump-sheet";
 import { CountScanTrigger } from "./count-scan-trigger";
+import { CountCodeScanner } from "./count-code-scanner";
+import { CountFoundItemDialog, type FoundItemCandidate } from "./count-found-item-dialog";
 import type { EnrichedCountLine, GuidedCountSessionInfo } from "./types";
 
 interface LocationSummary {
@@ -32,9 +39,19 @@ interface GuidedCountScreenProps {
   session: GuidedCountSessionInfo;
   initialLines: EnrichedCountLine[];
   locations: LocationSummary[];
+  /** The user may change products (photos, product form). */
+  canEditProduct?: boolean;
+  /** The product form path with "__PRODUCT_ID__" in place of the id. */
+  productEditPathTemplate?: string | null;
 }
 
-export function GuidedCountScreen({ session, initialLines, locations }: GuidedCountScreenProps) {
+export function GuidedCountScreen({
+  session,
+  initialLines,
+  locations,
+  canEditProduct = false,
+  productEditPathTemplate = null,
+}: GuidedCountScreenProps) {
   const t = useTranslations("warehouseInventory.audits.count");
 
   const showExpectedQuantity = session.scope.show_expected_quantity !== false;
@@ -72,6 +89,7 @@ export function GuidedCountScreen({ session, initialLines, locations }: GuidedCo
     goToNextUnresolved,
     goToPreviousUnresolved,
     selectIndex,
+    selectLine,
     setLocationFilter,
   } = useCountSessionState(lines);
 
@@ -106,7 +124,80 @@ export function GuidedCountScreen({ session, initialLines, locations }: GuidedCo
   const [reasonModalOpen, setReasonModalOpen] = useState(false);
   const [notesDialogOpen, setNotesDialogOpen] = useState(false);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
-  const [scanMode, setScanMode] = useState<"location" | "item" | null>(null);
+  const [scanMode, setScanMode] = useState<"location" | null>(null);
+  const [codeScannerOpen, setCodeScannerOpen] = useState(false);
+  const [foundItem, setFoundItem] = useState<{
+    candidates: FoundItemCandidate[];
+    existingLine: { id: string; locationCode: string } | null;
+  } | null>(null);
+  // A line added as found is selected once the refreshed session holds it.
+  const [pendingLineId, setPendingLineId] = useState<string | null>(null);
+  const addFoundItem = useAddUnexpectedLineMutation(session.id);
+  const queryClient = useQueryClient();
+
+  // A photo added on the count screen shows at once on every line of the product.
+  function handlePhotoAdded(productId: string, publicUrl: string) {
+    queryClient.setQueryData<EnrichedCountSessionDetail | undefined>(
+      auditKeys.detail(session.id),
+      (old) =>
+        old
+          ? {
+              ...old,
+              lines: old.lines.map((line) =>
+                line.productId === productId && !line.imageUrl
+                  ? { ...line, imageUrl: publicUrl }
+                  : line
+              ),
+            }
+          : old
+    );
+  }
+
+  useEffect(() => {
+    if (pendingLineId && selectLine(pendingLineId)) setPendingLineId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-check when the lines change
+  }, [pendingLineId, lines]);
+
+  const hereLocationId = locationFilterId ?? currentLine?.location_id ?? null;
+
+  function handleCodeResolved(resolution: Exclude<CountCodeResolution, { kind: "unknown" }>) {
+    if (resolution.kind === "location") {
+      setLocationFilter(resolution.location_id);
+      setCodeScannerOpen(false);
+      toast.info(t("scanJumpedToLocation", { code: resolution.location_code ?? "" }));
+      return;
+    }
+
+    const byId = new Map(allSortedLines.map((line) => [line.id, line]));
+    const sessionLines = resolution.variants
+      .flatMap((variant) => variant.line_ids)
+      .map((id) => byId.get(id))
+      .filter((line): line is EnrichedCountLine => !!line);
+    const here = sessionLines.filter(
+      (line) => hereLocationId === null || line.location_id === hereLocationId
+    );
+    const target =
+      here.find((line) => line.status === "pending" || line.status === "needs_recount") ?? here[0];
+
+    if (target) {
+      selectLine(target.id);
+      setCodeScannerOpen(false);
+      toast.info(t("scanJumpedToItem", { sku: target.sku }));
+      return;
+    }
+
+    const elsewhere = sessionLines[0] ?? null;
+    setCodeScannerOpen(false);
+    setFoundItem({
+      candidates: resolution.variants.map(({ variant_id, sku, productName, unit_id }) => ({
+        variant_id,
+        sku,
+        productName,
+        unit_id,
+      })),
+      existingLine: elsewhere ? { id: elsewhere.id, locationCode: elsewhere.locationCode } : null,
+    });
+  }
   const [viewMode, setViewMode] = useState<CountItemViewMode>("compact");
 
   const liveVariance = useMemo(() => {
@@ -194,7 +285,7 @@ export function GuidedCountScreen({ session, initialLines, locations }: GuidedCo
         locationFilterActive={!!locationFilterId}
         onClearLocationFilter={() => setLocationFilter(null)}
         onOpenLocationSheet={() => setLocationSheetOpen(true)}
-        onScanItem={() => setScanMode("item")}
+        onScanItem={() => setCodeScannerOpen(true)}
         lines={filteredLines}
         currentIndex={currentIndex}
         showExpectedQuantity={showExpectedQuantity}
@@ -216,6 +307,13 @@ export function GuidedCountScreen({ session, initialLines, locations }: GuidedCo
               liveVariance={liveVariance}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
+              canEditProduct={canEditProduct}
+              editProductHref={
+                productEditPathTemplate && currentLine.productId
+                  ? productEditPathTemplate.replace("__PRODUCT_ID__", currentLine.productId)
+                  : null
+              }
+              onPhotoAdded={handlePhotoAdded}
             />
 
             <CountPrimaryActions
@@ -315,14 +413,44 @@ export function GuidedCountScreen({ session, initialLines, locations }: GuidedCo
         mode={scanMode}
         currentLocationId={currentLine?.location_id ?? ""}
         currentLocationCode={currentLine?.locationCode ?? ""}
-        currentSku={currentLine?.sku ?? ""}
         onClose={() => setScanMode(null)}
         onLocationVerified={() => setScanMode(null)}
         onLocationMismatch={() => {
           // Mismatch message is already shown inline by CountScanTrigger;
           // the scanner stays open so the counter can retry.
         }}
-        onItemVerified={() => setScanMode(null)}
+      />
+
+      <CountCodeScanner
+        open={codeScannerOpen}
+        sessionId={session.id}
+        onClose={() => setCodeScannerOpen(false)}
+        onResolved={handleCodeResolved}
+      />
+
+      <CountFoundItemDialog
+        open={!!foundItem}
+        candidates={foundItem?.candidates ?? []}
+        locations={locations}
+        defaultLocationId={hereLocationId}
+        existingLine={foundItem?.existingLine ?? null}
+        submitting={addFoundItem.isPending}
+        onCancel={() => setFoundItem(null)}
+        onGoToLine={(lineId) => {
+          setFoundItem(null);
+          selectLine(lineId);
+        }}
+        onSubmit={(input) => {
+          addFoundItem.mutate(
+            { count_session_id: session.id, ...input },
+            {
+              onSuccess: (created) => {
+                setFoundItem(null);
+                if (created?.id) setPendingLineId(created.id);
+              },
+            }
+          );
+        }}
       />
 
       <LoadingOverlay visible={isFinishing} label={t("finishingAndSubmitting")} />

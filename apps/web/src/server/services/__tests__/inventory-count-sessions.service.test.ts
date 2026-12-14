@@ -441,6 +441,67 @@ describe("updateCountLine", () => {
 
 // ─── addUnexpectedLine ──────────────────────────────────────────────────────────
 
+describe("resolveCode", () => {
+  it("asks inventory_count_resolve_code within the branch and returns what the code is", async () => {
+    const resolution = { kind: "location", location_id: "loc-1", location_code: "A-01" };
+    const supabase = makeSupabaseMock([], [{ data: resolution, error: null }]);
+    const result = await InventoryCountSessionsService.resolveCode(
+      supabase as any,
+      BRANCH_ID,
+      "s1",
+      "5901234123457"
+    );
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_count_resolve_code", {
+      p_count_session_id: "s1",
+      p_code: "5901234123457",
+      p_branch_id: BRANCH_ID,
+    });
+    expect(result).toEqual({ success: true, data: resolution });
+  });
+});
+
+describe("getVarianceValue", () => {
+  it("returns the totals as numbers", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        {
+          data: {
+            totals: [
+              {
+                currency: "PLN",
+                surplus_value: "30.00",
+                shortage_value: "-12.50",
+                net_value: "17.50",
+              },
+            ],
+            lines_with_difference: 3,
+            lines_without_cost: 1,
+          },
+          error: null,
+        },
+      ]
+    );
+    const result = await InventoryCountSessionsService.getVarianceValue(
+      supabase as any,
+      BRANCH_ID,
+      "s1"
+    );
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_count_variance_value", {
+      p_count_session_id: "s1",
+      p_branch_id: BRANCH_ID,
+    });
+    expect(result).toEqual({
+      success: true,
+      data: {
+        totals: [{ currency: "PLN", surplus_value: 30, shortage_value: -12.5, net_value: 17.5 }],
+        lines_with_difference: 3,
+        lines_without_cost: 1,
+      },
+    });
+  });
+});
+
 describe("addUnexpectedLine", () => {
   it("computes sequence_no from the current max, server-side, and inserts the line", async () => {
     const supabase = makeSupabaseMock([

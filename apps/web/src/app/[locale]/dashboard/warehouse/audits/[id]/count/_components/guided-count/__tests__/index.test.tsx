@@ -4,13 +4,26 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { GuidedCountScreen } from "../index";
+import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import type { EnrichedCountLine, GuidedCountSessionInfo } from "../types";
 
 vi.mock("@/app/actions/warehouse/inventory/count-sessions", () => ({
   updateInventoryCountLineAction: vi.fn(),
   updateInventoryCountSessionStatusAction: vi.fn(),
   getInventoryCountSessionAction: vi.fn(),
+  resolveCountCodeAction: vi.fn(),
+  addUnexpectedCountLineAction: vi.fn(),
 }));
+
+vi.mock("@/app/actions/warehouse/inventory", () => ({
+  registerInventoryItemImageAction: vi.fn(),
+}));
+
+// No camera in tests: the scanner's text field is used instead.
+vi.mock("@/components/qr/qr-camera-scanner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/qr/qr-camera-scanner")>();
+  return { ...actual, QrCameraScanner: () => null };
+});
 
 vi.mock("@/app/actions/qr/assign", () => ({
   getQrCodeByTokenAction: vi.fn(),
@@ -32,7 +45,11 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
-import { updateInventoryCountLineAction } from "@/app/actions/warehouse/inventory/count-sessions";
+import {
+  addUnexpectedCountLineAction,
+  resolveCountCodeAction,
+  updateInventoryCountLineAction,
+} from "@/app/actions/warehouse/inventory/count-sessions";
 
 function makeWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -167,6 +184,154 @@ describe("GuidedCountScreen", () => {
       expect(
         screen.getByText('progress:{"percent":100,"counted":1,"total":1}')
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("scanning any code", () => {
+    const TWO_LINES = [
+      makeLine(),
+      makeLine({
+        id: "line-2",
+        sequence_no: 2,
+        variant_id: "variant-2",
+        sku: "SKU-2",
+        productName: "Gadget",
+      }),
+    ];
+
+    async function scan(code: string) {
+      await userEvent.click(screen.getByTitle("scanItem"));
+      await userEvent.type(screen.getByTestId("count-code-input"), code);
+      await userEvent.click(screen.getByText("scanCodeSubmit"));
+    }
+
+    it("jumps to the line of a scanned item", async () => {
+      vi.mocked(resolveCountCodeAction).mockResolvedValue({
+        success: true,
+        data: {
+          kind: "variant",
+          variants: [
+            {
+              variant_id: "variant-2",
+              sku: "SKU-2",
+              productName: "Gadget",
+              unit_id: "unit-1",
+              line_ids: ["line-2"],
+            },
+          ],
+        },
+      } as never);
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={TWO_LINES} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+
+      await scan("5901234123457");
+
+      expect(resolveCountCodeAction).toHaveBeenCalledWith({
+        count_session_id: "session-1",
+        code: "5901234123457",
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId("count-code-input")).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole("heading", { name: "Gadget" })).toBeInTheDocument();
+    });
+
+    it("keeps the scanner open with a message for an unknown code", async () => {
+      vi.mocked(resolveCountCodeAction).mockResolvedValue({
+        success: true,
+        data: { kind: "unknown" },
+      } as never);
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={TWO_LINES} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+
+      await scan("NOPE");
+
+      await waitFor(() => {
+        expect(screen.getByTestId("count-code-message")).toHaveTextContent(
+          'scanUnknownCode:{"code":"NOPE"}'
+        );
+      });
+      expect(screen.getByTestId("count-code-input")).toBeInTheDocument();
+    });
+
+    it("offers an item not on the list to be added as found here", async () => {
+      vi.mocked(resolveCountCodeAction).mockResolvedValue({
+        success: true,
+        data: {
+          kind: "variant",
+          variants: [
+            {
+              variant_id: "variant-9",
+              sku: "SKU-9",
+              productName: "Stray",
+              unit_id: "unit-1",
+              line_ids: [],
+            },
+          ],
+        },
+      } as never);
+      vi.mocked(addUnexpectedCountLineAction).mockResolvedValue({
+        success: true,
+        data: { id: "line-9" },
+      } as never);
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={TWO_LINES} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+
+      await scan("SKU-9");
+      await waitFor(() => expect(screen.getByText("foundItemTitle")).toBeInTheDocument());
+      await userEvent.click(screen.getByText("foundItemAdd"));
+
+      await waitFor(() => {
+        expect(addUnexpectedCountLineAction).toHaveBeenCalledWith({
+          count_session_id: "session-1",
+          variant_id: "variant-9",
+          unit_id: "unit-1",
+          location_id: "loc-1",
+          counted_quantity: 1,
+          note: null,
+        });
+      });
+    });
+  });
+
+  describe("editing the item while counting", () => {
+    const LINE = makeLine({ productId: "product-1", imageUrl: null });
+
+    it("lets a user who may change products add a photo and open the product form", async () => {
+      useAppStoreV2.setState({ activeOrgId: "org-1" });
+      render(
+        <GuidedCountScreen
+          session={SESSION}
+          initialLines={[LINE]}
+          locations={LOCATIONS}
+          canEditProduct
+          productEditPathTemplate="/pl/towary/__PRODUCT_ID__/edycja?wroc=%2Fpl%2Fliczenie"
+        />,
+        { wrapper: makeWrapper() }
+      );
+
+      expect(screen.getByTestId("count-add-photo")).toBeEnabled();
+      await userEvent.click(screen.getByText("details"));
+      expect(screen.getByTestId("count-edit-product")).toHaveAttribute(
+        "href",
+        "/pl/towary/product-1/edycja?wroc=%2Fpl%2Fliczenie"
+      );
+    });
+
+    it("shows neither for a user who may not change products", async () => {
+      render(<GuidedCountScreen session={SESSION} initialLines={[LINE]} locations={LOCATIONS} />, {
+        wrapper: makeWrapper(),
+      });
+
+      expect(screen.getByTestId("count-add-photo")).toBeDisabled();
+      await userEvent.click(screen.getByText("details"));
+      expect(screen.queryByTestId("count-edit-product")).not.toBeInTheDocument();
     });
   });
 });

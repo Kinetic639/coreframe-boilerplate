@@ -9,7 +9,9 @@ import type {
   CountSessionDetail,
   CountSessionListResult,
   CountSessionScope,
+  CountCodeResolution,
   CountSessionType,
+  CountVarianceValue,
   EnrichedCountLine,
   ReorderReportRow,
 } from "@/lib/warehouse/count-session-types";
@@ -325,6 +327,54 @@ export class InventoryCountSessionsService {
       return { success: false, error: "Inventory count line not found" };
     }
     return { success: true, data: line };
+  }
+
+  /**
+   * Says what a scanned or typed code is within a session: a location of its
+   * branch, an item (by SKU or identifier such as EAN) with its lines in the
+   * session, or nothing (inventory_count_resolve_code).
+   */
+  static async resolveCode(
+    supabase: SupabaseClient,
+    branchId: string,
+    sessionId: string,
+    code: string
+  ): Promise<ServiceResult<CountCodeResolution>> {
+    const { data, error } = await supabase.rpc("inventory_count_resolve_code", {
+      p_count_session_id: sessionId,
+      p_code: code,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: errorMessage(error) };
+    return { success: true, data: (data ?? { kind: "unknown" }) as CountCodeResolution };
+  }
+
+  /** Value of the counted differences per currency, from the branch's
+   * average costs (inventory_count_variance_value). */
+  static async getVarianceValue(
+    supabase: SupabaseClient,
+    branchId: string,
+    sessionId: string
+  ): Promise<ServiceResult<CountVarianceValue>> {
+    const { data, error } = await supabase.rpc("inventory_count_variance_value", {
+      p_count_session_id: sessionId,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: errorMessage(error) };
+    const value = (data ?? {}) as Partial<CountVarianceValue>;
+    return {
+      success: true,
+      data: {
+        totals: (value.totals ?? []).map((row) => ({
+          currency: row.currency,
+          surplus_value: Number(row.surplus_value ?? 0),
+          shortage_value: Number(row.shortage_value ?? 0),
+          net_value: Number(row.net_value ?? 0),
+        })),
+        lines_with_difference: Number(value.lines_with_difference ?? 0),
+        lines_without_cost: Number(value.lines_without_cost ?? 0),
+      },
+    };
   }
 
   /**

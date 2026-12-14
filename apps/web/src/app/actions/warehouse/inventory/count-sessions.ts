@@ -26,6 +26,7 @@ import {
   createCountSessionSchema,
   getReorderReportSchema,
   listCountSessionsSchema,
+  resolveCountCodeSchema,
   setReorderSuggestionActionSchema,
   updateCountLineSchema,
   updateCountSessionStatusSchema,
@@ -231,6 +232,51 @@ export async function updateInventoryCountSessionStatusAction(rawInput: unknown)
       });
     }
     return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+export async function resolveCountCodeAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_AUDITS_READ))
+      return { success: false, error: "Unauthorized" };
+    const branch = requireActiveBranch(auth);
+    if (!branch.success) return branch;
+    const parsed = resolveCountCodeSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+
+    const supabase = await createClient("counts.resolve-count-code");
+    return await InventoryCountSessionsService.resolveCode(
+      supabase,
+      branch.branchId,
+      parsed.data.count_session_id,
+      parsed.data.code
+    );
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+export async function getCountVarianceValueAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_AUDITS_READ))
+      return { success: false, error: "Unauthorized" };
+    const branch = requireActiveBranch(auth);
+    if (!branch.success) return branch;
+    const parsed = approveCountSessionSchema.safeParse(rawInput); // shape is just { id }
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+
+    const supabase = await createClient("counts.variance-value");
+    return await InventoryCountSessionsService.getVarianceValue(
+      supabase,
+      branch.branchId,
+      parsed.data.id
+    );
   } catch (error) {
     return mapUnexpected(error);
   }
