@@ -80,6 +80,9 @@ export function useGames(orgId: string | null | undefined) {
  * One game. A refetch asks for the moves after the version already shown
  * (`moves`), so the board can animate what other players did.
  */
+/** How long a move applied ahead of the server outlives older answers */
+const OPTIMISTIC_HOLD_MS = 5_000;
+
 export function useGame(gameId: string | null | undefined) {
   const queryClient = useQueryClient();
   return useQuery({
@@ -87,7 +90,17 @@ export function useGame(gameId: string | null | undefined) {
     queryFn: async (): Promise<GameDetail> => {
       const previous = queryClient.getQueryData<GameDetail>(gamesKeys.game(gameId ?? ""));
       const sinceVersion = previous?.status === "active" ? previous.version : null;
-      return unwrap(await getGameAction({ gameId, sinceVersion }));
+      const fetched = unwrap(await getGameAction({ gameId, sinceVersion }));
+      // A move applied ahead of the server: an answer from before it was stored
+      // must not undo it (a refused move is reverted by its player)
+      if (
+        previous?.optimisticAt !== undefined &&
+        Date.now() - previous.optimisticAt < OPTIMISTIC_HOLD_MS &&
+        fetched.version < previous.version
+      ) {
+        return previous;
+      }
+      return fetched;
     },
     enabled: !!gameId,
     staleTime: 10_000,
@@ -109,5 +122,16 @@ export const useDeclineGame = () => useGameMutation(declineGameAction);
 export const useLeaveGameLobby = () => useGameMutation(leaveGameLobbyAction);
 export const useCancelGame = () => useGameMutation(cancelGameAction);
 export const useStartGame = () => useGameMutation(startGameAction);
-export const usePlayGameMove = () => useGameMutation(playGameMoveAction);
+/** A move refused as stale is retried by the board: no refetch in between */
+export function usePlayGameMove() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: Parameters<typeof playGameMoveAction>[0]) =>
+      unwrap(await playGameMoveAction(input)),
+    onSettled: (_data, error) => {
+      if (error instanceof Error && error.message === "stale") return;
+      return queryClient.invalidateQueries({ queryKey: gamesKeys.all });
+    },
+  });
+}
 export const useResignGame = () => useGameMutation(resignGameAction);

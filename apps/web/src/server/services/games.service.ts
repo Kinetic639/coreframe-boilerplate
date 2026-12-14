@@ -41,6 +41,7 @@ interface PgError {
 export function gameErrorCode(error: PgError | null | undefined): GameErrorCode {
   const message = error?.message ?? "";
   if (message.includes("stale")) return "stale";
+  if (message.includes("invite expired")) return "expired";
   if (message.includes("not your turn")) return "notYourTurn";
   if (message.includes("not active") || message.includes("not in lobby")) return "notActive";
   if (message.includes("game full")) return "full";
@@ -75,6 +76,7 @@ function mapPlayer(row: Row): GamePlayer {
     invitedBy: (row.invited_by as string | null) ?? null,
     forfeitRequested: Boolean(row.forfeit_requested),
     joinedAt: (row.joined_at as string | null) ?? null,
+    inviteExpiresAt: (row.invite_expires_at as string | null) ?? null,
   };
 }
 

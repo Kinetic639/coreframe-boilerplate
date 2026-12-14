@@ -13207,7 +13207,7 @@
     },
     "commands": {
       "title": "Commands",
-      "gra": "Play with this conversation",
+      "gra": "Challenge this conversation",
       "gry": "My games"
     },
     "cards": {
@@ -13833,7 +13833,7 @@
       "waiting": "Games: waiting for you"
     },
     "list": {
-      "empty": "No games yet. Type /gra in a conversation to invite people.",
+      "empty": "No games yet. Type /gra in a conversation to send a challenge.",
       "section": {
         "waiting": "Waiting for you",
         "running": "In progress",
@@ -13850,8 +13850,9 @@
       "title": "New game",
       "chainReaction": "Orbs grow and explode into neighbouring cells, taking them over. The last player with orbs wins.",
       "length": "Game length",
-      "hint": "The invitation goes to this conversation. Any of its members can join.",
-      "create": "Create lobby"
+      "hint": "The challenge shows in this conversation for 2 minutes. Nothing stays in the chat: it disappears once answered or when time runs out.",
+      "create": "Send challenge",
+      "pick": "Whom to challenge (up to {max} people)"
     },
     "length": {
       "short": "Short",
@@ -13898,7 +13899,8 @@
       "full": "The lobby is full.",
       "limit": "You have too many open games.",
       "outdated": "This game needs a newer version of the app.",
-      "failed": "Something went wrong. Try again."
+      "failed": "Something went wrong. Try again.",
+      "expired": "The challenge has expired."
     },
     "lobby": {
       "host": "host",
@@ -13906,11 +13908,16 @@
       "players": "Players ({count} of {max})",
       "free": "{count, plural, one {Free seat} other {# free seats}}",
       "boardAtStart": "Board picked at the start",
-      "waitingForPlayers": "At least one more player is needed. The invitation waits in the conversation.",
+      "waitingForPlayers": "At least one more player is needed. The challenge waits in the conversation.",
       "waitingForHost": "Waiting for the host to start.",
       "start": "Start ({count, plural, one {# player} other {# players}})",
       "join": "Join the game",
-      "full": "The lobby is full."
+      "full": "The lobby is full.",
+      "waitingFor": "waiting · {time}",
+      "declined": "declined",
+      "noAnswer": "no answer",
+      "reinvite": "Challenge again",
+      "closed": "This challenge is no longer waiting for you."
     },
     "play": {
       "yourTurn": "Your turn",
@@ -13958,6 +13965,22 @@
       "rankingHint": "Player ratings are kept from the first game. There is no ranking screen yet; this option will decide whether the whole organization can see it.",
       "saved": "Game settings saved.",
       "failed": "Could not save the game settings."
+    },
+    "challenge": {
+      "received": "{name} challenges you: {game}",
+      "sent": "Challenge sent: {game} ({count, plural, one {# person to answer} other {# people to answer}})",
+      "left": "{time} left",
+      "accept": "Accept",
+      "decline": "Decline",
+      "lobby": "Lobby"
+    },
+    "chat": {
+      "toggle": "Game chat",
+      "title": "Game chat",
+      "close": "Close chat",
+      "empty": "Only players see these messages and they are not saved anywhere. They disappear when the game is closed.",
+      "placeholder": "Write to the players…",
+      "send": "Send"
     }
   }
 }

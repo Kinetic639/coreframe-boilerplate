@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, BarChart3, Gamepad2, Loader2, Minus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,8 @@ import type { GameDetail } from "@/lib/games/types";
 import { useGamesWindowStore, type GamesView } from "@/lib/stores/v2/games-window-store";
 import { useChat } from "@/components/v2/messages/chat-provider";
 import { ChainReactionPlayView } from "./chain-reaction/play-view";
+import { GameChannelProvider } from "./game-channel";
+import { GameChatPanel } from "./game-chat";
 import { GameFooter, PrimaryButton } from "./game-ui";
 import { GamesListView } from "./games-list-view";
 import { LobbyView } from "./lobby-view";
@@ -38,8 +40,13 @@ export function GamesWindow() {
   const available = useGamesAvailable(orgId);
   const game = useGame(view?.kind === "game" ? view.gameId : null);
   const conversations = useConversations(orgId).data;
+  const chatOpen = useGamesWindowStore((s) => s.chatOpen);
 
   if (!view || !available) return null;
+  const live =
+    view.kind === "game" &&
+    game.data !== undefined &&
+    (game.data.status === "lobby" || game.data.status === "active");
 
   const title = (() => {
     if (view.kind === "list") return t("window.title");
@@ -123,9 +130,12 @@ export function GamesWindow() {
           <X className="size-4" />
         </button>
       </header>
-      <div className={cn("flex min-h-0 flex-1 flex-col", collapsed && "lg:hidden")}>
-        <GamesWindowBody view={view} game={game.data} loading={game.isLoading} />
-      </div>
+      <GameChannelProvider gameId={live ? (game.data?.id ?? null) : null} chatOpen={chatOpen}>
+        <div className={cn("relative flex min-h-0 flex-1 flex-col", collapsed && "lg:hidden")}>
+          <GamesWindowBody view={view} game={game.data} loading={game.isLoading} />
+          {live && chatOpen && game.data ? <GameChatPanel gameId={game.data.id} /> : null}
+        </div>
+      </GameChannelProvider>
     </section>
   );
 }
@@ -162,12 +172,24 @@ function GamesWindowBody({
   return <ChainReactionPlayView key={game.id} game={game} />;
 }
 
+/** Most people one challenge can reach (Chain Reaction seats six) */
+const MAX_CHALLENGED = 5;
+
 function NewGameView({ conversationId }: { conversationId: string }) {
   const t = useTranslations("games");
+  const { orgId, meId } = useChat();
   const create = useCreateGame();
   const open = useGamesWindowStore((s) => s.open);
   const onError = useGameErrorToast();
   const [length, setLength] = useState<(typeof LENGTHS)[number]>("standard");
+  const conversation = useConversations(orgId).data?.find((c) => c.id === conversationId);
+  // More people than seats: the host picks whom to challenge
+  const others = useMemo(
+    () => (conversation?.members ?? []).filter((m) => m.user_id !== meId && !m.left_at),
+    [conversation, meId]
+  );
+  const mustPick = (conversation?.member_count ?? 0) - 1 > MAX_CHALLENGED;
+  const [picked, setPicked] = useState<string[]>([]);
 
   const submit = async () => {
     try {
@@ -175,6 +197,7 @@ function NewGameView({ conversationId }: { conversationId: string }) {
         gameKey: "chain-reaction",
         config: { length, geometry: "auto" },
         conversationId,
+        invitees: mustPick ? picked : undefined,
         clientId: crypto.randomUUID(),
       });
       open({ kind: "game", gameId: game.id });
@@ -211,10 +234,47 @@ function NewGameView({ conversationId }: { conversationId: string }) {
             ))}
           </div>
         </fieldset>
+        {mustPick ? (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1.5 font-semibold">
+              {t("new.pick", { max: MAX_CHALLENGED })}
+            </legend>
+            <div className="flex flex-wrap gap-1.5">
+              {others.map((member) => {
+                const on = picked.includes(member.user_id);
+                const name =
+                  [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email;
+                return (
+                  <button
+                    key={member.user_id}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!on && picked.length >= MAX_CHALLENGED}
+                    onClick={() =>
+                      setPicked((list) =>
+                        on ? list.filter((id) => id !== member.user_id) : [...list, member.user_id]
+                      )
+                    }
+                    className={cn(
+                      "h-8 rounded-full border px-3 text-xs disabled:opacity-40",
+                      on ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted"
+                    )}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : null}
         <p className="text-xs text-muted-foreground">{t("new.hint")}</p>
       </div>
       <GameFooter>
-        <PrimaryButton className="flex-1" onClick={() => void submit()} disabled={create.isPending}>
+        <PrimaryButton
+          className="flex-1"
+          onClick={() => void submit()}
+          disabled={create.isPending || (mustPick && picked.length === 0)}
+        >
           {create.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t("new.create")}
         </PrimaryButton>

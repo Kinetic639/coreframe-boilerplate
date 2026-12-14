@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent } from "react";
-import { generateBoard, type BoardCell, type BoardSpec } from "@repo/games/chain-reaction";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  generateBoard,
+  type BoardCell,
+  type BoardSpec,
+  type ReplayFlight,
+} from "@repo/games/chain-reaction";
 import { NEUTRAL_COLOR, seatColor } from "@/lib/games/colors";
 
 const SQRT3 = Math.sqrt(3);
@@ -47,6 +52,14 @@ export interface ChainReactionBoardProps {
   exploding?: readonly number[];
   /** The last placed orb (a small marker) */
   lastCell?: number | null;
+  /** Orbs in the air, drawn moving from their cell to the neighbour */
+  flights?: readonly ReplayFlight[];
+  flightSeat?: number | null;
+  flightMs?: number;
+  /** Cells that just got orbs: their orbs pop in */
+  landed?: readonly number[];
+  /** Animation step; a new step replays the pop */
+  step?: number;
   ownerName: (seat: number) => string;
   labels: BoardLabels;
   onPlay: (cell: number) => void;
@@ -61,7 +74,7 @@ function hexPoints(cell: BoardCell, scale: number): string {
 }
 
 /** The closest cell from `from` in an arrow's direction */
-function step(cells: BoardCell[], from: BoardCell, dx: number, dy: number): BoardCell | null {
+function stepTo(cells: BoardCell[], from: BoardCell, dx: number, dy: number): BoardCell | null {
   let best: BoardCell | null = null;
   let bestScore = Infinity;
   for (const cell of cells) {
@@ -80,6 +93,95 @@ function step(cells: BoardCell[], from: BoardCell, dx: number, dy: number): Boar
   return best;
 }
 
+const canAnimate = (element: Element | null): element is SVGElement =>
+  typeof (element as SVGElement | null)?.animate === "function";
+
+/** One orb flying from a bursting cell to a neighbour */
+function FlyingOrb({
+  from,
+  to,
+  color,
+  durationMs,
+}: {
+  from: BoardCell;
+  to: BoardCell;
+  color: string;
+  durationMs: number;
+}) {
+  const ref = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!canAnimate(element)) return;
+    // SVG user units: one unit is one cell width
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const animation = element.animate(
+      [
+        { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+        { transform: `translate(${dx * 0.55}px, ${dy * 0.55}px) scale(1.15)`, opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 },
+      ],
+      { duration: durationMs, easing: "cubic-bezier(0.3, 0, 0.2, 1)", fill: "forwards" }
+    );
+    return () => animation.cancel();
+  }, [durationMs, from.x, from.y, to.x, to.y]);
+  return (
+    <g ref={ref} style={{ transformBox: "view-box", transformOrigin: `${from.x}px ${from.y}px` }}>
+      <circle cx={from.x} cy={from.y} r={ORB_RADIUS} fill={color} />
+      <circle
+        cx={from.x - 0.04}
+        cy={from.y - 0.04}
+        r={ORB_RADIUS * 0.35}
+        fill="#ffffff"
+        fillOpacity={0.45}
+      />
+    </g>
+  );
+}
+
+/** The orbs of a cell; they pop in when the cell just got one */
+function CellOrbs({
+  cell,
+  count,
+  color,
+  pop,
+  step,
+}: {
+  cell: BoardCell;
+  count: number;
+  color: string;
+  pop: boolean;
+  step: number;
+}) {
+  const ref = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!pop || !canAnimate(element)) return;
+    const animation = element.animate(
+      [{ transform: "scale(0.7)" }, { transform: "scale(1.12)" }, { transform: "scale(1)" }],
+      { duration: 180, easing: "ease-out" }
+    );
+    return () => animation.cancel();
+  }, [pop, step]);
+  const layout = ORB_LAYOUT[Math.min(count, 4)] ?? [];
+  return (
+    <g ref={ref} style={{ transformBox: "view-box", transformOrigin: `${cell.x}px ${cell.y}px` }}>
+      {layout.map(([dx, dy], index) => (
+        <g key={index}>
+          <circle cx={cell.x + dx} cy={cell.y + dy} r={ORB_RADIUS} fill={color} />
+          <circle
+            cx={cell.x + dx - 0.04}
+            cy={cell.y + dy - 0.04}
+            r={ORB_RADIUS * 0.35}
+            fill="#ffffff"
+            fillOpacity={0.45}
+          />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /**
  * The Chain Reaction board as SVG, for every geometry: squares or hexagons
  * from the engine's topology, orbs in the owner's colour, cells about to
@@ -94,6 +196,11 @@ export function ChainReactionBoard({
   playable,
   exploding = [],
   lastCell = null,
+  flights = [],
+  flightSeat = null,
+  flightMs = 0,
+  landed = [],
+  step = 0,
   ownerName,
   labels,
   onPlay,
@@ -102,6 +209,7 @@ export function ChainReactionBoard({
   const square = spec.geometry === "square";
   const [focusId, setFocusId] = useState(0);
   const burst = useMemo(() => new Set(exploding), [exploding]);
+  const popped = useMemo(() => new Set(landed), [landed]);
   const frame = turnSeat === null ? NEUTRAL_COLOR : seatColor(turnSeat);
 
   const onKeyDown = (event: KeyboardEvent<SVGGElement>, cell: BoardCell) => {
@@ -114,7 +222,7 @@ export function ChainReactionBoard({
     const dir = dirs[event.key];
     if (dir) {
       event.preventDefault();
-      const next = step(board.cells, cell, dir[0], dir[1]);
+      const next = stepTo(board.cells, cell, dir[0], dir[1]);
       if (next) {
         setFocusId(next.id);
         const svg = event.currentTarget.ownerSVGElement;
@@ -155,7 +263,6 @@ export function ChainReactionBoard({
         const color = owner === -2 ? NEUTRAL_COLOR : seatColor(owner);
         const canPlay = playable.has(cell.id);
         const critical = count > 0 && count === cell.criticalMass - 1;
-        const layout = ORB_LAYOUT[Math.min(count, 4)] ?? [];
         const ownerLabel = count > 0 ? (owner === -2 ? null : ownerName(owner)) : null;
         return (
           <g
@@ -215,24 +322,19 @@ export function ChainReactionBoard({
                 cx={cell.x}
                 cy={cell.y}
                 r={0.42}
-                fill={color}
+                fill={flightSeat === null ? color : seatColor(flightSeat)}
                 fillOpacity={0.35}
                 className="motion-safe:animate-ping"
                 style={{ transformBox: "fill-box", transformOrigin: "center" }}
               />
             ) : null}
-            {layout.map(([dx, dy], index) => (
-              <g key={index}>
-                <circle cx={cell.x + dx} cy={cell.y + dy} r={ORB_RADIUS} fill={color} />
-                <circle
-                  cx={cell.x + dx - 0.04}
-                  cy={cell.y + dy - 0.04}
-                  r={ORB_RADIUS * 0.35}
-                  fill="#ffffff"
-                  fillOpacity={0.45}
-                />
-              </g>
-            ))}
+            <CellOrbs
+              cell={cell}
+              count={count}
+              color={color}
+              pop={popped.has(cell.id)}
+              step={step}
+            />
             {count > 4 ? (
               <text
                 x={cell.x}
@@ -256,6 +358,24 @@ export function ChainReactionBoard({
           </g>
         );
       })}
+      {flights.length > 0 && flightSeat !== null ? (
+        <g pointerEvents="none" aria-hidden data-testid="orb-flights">
+          {flights.map((flight, index) => {
+            const from = board.cells[flight.from];
+            const to = board.cells[flight.to];
+            if (!from || !to) return null;
+            return (
+              <FlyingOrb
+                key={`${step}-${index}`}
+                from={from}
+                to={to}
+                color={seatColor(flightSeat)}
+                durationMs={flightMs}
+              />
+            );
+          })}
+        </g>
+      ) : null}
     </svg>
   );
 }

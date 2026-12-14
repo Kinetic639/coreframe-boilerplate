@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { useUserStoreV2 } from "@/lib/stores/v2/user-store";
@@ -11,6 +11,7 @@ import { getUserDisplayName } from "@/utils/user-helpers";
 import { ChatAttention } from "./chat-attention";
 import { ChatProvider, useChat } from "./chat-provider";
 import { ChatWindow } from "./chat-window";
+import { useOpenChallengeWindows } from "@/components/v2/games/challenge-strip";
 import {
   MESSAGES_BAR_COLLAPSED_WIDTH,
   MESSAGES_BAR_EXPANDED_WIDTH,
@@ -94,6 +95,18 @@ function ChatWindowsDock() {
       }),
     [isVisible, meId, openWindow, subscribe]
   );
+
+  // A challenge for me opens its conversation's window
+  const openChallenge = useCallback(
+    (conversationId: string) => {
+      const state = useChatWindowsStore.getState();
+      const shown = state.windows.find((w) => w.conversationId === conversationId);
+      if (shown && !shown.collapsed) return;
+      openWindow(conversationId);
+    },
+    [openWindow]
+  );
+  useOpenChallengeWindows({ enabled: !quiet && !onMessagesPage, open: openChallenge });
 
   const gamesOpen = useGamesWindowStore((s) => s.view !== null);
   // Chat windows stay off the Messages page; the games window opens there too
