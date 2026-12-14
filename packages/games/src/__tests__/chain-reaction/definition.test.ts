@@ -76,6 +76,7 @@ describe("chainReaction definition", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(chainReaction.currentSeats(result.state)).toEqual([]);
+    expect(chainReaction.seatStates(result.state)).toEqual(["playing", "resigned"]);
     expect(chainReaction.outcome(result.state)).toEqual({ finished: true, placements: [[0], [1]] });
   });
 });

@@ -65,6 +65,10 @@ export const chainReaction: GameDefinition<
     return state.turn === null ? [] : [state.turn];
   },
 
+  seatStates(state) {
+    return [...state.seats];
+  },
+
   play: playMove,
   resign,
   outcome,

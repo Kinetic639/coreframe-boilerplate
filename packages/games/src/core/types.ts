@@ -25,6 +25,9 @@ export type GameResult<State, Event> =
   | { ok: true; state: State; events: Event[] }
   | { ok: false; error: GameErrorCode };
 
+/** Where a seat stands; the shared infrastructure stores it per player */
+export type SeatState = "playing" | "eliminated" | "resigned";
+
 export interface GameOutcome {
   finished: boolean;
   /**
@@ -51,6 +54,8 @@ export interface GameDefinition<Config, State, Move, Event> {
   init(config: Config, playerCount: number): State;
   /** Seats that may move now (one for turn-based games, empty when finished) */
   currentSeats(state: State): Seat[];
+  /** Per seat: still playing, eliminated or resigned */
+  seatStates(state: State): SeatState[];
   play(state: State, seat: Seat, move: Move): GameResult<State, Event>;
   /** A seat gives up; allowed at any time, also outside its turn */
   resign(state: State, seat: Seat): GameResult<State, Event>;
