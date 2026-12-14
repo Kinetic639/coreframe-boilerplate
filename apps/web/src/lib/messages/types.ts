@@ -204,6 +204,8 @@ export type ChatInboxEvent =
   | { type: "message"; conversation_id: string; message: ChatMessage }
   /** An existing message was edited or deleted (never counts as unread) */
   | { type: "message_updated"; conversation_id: string; message: ChatMessage }
+  /** A message left the conversation without a trace (a finished game's invitation card) */
+  | { type: "message_removed"; conversation_id: string; message_id: string }
   | { type: "read"; conversation_id: string; user_id: string; last_read_at: string }
   | { type: "membership"; conversation_id: string; active: boolean }
   /** The user was invited to a group */

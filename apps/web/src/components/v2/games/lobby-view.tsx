@@ -5,17 +5,22 @@ import { Loader2 } from "lucide-react";
 import {
   useCancelGame,
   useDeclineGame,
+  useInviteToGame,
   useJoinGame,
   useLeaveGameLobby,
   useStartGame,
 } from "@/hooks/queries/games";
+import { effectiveStatus, formatCountdown, isChallengeOpen } from "@/lib/games/challenges";
 import { gameName } from "@/lib/games/names";
+import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { seatColor } from "@/lib/games/colors";
 import type { GameDetail } from "@/lib/games/types";
+import { GameChatToggle } from "./game-chat";
 import { GameFooter, PrimaryButton, SecondaryButton, SeatDot } from "./game-ui";
 import { gameSeats } from "./games-list-view";
 import { useGameErrorToast } from "./use-game-error";
 import { useGamePeople } from "./use-game-people";
+import { useNow } from "./use-now";
 
 const LENGTHS = ["short", "standard", "long"] as const;
 
@@ -28,27 +33,45 @@ export function LobbyView({ game }: { game: GameDetail }) {
   const leave = useLeaveGameLobby();
   const cancel = useCancelGame();
   const start = useStartGame();
+  const invite = useInviteToGame();
+  const closeWindow = useGamesWindowStore((s) => s.close);
   const onError = useGameErrorToast();
+  const waiting = game.players.some((p) => p.status === "invited");
+  const now = useNow(waiting);
 
   const me = game.players.find((p) => p.userId === meId);
   const host = game.createdBy === meId;
-  const seats = gameSeats(game);
+  const seats = gameSeats(game).filter((p) => effectiveStatus(p, now) !== "expired");
+  // Answered "no" or let the challenge lapse: shown to the host, seats stay free
+  const gone = game.players.filter((p) => {
+    const status = effectiveStatus(p, now);
+    return status === "declined" || status === "expired";
+  });
   const joined = game.players.filter((p) => p.status === "joined");
+  const myChallengeOpen = me ? isChallengeOpen(me, now) : false;
   const free = Math.max(game.maxPlayers - seats.length, 0);
   const busy =
-    join.isPending || decline.isPending || leave.isPending || cancel.isPending || start.isPending;
+    join.isPending ||
+    decline.isPending ||
+    leave.isPending ||
+    cancel.isPending ||
+    start.isPending ||
+    invite.isPending;
   const length = LENGTHS.find((value) => value === game.config.length) ?? "standard";
   const act = (fn: () => Promise<unknown>) => () => void fn().catch(onError);
 
-  const stateOf = (userId: string, status: string) => {
+  const stateOf = (userId: string, status: string, expiresAt: string | null) => {
     if (userId === game.createdBy) return t("lobby.host");
-    return status === "invited" ? t("player.invited") : t("player.joined");
+    if (status !== "invited") return t("player.joined");
+    return expiresAt
+      ? t("lobby.waitingFor", { time: formatCountdown(Date.parse(expiresAt) - now) })
+      : t("player.invited");
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="lobby-view">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5 text-[13px]">
-        {!host && me?.status !== "joined" ? (
+        {!host && myChallengeOpen ? (
           <p className="rounded-lg border border-primary/20 bg-primary/5 p-2.5 text-xs leading-relaxed">
             {t("lobby.invite", { name: fullName(game.createdBy), game: gameName(game.gameKey) })}{" "}
             {t("new.chainReaction")}
@@ -72,10 +95,37 @@ export function LobbyView({ game }: { game: GameDetail }) {
                     : "text-[11px] text-emerald-700 dark:text-emerald-400"
                 }
               >
-                {stateOf(player.userId, player.status)}
+                {stateOf(player.userId, player.status, player.inviteExpiresAt)}
               </span>
             </li>
           ))}
+          {host
+            ? gone.map((player) => (
+                <li
+                  key={player.userId}
+                  className="flex min-h-10 items-center gap-2.5 rounded-lg border border-dashed px-2.5 py-2 text-muted-foreground"
+                  data-testid="lobby-gone"
+                >
+                  <span className="size-3.5 rounded-full border-2" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{fullName(player.userId)}</span>
+                  <span className="text-[11px] text-destructive">
+                    {effectiveStatus(player, now) === "declined"
+                      ? t("lobby.declined")
+                      : t("lobby.noAnswer")}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={act(() =>
+                      invite.mutateAsync({ gameId: game.id, userIds: [player.userId] })
+                    )}
+                    className="h-7 rounded border px-2 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    {t("lobby.reinvite")}
+                  </button>
+                </li>
+              ))
+            : null}
           {free > 0 ? (
             <li className="flex min-h-10 items-center gap-2.5 rounded-lg border border-dashed px-2.5 py-2 text-muted-foreground">
               <span className="size-3.5 rounded-full border-2 border-dashed" aria-hidden />
@@ -94,6 +144,7 @@ export function LobbyView({ game }: { game: GameDetail }) {
         ) : null}
       </div>
       <GameFooter>
+        {me?.status === "joined" ? <GameChatToggle gameId={game.id} /> : null}
         {host ? (
           <>
             <SecondaryButton
@@ -123,16 +174,18 @@ export function LobbyView({ game }: { game: GameDetail }) {
               {t("game.leave")}
             </SecondaryButton>
           </>
-        ) : free > 0 || me?.status === "invited" ? (
+        ) : myChallengeOpen && free > 0 ? (
           <>
-            {me?.status === "invited" ? (
-              <SecondaryButton
-                disabled={busy}
-                onClick={act(() => decline.mutateAsync({ gameId: game.id }))}
-              >
-                {t("game.decline")}
-              </SecondaryButton>
-            ) : null}
+            <SecondaryButton
+              disabled={busy}
+              // Declined: the challenge disappears for me completely
+              onClick={act(async () => {
+                await decline.mutateAsync({ gameId: game.id });
+                closeWindow();
+              })}
+            >
+              {t("game.decline")}
+            </SecondaryButton>
             <PrimaryButton
               className="flex-1"
               disabled={busy}
@@ -143,7 +196,9 @@ export function LobbyView({ game }: { game: GameDetail }) {
             </PrimaryButton>
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">{t("lobby.full")}</span>
+          <span className="text-xs text-muted-foreground">
+            {myChallengeOpen ? t("lobby.full") : t("lobby.closed")}
+          </span>
         )}
       </GameFooter>
     </div>

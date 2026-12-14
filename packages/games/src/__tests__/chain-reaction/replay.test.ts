@@ -30,6 +30,31 @@ describe("replayFrames", () => {
     }
   });
 
+  it("keeps every orb: in a cell or in the air", () => {
+    const spec = SPECS[0]!;
+    const rng = createRng(7);
+    let state = createInitialState(spec, 2);
+    let sawFlight = false;
+    while (state.turn !== null) {
+      const result = playMove(state, state.turn, { cell: randomBot(state, rng) });
+      if (!result.ok) throw new Error(result.error);
+      const frames = replayFrames(spec, state.owners, state.orbs, result.events);
+      const total = (frame: (typeof frames)[number]) =>
+        frame.orbs.reduce((sum, n) => sum + n, 0) + frame.flights.length;
+      const before = state.orbs.reduce((sum, n) => sum + n, 0) + 1;
+      for (const frame of frames) {
+        expect(total(frame)).toBe(before);
+        if (frame.flights.length > 0) {
+          sawFlight = true;
+          expect(frame.flightSeat).toBe(state.turn);
+          for (const flight of frame.flights) expect(frame.exploding).toContain(flight.from);
+        }
+      }
+      state = result.state;
+    }
+    expect(sawFlight).toBe(true);
+  });
+
   it("shows a resignation as neutral orbs", () => {
     const spec = SPECS[0]!;
     let state = createInitialState(spec, 3);

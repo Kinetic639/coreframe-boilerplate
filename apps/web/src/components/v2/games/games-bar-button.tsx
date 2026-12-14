@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Gamepad2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useGames, useGamesAvailable } from "@/hooks/queries/games";
+import { isChallengeOpen } from "@/lib/games/challenges";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { useChat } from "@/components/v2/messages/chat-provider";
 
@@ -24,7 +25,7 @@ export function GamesBarButton({ compact = false }: { compact?: boolean }) {
     (game) =>
       (game.status === "active" && game.turnUserIds.includes(meId)) ||
       (game.status === "lobby" &&
-        game.players.some((p) => p.userId === meId && p.status === "invited"))
+        game.players.some((p) => p.userId === meId && isChallengeOpen(p, Date.now())))
   );
   const label = waiting ? t("bar.waiting") : t("bar.open");
 

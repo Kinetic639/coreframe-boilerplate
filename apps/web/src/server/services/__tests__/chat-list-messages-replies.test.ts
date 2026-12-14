@@ -91,12 +91,15 @@ describe("ChatService.listMessages replies", () => {
     const calls: { select: string }[] = [];
     const results: Result[] = [
       { data: null, error: { code: "42703" } },
+      { data: null, error: { code: "42703" } },
       { data: [message("m1")], error: null },
     ];
     const supabase = { from: vi.fn(() => builder(results.shift()!, calls)) } as never;
 
     const res = await ChatService.listMessages(supabase, "c1");
     expect(res.success).toBe(true);
-    expect(calls[1].select).not.toContain("reply_to_id");
+    expect(calls[0].select).toContain("card_ref");
+    expect(calls[1].select).not.toContain("card_ref");
+    expect(calls[2].select).not.toContain("reply_to_id");
   });
 });

@@ -6,18 +6,39 @@ import {
   playMove,
   replayFrames,
   type ChainReactionState,
+  type ReplayFlight,
   type ReplayFrame,
 } from "@repo/games/chain-reaction";
 import type { GameDetail } from "@/lib/games/types";
 
-/** Pause between animation steps (a placed orb, each wave of explosions) */
-export const FRAME_MS = 170;
-const MIN_FRAME_MS = 35;
+/** How long each kind of step stays on screen at full speed */
+export const PLACE_MS = 200;
+/** Orbs flying from a bursting cell to its neighbours */
+export const FLIGHT_MS = 320;
+/** Orbs landed, before the next wave bursts */
+export const LAND_MS = 110;
+const OTHER_MS = 300;
+/** Waves still queued before a long chain reaction speeds up */
+const CALM_FRAMES = 16;
+/** A long chain never goes faster than this share of full speed */
+const MIN_SPEED = 0.35;
 
-/** Long chain reactions speed up: about two seconds at most for what is still queued */
-export function frameDelay(queued: number): number {
-  if (queued <= 12) return FRAME_MS;
-  return Math.max(MIN_FRAME_MS, Math.round((FRAME_MS * 12) / queued));
+/**
+ * How long a step stays on screen. Long chain reactions speed up as more
+ * steps wait, never below about a third of full speed, so orbs can still be
+ * followed.
+ */
+export function frameDelay(frame: ReplayFrame, queued: number): number {
+  const base =
+    frame.flights.length > 0
+      ? FLIGHT_MS
+      : frame.placed !== null
+        ? PLACE_MS
+        : frame.landed.length > 0
+          ? LAND_MS
+          : OTHER_MS;
+  const speed = queued <= CALM_FRAMES ? 1 : Math.max(MIN_SPEED, CALM_FRAMES / queued);
+  return Math.round(base * speed);
 }
 
 export interface ShownBoard {
@@ -25,7 +46,27 @@ export interface ShownBoard {
   orbs: number[];
   exploding: number[];
   lastCell: number | null;
+  /** Orbs in the air and how long their flight takes */
+  flights: ReplayFlight[];
+  flightSeat: number | null;
+  flightMs: number;
+  /** Cells that just got orbs (a small pop) */
+  landed: number[];
+  /** Grows with every step, so the same cells can pop again */
+  step: number;
 }
+
+const still = (owners: number[], orbs: number[], lastCell: number | null): ShownBoard => ({
+  owners,
+  orbs,
+  exploding: [],
+  lastCell,
+  flights: [],
+  flightSeat: null,
+  flightMs: 0,
+  landed: [],
+  step: 0,
+});
 
 function asState(state: unknown): ChainReactionState | null {
   if (typeof state !== "object" || state === null) return null;
@@ -70,18 +111,25 @@ export function useChainReaction(detail: GameDetail | undefined) {
   const run = useCallback(() => {
     const next = queue.current.shift();
     if (!next) {
-      if (finalRef.current) setShown(finalRef.current);
+      const final = finalRef.current;
+      if (final) setShown((current) => ({ ...final, step: (current?.step ?? 0) + 1 }));
       setAnimating(false);
       timer.current = null;
       return;
     }
+    const delay = frameDelay(next, queue.current.length + 1);
     setShown((current) => ({
       owners: next.owners,
       orbs: next.orbs,
       exploding: next.exploding,
       lastCell: next.placed ?? current?.lastCell ?? null,
+      flights: next.flights,
+      flightSeat: next.flightSeat,
+      flightMs: delay,
+      landed: next.landed,
+      step: (current?.step ?? 0) + 1,
     }));
-    timer.current = setTimeout(run, frameDelay(queue.current.length + 1));
+    timer.current = setTimeout(run, delay);
   }, []);
 
   const animate = useCallback(
@@ -109,12 +157,7 @@ export function useChainReaction(detail: GameDetail | undefined) {
   useEffect(() => {
     if (!detail || !state) return;
     const seen = shownVersion.current;
-    const final: ShownBoard = {
-      owners: [...state.owners],
-      orbs: [...state.orbs],
-      exploding: [],
-      lastCell: null,
-    };
+    const final = still([...state.owners], [...state.orbs], null);
     if (!seen || seen.id !== detail.id || detail.version < seen.version) {
       shownVersion.current = { id: detail.id, version: detail.version };
       stop();
@@ -163,12 +206,7 @@ export function useChainReaction(detail: GameDetail | undefined) {
       if (result.ok === false) return false;
       const frames = replayFrames(state.board, state.owners, state.orbs, result.events);
       shownVersion.current = { id: detail.id, version: detail.version + 1 };
-      animate(frames, {
-        owners: [...result.state.owners],
-        orbs: [...result.state.orbs],
-        exploding: [],
-        lastCell: cell,
-      });
+      animate(frames, still([...result.state.owners], [...result.state.orbs], cell));
       return true;
     },
     [animate, detail, state]
@@ -180,7 +218,7 @@ export function useChainReaction(detail: GameDetail | undefined) {
     stop();
     queue.current = [];
     shownVersion.current = { id: detail.id, version: detail.version };
-    setShown({ owners: [...state.owners], orbs: [...state.orbs], exploding: [], lastCell: null });
+    setShown(still([...state.owners], [...state.orbs], null));
     setAnimating(false);
   }, [detail, state]);
 
