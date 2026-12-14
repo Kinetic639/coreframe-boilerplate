@@ -322,7 +322,12 @@ describe("useUpdateCountLineMutation", () => {
     );
     expect(cached?.lines[0].expected_quantity).toBe(11);
     expect(cached?.lines[0].variance_quantity).toBe(2);
-    expect(invalidateSpy).not.toHaveBeenCalled();
+    // Only the value of the differences is refreshed, never the session.
+    expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: auditKeys.varianceValue(SESSION_ID),
+      exact: true,
+    });
   });
 
   it("rolls back the optimistic patch when the server call fails", async () => {

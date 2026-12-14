@@ -10,6 +10,7 @@ import {
   bulkApproveCountLinesAction,
   cancelInventoryCountSessionAction,
   createInventoryCountSessionAction,
+  getCountVarianceValueAction,
   getInventoryCountSessionAction,
   getReorderReportAction,
   listInventoryCountSessionsAction,
@@ -19,6 +20,7 @@ import {
 } from "@/app/actions/warehouse/inventory/count-sessions";
 import type {
   CountSessionListResult,
+  CountVarianceValue,
   EnrichedCountLine,
   EnrichedCountSessionDetail,
   EnrichedReorderReportRow,
@@ -50,6 +52,7 @@ export const auditKeys = {
     [...auditKeys.lists(), branchId, params] as const,
   details: () => [...auditKeys.all, "detail"] as const,
   detail: (id: string) => [...auditKeys.details(), id] as const,
+  varianceValue: (id: string) => [...auditKeys.details(), id, "variance-value"] as const,
   reorderReport: (branchId: string, params: Record<string, unknown> = {}) =>
     [...auditKeys.all, "reorder-report", branchId, params] as const,
 };
@@ -90,6 +93,19 @@ export function useCountSessionDetailQuery(
       ),
     enabled: !!sessionId,
     initialData,
+    staleTime: 15 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+// ─── Value of the differences ────────────────────────────────────────────────
+
+export function useCountVarianceValueQuery(sessionId: string | null | undefined) {
+  return useQuery({
+    queryKey: sessionId ? auditKeys.varianceValue(sessionId) : auditKeys.details(),
+    queryFn: async () =>
+      unwrapSR((await getCountVarianceValueAction({ id: sessionId! })) as SR<CountVarianceValue>),
+    enabled: !!sessionId,
     staleTime: 15 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -161,6 +177,11 @@ export function useUpdateCountLineMutation(sessionId: string | null | undefined)
       // counting, variance, who and when): swap it in instead of reloading
       // the whole session after every line.
       if (!sessionId || !savedLine?.id) return;
+      // Only the value of the differences depends on the saved line.
+      queryClient.invalidateQueries({
+        queryKey: auditKeys.varianceValue(sessionId),
+        exact: true,
+      });
       queryClient.setQueryData<EnrichedCountSessionDetail | undefined>(
         auditKeys.detail(sessionId),
         (old) =>

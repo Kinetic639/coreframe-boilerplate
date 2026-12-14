@@ -824,6 +824,11 @@ export const addUnexpectedCountLineSchema = z.object({
   note: z.string().max(1000).nullable().optional(),
 });
 
+export const resolveCountCodeSchema = z.object({
+  count_session_id: uuidSchema,
+  code: z.string().trim().min(1).max(500),
+});
+
 export const bulkApproveCountLinesSchema = z.object({
   line_ids: z.array(uuidSchema).min(1).max(500),
   require_reason_for_variance: z.boolean().optional().default(true),
