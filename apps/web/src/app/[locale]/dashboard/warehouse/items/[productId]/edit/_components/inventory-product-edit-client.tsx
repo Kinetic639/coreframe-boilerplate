@@ -286,6 +286,9 @@ type EditClientProps = {
   customFields: InventoryCustomFieldDefinition[];
   groups: InventoryProductGroupRow[];
   canUseCrm: boolean;
+  /** Number of an open stock count (CNT-…) this product is counted in, if any:
+   * its unit, type, status and SKUs stay as they are until it closes. */
+  openCountNumber?: string | null;
 };
 
 /**
@@ -324,8 +327,10 @@ function ProductEditForm({
   customFields,
   groups,
   canUseCrm,
+  openCountNumber = null,
   onDiscard,
 }: EditClientProps & { onDiscard: () => void }) {
+  const countLocked = Boolean(openCountNumber);
   const t = useTranslations("warehouseInventory.edit");
   const tf = useTranslations("warehouseInventory.productForm");
   const te = useTranslations("warehouseInventory.productForm.editForm");
@@ -1336,6 +1341,17 @@ function ProductEditForm({
             <p className="text-sm text-muted-foreground">{te("intro")}</p>
           </header>
 
+          {countLocked ? (
+            <div
+              role="status"
+              data-testid="product-count-lock"
+              className="flex gap-3 rounded-xl border border-amber-400/60 bg-amber-50 p-4 text-sm dark:border-amber-900/40 dark:bg-amber-950/30"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+              <p>{te("countLock", { number: openCountNumber ?? "" })}</p>
+            </div>
+          ) : null}
+
           {message || issues.length > 0 ? (
             <div
               role="alert"
@@ -1425,6 +1441,7 @@ function ProductEditForm({
                     id="field-sku"
                     value={simple.sku}
                     maxLength={100}
+                    disabled={countLocked}
                     className="font-mono"
                     aria-required
                     aria-invalid={Boolean(fieldError("sku"))}
@@ -1455,6 +1472,7 @@ function ProductEditForm({
                   id="field-unit"
                   value={unitId}
                   aria-required
+                  disabled={countLocked}
                   onChange={(event) => {
                     setUnitId(event.target.value);
                     clearFieldError("unit");
@@ -1476,6 +1494,7 @@ function ProductEditForm({
                 <Segmented
                   label={tf("kindLabel")}
                   value={kind}
+                  disabled={countLocked}
                   options={(["stocked", "consumable", "service"] as const).map((value) => ({
                     value,
                     label: tf(`kind.${value}`),
@@ -1492,6 +1511,7 @@ function ProductEditForm({
                   <Segmented
                     label={tf("trackingLabel")}
                     value={tracking}
+                    disabled={countLocked}
                     options={(["none", "serial", "batch"] as const).map((value) => ({
                       value,
                       label: tf(`tracking.${value}`),
@@ -1509,6 +1529,7 @@ function ProductEditForm({
               <Segmented
                 label={tc("status")}
                 value={status}
+                disabled={countLocked}
                 options={(["active", "discontinued", "archived"] as const).map((value) => ({
                   value,
                   label: t(value),
@@ -2009,6 +2030,7 @@ function ProductEditForm({
                           fieldId={`variant-${variant.id}`}
                           label={variant.name}
                           draft={draft}
+                          countLocked={countLocked}
                           error={fieldError(`variant-${variant.id}`)}
                           isService={isService}
                           trailingCell={newVariants.length > 0}
@@ -2641,11 +2663,14 @@ function VariantEditRow({
   onChange,
   onRemove,
   removeLabel,
+  countLocked = false,
 }: {
   fieldId: string;
   label: string;
   draft: VariantDraft;
   isNew?: boolean;
+  /** The variant is counted in an open stock count: SKU and status stay. */
+  countLocked?: boolean;
   error?: string;
   isService: boolean;
   customCells: ReactNode;
@@ -2677,6 +2702,7 @@ function VariantEditRow({
           value={draft.sku}
           aria-label={tf("variantSkuLabel", { name: label })}
           aria-invalid={Boolean(error)}
+          disabled={countLocked}
           className="h-9 min-w-36 font-mono"
           onChange={(event) => onChange({ sku: event.target.value })}
         />
@@ -2732,6 +2758,7 @@ function VariantEditRow({
         <select
           value={draft.status}
           aria-label={te("variantStatus", { name: label })}
+          disabled={countLocked}
           className={cn(selectClass, "h-9 min-w-32")}
           onChange={(event) => onChange({ status: event.target.value as ProductStatus })}
         >

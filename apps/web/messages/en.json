@@ -9393,6 +9393,11 @@
             "self": "You {status, select, submitted {submitted the stock count for approval} other {started counting}}",
             "default": "{actorName} {status, select, submitted {submitted the stock count for approval} other {started counting}}",
             "audit": "{actorName} {status, select, submitted {submitted the stock count for approval} other {started counting}}"
+          },
+          "cancelled": {
+            "self": "You cancelled a stock count (reason: {reason})",
+            "default": "{actorName} cancelled a stock count (reason: {reason})",
+            "audit": "{actorName} cancelled a stock count (reason: {reason})"
           }
         },
         "count_line": {
@@ -10969,7 +10974,10 @@
         "bulkApproveFailed": "Failed to approve lines",
         "reorderReportFailed": "Failed to load reorder report",
         "sessionApproveWarehouseShort": "The chosen warehouse does not hold the whole shortage. Choose another warehouse or move the stock with an MM first.",
-        "sessionApproveWithoutWarehouse": "Stock without a warehouse does not cover the shortage. Choose the warehouse the difference leaves."
+        "sessionApproveWithoutWarehouse": "Stock without a warehouse does not cover the shortage. Choose the warehouse the difference leaves.",
+        "sessionCancelled": "Stock count cancelled",
+        "sessionCancelFailed": "Could not cancel the stock count",
+        "sessionApprovedMovedAfterCount": "{count, plural, one {# line} other {# lines}} had stock movements after counting. Differences were booked against the stock at the moment of counting; later movements stay as they are."
       },
       "dashboard": {
         "title": "Stock Audits",
@@ -11006,7 +11014,15 @@
         "reasonPlacementError": "Misplaced / wrong location",
         "reasonUnidentified": "Unidentified loss",
         "reasonSupplierShortage": "Supplier delivery error",
-        "reasonUnexpectedSurplus": "Unregistered surplus items found"
+        "reasonUnexpectedSurplus": "Unregistered surplus items found",
+        "cancelSession": "Cancel",
+        "cancelTitle": "Cancel stock count {number}?",
+        "cancelDescription": "Nothing will be posted. Counted quantities and the cancel reason stay in the history.",
+        "cancelReasonLabel": "Cancel reason",
+        "cancelReasonPlaceholder": "e.g. wrong location scope",
+        "cancelConfirm": "Cancel stock count",
+        "cancelBack": "Back",
+        "reasonNotFound": "Item not found"
       },
       "wizard": {
         "stepType": "Type",
@@ -11902,6 +11918,7 @@
       },
       "editForm": {
         "intro": "Product changes are saved with “Save changes”. Photos, other codes and suppliers are saved right away.",
+        "countLock": "This item is being counted in stock count {number}. Until it is approved or cancelled, its unit, kind, tracking, status and SKU cannot change. Name, descriptions, photos, prices, codes and other details stay editable.",
         "save": "Save changes",
         "saveHint": "Photos, codes and suppliers are saved right away.",
         "notSaved": "Changes not saved. {count, plural, one {Fix # field.} other {Fix # fields.}}",

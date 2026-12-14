@@ -187,11 +187,13 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: T;
   options: Array<{ value: T; label: string }>;
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step =
@@ -214,7 +216,11 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-lg bg-muted p-1"
+      aria-disabled={disabled || undefined}
+      className={cn(
+        "inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-lg bg-muted p-1",
+        disabled && "opacity-60"
+      )}
     >
       {options.map((option, index) => {
         const selected = option.value === value;
@@ -226,13 +232,15 @@ export function Segmented<T extends string>({
             aria-checked={selected}
             tabIndex={selected ? 0 : -1}
             data-value={option.value}
+            disabled={disabled}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => move(event, index)}
             className={cn(
               "rounded-md px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
               selected
                 ? "bg-background font-medium text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+              disabled && "cursor-not-allowed"
             )}
           >
             {option.label}

@@ -881,6 +881,70 @@ describe("bulkApproveLines", () => {
   });
 });
 
+// ─── approveCountSession: magazyn and cancelCountSession (2026-12-14) ─────────
+
+describe("approveCountSession magazyn", () => {
+  it("passes the magazyn to the RPC and never writes the session scope itself", async () => {
+    const supabase = makeSupabaseMock(
+      [{ data: { id: "s1" }, error: null }],
+      [{ data: { count_session_id: "s1", status: "approved" }, error: null }]
+    );
+    await InventoryCountSessionsService.approveCountSession(
+      supabase as any,
+      ...COUNT_SCOPE,
+      "s1",
+      USER_ID,
+      "wh-1"
+    );
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_approve_count_session", {
+      p_count_session_id: "s1",
+      p_actor_user_id: USER_ID,
+      p_warehouse_id: "wh-1",
+    });
+    expect(supabase.chains.some((chain) => (chain.update as any).mock.calls.length > 0)).toBe(
+      false
+    );
+  });
+});
+
+describe("cancelCountSession", () => {
+  it("calls inventory_cancel_count_session with the reason and the actor", async () => {
+    const supabase = makeSupabaseMock(
+      [{ data: { id: "s1" }, error: null }],
+      [{ data: { count_session_id: "s1", status: "cancelled" }, error: null }]
+    );
+    const result = await InventoryCountSessionsService.cancelCountSession(
+      supabase as any,
+      ...COUNT_SCOPE,
+      "s1",
+      "Zła lokalizacja",
+      USER_ID
+    );
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_cancel_count_session", {
+      p_count_session_id: "s1",
+      p_reason: "Zła lokalizacja",
+      p_actor_user_id: USER_ID,
+    });
+    expect(result).toEqual({
+      success: true,
+      data: { count_session_id: "s1", status: "cancelled" },
+    });
+  });
+
+  it("does not call the RPC for a session outside the active branch", async () => {
+    const supabase = makeSupabaseMock([{ data: null, error: { message: "not found" } }]);
+    const result = await InventoryCountSessionsService.cancelCountSession(
+      supabase as any,
+      ...COUNT_SCOPE,
+      "s1",
+      "x",
+      USER_ID
+    );
+    expect(result.success).toBe(false);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+});
+
 // ─── approveCountSession ────────────────────────────────────────────────────────
 
 describe("approveCountSession", () => {

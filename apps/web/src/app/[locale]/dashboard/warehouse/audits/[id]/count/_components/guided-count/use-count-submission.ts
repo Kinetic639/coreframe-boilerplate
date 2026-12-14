@@ -68,7 +68,7 @@ export function useCountSubmission(sessionId: string) {
         current_status: line.status,
         counted_quantity: 0,
         status: "counted",
-        reason_code: "damaged",
+        reason_code: "not_found",
         note: tCount("itemNotFoundNote"),
       });
       toast.warning(tCount("lineMarkedMissing"));

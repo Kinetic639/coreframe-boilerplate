@@ -217,6 +217,25 @@ export class InventoryCountSessionsService {
     return { success: true, data: data as Record<string, unknown> };
   }
 
+  /**
+   * Number (CNT-…) of an open stock count (draft, counting or submitted) that
+   * counts any of these variants, or null. While one is open the database
+   * keeps the product's unit, type, status and the variants' SKUs as they are
+   * (inventory_guard_counted_product_fields).
+   */
+  static async getOpenCountNumberForVariants(
+    supabase: SupabaseClient,
+    variantIds: string[]
+  ): Promise<string | null> {
+    if (variantIds.length === 0) return null;
+    const { data, error } = await supabase.rpc("inventory_open_count_number_for_variants", {
+      p_variant_ids: variantIds,
+      p_branch_id: null,
+    });
+    if (error) return null;
+    return typeof data === "string" && data ? data : null;
+  }
+
   static async listAuditSuppliers(
     supabase: SupabaseClient,
     orgId: string
@@ -360,10 +379,8 @@ export class InventoryCountSessionsService {
     if (input.status !== undefined) updates.status = input.status;
     if (input.reason_code !== undefined) updates.reason_code = input.reason_code;
     if (input.note !== undefined) updates.note = input.note;
-    if (input.counted_quantity !== undefined) {
-      updates.counted_by = input.actor_user_id ?? null;
-      updates.counted_at = new Date().toISOString();
-    }
+    // counted_by / counted_at and the expected (book) quantity at the moment
+    // of counting are set by the database (inventory_count_lines_book_snapshot).
 
     const { data, error } = await supabase
       .from("inventory_count_lines")
@@ -430,14 +447,15 @@ export class InventoryCountSessionsService {
         variant_id: input.variant_id,
         location_id: input.location_id,
         unit_id: input.unit_id,
+        // expected_quantity (the stock at the moment of counting), unit_id
+        // (the product's base unit), counted_by and counted_at are set by the
+        // database (inventory_count_lines_book_snapshot).
         expected_quantity: 0,
         counted_quantity: input.counted_quantity,
         status: "counted",
         source: "unexpected_found",
         sequence_no: nextSequence,
         note: input.note ?? null,
-        counted_by: input.actor_user_id ?? null,
-        counted_at: new Date().toISOString(),
       })
       .select("id")
       .single();
@@ -551,7 +569,7 @@ export class InventoryCountSessionsService {
   ): Promise<ServiceResult<Record<string, unknown>>> {
     const { data: session, error: sessionError } = await supabase
       .from("inventory_count_sessions")
-      .select("id, scope")
+      .select("id")
       .eq("id", countSessionId)
       .eq("organization_id", orgId)
       .eq("branch_id", branchId)
@@ -559,24 +577,43 @@ export class InventoryCountSessionsService {
     if (sessionError) return { success: false, error: errorMessage(sessionError) };
     if (!session) return { success: false, error: "Inventory count session not found" };
 
-    // The magazyn the differences go to (2026-12-10): kept in the session's
-    // scope, read by inventory_approve_count_session.
-    if (warehouseId) {
-      const scope = ((session as { scope?: Record<string, unknown> | null }).scope ?? {}) as Record<
-        string,
-        unknown
-      >;
-      const { error: scopeError } = await supabase
-        .from("inventory_count_sessions")
-        .update({ scope: { ...scope, warehouse_id: warehouseId } })
-        .eq("id", countSessionId)
-        .eq("organization_id", orgId)
-        .eq("branch_id", branchId);
-      if (scopeError) return { success: false, error: errorMessage(scopeError) };
-    }
-
+    // The magazyn the differences go to is passed to the RPC, which keeps it
+    // in the session's scope in the same transaction as the posting.
     const { data, error } = await supabase.rpc("inventory_approve_count_session", {
       p_count_session_id: countSessionId,
+      p_actor_user_id: actorUserId,
+      p_warehouse_id: warehouseId,
+    });
+
+    if (error) return { success: false, error: errorMessage(error) };
+    return { success: true, data: data as Record<string, unknown> };
+  }
+
+  /**
+   * Cancels a session that is not approved yet. The reason, who and when are
+   * kept on the session (inventory_cancel_count_session); nothing is posted.
+   */
+  static async cancelCountSession(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string,
+    countSessionId: string,
+    reason: string,
+    actorUserId: string | null
+  ): Promise<ServiceResult<Record<string, unknown>>> {
+    const { data: session, error: sessionError } = await supabase
+      .from("inventory_count_sessions")
+      .select("id")
+      .eq("id", countSessionId)
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .single();
+    if (sessionError) return { success: false, error: errorMessage(sessionError) };
+    if (!session) return { success: false, error: "Inventory count session not found" };
+
+    const { data, error } = await supabase.rpc("inventory_cancel_count_session", {
+      p_count_session_id: countSessionId,
+      p_reason: reason,
       p_actor_user_id: actorUserId,
     });
 

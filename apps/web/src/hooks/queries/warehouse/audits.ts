@@ -8,6 +8,7 @@ import {
   addUnexpectedCountLineAction,
   approveInventoryCountSessionAction,
   bulkApproveCountLinesAction,
+  cancelInventoryCountSessionAction,
   createInventoryCountSessionAction,
   getInventoryCountSessionAction,
   getReorderReportAction,
@@ -193,6 +194,26 @@ export function useUpdateCountSessionStatusMutation() {
   });
 }
 
+// ─── Cancel session ─────────────────────────────────────────────────────────────
+
+export function useCancelCountSessionMutation() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("warehouseInventory.audits.feedback");
+
+  return useMutation({
+    mutationFn: async (input: { id: string; reason: string }) =>
+      unwrapSR((await cancelInventoryCountSessionAction(input)) as SR<Record<string, unknown>>),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: auditKeys.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: auditKeys.lists() });
+      toast.success(t("sessionCancelled"));
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || t("sessionCancelFailed"));
+    },
+  });
+}
+
 // ─── Add unexpected line ────────────────────────────────────────────────────────
 
 export function useAddUnexpectedLineMutation(sessionId: string | null | undefined) {
@@ -283,9 +304,15 @@ export function useApproveCountSessionMutation() {
   return useMutation({
     mutationFn: async (input: { id: string; warehouseId?: string | null }) =>
       unwrapSR((await approveInventoryCountSessionAction(input)) as SR<Record<string, unknown>>),
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: auditKeys.detail(variables.id) });
       queryClient.invalidateQueries({ queryKey: auditKeys.lists() });
+      // Stock that moved after it was counted: the difference was booked
+      // against the stock at the moment of counting, worth telling.
+      const movedAfterCount = Number(data?.lines_moved_after_count ?? 0);
+      if (movedAfterCount > 0) {
+        toast.info(t("sessionApprovedMovedAfterCount", { count: movedAfterCount }));
+      }
       // No success toast — navigating to the report screen already confirms
       // the post succeeded; a toast the user has to dismiss on top of a
       // full screen change is redundant.

@@ -9476,6 +9476,11 @@
             "self": "{status, select, submitted {Przekazałeś inwentaryzację do zatwierdzenia} other {Rozpocząłeś liczenie w inwentaryzacji}}",
             "default": "{actorName} {status, select, submitted {przekazał inwentaryzację do zatwierdzenia} other {rozpoczął liczenie w inwentaryzacji}}",
             "audit": "{actorName} {status, select, submitted {przekazał inwentaryzację do zatwierdzenia} other {rozpoczął liczenie w inwentaryzacji}}"
+          },
+          "cancelled": {
+            "self": "Anulowałeś inwentaryzację (powód: {reason})",
+            "default": "{actorName} anulował inwentaryzację (powód: {reason})",
+            "audit": "{actorName} anulował inwentaryzację (powód: {reason})"
           }
         },
         "count_line": {
@@ -11052,7 +11057,10 @@
         "bulkApproveFailed": "Nie udało się zatwierdzić pozycji",
         "reorderReportFailed": "Nie udało się wczytać raportu uzupełnień",
         "sessionApproveWarehouseShort": "Wybrany magazyn nie ma tylu części, ile wynosi niedobór. Wybierz inny magazyn albo najpierw przenieś towar ruchem MM.",
-        "sessionApproveWithoutWarehouse": "Stan „bez magazynu” nie pokrywa niedoboru. Wybierz magazyn, z którego ma zejść różnica."
+        "sessionApproveWithoutWarehouse": "Stan „bez magazynu” nie pokrywa niedoboru. Wybierz magazyn, z którego ma zejść różnica.",
+        "sessionCancelled": "Inwentaryzacja anulowana",
+        "sessionCancelFailed": "Nie udało się anulować inwentaryzacji",
+        "sessionApprovedMovedAfterCount": "{count, plural, one {# pozycja miała} few {# pozycje miały} other {# pozycji miało}} ruch po policzeniu. Różnice zaksięgowano względem stanu z chwili liczenia, a późniejsze ruchy zostały bez zmian."
       },
       "dashboard": {
         "title": "Inwentaryzacje magazynowe",
@@ -11089,7 +11097,15 @@
         "reasonPlacementError": "Błędne odłożenie / złe miejsce",
         "reasonUnidentified": "Niezidentyfikowany brak",
         "reasonSupplierShortage": "Błąd przyjmowania dostawy",
-        "reasonUnexpectedSurplus": "Znaleziono nadmiarowe niezarejestrowane części"
+        "reasonUnexpectedSurplus": "Znaleziono nadmiarowe niezarejestrowane części",
+        "cancelSession": "Anuluj",
+        "cancelTitle": "Anulować inwentaryzację {number}?",
+        "cancelDescription": "Nic nie zostanie zaksięgowane. Policzone ilości i powód anulowania zostaną w historii.",
+        "cancelReasonLabel": "Powód anulowania",
+        "cancelReasonPlaceholder": "np. zły zakres lokalizacji",
+        "cancelConfirm": "Anuluj inwentaryzację",
+        "cancelBack": "Wróć",
+        "reasonNotFound": "Nie znaleziono towaru"
       },
       "wizard": {
         "stepType": "Typ",
@@ -11985,6 +12001,7 @@
       },
       "editForm": {
         "intro": "Zmiany w danych produktu zapisują się przyciskiem „Zapisz zmiany”. Zdjęcia, inne kody i dostawcy zapisują się od razu.",
+        "countLock": "Ten towar jest liczony w inwentaryzacji {number}. Do jej zatwierdzenia lub anulowania nie można zmienić jednostki, rodzaju, śledzenia, statusu ani SKU. Nazwę, opisy, zdjęcia, ceny, kody i pozostałe dane możesz edytować.",
         "save": "Zapisz zmiany",
         "saveHint": "Zdjęcia, kody i dostawcy zapisują się od razu.",
         "notSaved": "Nie zapisano zmian. {count, plural, one {Popraw # pole.} few {Popraw # pola.} many {Popraw # pól.} other {Popraw # pola.}}",

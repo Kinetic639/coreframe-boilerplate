@@ -25,6 +25,7 @@ import {
   addUnexpectedCountLineSchema,
   approveCountSessionSchema,
   bulkApproveCountLinesSchema,
+  cancelCountSessionSchema,
   createCountSessionSchema,
   getReorderReportSchema,
   listCountSessionsSchema,
@@ -365,6 +366,42 @@ export async function approveInventoryCountSessionAction(rawInput: unknown) {
         entityType: "inventory_count_session",
         entityId: parsed.data.id,
         metadata: { count_session_id: parsed.data.id },
+      });
+    }
+    return result;
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
+export async function cancelInventoryCountSessionAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_AUDITS_MANAGE))
+      return { success: false, error: "Unauthorized" };
+    const branch = requireActiveBranch(auth);
+    if (!branch.success) return branch;
+    const parsed = cancelCountSessionSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: parsed.error.errors[0].message };
+
+    const userId = userIdFrom(auth);
+    const supabase = await createClient("counts.cancel-count-session");
+    const result = await InventoryCountSessionsService.cancelCountSession(
+      supabase,
+      auth.context.app.activeOrgId,
+      branch.branchId,
+      parsed.data.id,
+      parsed.data.reason,
+      userId
+    );
+
+    if (result.success) {
+      await emitInventoryEvent(auth, userId, {
+        actionKey: "warehouse.inventory.count_session.cancelled",
+        entityType: "inventory_count_session",
+        entityId: parsed.data.id,
+        metadata: { count_session_id: parsed.data.id, reason: parsed.data.reason },
       });
     }
     return result;

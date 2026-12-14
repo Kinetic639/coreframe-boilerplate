@@ -805,6 +805,11 @@ export const approveCountSessionSchema = z.object({
   warehouseId: uuidSchema.nullable().optional(),
 });
 
+export const cancelCountSessionSchema = z.object({
+  id: uuidSchema,
+  reason: z.string().trim().min(1).max(500),
+});
+
 export const updateCountSessionStatusSchema = z.object({
   id: uuidSchema,
   status: z.enum(["counting", "submitted"]),
