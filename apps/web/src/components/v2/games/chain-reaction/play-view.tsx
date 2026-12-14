@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { canPlace, orbsBySeat } from "@repo/games/chain-reaction";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ import { useGamePeople } from "../use-game-people";
 import { ChainReactionBoard } from "./board";
 import { useChainReaction } from "./use-chain-reaction";
 
+const FINAL_PAUSE_MS = 1500;
 const STALE_RETRIES = 5;
 const STALE_RETRY_MS = 300;
 
@@ -25,7 +26,14 @@ const STALE_RETRY_MS = 300;
  * A running game: players with their orbs, whose turn, the board and
  * "Poddaj się". Non-players see the same board read-only.
  */
-export function ChainReactionPlayView({ game }: { game: GameDetail }) {
+export function ChainReactionPlayView({
+  game,
+  onFinished,
+}: {
+  game: GameDetail;
+  /** The game has ended: called once the last move has played out on the board */
+  onFinished?: () => void;
+}) {
   const t = useTranslations("games");
   const { meId, shortName } = useGamePeople();
   const { state, shown, animating, playLocally, reset } = useChainReaction(game);
@@ -33,6 +41,12 @@ export function ChainReactionPlayView({ game }: { game: GameDetail }) {
   const resign = useResignGame();
   const onError = useGameErrorToast();
   const [confirmResign, setConfirmResign] = useState(false);
+  // A short look at the final board before the result
+  useEffect(() => {
+    if (!onFinished || animating) return;
+    const id = setTimeout(onFinished, FINAL_PAUSE_MS);
+    return () => clearTimeout(id);
+  }, [animating, game.version, onFinished]);
   const channel = useGameChannel();
   const queryClient = useQueryClient();
 
