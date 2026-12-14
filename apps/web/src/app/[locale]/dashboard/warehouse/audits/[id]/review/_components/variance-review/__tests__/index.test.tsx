@@ -11,6 +11,10 @@ vi.mock("@/app/actions/warehouse/inventory/count-sessions", () => ({
   bulkApproveCountLinesAction: vi.fn(),
   approveInventoryCountSessionAction: vi.fn(),
   getInventoryCountSessionAction: vi.fn(),
+  getCountVarianceValueAction: vi.fn().mockResolvedValue({
+    success: true,
+    data: { totals: [], lines_with_difference: 0, lines_without_cost: 0 },
+  }),
 }));
 
 vi.mock("react-toastify", () => ({
@@ -18,6 +22,7 @@ vi.mock("react-toastify", () => ({
 }));
 
 vi.mock("next-intl", () => ({
+  useLocale: () => "pl",
   useTranslations: () => (key: string, values?: Record<string, unknown>) => {
     if (values) return `${key}:${JSON.stringify(values)}`;
     return key;
@@ -28,7 +33,10 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-import { updateInventoryCountLineAction } from "@/app/actions/warehouse/inventory/count-sessions";
+import {
+  getCountVarianceValueAction,
+  updateInventoryCountLineAction,
+} from "@/app/actions/warehouse/inventory/count-sessions";
 
 function makeWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -82,6 +90,39 @@ describe("VarianceReviewScreen", () => {
     expect(screen.getByText("SKU-1")).toBeInTheDocument();
   });
 
+  it("marks a line whose stock moved after it was counted", () => {
+    render(
+      <VarianceReviewScreen
+        session={SESSION}
+        initialLines={[
+          makeLine({ counted_quantity: 8, variance_quantity: -2, movedAfterCount: true }),
+          makeLine({ id: "line-2", sku: "SKU-2", counted_quantity: 7, variance_quantity: -3 }),
+        ]}
+      />,
+      { wrapper: makeWrapper() }
+    );
+    expect(screen.getAllByTestId("moved-after-count-badge")).toHaveLength(1);
+  });
+
+  it("shows the value of the differences with the lines that have no cost", async () => {
+    vi.mocked(getCountVarianceValueAction).mockResolvedValueOnce({
+      success: true,
+      data: {
+        totals: [{ currency: "PLN", surplus_value: 30, shortage_value: -12.5, net_value: 17.5 }],
+        lines_with_difference: 3,
+        lines_without_cost: 1,
+      },
+    } as never);
+    render(<VarianceReviewScreen session={SESSION} initialLines={[makeLine()]} />, {
+      wrapper: makeWrapper(),
+    });
+
+    const summary = await screen.findByTestId("variance-value-summary");
+    expect(summary).toHaveTextContent("valueTitle");
+    expect(summary).toHaveTextContent(/17,50\s*zł/);
+    expect(summary).toHaveTextContent('valueWithoutCost:{"count":1}');
+  });
+
   it("shows the empty state when there are no lines", () => {
     render(<VarianceReviewScreen session={SESSION} initialLines={[]} />, {
       wrapper: makeWrapper(),
@@ -92,7 +133,7 @@ describe("VarianceReviewScreen", () => {
   it("regression: approving a line updates the UI immediately without remounting", async () => {
     vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
       success: true,
-      data: { id: "line-1" },
+      data: { id: "line-1" } as never,
     });
 
     render(<VarianceReviewScreen session={SESSION} initialLines={[makeLine()]} />, {

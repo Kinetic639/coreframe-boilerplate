@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, ImageOff, LayoutGrid, LayoutList, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, ImageOff, LayoutGrid, LayoutList, Pencil } from "lucide-react";
+import NextLink from "next/link";
 import { useTranslations } from "next-intl";
 import { cn } from "@/utils";
 import type { EnrichedCountLine } from "./types";
 import { CountTactileCounter } from "./count-tactile-counter";
+import { CountItemPhoto } from "./count-item-photo";
 
 export type CountItemViewMode = "standard" | "compact" | "no-image";
 
@@ -19,6 +21,11 @@ interface CountItemCardProps {
   liveVariance: number | null;
   viewMode: CountItemViewMode;
   onViewModeChange: (mode: CountItemViewMode) => void;
+  /** The user may change products: photos and the product form. */
+  canEditProduct?: boolean;
+  /** The product form, coming back to this count when saved. */
+  editProductHref?: string | null;
+  onPhotoAdded?: (productId: string, publicUrl: string) => void;
 }
 
 const VIEW_MODE_CYCLE: Record<CountItemViewMode, CountItemViewMode> = {
@@ -30,13 +37,10 @@ const VIEW_MODE_CYCLE: Record<CountItemViewMode, CountItemViewMode> = {
 /**
  * Current-item card, ported closely from the prototype's GuidedCountScreen
  * item card: 3-way view toggle (standard/compact/no-image), SKU/name,
- * expandable details, live variance readout, tactile counter. No product
- * image asset is wired into this feature yet (no image data source
- * exists anywhere in the codebase — CLAUDE.md's product_images table is
- * unimplemented), so the "image" slot always renders the same
- * add-photo placeholder the prototype itself shows for any item without
- * an image — there is no fullscreen zoom since there is never a real
- * image to zoom into.
+ * expandable details, live variance readout, tactile counter. The photo
+ * slot shows the item's main photo and lets a user who may change products
+ * add one with the camera; the details open the product form (fields that
+ * change what is counted stay locked there while the count is open).
  */
 export function CountItemCard({
   line,
@@ -48,6 +52,9 @@ export function CountItemCard({
   liveVariance,
   viewMode,
   onViewModeChange,
+  canEditProduct = false,
+  editProductHref = null,
+  onPhotoAdded = () => {},
 }: CountItemCardProps) {
   const t = useTranslations("warehouseInventory.audits.count");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -69,21 +76,12 @@ export function CountItemCard({
 
         {viewMode === "standard" ? (
           <>
-            <div className="relative mx-auto flex h-36 w-28 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
-              <button
-                type="button"
-                disabled
-                title={t("addPhotoUnavailable")}
-                className="flex h-full w-full cursor-not-allowed flex-col items-center justify-center gap-2 text-muted-foreground/70"
-              >
-                <div className="rounded-full border border-border bg-card p-2">
-                  <Plus size={18} />
-                </div>
-                <span className="px-2 text-center text-[9px] font-bold uppercase tracking-wider">
-                  {t("addPhoto")}
-                </span>
-              </button>
-            </div>
+            <CountItemPhoto
+              line={line}
+              canAddPhoto={canEditProduct}
+              size="large"
+              onPhotoAdded={onPhotoAdded}
+            />
             <div className="mt-2 space-y-1 border-b border-border pb-4 text-center">
               <div className="truncate font-mono text-sm font-bold uppercase tracking-wide text-primary">
                 {line.sku}
@@ -107,16 +105,12 @@ export function CountItemCard({
         ) : viewMode === "compact" ? (
           <div className="flex flex-col gap-3 border-b border-border pb-4">
             <div className="flex items-center gap-4">
-              <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-muted">
-                <button
-                  type="button"
-                  disabled
-                  title={t("addPhotoUnavailable")}
-                  className="flex h-full w-full cursor-not-allowed flex-col items-center justify-center gap-1 text-muted-foreground/70"
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
+              <CountItemPhoto
+                line={line}
+                canAddPhoto={canEditProduct}
+                size="small"
+                onPhotoAdded={onPhotoAdded}
+              />
               <div className="min-w-0 flex-1 pr-16">
                 <div className="truncate text-left font-mono text-sm font-bold uppercase tracking-wide text-primary">
                   {line.sku}
@@ -179,6 +173,16 @@ export function CountItemCard({
               {line.expected_quantity} {line.unitCode}
             </span>
           </div>
+          {canEditProduct && editProductHref && (
+            <NextLink
+              href={editProductHref}
+              data-testid="count-edit-product"
+              className="col-span-2 flex items-center justify-center gap-1.5 rounded-md border border-border bg-card py-2 font-sans text-[11px] font-bold uppercase tracking-wider text-foreground transition-colors hover:text-primary"
+            >
+              <Pencil size={12} />
+              {t("editProduct")}
+            </NextLink>
+          )}
         </div>
       )}
 

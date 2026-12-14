@@ -805,6 +805,11 @@ export const approveCountSessionSchema = z.object({
   warehouseId: uuidSchema.nullable().optional(),
 });
 
+export const cancelCountSessionSchema = z.object({
+  id: uuidSchema,
+  reason: z.string().trim().min(1).max(500),
+});
+
 export const updateCountSessionStatusSchema = z.object({
   id: uuidSchema,
   status: z.enum(["counting", "submitted"]),
@@ -817,6 +822,11 @@ export const addUnexpectedCountLineSchema = z.object({
   unit_id: uuidSchema,
   counted_quantity: z.number().min(0),
   note: z.string().max(1000).nullable().optional(),
+});
+
+export const resolveCountCodeSchema = z.object({
+  count_session_id: uuidSchema,
+  code: z.string().trim().min(1).max(500),
 });
 
 export const bulkApproveCountLinesSchema = z.object({

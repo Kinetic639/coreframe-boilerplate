@@ -3,15 +3,16 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { expandLocationIds } from "@/lib/warehouse/count-session-scope";
 import { calculateSuggestedOrderQuantity, isBelowReorderPoint } from "@/lib/warehouse/reorder-math";
-import { isValidCountLineTransition } from "@/lib/warehouse/count-session-types";
 import type {
   CountLineStatus,
-  CountLineRow,
   CountSessionStatus,
   CountSessionDetail,
   CountSessionListResult,
   CountSessionScope,
+  CountCodeResolution,
   CountSessionType,
+  CountVarianceValue,
+  EnrichedCountLine,
   ReorderReportRow,
 } from "@/lib/warehouse/count-session-types";
 
@@ -36,12 +37,6 @@ function isClosedCountSessionStatus(status: unknown) {
 
 function closedCountSessionError(status: unknown) {
   return `Inventory count session is ${String(status)} and can no longer be changed`;
-}
-
-function parseRequireReasonForVariance(scope: unknown) {
-  if (!scope || typeof scope !== "object") return true;
-  const value = (scope as { require_reason_for_variance?: unknown }).require_reason_for_variance;
-  return value !== false;
 }
 
 const VALID_COUNT_SESSION_TRANSITIONS: Record<
@@ -142,36 +137,33 @@ export class InventoryCountSessionsService {
     };
   }
 
+  /**
+   * The session and all its lines, with SKU, product name, unit, location and
+   * the "moved after counting" flag, from one RPC
+   * (inventory_count_session_detail). One jsonb document, so PostgREST's
+   * 1000-row cap does not cut large sessions.
+   */
   static async getSessionDetail(
     supabase: SupabaseClient,
     orgId: string,
     branchId: string,
     sessionId: string
   ): Promise<ServiceResult<CountSessionDetail>> {
-    const { data: session, error: sessionError } = await supabase
-      .from("inventory_count_sessions")
-      .select("*")
-      .eq("id", sessionId)
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .single();
-    if (sessionError) return { success: false, error: errorMessage(sessionError) };
+    const { data, error } = await supabase.rpc("inventory_count_session_detail", {
+      p_count_session_id: sessionId,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: errorMessage(error) };
 
-    const { data: lines, error: linesError } = await supabase
-      .from("inventory_count_lines")
-      .select("*")
-      .eq("count_session_id", sessionId)
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .order("sequence_no", { ascending: true });
-    if (linesError) return { success: false, error: errorMessage(linesError) };
+    const detail = data as CountSessionDetail | null;
+    const session = detail?.session as { organization_id?: string; branch_id?: string } | undefined;
+    if (!session || session.organization_id !== orgId || session.branch_id !== branchId) {
+      return { success: false, error: "Inventory count session not found" };
+    }
 
     return {
       success: true,
-      data: {
-        session: session as Record<string, unknown>,
-        lines: (lines ?? []) as CountLineRow[],
-      },
+      data: { session: detail!.session, lines: detail!.lines ?? [] },
     };
   }
 
@@ -215,6 +207,25 @@ export class InventoryCountSessionsService {
 
     if (error) return { success: false, error: errorMessage(error) };
     return { success: true, data: data as Record<string, unknown> };
+  }
+
+  /**
+   * Number (CNT-…) of an open stock count (draft, counting or submitted) that
+   * counts any of these variants, or null. While one is open the database
+   * keeps the product's unit, type, status and the variants' SKUs as they are
+   * (inventory_guard_counted_product_fields).
+   */
+  static async getOpenCountNumberForVariants(
+    supabase: SupabaseClient,
+    variantIds: string[]
+  ): Promise<string | null> {
+    if (variantIds.length === 0) return null;
+    const { data, error } = await supabase.rpc("inventory_open_count_number_for_variants", {
+      p_variant_ids: variantIds,
+      p_branch_id: null,
+    });
+    if (error) return null;
+    return typeof data === "string" && data ? data : null;
   }
 
   static async listAuditSuppliers(
@@ -281,102 +292,89 @@ export class InventoryCountSessionsService {
    * already resolved (plan §4) — so no reason/approval requirement applies
    * to it.
    */
+  /**
+   * Saves one count line through inventory_count_record_line, which checks the
+   * status transition, lets the triggers keep the closed-session rule, the
+   * reason requirement, the book quantity at counting and counted_by /
+   * counted_at, and returns the saved line ready for display, so the client
+   * swaps it in place instead of reloading the session.
+   */
   static async updateCountLine(
     supabase: SupabaseClient,
     orgId: string,
     branchId: string,
     lineId: string,
     input: UpdateCountLineInput
-  ): Promise<ServiceResult<{ id: string }>> {
-    const { data: line, error: lineError } = await supabase
-      .from("inventory_count_lines")
-      .select(
-        "id, count_session_id, status, expected_quantity, counted_quantity, variance_quantity, reason_code"
-      )
-      .eq("id", lineId)
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .single();
-    if (lineError) return { success: false, error: errorMessage(lineError) };
+  ): Promise<ServiceResult<EnrichedCountLine>> {
+    const patch: Record<string, unknown> = {};
+    if (input.counted_quantity !== undefined) patch.counted_quantity = input.counted_quantity;
+    if (input.status !== undefined) patch.status = input.status;
+    if (input.reason_code !== undefined) patch.reason_code = input.reason_code;
+    if (input.note !== undefined) patch.note = input.note;
 
-    const lineRow = line as {
-      count_session_id?: string;
-      status?: CountLineStatus;
-      expected_quantity?: number | null;
-      counted_quantity?: number | null;
-      variance_quantity?: number | null;
-      reason_code?: string | null;
-    } | null;
-    const countSessionId = lineRow?.count_session_id;
-    if (!countSessionId) return { success: false, error: "Inventory count line not found" };
-
-    const { data: session, error: sessionError } = await supabase
-      .from("inventory_count_sessions")
-      .select("id, status, scope")
-      .eq("id", countSessionId)
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .single();
-    if (sessionError) return { success: false, error: errorMessage(sessionError) };
-
-    const sessionStatus = (session as { status?: string } | null)?.status;
-    if (isClosedCountSessionStatus(sessionStatus)) {
-      return { success: false, error: closedCountSessionError(sessionStatus) };
-    }
-
-    const currentStatus = lineRow?.status;
-    if (input.status && currentStatus && !isValidCountLineTransition(currentStatus, input.status)) {
-      return {
-        success: false,
-        error: `Cannot move a count line from "${currentStatus}" to "${input.status}"`,
-      };
-    }
-
-    const nextReason =
-      input.reason_code !== undefined ? input.reason_code : (lineRow?.reason_code ?? null);
-    const nextVariance =
-      input.counted_quantity !== undefined
-        ? (input.counted_quantity ?? lineRow?.expected_quantity ?? 0) -
-          (lineRow?.expected_quantity ?? 0)
-        : (lineRow?.variance_quantity ?? 0);
-    const requireReasonForVariance = parseRequireReasonForVariance(
-      (session as { scope?: unknown } | null)?.scope
-    );
-
-    if (
-      input.status === "approved" &&
-      requireReasonForVariance &&
-      nextVariance !== 0 &&
-      !nextReason
-    ) {
-      return {
-        success: false,
-        error: "A reason is required to approve a line with a quantity variance",
-      };
-    }
-
-    const updates: Record<string, unknown> = {};
-    if (input.counted_quantity !== undefined) updates.counted_quantity = input.counted_quantity;
-    if (input.status !== undefined) updates.status = input.status;
-    if (input.reason_code !== undefined) updates.reason_code = input.reason_code;
-    if (input.note !== undefined) updates.note = input.note;
-    if (input.counted_quantity !== undefined) {
-      updates.counted_by = input.actor_user_id ?? null;
-      updates.counted_at = new Date().toISOString();
-    }
-
-    const { data, error } = await supabase
-      .from("inventory_count_lines")
-      .update(updates)
-      .eq("id", lineId)
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .eq("count_session_id", countSessionId)
-      .select("id")
-      .single();
-
+    const { data, error } = await supabase.rpc("inventory_count_record_line", {
+      p_line_id: lineId,
+      p_patch: patch,
+      p_branch_id: branchId,
+    });
     if (error) return { success: false, error: errorMessage(error) };
-    return { success: true, data: data as { id: string } };
+
+    const line = data as
+      | (EnrichedCountLine & { organization_id?: string; branch_id?: string })
+      | null;
+    if (!line) return { success: false, error: "Inventory count line not found" };
+    if (line.organization_id !== orgId || line.branch_id !== branchId) {
+      return { success: false, error: "Inventory count line not found" };
+    }
+    return { success: true, data: line };
+  }
+
+  /**
+   * Says what a scanned or typed code is within a session: a location of its
+   * branch, an item (by SKU or identifier such as EAN) with its lines in the
+   * session, or nothing (inventory_count_resolve_code).
+   */
+  static async resolveCode(
+    supabase: SupabaseClient,
+    branchId: string,
+    sessionId: string,
+    code: string
+  ): Promise<ServiceResult<CountCodeResolution>> {
+    const { data, error } = await supabase.rpc("inventory_count_resolve_code", {
+      p_count_session_id: sessionId,
+      p_code: code,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: errorMessage(error) };
+    return { success: true, data: (data ?? { kind: "unknown" }) as CountCodeResolution };
+  }
+
+  /** Value of the counted differences per currency, from the branch's
+   * average costs (inventory_count_variance_value). */
+  static async getVarianceValue(
+    supabase: SupabaseClient,
+    branchId: string,
+    sessionId: string
+  ): Promise<ServiceResult<CountVarianceValue>> {
+    const { data, error } = await supabase.rpc("inventory_count_variance_value", {
+      p_count_session_id: sessionId,
+      p_branch_id: branchId,
+    });
+    if (error) return { success: false, error: errorMessage(error) };
+    const value = (data ?? {}) as Partial<CountVarianceValue>;
+    return {
+      success: true,
+      data: {
+        totals: (value.totals ?? []).map((row) => ({
+          currency: row.currency,
+          surplus_value: Number(row.surplus_value ?? 0),
+          shortage_value: Number(row.shortage_value ?? 0),
+          net_value: Number(row.net_value ?? 0),
+        })),
+        lines_with_difference: Number(value.lines_with_difference ?? 0),
+        lines_without_cost: Number(value.lines_without_cost ?? 0),
+      },
+    };
   }
 
   /**
@@ -430,14 +428,15 @@ export class InventoryCountSessionsService {
         variant_id: input.variant_id,
         location_id: input.location_id,
         unit_id: input.unit_id,
+        // expected_quantity (the stock at the moment of counting), unit_id
+        // (the product's base unit), counted_by and counted_at are set by the
+        // database (inventory_count_lines_book_snapshot).
         expected_quantity: 0,
         counted_quantity: input.counted_quantity,
         status: "counted",
         source: "unexpected_found",
         sequence_no: nextSequence,
         note: input.note ?? null,
-        counted_by: input.actor_user_id ?? null,
-        counted_at: new Date().toISOString(),
       })
       .select("id")
       .single();
@@ -458,79 +457,26 @@ export class InventoryCountSessionsService {
     supabase: SupabaseClient,
     orgId: string,
     branchId: string,
-    lineIds: string[],
-    input: { require_reason_for_variance: boolean }
+    lineIds: string[]
   ): Promise<ServiceResult<{ approvedIds: string[]; skippedIds: string[] }>> {
     if (lineIds.length === 0) return { success: true, data: { approvedIds: [], skippedIds: [] } };
 
-    const { data: lines, error } = await supabase
-      .from("inventory_count_lines")
-      .select("id, count_session_id, status, variance_quantity, reason_code")
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .in("id", lineIds);
+    // One UPDATE in inventory_count_bulk_approve_lines; the reason
+    // requirement is read from the session's scope there.
+    const { data, error } = await supabase.rpc("inventory_count_bulk_approve_lines", {
+      p_line_ids: lineIds,
+      p_branch_id: branchId,
+    });
     if (error) return { success: false, error: errorMessage(error) };
 
-    const rows = (lines ?? []) as Array<{
-      id: string;
-      count_session_id: string;
-      status: CountLineStatus;
-      variance_quantity: number | null;
-      reason_code: string | null;
-    }>;
-
-    const countSessionIds = [...new Set(rows.map((line) => line.count_session_id).filter(Boolean))];
-    if (countSessionIds.length > 1) {
-      return {
-        success: false,
-        error: "Bulk approving lines from multiple audit sessions is not allowed",
-      };
-    }
-
-    if (countSessionIds.length === 1) {
-      const { data: session, error: sessionError } = await supabase
-        .from("inventory_count_sessions")
-        .select("id, status")
-        .eq("id", countSessionIds[0])
-        .eq("organization_id", orgId)
-        .eq("branch_id", branchId)
-        .single();
-      if (sessionError) return { success: false, error: errorMessage(sessionError) };
-
-      const sessionStatus = (session as { status?: string } | null)?.status;
-      if (isClosedCountSessionStatus(sessionStatus)) {
-        return { success: false, error: closedCountSessionError(sessionStatus) };
-      }
-    }
-
-    const approvedIds: string[] = [];
-    const skippedIds: string[] = [];
-
-    for (const line of rows) {
-      if (line.status !== "counted") {
-        skippedIds.push(line.id);
-        continue;
-      }
-      const variance = line.variance_quantity ?? 0;
-      if (variance !== 0 && input.require_reason_for_variance && !line.reason_code) {
-        skippedIds.push(line.id);
-        continue;
-      }
-      approvedIds.push(line.id);
-    }
-
-    if (approvedIds.length > 0) {
-      const { error: updateError } = await supabase
-        .from("inventory_count_lines")
-        .update({ status: "approved" })
-        .eq("organization_id", orgId)
-        .eq("branch_id", branchId)
-        .eq("count_session_id", countSessionIds[0])
-        .in("id", approvedIds);
-      if (updateError) return { success: false, error: errorMessage(updateError) };
-    }
-
-    return { success: true, data: { approvedIds, skippedIds } };
+    const result = (data ?? {}) as {
+      approved_ids?: string[];
+      skipped_ids?: string[];
+    };
+    return {
+      success: true,
+      data: { approvedIds: result.approved_ids ?? [], skippedIds: result.skipped_ids ?? [] },
+    };
   }
 
   /**
@@ -551,7 +497,7 @@ export class InventoryCountSessionsService {
   ): Promise<ServiceResult<Record<string, unknown>>> {
     const { data: session, error: sessionError } = await supabase
       .from("inventory_count_sessions")
-      .select("id, scope")
+      .select("id")
       .eq("id", countSessionId)
       .eq("organization_id", orgId)
       .eq("branch_id", branchId)
@@ -559,24 +505,43 @@ export class InventoryCountSessionsService {
     if (sessionError) return { success: false, error: errorMessage(sessionError) };
     if (!session) return { success: false, error: "Inventory count session not found" };
 
-    // The magazyn the differences go to (2026-12-10): kept in the session's
-    // scope, read by inventory_approve_count_session.
-    if (warehouseId) {
-      const scope = ((session as { scope?: Record<string, unknown> | null }).scope ?? {}) as Record<
-        string,
-        unknown
-      >;
-      const { error: scopeError } = await supabase
-        .from("inventory_count_sessions")
-        .update({ scope: { ...scope, warehouse_id: warehouseId } })
-        .eq("id", countSessionId)
-        .eq("organization_id", orgId)
-        .eq("branch_id", branchId);
-      if (scopeError) return { success: false, error: errorMessage(scopeError) };
-    }
-
+    // The magazyn the differences go to is passed to the RPC, which keeps it
+    // in the session's scope in the same transaction as the posting.
     const { data, error } = await supabase.rpc("inventory_approve_count_session", {
       p_count_session_id: countSessionId,
+      p_actor_user_id: actorUserId,
+      p_warehouse_id: warehouseId,
+    });
+
+    if (error) return { success: false, error: errorMessage(error) };
+    return { success: true, data: data as Record<string, unknown> };
+  }
+
+  /**
+   * Cancels a session that is not approved yet. The reason, who and when are
+   * kept on the session (inventory_cancel_count_session); nothing is posted.
+   */
+  static async cancelCountSession(
+    supabase: SupabaseClient,
+    orgId: string,
+    branchId: string,
+    countSessionId: string,
+    reason: string,
+    actorUserId: string | null
+  ): Promise<ServiceResult<Record<string, unknown>>> {
+    const { data: session, error: sessionError } = await supabase
+      .from("inventory_count_sessions")
+      .select("id")
+      .eq("id", countSessionId)
+      .eq("organization_id", orgId)
+      .eq("branch_id", branchId)
+      .single();
+    if (sessionError) return { success: false, error: errorMessage(sessionError) };
+    if (!session) return { success: false, error: "Inventory count session not found" };
+
+    const { data, error } = await supabase.rpc("inventory_cancel_count_session", {
+      p_count_session_id: countSessionId,
+      p_reason: reason,
       p_actor_user_id: actorUserId,
     });
 

@@ -7523,6 +7523,11 @@
             "empty": "Uruchom dopasowanie, aby zobaczyć wyniki w tej zakładce.",
             "pending": "Dopasowanie trwa. Wyniki pojawią się tutaj automatycznie."
           },
+          "sourceFile": {
+            "open": "Otwórz oryginalny plik",
+            "download": "Pobierz oryginalny plik",
+            "error": "Nie udało się otworzyć pliku. Spróbuj ponownie."
+          },
           "noFiles": "Brak plików dla tej sesji.",
           "parseError": "Błąd parsowania",
           "fileStats": "{blocks} bloków · {lines} pozycji",
@@ -9476,6 +9481,11 @@
             "self": "{status, select, submitted {Przekazałeś inwentaryzację do zatwierdzenia} other {Rozpocząłeś liczenie w inwentaryzacji}}",
             "default": "{actorName} {status, select, submitted {przekazał inwentaryzację do zatwierdzenia} other {rozpoczął liczenie w inwentaryzacji}}",
             "audit": "{actorName} {status, select, submitted {przekazał inwentaryzację do zatwierdzenia} other {rozpoczął liczenie w inwentaryzacji}}"
+          },
+          "cancelled": {
+            "self": "Anulowałeś inwentaryzację (powód: {reason})",
+            "default": "{actorName} anulował inwentaryzację (powód: {reason})",
+            "audit": "{actorName} anulował inwentaryzację (powód: {reason})"
           }
         },
         "count_line": {
@@ -11052,7 +11062,10 @@
         "bulkApproveFailed": "Nie udało się zatwierdzić pozycji",
         "reorderReportFailed": "Nie udało się wczytać raportu uzupełnień",
         "sessionApproveWarehouseShort": "Wybrany magazyn nie ma tylu części, ile wynosi niedobór. Wybierz inny magazyn albo najpierw przenieś towar ruchem MM.",
-        "sessionApproveWithoutWarehouse": "Stan „bez magazynu” nie pokrywa niedoboru. Wybierz magazyn, z którego ma zejść różnica."
+        "sessionApproveWithoutWarehouse": "Stan „bez magazynu” nie pokrywa niedoboru. Wybierz magazyn, z którego ma zejść różnica.",
+        "sessionCancelled": "Inwentaryzacja anulowana",
+        "sessionCancelFailed": "Nie udało się anulować inwentaryzacji",
+        "sessionApprovedMovedAfterCount": "{count, plural, one {# pozycja miała} few {# pozycje miały} other {# pozycji miało}} ruch po policzeniu. Różnice zaksięgowano względem stanu z chwili liczenia, a późniejsze ruchy zostały bez zmian."
       },
       "dashboard": {
         "title": "Inwentaryzacje magazynowe",
@@ -11089,7 +11102,15 @@
         "reasonPlacementError": "Błędne odłożenie / złe miejsce",
         "reasonUnidentified": "Niezidentyfikowany brak",
         "reasonSupplierShortage": "Błąd przyjmowania dostawy",
-        "reasonUnexpectedSurplus": "Znaleziono nadmiarowe niezarejestrowane części"
+        "reasonUnexpectedSurplus": "Znaleziono nadmiarowe niezarejestrowane części",
+        "cancelSession": "Anuluj",
+        "cancelTitle": "Anulować inwentaryzację {number}?",
+        "cancelDescription": "Nic nie zostanie zaksięgowane. Policzone ilości i powód anulowania zostaną w historii.",
+        "cancelReasonLabel": "Powód anulowania",
+        "cancelReasonPlaceholder": "np. zły zakres lokalizacji",
+        "cancelConfirm": "Anuluj inwentaryzację",
+        "cancelBack": "Wróć",
+        "reasonNotFound": "Nie znaleziono towaru"
       },
       "wizard": {
         "stepType": "Typ",
@@ -11167,10 +11188,10 @@
         "locationLabel": "Lokalizacja",
         "changeItemView": "Zmień widok przedmiotu",
         "addPhoto": "Dodaj zdjęcie",
-        "addPhotoUnavailable": "Przesyłanie zdjęć nie jest jeszcze dostępne dla inwentaryzacji",
+        "addPhotoUnavailable": "Dodawanie zdjęć wymaga uprawnienia do zmiany towarów",
         "clearLocationFilter": "Wyczyść filtr lokalizacji",
         "scanLocation": "Skanuj lokalizację",
-        "scanItem": "Skanuj przedmiot",
+        "scanItem": "Skanuj kod",
         "difference": "Różnica:",
         "expected": "Oczekiwane:",
         "quantityPlaceholder": "Ilość",
@@ -11221,8 +11242,32 @@
         "lineSkipped": "Pominięto i odłożono na koniec",
         "scanLocationVerified": "Zweryfikowano lokalizację: {code}",
         "scanLocationMismatch": "Zeskanowana lokalizacja nie pasuje do bieżącej pozycji",
-        "scanItemVerified": "Zweryfikowano kod SKU: {sku}",
-        "scanItemMismatch": "Zeskanowany kod SKU nie pasuje do bieżącej pozycji"
+        "scanAnyTitle": "Skanuj lub wpisz kod",
+        "scanAnyHint": "Kod kreskowy (EAN), QR lokalizacji, SKU albo kod lokalizacji. Działa też czytnik podłączony jak klawiatura.",
+        "scanCodePlaceholder": "Kod, EAN lub SKU",
+        "scanCodeSubmit": "Szukaj",
+        "scanResolving": "Sprawdzam kod…",
+        "scanUnknownCode": "Nie znaleziono towaru ani lokalizacji o kodzie {code}",
+        "scanJumpedToLocation": "Lokalizacja {code}",
+        "scanJumpedToItem": "Pozycja {sku}",
+        "scanFailed": "Nie udało się sprawdzić kodu",
+        "foundItemTitle": "Towar spoza listy",
+        "foundItemDescription": "{sku} ({name}) nie ma na liście tej inwentaryzacji w tej lokalizacji. Dodaj go jako znaleziony.",
+        "foundItemVariant": "Wariant",
+        "foundItemLocation": "Lokalizacja",
+        "foundItemQuantity": "Policzona ilość",
+        "foundItemNote": "Notatka (opcjonalnie)",
+        "foundItemAdd": "Dodaj jako znaleziony",
+        "foundItemGoToLine": "Przejdź do pozycji w {code}",
+        "foundItemCancel": "Anuluj",
+        "editProduct": "Edytuj towar",
+        "photoAdded": "Zdjęcie dodane do towaru",
+        "photoUploadFailed": "Nie udało się dodać zdjęcia",
+        "savedOffline": "Brak sieci: zapisano w telefonie, wyślę po powrocie połączenia",
+        "finishBlockedPending": "Nie wszystkie policzone pozycje dotarły na serwer. Połącz się z siecią i spróbuj ponownie.",
+        "saveQueuePending": "{count, plural, one {# zapis czeka na wysłanie} few {# zapisy czekają na wysłanie} many {# zapisów czeka na wysłanie} other {# zapisu czeka na wysłanie}}",
+        "saveQueueOffline": "{count, plural, =0 {Brak sieci: zapisy zostaną w telefonie} one {Brak sieci: # zapis czeka w telefonie} few {Brak sieci: # zapisy czekają w telefonie} many {Brak sieci: # zapisów czeka w telefonie} other {Brak sieci: # zapisu czeka w telefonie}}",
+        "saveQueueRetry": "Wyślij teraz"
       },
       "review": {
         "title": "Weryfikacja",
@@ -11243,6 +11288,8 @@
         "balance": "Bilans:",
         "matchBadge": "ZGODNE",
         "unexpectedFoundBadge": "Niezapowiedziane / znalezione",
+        "movedAfterCountBadge": "Ruch po policzeniu",
+        "movedAfterCountHint": "Po policzeniu tej pozycji był ruch na stanie. Różnica jest liczona od stanu w chwili liczenia, więc ten ruch zostaje bez zmian.",
         "reasonRequiredLabel": "Przyczyna różnicy (wymagane):",
         "reasonSelectPlaceholder": "-- Wybierz przyczynę --",
         "noteOptionalLabel": "Notatka / komentarz (opcjonalnie):",
@@ -11272,7 +11319,13 @@
         "confirmAndPost": "Zatwierdź i zaksięguj",
         "unresolvedWarning": "Zatwierdź wszystkie odchylenia przed zaksięgowaniem (pozostało niezatwierdzonych: {count})",
         "emptyState": "Ta sesja nie ma pozycji do przejrzenia.",
-        "warehouseHint": "Nadwyżki trafią do tego magazynu, a niedobory zejdą z jego stanu."
+        "warehouseHint": "Nadwyżki trafią do tego magazynu, a niedobory zejdą z jego stanu.",
+        "valueTitle": "Wartość różnic",
+        "valueSurplus": "Nadwyżki",
+        "valueShortage": "Niedobory",
+        "valueNet": "Saldo",
+        "valueWithoutCost": "{count, plural, one {# pozycja z różnicą nie ma kosztu i nie jest wliczona} few {# pozycje z różnicą nie mają kosztu i nie są wliczone} other {# pozycji z różnicą nie ma kosztu i nie jest wliczonych}}",
+        "valueNoCosts": "Brak kosztów dla pozycji z różnicą albo brak uprawnienia do kosztów."
       },
       "report": {
         "backToDashboard": "Pulpit",
@@ -11985,6 +12038,7 @@
       },
       "editForm": {
         "intro": "Zmiany w danych produktu zapisują się przyciskiem „Zapisz zmiany”. Zdjęcia, inne kody i dostawcy zapisują się od razu.",
+        "countLock": "Ten towar jest liczony w inwentaryzacji {number}. Do jej zatwierdzenia lub anulowania nie można zmienić jednostki, rodzaju, śledzenia, statusu ani SKU. Nazwę, opisy, zdjęcia, ceny, kody i pozostałe dane możesz edytować.",
         "save": "Zapisz zmiany",
         "saveHint": "Zdjęcia, kody i dostawcy zapisują się od razu.",
         "notSaved": "Nie zapisano zmian. {count, plural, one {Popraw # pole.} few {Popraw # pola.} many {Popraw # pól.} other {Popraw # pola.}}",

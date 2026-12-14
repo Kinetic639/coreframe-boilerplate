@@ -8,7 +8,9 @@ import {
   addUnexpectedCountLineAction,
   approveInventoryCountSessionAction,
   bulkApproveCountLinesAction,
+  cancelInventoryCountSessionAction,
   createInventoryCountSessionAction,
+  getCountVarianceValueAction,
   getInventoryCountSessionAction,
   getReorderReportAction,
   listInventoryCountSessionsAction,
@@ -18,6 +20,7 @@ import {
 } from "@/app/actions/warehouse/inventory/count-sessions";
 import type {
   CountSessionListResult,
+  CountVarianceValue,
   EnrichedCountLine,
   EnrichedCountSessionDetail,
   EnrichedReorderReportRow,
@@ -49,6 +52,7 @@ export const auditKeys = {
     [...auditKeys.lists(), branchId, params] as const,
   details: () => [...auditKeys.all, "detail"] as const,
   detail: (id: string) => [...auditKeys.details(), id] as const,
+  varianceValue: (id: string) => [...auditKeys.details(), id, "variance-value"] as const,
   reorderReport: (branchId: string, params: Record<string, unknown> = {}) =>
     [...auditKeys.all, "reorder-report", branchId, params] as const,
 };
@@ -94,6 +98,19 @@ export function useCountSessionDetailQuery(
   });
 }
 
+// ─── Value of the differences ────────────────────────────────────────────────
+
+export function useCountVarianceValueQuery(sessionId: string | null | undefined) {
+  return useQuery({
+    queryKey: sessionId ? auditKeys.varianceValue(sessionId) : auditKeys.details(),
+    queryFn: async () =>
+      unwrapSR((await getCountVarianceValueAction({ id: sessionId! })) as SR<CountVarianceValue>),
+    enabled: !!sessionId,
+    staleTime: 15 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
 // ─── Create session ───────────────────────────────────────────────────────────
 
 export function useCreateCountSessionMutation(branchId: string | null | undefined) {
@@ -122,7 +139,7 @@ export function useUpdateCountLineMutation(sessionId: string | null | undefined)
 
   return useMutation({
     mutationFn: async (input: { id: string } & Record<string, unknown>) =>
-      unwrapSR((await updateInventoryCountLineAction(input)) as SR<{ id: string }>),
+      unwrapSR((await updateInventoryCountLineAction(input)) as SR<EnrichedCountLine>),
     onMutate: async (input) => {
       if (!sessionId) return;
       const detailKey = auditKeys.detail(sessionId);
@@ -155,16 +172,37 @@ export function useUpdateCountLineMutation(sessionId: string | null | undefined)
 
       return { previousDetail };
     },
+    onSuccess: (savedLine) => {
+      // The server returns the saved line ready for display (book quantity at
+      // counting, variance, who and when): swap it in instead of reloading
+      // the whole session after every line.
+      if (!sessionId || !savedLine?.id) return;
+      // Only the value of the differences depends on the saved line.
+      queryClient.invalidateQueries({
+        queryKey: auditKeys.varianceValue(sessionId),
+        exact: true,
+      });
+      queryClient.setQueryData<EnrichedCountSessionDetail | undefined>(
+        auditKeys.detail(sessionId),
+        (old) =>
+          old
+            ? {
+                ...old,
+                lines: old.lines.map((line) =>
+                  line.id === savedLine.id ? { ...line, ...savedLine } : line
+                ),
+              }
+            : old
+      );
+    },
     onError: (err: Error, _input, context) => {
       if (sessionId && context?.previousDetail) {
         queryClient.setQueryData(auditKeys.detail(sessionId), context.previousDetail);
       }
-      toast.error(err.message || t("lineUpdateFailed"));
-    },
-    onSettled: () => {
       if (sessionId) {
         queryClient.invalidateQueries({ queryKey: auditKeys.detail(sessionId) });
       }
+      toast.error(err.message || t("lineUpdateFailed"));
     },
   });
 }
@@ -189,6 +227,26 @@ export function useUpdateCountSessionStatusMutation() {
     },
     onError: (err: Error) => {
       toast.error(err.message || t("sessionStatusUpdateFailed"));
+    },
+  });
+}
+
+// ─── Cancel session ─────────────────────────────────────────────────────────────
+
+export function useCancelCountSessionMutation() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("warehouseInventory.audits.feedback");
+
+  return useMutation({
+    mutationFn: async (input: { id: string; reason: string }) =>
+      unwrapSR((await cancelInventoryCountSessionAction(input)) as SR<Record<string, unknown>>),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: auditKeys.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: auditKeys.lists() });
+      toast.success(t("sessionCancelled"));
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || t("sessionCancelFailed"));
     },
   });
 }
@@ -283,9 +341,15 @@ export function useApproveCountSessionMutation() {
   return useMutation({
     mutationFn: async (input: { id: string; warehouseId?: string | null }) =>
       unwrapSR((await approveInventoryCountSessionAction(input)) as SR<Record<string, unknown>>),
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: auditKeys.detail(variables.id) });
       queryClient.invalidateQueries({ queryKey: auditKeys.lists() });
+      // Stock that moved after it was counted: the difference was booked
+      // against the stock at the moment of counting, worth telling.
+      const movedAfterCount = Number(data?.lines_moved_after_count ?? 0);
+      if (movedAfterCount > 0) {
+        toast.info(t("sessionApprovedMovedAfterCount", { count: movedAfterCount }));
+      }
       // No success toast — navigating to the report screen already confirms
       // the post succeeded; a toast the user has to dismiss on top of a
       // full screen change is redundant.

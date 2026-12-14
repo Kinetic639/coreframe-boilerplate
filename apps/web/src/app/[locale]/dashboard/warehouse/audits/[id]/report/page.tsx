@@ -5,10 +5,7 @@ import { WAREHOUSE_AUDITS_READ } from "@/lib/constants/permissions";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { createClient } from "@/utils/supabase/server";
 import { InventoryCountSessionsService } from "@/server/services/inventory-count-sessions.service";
-import {
-  enrichCountLines,
-  enrichReorderReportRows,
-} from "@/server/services/warehouse-audit-enrichment.service";
+import { enrichReorderReportRows } from "@/server/services/warehouse-audit-enrichment.service";
 import { FinalReportScreen } from "./_components/final-report";
 import type { AdjustmentLine, FinalReportSessionInfo } from "./_components/final-report/types";
 import type { CountSessionScope } from "@/lib/warehouse/count-session-types";
@@ -71,12 +68,7 @@ export default async function AuditFinalReportPage({ params }: PageProps) {
     });
   }
 
-  const enrichedLines = await enrichCountLines(
-    supabase,
-    context.app.activeOrgId,
-    session.branch_id,
-    lines
-  );
+  const enrichedLines = lines;
   const scope = session.scope as CountSessionScope;
   const branchId = session.branch_id;
 

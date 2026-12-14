@@ -39,7 +39,38 @@ export interface QrCameraScannerProps {
   className?: string;
   viewfinderClassName?: string;
   cameraErrorMessage?: string;
+  /** Symbologies to read. Defaults to QR codes only; the stock count also
+   * reads product barcodes (EAN, UPC, Code 128 and others). */
+  formats?: ScannerBarcodeFormat[];
 }
+
+export type ScannerBarcodeFormat =
+  | "QRCode"
+  | "DataMatrix"
+  | "EAN-13"
+  | "EAN-8"
+  | "UPC-A"
+  | "UPC-E"
+  | "Code128"
+  | "Code39"
+  | "Code93"
+  | "ITF";
+
+/** Product barcodes plus QR, for scanning anything on a shelf. */
+export const PRODUCT_AND_QR_FORMATS: ScannerBarcodeFormat[] = [
+  "QRCode",
+  "DataMatrix",
+  "EAN-13",
+  "EAN-8",
+  "UPC-A",
+  "UPC-E",
+  "Code128",
+  "Code39",
+  "Code93",
+  "ITF",
+];
+
+const QR_ONLY: ScannerBarcodeFormat[] = ["QRCode"];
 
 /**
  * Real device camera QR/barcode scanner using zxing-wasm. This is the shared
@@ -57,6 +88,7 @@ export function QrCameraScanner({
   className,
   viewfinderClassName,
   cameraErrorMessage = "Camera access denied or unavailable.",
+  formats = QR_ONLY,
 }: QrCameraScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,6 +96,8 @@ export function QrCameraScanner({
   const rafRef = useRef<number | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const formatsRef = useRef(formats);
+  formatsRef.current = formats;
 
   const [cameraError, setCameraError] = useState<string | null>(null);
 
@@ -123,7 +157,7 @@ export function QrCameraScanner({
         ctx.drawImage(video, 0, 0);
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-        readBarcodes(imageData, { formats: ["QRCode"], maxNumberOfSymbols: 1 })
+        readBarcodes(imageData, { formats: formatsRef.current, maxNumberOfSymbols: 1 })
           .then((results) => {
             if (results[0]?.text) {
               onDecode(results[0].text);

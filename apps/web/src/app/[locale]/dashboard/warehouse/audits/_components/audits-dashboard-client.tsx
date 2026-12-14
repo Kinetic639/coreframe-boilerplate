@@ -21,6 +21,7 @@ import {
   type CountSessionListResult,
 } from "@/hooks/queries/warehouse/audits";
 import { AuditStatusBadge } from "./audit-status-badge";
+import { CancelCountSessionDialog } from "./cancel-count-session-dialog";
 import { formatDate } from "@/lib/date-time/format";
 
 interface AuditsDashboardClientProps {
@@ -197,6 +198,15 @@ export function AuditsDashboardClient({
                     </div>
 
                     <div className="flex items-center justify-end gap-2 border-t border-border pt-3 md:border-t-0 md:pt-0">
+                      {canManage &&
+                        (session.status === "draft" ||
+                          session.status === "counting" ||
+                          session.status === "submitted") && (
+                          <CancelCountSessionDialog
+                            sessionId={session.id}
+                            countNumber={session.count_number}
+                          />
+                        )}
                       {session.status === "draft" || session.status === "counting" ? (
                         <Button asChild variant="outline" size="sm" className="uppercase">
                           <Link

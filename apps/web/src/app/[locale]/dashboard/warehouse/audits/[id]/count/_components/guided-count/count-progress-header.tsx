@@ -1,6 +1,6 @@
 "use client";
 
-import { Barcode, FilterX, FolderOpen } from "lucide-react";
+import { Barcode, CloudOff, FilterX, FolderOpen, Loader2, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { EnrichedCountLine } from "./types";
 import { CountPositionTracker } from "./count-position-tracker";
@@ -19,6 +19,13 @@ interface CountProgressHeaderProps {
   onSelectIndex: (index: number) => void;
   onPrevious: () => void;
   onNext: () => void;
+  /** Saves kept on the device until the server has them. */
+  saveQueue?: {
+    pendingCount: number;
+    online: boolean;
+    sending: boolean;
+    onRetry: () => void;
+  };
 }
 
 /** Sticky progress + location header, ported from the prototype's fixed-top
@@ -40,6 +47,7 @@ export function CountProgressHeader({
   onSelectIndex,
   onPrevious,
   onNext,
+  saveQueue,
 }: CountProgressHeaderProps) {
   const t = useTranslations("warehouseInventory.audits.count");
 
@@ -58,6 +66,44 @@ export function CountProgressHeader({
           })}
         </span>
       </div>
+
+      {saveQueue && (!saveQueue.online || saveQueue.pendingCount > 0) && (
+        <div
+          data-testid="count-save-queue"
+          role="status"
+          className={`flex items-center justify-between gap-2 border-b px-4 py-1 text-xs font-medium ${
+            saveQueue.online
+              ? "border-primary/30 bg-primary/10 text-foreground"
+              : "border-destructive/30 bg-destructive/10 text-destructive"
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            {saveQueue.online ? (
+              saveQueue.sending ? (
+                <Loader2 size={13} className="shrink-0 animate-spin" />
+              ) : (
+                <RefreshCw size={13} className="shrink-0" />
+              )
+            ) : (
+              <CloudOff size={13} className="shrink-0" />
+            )}
+            <span className="truncate">
+              {saveQueue.online
+                ? t("saveQueuePending", { count: saveQueue.pendingCount })
+                : t("saveQueueOffline", { count: saveQueue.pendingCount })}
+            </span>
+          </span>
+          {saveQueue.online && saveQueue.pendingCount > 0 && !saveQueue.sending && (
+            <button
+              type="button"
+              onClick={saveQueue.onRetry}
+              className="shrink-0 rounded px-2 py-0.5 font-semibold underline-offset-2 hover:underline"
+            >
+              {t("saveQueueRetry")}
+            </button>
+          )}
+        </div>
+      )}
 
       {currentLine && (
         <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-background px-4 py-1.5">

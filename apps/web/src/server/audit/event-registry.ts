@@ -2707,6 +2707,15 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
     metadataSchema: z.object({ count_session_id: z.string().uuid(), status: z.string() }),
     scope: "branch",
   }),
+  "warehouse.inventory.count_session.cancelled": activity({
+    actionKey: "warehouse.inventory.count_session.cancelled",
+    moduleSlug: "warehouse",
+    category: "WAREHOUSE",
+    intent: "UPDATE",
+    description: "A stock count was cancelled",
+    metadataSchema: z.object({ count_session_id: z.string().uuid(), reason: z.string() }),
+    scope: "branch",
+  }),
   "warehouse.inventory.count_line.unexpected_added": activity({
     actionKey: "warehouse.inventory.count_line.unexpected_added",
     moduleSlug: "warehouse",

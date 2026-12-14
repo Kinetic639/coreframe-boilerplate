@@ -1,108 +1,22 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
-  CountLineRow,
-  EnrichedCountLine,
   EnrichedReorderReportRow,
   ReorderReportRow,
 } from "@/lib/warehouse/count-session-types";
 
 /**
- * Shared enrichment helpers for the stock-audit feature. Both the SSR pages
- * (guided-count, variance-review, final-report, standalone reorder report)
- * and the server actions the client-side React Query hooks call through
- * (getInventoryCountSessionAction, getReorderReportAction) import from here,
- * so a post-mutation client-side refetch always returns the same
- * display-ready shape as the initial server-rendered paint — not a raw,
- * unenriched DB row.
+ * Enrichment for the reorder report, shared by the SSR pages and
+ * getReorderReportAction so a client-side refetch returns the same
+ * display-ready shape as the first paint. Count lines come enriched from the
+ * inventory_count_session_detail / inventory_count_record_line RPCs.
  */
-
-/**
- * Mirrors the pattern in InventoryBalancesService: separate selects +
- * in-memory join, not a single deep nested query.
- */
-export async function enrichCountLines(
-  supabase: SupabaseClient,
-  orgId: string,
-  branchId: string,
-  lines: CountLineRow[]
-): Promise<EnrichedCountLine[]> {
-  if (lines.length === 0) return [];
-
-  const variantIds = [...new Set(lines.map((l) => l.variant_id))];
-  const locationIds = [...new Set(lines.map((l) => l.location_id))];
-  const unitIds = [...new Set(lines.map((l) => l.unit_id))];
-
-  const [variantsRes, locationsRes, unitsRes] = await Promise.all([
-    supabase
-      .from("inventory_variants")
-      .select("id, product_id, sku, name")
-      .eq("organization_id", orgId)
-      .in("id", variantIds),
-    supabase
-      .from("warehouse_locations")
-      .select("id, code, name")
-      .eq("organization_id", orgId)
-      .eq("branch_id", branchId)
-      .in("id", locationIds),
-    supabase
-      .from("inventory_units")
-      .select("id, code")
-      .eq("organization_id", orgId)
-      .in("id", unitIds),
-  ]);
-
-  const variants = (variantsRes.data ?? []) as {
-    id: string;
-    product_id: string;
-    sku: string;
-    name: string | null;
-  }[];
-  const productIds = [...new Set(variants.map((v) => v.product_id))];
-  const productsRes = productIds.length
-    ? await supabase
-        .from("inventory_products")
-        .select("id, name")
-        .eq("organization_id", orgId)
-        .in("id", productIds)
-    : { data: [] };
-  const products = (productsRes.data ?? []) as { id: string; name: string }[];
-
-  const variantsById = new Map(variants.map((v) => [v.id, v]));
-  const productsById = new Map(products.map((p) => [p.id, p]));
-  const locationsById = new Map(
-    ((locationsRes.data ?? []) as { id: string; code: string | null; name: string }[]).map((l) => [
-      l.id,
-      l,
-    ])
-  );
-  const unitsById = new Map(
-    ((unitsRes.data ?? []) as { id: string; code: string }[]).map((u) => [u.id, u])
-  );
-
-  return lines.map((line) => {
-    const variant = variantsById.get(line.variant_id);
-    const product = variant ? productsById.get(variant.product_id) : undefined;
-    const location = locationsById.get(line.location_id);
-    const unit = unitsById.get(line.unit_id);
-
-    return {
-      ...line,
-      sku: variant?.sku ?? "—",
-      productName: product?.name ?? variant?.name ?? "—",
-      unitCode: unit?.code ?? "",
-      locationCode: location?.code ?? location?.name ?? "—",
-      locationName: location?.name ?? "—",
-    };
-  });
-}
 
 /**
  * Enriches raw ReorderReportRow (variant_id/location_id/supplier_id
  * foreign-key-only rows from InventoryCountSessionsService.getReorderReport)
  * with display data, plus the latest accept/ignore decision from
- * inventory_reorder_suggestion_actions. Same separate-selects-then-join
- * pattern as enrichCountLines.
+ * inventory_reorder_suggestion_actions. Separate selects, joined in memory.
  */
 export async function enrichReorderReportRows(
   supabase: SupabaseClient,

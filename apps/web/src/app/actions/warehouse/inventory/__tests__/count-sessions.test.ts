@@ -39,6 +39,7 @@ vi.mock("@/server/services/inventory-count-sessions.service", () => ({
     addUnexpectedLine: vi.fn(),
     bulkApproveLines: vi.fn(),
     approveCountSession: vi.fn(),
+    cancelCountSession: vi.fn(),
     updateSessionStatus: vi.fn(),
     getReorderReport: vi.fn(),
     setReorderSuggestionAction: vi.fn(),
@@ -46,7 +47,6 @@ vi.mock("@/server/services/inventory-count-sessions.service", () => ({
 }));
 
 vi.mock("@/server/services/warehouse-audit-enrichment.service", () => ({
-  enrichCountLines: vi.fn(),
   enrichReorderReportRows: vi.fn(),
 }));
 
@@ -65,15 +65,13 @@ vi.mock("@/server/services/event.service", () => ({
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { InventoryCountSessionsService } from "@/server/services/inventory-count-sessions.service";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
-import {
-  enrichCountLines,
-  enrichReorderReportRows,
-} from "@/server/services/warehouse-audit-enrichment.service";
+import { enrichReorderReportRows } from "@/server/services/warehouse-audit-enrichment.service";
 import { eventService } from "@/server/services/event.service";
 import {
   addUnexpectedCountLineAction,
   approveInventoryCountSessionAction,
   bulkApproveCountLinesAction,
+  cancelInventoryCountSessionAction,
   createInventoryCountSessionAction,
   getInventoryCountSessionAction,
   getReorderReportAction,
@@ -160,15 +158,13 @@ describe("getInventoryCountSessionAction", () => {
     expect(result.success).toBe(false);
   });
 
-  it("enriches the raw lines before returning, so a client refetch matches the SSR shape", async () => {
+  it("returns the enriched detail from the service, so a client refetch matches the SSR shape", async () => {
     vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(READ_PERMS) as never);
-    const rawLine = { id: "line-1", variant_id: "v1", location_id: "loc-1", unit_id: "u1" };
-    const enrichedLine = { ...rawLine, sku: "SKU-1", productName: "Widget", unitCode: "pcs" };
+    const enrichedLine = { id: "line-1", sku: "SKU-1", productName: "Widget", unitCode: "pcs" };
     vi.mocked(InventoryCountSessionsService.getSessionDetail).mockResolvedValue({
       success: true,
-      data: { session: { id: "session-1" }, lines: [rawLine] },
+      data: { session: { id: "session-1" }, lines: [enrichedLine] },
     } as never);
-    vi.mocked(enrichCountLines).mockResolvedValue([enrichedLine] as never);
 
     const result = await getInventoryCountSessionAction({
       id: "11111111-1111-1111-1111-111111111111",
@@ -180,7 +176,6 @@ describe("getInventoryCountSessionAction", () => {
       BRANCH_ID,
       "11111111-1111-1111-1111-111111111111"
     );
-    expect(enrichCountLines).toHaveBeenCalledWith(expect.anything(), ORG_ID, BRANCH_ID, [rawLine]);
     expect(result).toEqual({
       success: true,
       data: { session: { id: "session-1" }, lines: [enrichedLine] },
@@ -301,7 +296,7 @@ describe("updateInventoryCountLineAction", () => {
     vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(MANAGE_PERMS) as never);
     vi.mocked(InventoryCountSessionsService.updateCountLine).mockResolvedValue({
       success: true,
-      data: { id: LOCATION_ID },
+      data: { id: LOCATION_ID } as never,
     });
 
     const result = await updateInventoryCountLineAction({
@@ -401,8 +396,7 @@ describe("bulkApproveCountLinesAction", () => {
       expect.anything(),
       ORG_ID,
       BRANCH_ID,
-      [LOCATION_ID],
-      expect.objectContaining({ require_reason_for_variance: true })
+      [LOCATION_ID]
     );
     expect(eventService.emit).not.toHaveBeenCalled();
   });
@@ -517,6 +511,48 @@ describe("approveInventoryCountSessionAction", () => {
     expect(result.success).toBe(true);
     expect(eventService.emit).toHaveBeenCalledWith(
       expect.objectContaining({ actionKey: "warehouse.inventory.count_session.approved" })
+    );
+  });
+});
+
+// ─── cancelInventoryCountSessionAction ─────────────────────────────────────────
+
+describe("cancelInventoryCountSessionAction", () => {
+  it("denies without warehouse.audits.manage", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(READ_PERMS) as never);
+    const result = await cancelInventoryCountSessionAction({ id: LOCATION_ID, reason: "x" });
+    expect(result.success).toBe(false);
+    expect(InventoryCountSessionsService.cancelCountSession).not.toHaveBeenCalled();
+  });
+
+  it("requires a non-empty reason", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(MANAGE_PERMS) as never);
+    const result = await cancelInventoryCountSessionAction({ id: LOCATION_ID, reason: "   " });
+    expect(result.success).toBe(false);
+    expect(InventoryCountSessionsService.cancelCountSession).not.toHaveBeenCalled();
+  });
+
+  it("cancels with the reason and emits a cancel event", async () => {
+    vi.mocked(loadDashboardContextV2).mockResolvedValue(makeContext(MANAGE_PERMS) as never);
+    vi.mocked(InventoryCountSessionsService.cancelCountSession).mockResolvedValue({
+      success: true,
+      data: { count_session_id: LOCATION_ID, status: "cancelled" },
+    });
+    const result = await cancelInventoryCountSessionAction({
+      id: LOCATION_ID,
+      reason: " Zła lokalizacja ",
+    });
+    expect(result.success).toBe(true);
+    expect(InventoryCountSessionsService.cancelCountSession).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG_ID,
+      BRANCH_ID,
+      LOCATION_ID,
+      "Zła lokalizacja",
+      USER_ID
+    );
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ actionKey: "warehouse.inventory.count_session.cancelled" })
     );
   });
 });

@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.24.0",
+    "date": "2026-12-14",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Inwentaryzacja działa szybciej: zapis pozycji to jedno wywołanie bazy i nie przeładowuje całej sesji, szczegóły sesji wczytują się jednym zapytaniem bez limitu 1000 pozycji, a zatwierdzanie hurtowe działa jednym poleceniem. W przeglądzie różnic pozycje, na których był ruch po policzeniu, mają oznaczenie „Ruch po policzeniu”.",
+          "Inwentaryzacja: różnica liczy się teraz od stanu z chwili liczenia, więc przyjęcia i wydania w trakcie inwentaryzacji nie psują już korekty. Inwentaryzację można anulować z podaniem powodu, a „nie znaleziono” zapisuje własny powód zamiast „uszkodzenie”. Towaru liczonego w otwartej inwentaryzacji nie da się zmienić w polach, które wpływają na liczenie (jednostka, rodzaj, status, SKU), a nazwę, opisy, zdjęcia i ceny można edytować dalej. Zatwierdzenie i dane inwentaryzacji są chronione przed zmianą poza procesem.",
+          "Liczenie inwentaryzacji działa bez zasięgu: każda policzona pozycja zapisuje się najpierw w telefonie i wysyła w tle, a przy braku sieci czeka w telefonie (także po odświeżeniu strony lub zamknięciu karty) i wysyła się sama po powrocie połączenia. Na górze ekranu widać, ile zapisów czeka na wysłanie, z przyciskiem „Wyślij teraz”. Zakończenie liczenia najpierw wysyła wszystkie zapisy; jeśli to się nie uda, liczenie nie przejdzie do przeglądu.",
+          "Na ekranie liczenia można zeskanować dowolny kod (EAN, QR lokalizacji, SKU, czytnik lub kamera) i od razu przejść do pozycji albo lokalizacji. Towar znaleziony poza listą da się dodać z ilością i notatką. Z ekranu liczenia można otworzyć edycję towaru (pola wpływające na liczenie pozostają zablokowane) i dodać zdjęcie aparatem. Przegląd różnic pokazuje wartość nadwyżek, braków i saldo według średniego kosztu.",
+          "SVWMS Matcher: pliki PDF, z których utworzono sesję, zapisują się razem z nią od razu przy tworzeniu. W podglądzie sesji przy każdym pliku można go otworzyć albo pobrać, także dla starszych sesji."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Inwentaryzacja liczy tylko ilość: każdy towar ma w lokalizacji jedną pozycję z łączną ilością, bez podziału na partie i numery seryjne, a zatwierdzenie nie blokuje już różnic na takich towarach."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.23.0",
     "date": "2026-12-13",
     "groups": [

@@ -1,12 +1,11 @@
-import { redirect } from "@/i18n/navigation";
+import { getPathname, redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 import { checkPermission } from "@/lib/utils/permissions";
-import { WAREHOUSE_AUDITS_MANAGE } from "@/lib/constants/permissions";
+import { WAREHOUSE_AUDITS_MANAGE, WAREHOUSE_PRODUCTS_MANAGE } from "@/lib/constants/permissions";
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { createClient } from "@/utils/supabase/server";
 import { InventoryCountSessionsService } from "@/server/services/inventory-count-sessions.service";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
-import { enrichCountLines } from "@/server/services/warehouse-audit-enrichment.service";
 import { GuidedCountScreen } from "./_components/guided-count";
 import type { GuidedCountSessionInfo } from "./_components/guided-count/types";
 import type { CountSessionScope } from "@/lib/warehouse/count-session-types";
@@ -62,7 +61,7 @@ export default async function GuidedCountPage({ params }: PageProps) {
     });
   }
 
-  const enrichedLines = await enrichCountLines(supabase, context.app.activeOrgId, branchId, lines);
+  const enrichedLines = lines;
 
   const locationsResult = branchId
     ? await WarehouseLocationsService.listByBranch(supabase, context.app.activeOrgId, branchId)
@@ -81,7 +80,31 @@ export default async function GuidedCountPage({ params }: PageProps) {
     scope: session.scope as CountSessionScope,
   };
 
+  // Photos and the product form, for a user who may change products. The
+  // form comes back to this count when saved ("wroc").
+  const canEditProduct = checkPermission(
+    context.user.permissionSnapshot,
+    WAREHOUSE_PRODUCTS_MANAGE
+  );
+  const countPath = getPathname({
+    locale,
+    href: { pathname: "/dashboard/warehouse/audits/[id]/count", params: { id } },
+  });
+  const productEditPathTemplate = `${getPathname({
+    locale,
+    href: {
+      pathname: "/dashboard/warehouse/items/[productId]/edit",
+      params: { productId: "__PRODUCT_ID__" },
+    },
+  })}?wroc=${encodeURIComponent(countPath)}`;
+
   return (
-    <GuidedCountScreen session={sessionInfo} initialLines={enrichedLines} locations={locations} />
+    <GuidedCountScreen
+      session={sessionInfo}
+      initialLines={enrichedLines}
+      locations={locations}
+      canEditProduct={canEditProduct}
+      productEditPathTemplate={canEditProduct ? productEditPathTemplate : null}
+    />
   );
 }

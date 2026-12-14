@@ -50,6 +50,21 @@ export function useCountSessionState(lines: EnrichedCountLine[]) {
     setCurrentIndex(index);
   }
 
+  /** Moves to a line by id. When the location filter hides it, the filter
+   * is cleared first. Returns false when the line is not in the session. */
+  function selectLine(lineId: string) {
+    const filteredIndex = filteredLines.findIndex((line) => line.id === lineId);
+    if (filteredIndex !== -1) {
+      setCurrentIndex(filteredIndex);
+      return true;
+    }
+    const allIndex = allSortedLines.findIndex((line) => line.id === lineId);
+    if (allIndex === -1) return false;
+    setLocationFilterId(null);
+    setCurrentIndex(allIndex);
+    return true;
+  }
+
   function setLocationFilter(locationId: string | null) {
     setLocationFilterId(locationId);
     setCurrentIndex(0);
@@ -66,6 +81,7 @@ export function useCountSessionState(lines: EnrichedCountLine[]) {
     goToNextUnresolved,
     goToPreviousUnresolved,
     selectIndex,
+    selectLine,
     setLocationFilter,
   };
 }

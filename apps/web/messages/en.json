@@ -7443,6 +7443,11 @@
             "empty": "Run matching to see results in this tab.",
             "pending": "Matching is in progress. Results will appear here automatically."
           },
+          "sourceFile": {
+            "open": "Open original file",
+            "download": "Download original file",
+            "error": "Could not open the file. Try again."
+          },
           "noFiles": "No files found for this session.",
           "parseError": "Parse error",
           "fileStats": "{blocks} blocks · {lines} positions",
@@ -9393,6 +9398,11 @@
             "self": "You {status, select, submitted {submitted the stock count for approval} other {started counting}}",
             "default": "{actorName} {status, select, submitted {submitted the stock count for approval} other {started counting}}",
             "audit": "{actorName} {status, select, submitted {submitted the stock count for approval} other {started counting}}"
+          },
+          "cancelled": {
+            "self": "You cancelled a stock count (reason: {reason})",
+            "default": "{actorName} cancelled a stock count (reason: {reason})",
+            "audit": "{actorName} cancelled a stock count (reason: {reason})"
           }
         },
         "count_line": {
@@ -10969,7 +10979,10 @@
         "bulkApproveFailed": "Failed to approve lines",
         "reorderReportFailed": "Failed to load reorder report",
         "sessionApproveWarehouseShort": "The chosen warehouse does not hold the whole shortage. Choose another warehouse or move the stock with an MM first.",
-        "sessionApproveWithoutWarehouse": "Stock without a warehouse does not cover the shortage. Choose the warehouse the difference leaves."
+        "sessionApproveWithoutWarehouse": "Stock without a warehouse does not cover the shortage. Choose the warehouse the difference leaves.",
+        "sessionCancelled": "Stock count cancelled",
+        "sessionCancelFailed": "Could not cancel the stock count",
+        "sessionApprovedMovedAfterCount": "{count, plural, one {# line} other {# lines}} had stock movements after counting. Differences were booked against the stock at the moment of counting; later movements stay as they are."
       },
       "dashboard": {
         "title": "Stock Audits",
@@ -11006,7 +11019,15 @@
         "reasonPlacementError": "Misplaced / wrong location",
         "reasonUnidentified": "Unidentified loss",
         "reasonSupplierShortage": "Supplier delivery error",
-        "reasonUnexpectedSurplus": "Unregistered surplus items found"
+        "reasonUnexpectedSurplus": "Unregistered surplus items found",
+        "cancelSession": "Cancel",
+        "cancelTitle": "Cancel stock count {number}?",
+        "cancelDescription": "Nothing will be posted. Counted quantities and the cancel reason stay in the history.",
+        "cancelReasonLabel": "Cancel reason",
+        "cancelReasonPlaceholder": "e.g. wrong location scope",
+        "cancelConfirm": "Cancel stock count",
+        "cancelBack": "Back",
+        "reasonNotFound": "Item not found"
       },
       "wizard": {
         "stepType": "Type",
@@ -11084,10 +11105,10 @@
         "locationLabel": "Location",
         "changeItemView": "Change item view",
         "addPhoto": "Add photo",
-        "addPhotoUnavailable": "Photo upload is not available for stock audits yet",
+        "addPhotoUnavailable": "Adding photos needs permission to change items",
         "clearLocationFilter": "Clear location filter",
         "scanLocation": "Scan location",
-        "scanItem": "Scan item",
+        "scanItem": "Scan a code",
         "difference": "Difference:",
         "expected": "Expected:",
         "quantityPlaceholder": "Quantity",
@@ -11138,8 +11159,32 @@
         "lineSkipped": "Skipped — moved to the end",
         "scanLocationVerified": "Location verified: {code}",
         "scanLocationMismatch": "Scanned location does not match the current item",
-        "scanItemVerified": "SKU verified: {sku}",
-        "scanItemMismatch": "Scanned SKU does not match the current item"
+        "scanAnyTitle": "Scan or type a code",
+        "scanAnyHint": "Barcode (EAN), location QR, SKU or location code. A scanner that types like a keyboard works too.",
+        "scanCodePlaceholder": "Code, EAN or SKU",
+        "scanCodeSubmit": "Find",
+        "scanResolving": "Checking the code…",
+        "scanUnknownCode": "No item or location has the code {code}",
+        "scanJumpedToLocation": "Location {code}",
+        "scanJumpedToItem": "Line {sku}",
+        "scanFailed": "Could not check the code",
+        "foundItemTitle": "Item not on the list",
+        "foundItemDescription": "{sku} ({name}) is not on this count list at this location. Add it as found.",
+        "foundItemVariant": "Variant",
+        "foundItemLocation": "Location",
+        "foundItemQuantity": "Counted quantity",
+        "foundItemNote": "Note (optional)",
+        "foundItemAdd": "Add as found",
+        "foundItemGoToLine": "Go to the line at {code}",
+        "foundItemCancel": "Cancel",
+        "editProduct": "Edit item",
+        "photoAdded": "Photo added to the item",
+        "photoUploadFailed": "Could not add the photo",
+        "savedOffline": "No connection: saved on this device, will send when back online",
+        "finishBlockedPending": "Some counted lines have not reached the server yet. Connect and try again.",
+        "saveQueuePending": "{count, plural, one {# save waiting to send} other {# saves waiting to send}}",
+        "saveQueueOffline": "{count, plural, =0 {No connection: saves stay on this device} one {No connection: # save waiting on this device} other {No connection: # saves waiting on this device}}",
+        "saveQueueRetry": "Send now"
       },
       "review": {
         "title": "Review",
@@ -11160,6 +11205,8 @@
         "balance": "Balance:",
         "matchBadge": "MATCH",
         "unexpectedFoundBadge": "Unexpected / found",
+        "movedAfterCountBadge": "Moved after counting",
+        "movedAfterCountHint": "The stock moved after this line was counted. The difference is taken against the stock at the moment of counting, so that movement stays as it is.",
         "reasonRequiredLabel": "Reason for the difference (required):",
         "reasonSelectPlaceholder": "-- Select a reason --",
         "noteOptionalLabel": "Note / comment (optional):",
@@ -11189,7 +11236,13 @@
         "confirmAndPost": "Approve & post",
         "unresolvedWarning": "Approve all variances before posting (still unapproved: {count})",
         "emptyState": "This session has no lines to review.",
-        "warehouseHint": "Surpluses go to this warehouse and shortages leave its stock."
+        "warehouseHint": "Surpluses go to this warehouse and shortages leave its stock.",
+        "valueTitle": "Value of the differences",
+        "valueSurplus": "Surplus",
+        "valueShortage": "Shortage",
+        "valueNet": "Net",
+        "valueWithoutCost": "{count, plural, one {# line with a difference has no cost and is not included} other {# lines with a difference have no cost and are not included}}",
+        "valueNoCosts": "The lines with a difference have no cost, or you cannot see costs."
       },
       "report": {
         "backToDashboard": "Dashboard",
@@ -11902,6 +11955,7 @@
       },
       "editForm": {
         "intro": "Product changes are saved with “Save changes”. Photos, other codes and suppliers are saved right away.",
+        "countLock": "This item is being counted in stock count {number}. Until it is approved or cancelled, its unit, kind, tracking, status and SKU cannot change. Name, descriptions, photos, prices, codes and other details stay editable.",
         "save": "Save changes",
         "saveHint": "Photos, codes and suppliers are saved right away.",
         "notSaved": "Changes not saved. {count, plural, one {Fix # field.} other {Fix # fields.}}",

@@ -19,6 +19,7 @@ import {
 } from "@/hooks/queries/warehouse/audits";
 import { LoadingOverlay } from "@/components/branding";
 import { useUiStoreV2 } from "@/lib/stores/v2/ui-store";
+import { VarianceValueSummary } from "./variance-value-summary";
 import { useVarianceGrouping } from "./use-variance-grouping";
 import { VarianceGroupSection } from "./variance-group-section";
 import { VarianceBulkApproveBar } from "./variance-bulk-approve-bar";
@@ -187,6 +188,8 @@ export function VarianceReviewScreen({ session, initialLines }: VarianceReviewSc
       </div>
 
       <div className="relative z-10 mx-auto max-w-md space-y-4 px-4 py-4">
+        <VarianceValueSummary sessionId={session.id} />
+
         {groups.pending.length > 0 && (
           <div className="flex gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
