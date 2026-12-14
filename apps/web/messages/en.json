@@ -13207,7 +13207,7 @@
     },
     "commands": {
       "title": "Commands",
-      "gra": "Challenge this conversation",
+      "gra": "Open a game lobby",
       "gry": "My games"
     },
     "cards": {
@@ -13833,7 +13833,7 @@
       "waiting": "Games: waiting for you"
     },
     "list": {
-      "empty": "No games yet. Type /gra in a conversation to send a challenge.",
+      "empty": "No games yet. Type /gra in a conversation to open a lobby.",
       "section": {
         "waiting": "Waiting for you",
         "running": "In progress",
@@ -13850,9 +13850,7 @@
       "title": "New game",
       "chainReaction": "Orbs grow and explode into neighbouring cells, taking them over. The last player with orbs wins.",
       "length": "Game length",
-      "hint": "The challenge shows in this conversation for 2 minutes. Nothing stays in the chat: it disappears once answered or when time runs out.",
-      "create": "Send challenge",
-      "pick": "Whom to challenge (up to {max} people)"
+      "opening": "Opening the lobby…"
     },
     "length": {
       "short": "Short",
@@ -13886,7 +13884,7 @@
       "start": "Start",
       "cancel": "Cancel game",
       "leave": "Leave lobby",
-      "cancelled": "This game was cancelled."
+      "cancelled": "The host closed this lobby."
     },
     "errors": {
       "forbidden": "You have no access to this game.",
@@ -13908,7 +13906,7 @@
       "players": "Players ({count} of {max})",
       "free": "{count, plural, one {Free seat} other {# free seats}}",
       "boardAtStart": "Board picked at the start",
-      "waitingForPlayers": "At least one more player is needed. The challenge waits in the conversation.",
+      "waitingForPlayers": "At least one more player is needed. Invite someone.",
       "waitingForHost": "Waiting for the host to start.",
       "start": "Start ({count, plural, one {# player} other {# players}})",
       "join": "Join the game",
@@ -13917,7 +13915,22 @@
       "declined": "declined",
       "noAnswer": "no answer",
       "reinvite": "Challenge again",
-      "closed": "This challenge is no longer waiting for you."
+      "closed": "This challenge is no longer waiting for you.",
+      "settings": "Settings",
+      "playersLabel": "Players",
+      "invitePeople": "Invite",
+      "close": "Close lobby",
+      "chatAfterJoin": "You will see the lobby chat after joining.",
+      "noChat": "This lobby has no chat.",
+      "inLobby": "in the lobby",
+      "challenge": "Challenge",
+      "searchPeople": "Search people",
+      "freeSeats": "{count, plural, =0 {No free seats.} one {# free seat.} other {# free seats.}}",
+      "challengeHint": "A challenge waits for 2 minutes.",
+      "fromChat": "From the conversation the lobby was opened in",
+      "otherPeople": "Other people",
+      "people": "People",
+      "nobody": "Nobody found."
     },
     "play": {
       "yourTurn": "Your turn",
@@ -13964,7 +13977,22 @@
       "ranking": "Organization ranking",
       "rankingHint": "Player ratings are kept from the first game. There is no ranking screen yet; this option will decide whether the whole organization can see it.",
       "saved": "Game settings saved.",
-      "failed": "Could not save the game settings."
+      "failed": "Could not save the game settings.",
+      "game": "Game",
+      "shapeLabel": "Board shape",
+      "sizeLabel": "Board size",
+      "shape": {
+        "auto": "Automatic",
+        "square": "Square",
+        "hexagon": "Hexagon",
+        "triangle": "Triangle"
+      },
+      "size": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "autoHint": "The board is picked at the start for the number of players and the length."
     },
     "challenge": {
       "received": "{name} challenges you: {game}",
@@ -13975,12 +14003,9 @@
       "lobby": "Lobby"
     },
     "chat": {
-      "toggle": "Game chat",
-      "title": "Game chat",
-      "close": "Close chat",
-      "empty": "Only players see these messages and they are not saved anywhere. They disappear when the game is closed.",
-      "placeholder": "Write to the players…",
-      "send": "Send"
+      "toggle": "Lobby chat",
+      "title": "Lobby chat",
+      "close": "Close chat"
     }
   }
 }

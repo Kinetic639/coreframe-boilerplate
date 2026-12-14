@@ -24,7 +24,6 @@ import { ChatInvitations } from "@/components/v2/messages/chat-invitations";
 import { ChatPeoplePopover } from "@/components/v2/messages/chat-people-popover";
 import { useGroupAvatarEditor } from "@/components/v2/messages/group-avatar-editor";
 import { useOptionalChat } from "@/components/v2/messages/chat-provider";
-import { GameChallengeStrip } from "@/components/v2/games/challenge-strip";
 import { ChatThread } from "@/components/v2/messages/chat-thread";
 import { chatTypingTopic, useReadWhileVisible } from "@/components/v2/messages/chat-window";
 import { ConversationRow } from "@/components/v2/messages/conversation-row";
@@ -323,7 +322,6 @@ function ConversationPane({
           jumpToId={jumpToId}
           density="comfortable"
         />
-        <GameChallengeStrip conversationId={conversationId} />
         <ChatComposer
           ref={composerRef}
           conversationId={conversationId}

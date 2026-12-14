@@ -20,6 +20,7 @@ function detail(): GameDetail {
     createdBy: "a",
     rematchOf: null,
     inviteMessageId: null,
+    chatConversationId: null,
     createdAt: "",
     updatedAt: "",
     startedAt: "",

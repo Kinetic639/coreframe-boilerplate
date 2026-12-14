@@ -1,8 +1,9 @@
 import type { GamePlayer, GameSummary } from "./types";
 
 /**
- * Challenges: "/gra" invites people for a short time. The conversation's
- * window shows the challenge while it waits; nothing is written to the chat.
+ * Challenges: the host of a lobby invites people for a short time. The
+ * invited see a card with a countdown while it waits; nothing is written to
+ * any conversation.
  */
 
 /** An invitation still waiting for an answer at `now` */
@@ -17,38 +18,26 @@ export function effectiveStatus(player: GamePlayer, now: number): GamePlayer["st
   return player.status === "invited" && !isChallengeOpen(player, now) ? "expired" : player.status;
 }
 
-export interface OpenChallenge {
+export interface IncomingChallenge {
   game: GameSummary;
-  /** I was challenged, or I sent it and someone has not answered yet */
-  role: "invited" | "host";
-  /** When the challenge lapses (ms); the latest invitation for the host */
+  /** When the challenge lapses (ms) */
   expiresAt: number;
 }
 
-/** The newest open challenge in a conversation, for me; null when none waits */
-export function openChallenge(
+/** Challenges waiting for my answer, newest first */
+export function incomingChallenges(
   games: readonly GameSummary[],
-  conversationId: string,
   meId: string,
   now: number
-): OpenChallenge | null {
-  for (const game of [...games].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    if (game.status !== "lobby" || game.conversationId !== conversationId) continue;
-    if (game.createdBy === meId) {
-      const waiting = game.players.filter((p) => isChallengeOpen(p, now));
-      if (waiting.length === 0) continue;
-      const expiresAt = Math.max(
-        ...waiting.map((p) => (p.inviteExpiresAt ? Date.parse(p.inviteExpiresAt) : now))
-      );
-      return { game, role: "host", expiresAt };
-    }
+): IncomingChallenge[] {
+  const out: IncomingChallenge[] = [];
+  for (const game of games) {
+    if (game.status !== "lobby" || game.createdBy === meId) continue;
     const me = game.players.find((p) => p.userId === meId);
-    if (me && isChallengeOpen(me, now)) {
-      const expiresAt = me.inviteExpiresAt ? Date.parse(me.inviteExpiresAt) : now;
-      return { game, role: "invited", expiresAt };
-    }
+    if (!me || !isChallengeOpen(me, now)) continue;
+    out.push({ game, expiresAt: me.inviteExpiresAt ? Date.parse(me.inviteExpiresAt) : now });
   }
-  return null;
+  return out.sort((a, b) => b.game.updatedAt.localeCompare(a.game.updatedAt));
 }
 
 /** "1:42" */

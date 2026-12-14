@@ -96,6 +96,7 @@ export function mapGameSummary(row: Row, players: Row[]): GameSummary {
     createdBy: row.created_by as string,
     rematchOf: (row.rematch_of as string | null) ?? null,
     inviteMessageId: (row.invite_message_id as string | null) ?? null,
+    chatConversationId: (row.chat_conversation_id as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
     startedAt: (row.started_at as string | null) ?? null,
@@ -323,6 +324,25 @@ export const GamesService = {
     });
     if (error) return { success: false, error: gameErrorCode(error) };
     return { success: true, data: mapGameSummary(data as Row, []) };
+  },
+
+  /** The host changes the lobby's settings; the game's rules check them first */
+  async setConfig(supabase: Client, gameId: string, input: unknown): Promise<GameResult<null>> {
+    const { data: game, error: readError } = await supabase
+      .from("games")
+      .select("game_key")
+      .eq("id", gameId)
+      .maybeSingle();
+    if (readError) return { success: false, error: gameErrorCode(readError) };
+    if (!game) return { success: false, error: "notFound" };
+    const config = gameDefinition(game.game_key as string)?.parseConfig(input);
+    if (!config) return { success: false, error: "invalid" };
+    const { error } = await supabase.rpc("game_set_config", {
+      p_game_id: gameId,
+      p_config: config,
+    });
+    if (error) return { success: false, error: gameErrorCode(error) };
+    return { success: true, data: null };
   },
 
   /** invite / join / decline / leave / cancel: the RPC checks everything */
