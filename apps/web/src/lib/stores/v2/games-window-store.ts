@@ -12,6 +12,8 @@ export type GamesView =
   | { kind: "list" }
   /** A new game whose invitation goes to this conversation ("/gra") */
   | { kind: "new"; conversationId: string }
+  /** My statistics: balance, wins above expectation, head-to-head */
+  | { kind: "stats" }
   /** One game: its lobby, the board, or the result */
   | { kind: "game"; gameId: string };
 

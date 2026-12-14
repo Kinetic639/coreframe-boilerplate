@@ -10,6 +10,7 @@ import {
   type StoredPlayer,
 } from "@/lib/games/plan";
 import { rateGame, type StoredRating } from "@/lib/games/ratings";
+import type { StatsGame } from "@/lib/games/stats";
 import type {
   GameDetail,
   GameErrorCode,
@@ -155,7 +156,101 @@ export interface CreateGameInput {
   inviteText: string;
 }
 
+const STATS_GAME_LIMIT = 300;
+const IN_CHUNK = 100;
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 export const GamesService = {
+  /** My finished games in the organization, for the statistics (newest 300) */
+  async statsGames(
+    supabase: Client,
+    orgId: string,
+    userId: string
+  ): Promise<GameResult<StatsGame[]>> {
+    const mine = await supabase
+      .from("game_players")
+      .select("game_id")
+      .eq("organization_id", orgId)
+      .eq("user_id", userId)
+      .not("place", "is", null);
+    if (mine.error) return { success: false, error: gameErrorCode(mine.error) };
+    const ids = ((mine.data ?? []) as Array<{ game_id: string }>).map((row) => row.game_id);
+    if (ids.length === 0) return { success: true, data: [] };
+
+    const games: Array<{ id: string; game_key: string; finished_at: string | null }> = [];
+    for (const part of chunks(ids, IN_CHUNK)) {
+      const { data, error } = await supabase
+        .from("games")
+        .select("id, game_key, finished_at")
+        .in("id", part)
+        .eq("status", "finished");
+      if (error) return { success: false, error: gameErrorCode(error) };
+      games.push(...((data ?? []) as typeof games));
+    }
+    const newest = games
+      .filter((game) => game.finished_at)
+      .sort((a, b) => (b.finished_at ?? "").localeCompare(a.finished_at ?? ""))
+      .slice(0, STATS_GAME_LIMIT);
+
+    const players = new Map<string, Array<{ userId: string; place: number | null }>>();
+    for (const part of chunks(
+      newest.map((game) => game.id),
+      IN_CHUNK
+    )) {
+      const { data, error } = await supabase
+        .from("game_players")
+        .select("game_id, user_id, place")
+        .in("game_id", part)
+        .not("seat", "is", null);
+      if (error) return { success: false, error: gameErrorCode(error) };
+      for (const row of (data ?? []) as Array<{
+        game_id: string;
+        user_id: string;
+        place: number | null;
+      }>) {
+        const list = players.get(row.game_id) ?? [];
+        list.push({ userId: row.user_id, place: row.place });
+        players.set(row.game_id, list);
+      }
+    }
+    return {
+      success: true,
+      data: newest.map((game) => ({
+        gameId: game.id,
+        gameKey: game.game_key,
+        finishedAt: game.finished_at ?? "",
+        players: players.get(game.id) ?? [],
+      })),
+    };
+  },
+
+  /** Organization switches (needs org.update; checked by game_settings_set) */
+  async setSettings(
+    supabase: Client,
+    orgId: string,
+    settings: GameSettings
+  ): Promise<GameResult<GameSettings>> {
+    const { data, error } = await supabase.rpc("game_settings_set", {
+      p_org: orgId,
+      p_enabled: settings.enabled,
+      p_ranking_enabled: settings.rankingEnabled,
+    });
+    if (error) return { success: false, error: gameErrorCode(error) };
+    const row = data as { enabled: boolean; ranking_enabled: boolean } | null;
+    return {
+      success: true,
+      data: {
+        enabled: row?.enabled ?? settings.enabled,
+        rankingEnabled: row?.ranking_enabled ?? settings.rankingEnabled,
+      },
+    };
+  },
+
   /** The organization's switches; a missing row means the defaults (games on, ranking off) */
   async settings(supabase: Client, orgId: string): Promise<GameResult<GameSettings>> {
     const { data, error } = await supabase

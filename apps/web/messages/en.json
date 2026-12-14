@@ -13936,6 +13936,28 @@
       "rematchHint": "A rematch opens a new lobby with the same players. The next person in order starts.",
       "toList": "Back to games",
       "rematch": "Rematch"
+    },
+    "stats": {
+      "title": "Statistics",
+      "empty": "Statistics appear after your first finished game.",
+      "played": "Played",
+      "wins": "Wins",
+      "averagePlace": "Average place",
+      "aboveExpectation": "Wins above expectation",
+      "aboveExpectationHint": "Winning among 6 is harder than among 2, so each win counts minus the chance luck alone would give. Above zero means you win more often than chance.",
+      "headToHead": "Head-to-head",
+      "recent": "Recent games",
+      "place": "{place} of {players}"
+    },
+    "settings": {
+      "title": "Games in messages",
+      "description": "Hidden games for people with the “Games in messages” permission: the /gra and /gry commands in conversations.",
+      "enabled": "Games on",
+      "enabledHint": "When off, game commands and buttons disappear and no new lobbies can open. Running games can be finished.",
+      "ranking": "Organization ranking",
+      "rankingHint": "Player ratings are kept from the first game. There is no ranking screen yet; this option will decide whether the whole organization can see it.",
+      "saved": "Game settings saved.",
+      "failed": "Could not save the game settings."
     }
   }
 }

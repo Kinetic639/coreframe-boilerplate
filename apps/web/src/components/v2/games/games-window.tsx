@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Gamepad2, Loader2, Minus, X } from "lucide-react";
+import { ArrowLeft, BarChart3, Gamepad2, Loader2, Minus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCreateGame, useGame, useGamesAvailable } from "@/hooks/queries/games";
 import { useConversations } from "@/hooks/queries/messages";
@@ -16,6 +16,7 @@ import { GameFooter, PrimaryButton } from "./game-ui";
 import { GamesListView } from "./games-list-view";
 import { LobbyView } from "./lobby-view";
 import { ResultView } from "./result-view";
+import { StatsView } from "./stats-view";
 import { useGameErrorToast } from "./use-game-error";
 
 const LENGTHS = ["short", "standard", "long"] as const;
@@ -43,6 +44,7 @@ export function GamesWindow() {
   const title = (() => {
     if (view.kind === "list") return t("window.title");
     if (view.kind === "new") return t("new.title");
+    if (view.kind === "stats") return t("stats.title");
     const data = game.data;
     if (!data) return t("window.title");
     const name = gameName(data.gameKey);
@@ -91,6 +93,17 @@ export function GamesWindow() {
         >
           {title}
         </button>
+        {view.kind === "list" ? (
+          <button
+            type="button"
+            aria-label={t("stats.title")}
+            title={t("stats.title")}
+            onClick={() => open({ kind: "stats" })}
+            className={iconButton}
+          >
+            <BarChart3 className="size-4" />
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label={collapsed ? t("window.expand") : t("window.collapse")}
@@ -128,6 +141,7 @@ function GamesWindowBody({
 }) {
   const t = useTranslations("games");
   if (view.kind === "new") return <NewGameView conversationId={view.conversationId} />;
+  if (view.kind === "stats") return <StatsView />;
   if (view.kind === "list") {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
