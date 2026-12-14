@@ -7443,6 +7443,11 @@
             "empty": "Run matching to see results in this tab.",
             "pending": "Matching is in progress. Results will appear here automatically."
           },
+          "sourceFile": {
+            "open": "Open original file",
+            "download": "Download original file",
+            "error": "Could not open the file. Try again."
+          },
           "noFiles": "No files found for this session.",
           "parseError": "Parse error",
           "fileStats": "{blocks} blocks · {lines} positions",

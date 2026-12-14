@@ -55,7 +55,7 @@ export function SvwmsWddMatcher() {
   const { data: sessions } = useSessionsQuery(activeBranchId);
 
   const runBackgroundPersistence = useCallback(
-    async (session: WddMatcherSession, files: File[], extractedFiles: ExtractedFileData[]) => {
+    async (session: WddMatcherSession, extractedFiles: ExtractedFileData[]) => {
       const sessionId = session.id;
       try {
         setBackgroundPipeline({
@@ -67,8 +67,8 @@ export function SvwmsWddMatcher() {
 
         const formData = new FormData();
         formData.append("sessionId", sessionId);
+        // The PDFs were already saved with the session when it was created.
         formData.append("extractedFiles", JSON.stringify(extractedFiles));
-        for (const file of files) formData.append("files", file);
 
         unwrap(await persistPreparedSessionAction(formData));
 
@@ -127,7 +127,7 @@ export function SvwmsWddMatcher() {
 
         setMatchedSession(prepared.session);
         setView({ name: "extraction-review", sessionId });
-        void runBackgroundPersistence(prepared.session, files, prepared.extractedFiles);
+        void runBackgroundPersistence(prepared.session, prepared.extractedFiles);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Processing failed";
         toast.error(msg);

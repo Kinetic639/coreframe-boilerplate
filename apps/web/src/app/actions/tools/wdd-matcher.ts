@@ -14,6 +14,7 @@ import {
   type WddMatcherSession,
   type WddMatcherLine,
   type WddMatcherBlock,
+  type WddMatcherSessionFile,
   type WddMatchResultEntry,
   type ExtractedFileData,
   type PdfBlockData,
@@ -390,6 +391,28 @@ export async function getSessionExtractedDataAction(
   }
 }
 
+export async function getSourceFileUrlAction(
+  sessionId: string,
+  fileId: string,
+  download: boolean
+): Promise<ActionResult<string>> {
+  try {
+    const { supabase, user, context } = await getAuthedContext();
+    if (!user) return { success: false, error: "Unauthenticated" };
+    const orgId = context?.app.activeOrgId;
+    if (!orgId) return { success: false, error: "No active organisation" };
+    if (!checkPermission(context.user.permissionSnapshot, PERMISSION_WDD_MATCHER_READ))
+      return { success: false, error: "Unauthorized" };
+    if (typeof sessionId !== "string" || !sessionId || typeof fileId !== "string" || !fileId)
+      return { success: false, error: "sessionId and fileId required" };
+    return WddMatcherService.createSourceFileUrl(supabase, sessionId, fileId, orgId, {
+      download: download === true,
+    });
+  } catch {
+    return { success: false, error: "Unexpected error" };
+  }
+}
+
 export async function exportCsvAction(rawInput: unknown): Promise<ActionResult<string>> {
   try {
     const { supabase, user, context } = await getAuthedContext();
@@ -484,14 +507,47 @@ export async function prepareFastSessionAction(
       const file = files[fileIndex];
       const { parsePdfAutoV4 } = await import("@/lib/tools/svwms-wdd-matcher/parser_v4");
       const parseResult = await parsePdfAutoV4(await file.arrayBuffer());
-      const fileId = `${session.id}-temp-file-${fileIndex}`;
-      const fileRecord = toPreparedFileRecord({
-        fileId,
-        sessionId: session.id,
+
+      // Save the original PDF with the session straight away, so the session keeps the
+      // files it was created from even if the page is closed before the background step.
+      const registerResult = await WddMatcherService.registerFile(
+        supabase,
+        session.id,
         orgId,
-        file,
-        parseResult,
-      });
+        parseResult.detectedRole,
+        file.name,
+        file.size,
+        parseResult.detectedRole
+      );
+      if (!registerResult.success) {
+        await WddMatcherService.updateSessionStatus(supabase, session.id, orgId, "failed");
+        return { success: false, error: errMsg(registerResult) };
+      }
+      const fileId = registerResult.data.id;
+      const uploadResult = await WddMatcherService.uploadPdf(
+        supabase,
+        orgId,
+        session.id,
+        fileId,
+        file
+      );
+      if (!uploadResult.success) {
+        await WddMatcherService.markFileParsed(supabase, fileId, orgId, errMsg(uploadResult));
+        await WddMatcherService.updateSessionStatus(supabase, session.id, orgId, "failed");
+        return { success: false, error: errMsg(uploadResult) };
+      }
+
+      const fileRecord = {
+        ...toPreparedFileRecord({
+          fileId,
+          sessionId: session.id,
+          orgId,
+          file,
+          parseResult,
+        }),
+        file_path: uploadResult.data,
+        created_at: registerResult.data.created_at,
+      };
       const fileBlocks: ExtractedFileData["blocks"] = [];
 
       for (const parsedBlock of parseResult.blocks) {
@@ -573,25 +629,41 @@ export async function persistPreparedSessionAction(
     const persistedBlocks: WddMatcherBlock[] = [];
     const persistedLinesByBlockId = new Map<string, WddMatcherLine[]>();
 
+    // Files saved when the session was created (prepareFastSessionAction) are reused;
+    // only files without a saved copy are registered and uploaded here.
+    const savedFilesResult = await WddMatcherService.listSessionFiles(supabase, sessionId, orgId);
+    if (!savedFilesResult.success) {
+      await WddMatcherService.updateSessionStatus(supabase, sessionId, orgId, "failed");
+      return { success: false, error: errMsg(savedFilesResult) };
+    }
+    const savedFilesById = new Map(savedFilesResult.data.map((file) => [file.id, file]));
+
     for (let fileIndex = 0; fileIndex < extractedFiles.length; fileIndex += 1) {
       const extractedFile = extractedFiles[fileIndex];
       const sourceFile = files[fileIndex];
-      const registerResult = await WddMatcherService.registerFile(
-        supabase,
-        sessionId,
-        orgId,
-        extractedFile.file.file_role,
-        extractedFile.file.file_name,
-        extractedFile.file.file_size,
-        extractedFile.file.brand_label ?? undefined
-      );
-      if (!registerResult.success) {
-        await WddMatcherService.updateSessionStatus(supabase, sessionId, orgId, "failed");
-        return { success: false, error: errMsg(registerResult) };
+      const savedFile = savedFilesById.get(extractedFile.file.id);
+
+      let dbFile: WddMatcherSessionFile;
+      if (savedFile) {
+        dbFile = savedFile;
+      } else {
+        const registerResult = await WddMatcherService.registerFile(
+          supabase,
+          sessionId,
+          orgId,
+          extractedFile.file.file_role,
+          extractedFile.file.file_name,
+          extractedFile.file.file_size,
+          extractedFile.file.brand_label ?? undefined
+        );
+        if (!registerResult.success) {
+          await WddMatcherService.updateSessionStatus(supabase, sessionId, orgId, "failed");
+          return { success: false, error: errMsg(registerResult) };
+        }
+        dbFile = registerResult.data;
       }
 
-      const dbFile = registerResult.data;
-      if (sourceFile) {
+      if (sourceFile && !dbFile.file_path) {
         const uploadResult = await WddMatcherService.uploadPdf(
           supabase,
           orgId,
