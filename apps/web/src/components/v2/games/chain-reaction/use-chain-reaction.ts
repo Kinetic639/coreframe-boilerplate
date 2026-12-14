@@ -12,6 +12,13 @@ import type { GameDetail } from "@/lib/games/types";
 
 /** Pause between animation steps (a placed orb, each wave of explosions) */
 export const FRAME_MS = 170;
+const MIN_FRAME_MS = 35;
+
+/** Long chain reactions speed up: about two seconds at most for what is still queued */
+export function frameDelay(queued: number): number {
+  if (queued <= 12) return FRAME_MS;
+  return Math.max(MIN_FRAME_MS, Math.round((FRAME_MS * 12) / queued));
+}
 
 export interface ShownBoard {
   owners: number[];
@@ -74,7 +81,7 @@ export function useChainReaction(detail: GameDetail | undefined) {
       exploding: next.exploding,
       lastCell: next.placed ?? current?.lastCell ?? null,
     }));
-    timer.current = setTimeout(run, FRAME_MS);
+    timer.current = setTimeout(run, frameDelay(queue.current.length + 1));
   }, []);
 
   const animate = useCallback(
