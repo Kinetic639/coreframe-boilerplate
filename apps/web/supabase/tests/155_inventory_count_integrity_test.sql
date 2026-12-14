@@ -185,7 +185,16 @@ EXCEPTION WHEN OTHERS THEN
   INSERT INTO test_log(line) SELECT ok(SQLERRM ~ 'can be changed directly', 'T9: ' || SQLERRM);
 END $$;
 
--- Receipt of 3 after counting (for T2).
+-- Receipt of 3 after counting (for T2). The whole test is one transaction,
+-- so now() is the same everywhere: the count is moved a minute back to stand
+-- before the receipt, as it would in real use.
+RESET ROLE;
+SELECT set_config('ambra.inventory_count_engine', 'on', true);
+UPDATE inventory_count_lines SET counted_at = counted_at - interval '1 minute'
+WHERE count_session_id = (SELECT cs2 FROM fx);
+SELECT set_config('ambra.inventory_count_engine', 'off', true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT e2e_user FROM fx)::text, 'role', 'authenticated')::text, true);
 SELECT inventory_create_and_finalize(
   (SELECT org FROM fx), (SELECT branch FROM fx), '101',
   jsonb_build_array(jsonb_build_object('variant_id', (SELECT v_a FROM fx), 'unit_id', (SELECT unit FROM fx),
@@ -235,10 +244,14 @@ EXCEPTION WHEN OTHERS THEN
   INSERT INTO test_log(line) SELECT ok(SQLERRM ~ 'A reason is required', 'T11a: ' || SQLERRM);
 END $$;
 SELECT inventory_cancel_count_session((SELECT cs1 FROM fx), 'Zła lokalizacja', (SELECT e2e_user FROM fx));
+-- RLS hides the lines of a closed session from UPDATE (0 rows), the trigger
+-- refuses them for anyone past RLS.
 DO $$
+DECLARE n integer;
 BEGIN
   UPDATE inventory_count_lines SET counted_quantity = 1 WHERE count_session_id = (SELECT cs1 FROM fx);
-  INSERT INTO test_log(line) SELECT fail('T11b: a cancelled session line was changed');
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO test_log(line) SELECT ok(n = 0, 'T11b: no line of a cancelled session was changed (' || n || ' rows)');
 EXCEPTION WHEN OTHERS THEN
   INSERT INTO test_log(line) SELECT ok(SQLERRM ~ 'cancelled and can no longer be changed', 'T11b: ' || SQLERRM);
 END $$;
