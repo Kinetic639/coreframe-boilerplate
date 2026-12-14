@@ -13824,7 +13824,9 @@
     "window": {
       "title": "Games",
       "back": "Back to the list",
-      "close": "Close"
+      "close": "Close",
+      "expand": "Expand",
+      "collapse": "Collapse"
     },
     "bar": {
       "open": "Games",
@@ -13832,7 +13834,17 @@
     },
     "list": {
       "empty": "No games yet. Type /gra in a conversation to invite people.",
-      "players": "{count, plural, one {# player} other {# players}}"
+      "section": {
+        "waiting": "Waiting for you",
+        "running": "In progress",
+        "finished": "Finished"
+      },
+      "invitedBy": "Invited by {name}",
+      "lobby": "Lobby · {joined} of {max} players",
+      "turnOf": "turn: {name}",
+      "winner": "{name} won",
+      "place": "Place {place}",
+      "hint": "Start a new game by typing <cmd>/gra</cmd> in a conversation."
     },
     "new": {
       "title": "New game",
@@ -13851,7 +13863,8 @@
       "active": "In progress",
       "finished": "Finished",
       "cancelled": "Cancelled",
-      "yourTurn": "Your turn"
+      "yourTurn": "Your turn",
+      "invitation": "Invitation"
     },
     "player": {
       "invited": "invited",
@@ -13872,7 +13885,7 @@
       "start": "Start",
       "cancel": "Cancel game",
       "leave": "Leave lobby",
-      "boardSoon": "The board comes with the next version of the games window."
+      "cancelled": "This game was cancelled."
     },
     "errors": {
       "forbidden": "You have no access to this game.",
@@ -13886,6 +13899,43 @@
       "limit": "You have too many open games.",
       "outdated": "This game needs a newer version of the app.",
       "failed": "Something went wrong. Try again."
+    },
+    "lobby": {
+      "host": "host",
+      "invite": "{name} invites you to play {game}.",
+      "players": "Players ({count} of {max})",
+      "free": "{count, plural, one {Free seat} other {# free seats}}",
+      "boardAtStart": "Board picked at the start",
+      "waitingForPlayers": "At least one more player is needed. The invitation waits in the conversation.",
+      "waitingForHost": "Waiting for the host to start.",
+      "start": "Start ({count, plural, one {# player} other {# players}})",
+      "join": "Join the game",
+      "full": "The lobby is full."
+    },
+    "play": {
+      "yourTurn": "Your turn",
+      "turnOf": "Turn: {name}",
+      "board": "Chain Reaction board",
+      "cellEmpty": "Cell {row}, {col}: empty",
+      "cell": "Cell {row}, {col}: {orbs, plural, one {# orb} other {# orbs}}, {owner}",
+      "cellNeutral": "Cell {row}, {col}: {orbs, plural, one {# neutral orb} other {# neutral orbs}}",
+      "watching": "You are watching",
+      "move": "Move {count}",
+      "resign": "Resign",
+      "resignConfirm": "Sure?",
+      "no": "No"
+    },
+    "result": {
+      "title": "Result",
+      "youWon": "You won!",
+      "winner": "{name} won",
+      "moves": "{count, plural, one {# move} other {# moves}}",
+      "won": "winner",
+      "resigned": "resigned",
+      "out": "out",
+      "rematchHint": "A rematch opens a new lobby with the same players. The next person in order starts.",
+      "toList": "Back to games",
+      "rematch": "Rematch"
     }
   }
 }

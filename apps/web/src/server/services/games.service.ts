@@ -122,9 +122,27 @@ async function loadForEngine(service: Client, gameId: string) {
   if (game.error || players.error) return null;
   if (!game.data) return null;
   return {
-    game: game.data as StoredGame & { id: string; organization_id: string; game_key: string },
+    game: game.data as StoredGame & {
+      id: string;
+      organization_id: string;
+      game_key: string;
+      rematch_of: string | null;
+    },
     players: (players.data ?? []) as StoredPlayer[],
   };
+}
+
+/** Seat order (user ids, seat 0 first) of the game a rematch follows; empty otherwise */
+async function rematchOrder(service: Client, rematchOf: string | null): Promise<string[]> {
+  if (!rematchOf) return [];
+  const { data, error } = await service
+    .from("game_players")
+    .select("user_id, seat")
+    .eq("game_id", rematchOf)
+    .not("seat", "is", null)
+    .order("seat");
+  if (error) return [];
+  return ((data ?? []) as Array<{ user_id: string }>).map((row) => row.user_id);
 }
 
 export interface CreateGameInput {
@@ -227,7 +245,8 @@ export const GamesService = {
     if (!loaded) return { success: false, error: "notFound" };
     const def = gameDefinition(loaded.game.game_key);
     if (!def) return { success: false, error: "outdated" };
-    const plan = planStart(def, loaded.game, loaded.players);
+    const previousSeats = await rematchOrder(service, loaded.game.rematch_of ?? null);
+    const plan = planStart(def, loaded.game, loaded.players, previousSeats);
     if (plan.ok === false) return { success: false, error: plan.error };
     const { error } = await service.rpc("game_start", {
       p_user_id: userId,

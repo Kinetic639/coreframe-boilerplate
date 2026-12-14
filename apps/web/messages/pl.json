@@ -13909,7 +13909,9 @@
     "window": {
       "title": "Gry",
       "back": "Wróć do listy",
-      "close": "Zamknij"
+      "close": "Zamknij",
+      "expand": "Rozwiń",
+      "collapse": "Zwiń"
     },
     "bar": {
       "open": "Gry",
@@ -13917,7 +13919,17 @@
     },
     "list": {
       "empty": "Nie masz jeszcze gier. Wpisz /gra w rozmowie, żeby zaprosić do gry.",
-      "players": "{count, plural, one {# gracz} few {# graczy} many {# graczy} other {# gracza}}"
+      "section": {
+        "waiting": "Czeka na Ciebie",
+        "running": "W toku",
+        "finished": "Zakończone"
+      },
+      "invitedBy": "Zaprasza {name}",
+      "lobby": "Lobby · {joined} z {max} graczy",
+      "turnOf": "tura: {name}",
+      "winner": "Wygrywa {name}",
+      "place": "{place}. miejsce",
+      "hint": "Nową grę zaczniesz, wpisując <cmd>/gra</cmd> w rozmowie."
     },
     "new": {
       "title": "Nowa gra",
@@ -13936,7 +13948,8 @@
       "active": "W toku",
       "finished": "Zakończona",
       "cancelled": "Anulowana",
-      "yourTurn": "Twój ruch"
+      "yourTurn": "Twój ruch",
+      "invitation": "Zaproszenie"
     },
     "player": {
       "invited": "zaproszony",
@@ -13957,7 +13970,7 @@
       "start": "Rozpocznij",
       "cancel": "Anuluj grę",
       "leave": "Opuść lobby",
-      "boardSoon": "Plansza pojawi się w kolejnej wersji okna gier."
+      "cancelled": "Ta gra została anulowana."
     },
     "errors": {
       "forbidden": "Nie masz dostępu do tej gry.",
@@ -13971,6 +13984,43 @@
       "limit": "Masz już za dużo otwartych gier.",
       "outdated": "Ta gra wymaga nowszej wersji aplikacji.",
       "failed": "Coś poszło nie tak. Spróbuj ponownie."
+    },
+    "lobby": {
+      "host": "gospodarz",
+      "invite": "{name} zaprasza Cię do gry {game}.",
+      "players": "Gracze ({count} z {max})",
+      "free": "{count, plural, one {Wolne miejsce} few {# wolne miejsca} many {# wolnych miejsc} other {# wolnego miejsca}}",
+      "boardAtStart": "Plansza dobierana przy starcie",
+      "waitingForPlayers": "Potrzebny jest co najmniej jeden gracz więcej. Zaproszenie czeka w rozmowie.",
+      "waitingForHost": "Czekamy, aż gospodarz rozpocznie grę.",
+      "start": "Rozpocznij ({count, plural, one {# gracz} few {# graczy} many {# graczy} other {# gracza}})",
+      "join": "Dołącz do gry",
+      "full": "Lobby jest pełne."
+    },
+    "play": {
+      "yourTurn": "Twój ruch",
+      "turnOf": "Tura: {name}",
+      "board": "Plansza Chain Reaction",
+      "cellEmpty": "Pole {row}, {col}: puste",
+      "cell": "Pole {row}, {col}: {orbs, plural, one {# kulka} few {# kulki} many {# kulek} other {# kulki}}, {owner}",
+      "cellNeutral": "Pole {row}, {col}: {orbs, plural, one {# neutralna kulka} few {# neutralne kulki} many {# neutralnych kulek} other {# neutralnej kulki}}",
+      "watching": "Oglądasz grę",
+      "move": "Ruch {count}",
+      "resign": "Poddaj się",
+      "resignConfirm": "Na pewno?",
+      "no": "Nie"
+    },
+    "result": {
+      "title": "Wynik",
+      "youWon": "Wygrywasz!",
+      "winner": "Wygrywa {name}",
+      "moves": "{count, plural, one {# ruch} few {# ruchy} many {# ruchów} other {# ruchu}}",
+      "won": "wygrana",
+      "resigned": "poddał się",
+      "out": "odpadł",
+      "rematchHint": "Rewanż tworzy nowe lobby z tymi samymi graczami. Zaczyna kolejna osoba w kolejności.",
+      "toList": "Do listy gier",
+      "rematch": "Rewanż"
     }
   }
 }

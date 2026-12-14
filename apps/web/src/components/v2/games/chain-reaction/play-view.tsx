@@ -1,0 +1,182 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import { canPlace, orbsBySeat } from "@repo/games/chain-reaction";
+import { cn } from "@/lib/utils";
+import { usePlayGameMove, useResignGame } from "@/hooks/queries/games";
+import { seatColor } from "@/lib/games/colors";
+import type { GameDetail } from "@/lib/games/types";
+import { GameFooter, SecondaryButton, SeatDot } from "../game-ui";
+import { useGameErrorToast } from "../use-game-error";
+import { useGamePeople } from "../use-game-people";
+import { ChainReactionBoard } from "./board";
+import { useChainReaction } from "./use-chain-reaction";
+
+/**
+ * A running game: players with their orbs, whose turn, the board and
+ * "Poddaj się". Non-players see the same board read-only.
+ */
+export function ChainReactionPlayView({ game }: { game: GameDetail }) {
+  const t = useTranslations("games");
+  const { meId, shortName } = useGamePeople();
+  const { state, shown, animating, playLocally, reset } = useChainReaction(game);
+  const play = usePlayGameMove();
+  const resign = useResignGame();
+  const onError = useGameErrorToast();
+  const [confirmResign, setConfirmResign] = useState(false);
+
+  const bySeat = useMemo(() => {
+    const seats = new Map<number, string>();
+    for (const player of game.players)
+      if (player.seat !== null) seats.set(player.seat, player.userId);
+    return seats;
+  }, [game.players]);
+  const me = game.players.find((p) => p.userId === meId && p.seat !== null);
+  const mySeat = me?.seat ?? null;
+  const turnSeat = state?.turn ?? null;
+  const myTurn = mySeat !== null && turnSeat === mySeat && me?.status === "active";
+  const pending = play.isPending || animating;
+
+  const playable = useMemo(() => {
+    const cells = new Set<number>();
+    if (!state || !myTurn || pending || mySeat === null) return cells;
+    for (let cell = 0; cell < state.owners.length; cell++) {
+      if (canPlace(state, mySeat, cell)) cells.add(cell);
+    }
+    return cells;
+  }, [myTurn, mySeat, pending, state]);
+
+  if (!state || !shown) return null;
+  const totals = orbsBySeat({ ...state, owners: shown.owners, orbs: shown.orbs });
+  const nameOfSeat = (seat: number) => shortName(bySeat.get(seat) ?? "");
+
+  const onPlay = (cell: number) => {
+    if (mySeat === null || !playLocally(mySeat, cell)) return;
+    play
+      .mutateAsync({
+        gameId: game.id,
+        expectedVersion: game.version,
+        move: { cell },
+        clientId: crypto.randomUUID(),
+      })
+      .catch((error) => {
+        reset();
+        onError(error);
+      });
+  };
+
+  const onResign = () => {
+    setConfirmResign(false);
+    resign
+      .mutateAsync({
+        gameId: game.id,
+        expectedVersion: game.version,
+        clientId: crypto.randomUUID(),
+      })
+      .catch(onError);
+  };
+
+  const turnText =
+    turnSeat === null
+      ? ""
+      : myTurn
+        ? t("play.yourTurn")
+        : t("play.turnOf", { name: nameOfSeat(turnSeat) });
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="play-view">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3.5 py-2">
+        {state.seats.map((status, seat) => {
+          const out = status !== "playing";
+          const active = seat === turnSeat;
+          return (
+            <span
+              key={seat}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs",
+                out && "text-muted-foreground line-through opacity-70"
+              )}
+              style={
+                active
+                  ? {
+                      borderColor: seatColor(seat),
+                      borderWidth: 2,
+                      background: `${seatColor(seat)}1a`,
+                    }
+                  : undefined
+              }
+              title={
+                out ? t(`player.${status === "resigned" ? "resigned" : "eliminated"}`) : undefined
+              }
+            >
+              <SeatDot color={seatColor(seat)} size={10} />
+              <span className={active ? "font-semibold" : undefined}>
+                {nameOfSeat(seat)} · {totals[seat] ?? 0}
+              </span>
+            </span>
+          );
+        })}
+        <span
+          className={cn(
+            "ml-auto text-xs font-semibold",
+            myTurn ? "text-foreground" : "text-muted-foreground"
+          )}
+          aria-live="polite"
+        >
+          {turnText}
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-2">
+        <div className="aspect-square h-full max-h-full w-full max-w-full">
+          <ChainReactionBoard
+            spec={state.board}
+            owners={shown.owners}
+            orbs={shown.orbs}
+            turnSeat={turnSeat}
+            playable={playable}
+            exploding={shown.exploding}
+            lastCell={shown.lastCell}
+            ownerName={nameOfSeat}
+            labels={{
+              board: t("play.board"),
+              cell: (cell, orbs, owner) =>
+                orbs === 0
+                  ? t("play.cellEmpty", { row: cell.row + 1, col: cell.col + 1 })
+                  : owner
+                    ? t("play.cell", { row: cell.row + 1, col: cell.col + 1, orbs, owner })
+                    : t("play.cellNeutral", { row: cell.row + 1, col: cell.col + 1, orbs }),
+            }}
+            onPlay={onPlay}
+          />
+        </div>
+      </div>
+      <GameFooter>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          {mySeat === null ? t("play.watching") : t("play.move", { count: state.moveCount })}
+        </span>
+        {me && me.status === "active" ? (
+          confirmResign ? (
+            <>
+              <span className="text-xs">{t("play.resignConfirm")}</span>
+              <SecondaryButton className="h-9" onClick={() => setConfirmResign(false)}>
+                {t("play.no")}
+              </SecondaryButton>
+              <SecondaryButton
+                className="h-9 border-destructive/50 text-destructive"
+                disabled={resign.isPending}
+                onClick={onResign}
+              >
+                {t("play.resign")}
+              </SecondaryButton>
+            </>
+          ) : (
+            <SecondaryButton className="h-9" onClick={() => setConfirmResign(true)}>
+              {t("play.resign")}
+            </SecondaryButton>
+          )
+        ) : null}
+      </GameFooter>
+    </div>
+  );
+}
