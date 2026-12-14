@@ -16,9 +16,18 @@ import {
   MESSAGES_BAR_EXPANDED_WIDTH,
   MessagesBar,
 } from "./messages-bar";
-import { GamesWindow } from "@/components/v2/games/games-window";
+import dynamic from "next/dynamic";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
+
+/**
+ * The games window and the game engine load only when someone opens it,
+ * so the dashboard bundle does not grow for people who never play
+ */
+const GamesWindow = dynamic(
+  () => import("@/components/v2/games/games-window").then((m) => m.GamesWindow),
+  { ssr: false }
+);
 
 /** Height of the dashboard status bar the windows sit above */
 const STATUS_BAR_HEIGHT = 32;
@@ -100,7 +109,7 @@ function ChatWindowsDock() {
       }}
       data-testid="chat-windows"
     >
-      <GamesWindow />
+      {gamesOpen ? <GamesWindow /> : null}
       {showWindows ? (
         <div className="hidden items-end gap-2 lg:flex">
           {windows.map((state) => (

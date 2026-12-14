@@ -14021,6 +14021,28 @@
       "rematchHint": "Rewanż tworzy nowe lobby z tymi samymi graczami. Zaczyna kolejna osoba w kolejności.",
       "toList": "Do listy gier",
       "rematch": "Rewanż"
+    },
+    "stats": {
+      "title": "Statystyki",
+      "empty": "Statystyki pojawią się po pierwszej zakończonej grze.",
+      "played": "Rozegrane",
+      "wins": "Wygrane",
+      "averagePlace": "Średnie miejsce",
+      "aboveExpectation": "Wygrane ponad oczekiwania",
+      "aboveExpectationHint": "Wygrana w 6 osób jest trudniejsza niż w 2. Liczymy więc każdą wygraną minus szansę, jaką dawał sam los. Wynik powyżej zera oznacza, że wygrywasz częściej niż przy rzucie monetą.",
+      "headToHead": "Bilans z osobami",
+      "recent": "Ostatnie partie",
+      "place": "{place}. z {players}"
+    },
+    "settings": {
+      "title": "Gry w komunikatorze",
+      "description": "Ukryte gry dla osób z uprawnieniem „Gry w komunikatorze”: komendy /gra i /gry w rozmowach.",
+      "enabled": "Gry włączone",
+      "enabledHint": "Po wyłączeniu znikają komendy i przyciski gier, a nowe lobby nie powstaną. Trwające gry można dokończyć.",
+      "ranking": "Ranking organizacji",
+      "rankingHint": "Rating graczy jest zapisywany od pierwszej partii. Ekranu rankingu jeszcze nie ma, a ta opcja zdecyduje, czy będzie widoczny dla całej organizacji.",
+      "saved": "Zapisano ustawienia gier.",
+      "failed": "Nie udało się zapisać ustawień gier."
     }
   }
 }

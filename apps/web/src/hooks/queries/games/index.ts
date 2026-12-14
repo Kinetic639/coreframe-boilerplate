@@ -7,6 +7,7 @@ import {
   declineGameAction,
   getGameAction,
   getGamesSettingsAction,
+  getGameStatsAction,
   inviteToGameAction,
   joinGameAction,
   leaveGameLobbyAction,
@@ -19,6 +20,7 @@ import { gamesKeys } from "@/lib/games/query-keys";
 import { GAMES_PLAY } from "@/lib/constants/permissions";
 import { usePermissions } from "@/hooks/v2/use-permissions";
 import type { GameDetail, GameResult, GameSettings, GameSummary } from "@/lib/games/types";
+import type { GameStats } from "@/lib/games/stats";
 
 export { gamesKeys };
 
@@ -54,6 +56,15 @@ export function useGamesAvailable(orgId: string | null | undefined): boolean {
     staleTime: 5 * 60_000,
   });
   return allowed && settings.data?.enabled === true;
+}
+
+export function useGameStats(orgId: string | null | undefined) {
+  return useQuery({
+    queryKey: gamesKeys.stats(orgId ?? ""),
+    queryFn: async (): Promise<GameStats> => unwrap(await getGameStatsAction()),
+    enabled: !!orgId,
+    staleTime: 60_000,
+  });
 }
 
 export function useGames(orgId: string | null | undefined) {
