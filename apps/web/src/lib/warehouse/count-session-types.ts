@@ -85,7 +85,7 @@ export interface CountLineRow {
 
 export interface CountSessionDetail {
   session: Record<string, unknown>;
-  lines: CountLineRow[];
+  lines: EnrichedCountLine[];
 }
 
 export interface ReorderReportRow {
@@ -102,7 +102,7 @@ export interface ReorderReportRow {
  * A count line enriched with display data (SKU, product name, unit,
  * location) — inventory_count_lines itself only stores
  * variant_id/location_id/unit_id foreign keys. Produced by
- * `enrichCountLines` (src/server/services/warehouse-audit-enrichment.service.ts).
+ * the `inventory_count_lines_json` RPC (via InventoryCountSessionsService).
  * Location display is deliberately simplified to code/name only, not a full
  * ancestor breadcrumb — a disclosed simplification vs. the read-only
  * prototype reference, since this app has no ready-made full-path helper.
@@ -113,6 +113,9 @@ export interface EnrichedCountLine extends CountLineRow {
   unitCode: string;
   locationCode: string;
   locationName: string;
+  /** The stock of this line moved after it was counted (set by the
+   * inventory_count_lines_json RPC; absent on older payloads). */
+  movedAfterCount?: boolean;
 }
 
 /**

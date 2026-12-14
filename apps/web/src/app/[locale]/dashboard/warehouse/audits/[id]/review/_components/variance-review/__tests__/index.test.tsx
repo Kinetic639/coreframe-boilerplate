@@ -82,6 +82,20 @@ describe("VarianceReviewScreen", () => {
     expect(screen.getByText("SKU-1")).toBeInTheDocument();
   });
 
+  it("marks a line whose stock moved after it was counted", () => {
+    render(
+      <VarianceReviewScreen
+        session={SESSION}
+        initialLines={[
+          makeLine({ counted_quantity: 8, variance_quantity: -2, movedAfterCount: true }),
+          makeLine({ id: "line-2", sku: "SKU-2", counted_quantity: 7, variance_quantity: -3 }),
+        ]}
+      />,
+      { wrapper: makeWrapper() }
+    );
+    expect(screen.getAllByTestId("moved-after-count-badge")).toHaveLength(1);
+  });
+
   it("shows the empty state when there are no lines", () => {
     render(<VarianceReviewScreen session={SESSION} initialLines={[]} />, {
       wrapper: makeWrapper(),
@@ -92,7 +106,7 @@ describe("VarianceReviewScreen", () => {
   it("regression: approving a line updates the UI immediately without remounting", async () => {
     vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
       success: true,
-      data: { id: "line-1" },
+      data: { id: "line-1" } as never,
     });
 
     render(<VarianceReviewScreen session={SESSION} initialLines={[makeLine()]} />, {

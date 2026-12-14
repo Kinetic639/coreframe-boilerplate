@@ -11264,6 +11264,8 @@
         "balance": "Bilans:",
         "matchBadge": "ZGODNE",
         "unexpectedFoundBadge": "Niezapowiedziane / znalezione",
+        "movedAfterCountBadge": "Ruch po policzeniu",
+        "movedAfterCountHint": "Po policzeniu tej pozycji był ruch na stanie. Różnica jest liczona od stanu w chwili liczenia, więc ten ruch zostaje bez zmian.",
         "reasonRequiredLabel": "Przyczyna różnicy (wymagane):",
         "reasonSelectPlaceholder": "-- Wybierz przyczynę --",
         "noteOptionalLabel": "Notatka / komentarz (opcjonalnie):",

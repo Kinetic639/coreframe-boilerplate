@@ -292,6 +292,39 @@ describe("useUpdateCountLineMutation", () => {
     resolveAction({ success: true, data: { id: "line-1" } });
   });
 
+  it("swaps in the saved line from the server and does not reload the session", async () => {
+    const { queryClient, wrapper } = makeWrapper();
+    queryClient.setQueryData(auditKeys.detail(SESSION_ID), DETAIL);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    // The book quantity at the moment of counting came back as 11, not the
+    // 10 from session creation: the server's line wins.
+    vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
+      success: true,
+      data: {
+        ...DETAIL.lines[0],
+        expected_quantity: 11,
+        counted_quantity: 13,
+        variance_quantity: 2,
+        status: "counted",
+        movedAfterCount: false,
+      },
+    } as never);
+
+    const { result } = renderHook(() => useUpdateCountLineMutation(SESSION_ID), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ id: "line-1", counted_quantity: 13, status: "counted" });
+    });
+
+    const cached = queryClient.getQueryData<EnrichedCountSessionDetail>(
+      auditKeys.detail(SESSION_ID)
+    );
+    expect(cached?.lines[0].expected_quantity).toBe(11);
+    expect(cached?.lines[0].variance_quantity).toBe(2);
+    expect(invalidateSpy).not.toHaveBeenCalled();
+  });
+
   it("rolls back the optimistic patch when the server call fails", async () => {
     const { queryClient, wrapper } = makeWrapper();
     queryClient.setQueryData(auditKeys.detail(SESSION_ID), DETAIL);

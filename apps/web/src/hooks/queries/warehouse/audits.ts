@@ -123,7 +123,7 @@ export function useUpdateCountLineMutation(sessionId: string | null | undefined)
 
   return useMutation({
     mutationFn: async (input: { id: string } & Record<string, unknown>) =>
-      unwrapSR((await updateInventoryCountLineAction(input)) as SR<{ id: string }>),
+      unwrapSR((await updateInventoryCountLineAction(input)) as SR<EnrichedCountLine>),
     onMutate: async (input) => {
       if (!sessionId) return;
       const detailKey = auditKeys.detail(sessionId);
@@ -156,16 +156,32 @@ export function useUpdateCountLineMutation(sessionId: string | null | undefined)
 
       return { previousDetail };
     },
+    onSuccess: (savedLine) => {
+      // The server returns the saved line ready for display (book quantity at
+      // counting, variance, who and when): swap it in instead of reloading
+      // the whole session after every line.
+      if (!sessionId || !savedLine?.id) return;
+      queryClient.setQueryData<EnrichedCountSessionDetail | undefined>(
+        auditKeys.detail(sessionId),
+        (old) =>
+          old
+            ? {
+                ...old,
+                lines: old.lines.map((line) =>
+                  line.id === savedLine.id ? { ...line, ...savedLine } : line
+                ),
+              }
+            : old
+      );
+    },
     onError: (err: Error, _input, context) => {
       if (sessionId && context?.previousDetail) {
         queryClient.setQueryData(auditKeys.detail(sessionId), context.previousDetail);
       }
-      toast.error(err.message || t("lineUpdateFailed"));
-    },
-    onSettled: () => {
       if (sessionId) {
         queryClient.invalidateQueries({ queryKey: auditKeys.detail(sessionId) });
       }
+      toast.error(err.message || t("lineUpdateFailed"));
     },
   });
 }

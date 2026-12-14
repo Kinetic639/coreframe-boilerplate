@@ -7,11 +7,10 @@
  *  - listSessions / getSessionDetail (read side, happy + error paths)
  *  - createCountSession: location-scope subtree expansion, supplier scope,
  *    blind-mode / require-reason / zero-stock passthrough into scope
- *  - updateCountLine: transition validation, required-reason-on-approve gate
- *    (and that a zero-variance approve does NOT require a reason)
+ *  - updateCountLine: one inventory_count_record_line call (the database
+ *    checks transitions, reasons and closed sessions)
  *  - addUnexpectedLine: sequence_no computed server-side from current max
- *  - bulkApproveLines: only "counted" lines qualify; missing-reason lines are
- *    reported as skipped, not silently dropped or force-approved
+ *  - bulkApproveLines: one inventory_count_bulk_approve_lines call
  *  - approveCountSession: pass-through, error surfaced unchanged
  *  - getReorderReport: below-reorder-point filtering, reorder_quantity vs.
  *    fallback math, supplier filtering
@@ -136,11 +135,10 @@ describe("listSessions", () => {
 });
 
 describe("getSessionDetail", () => {
-  it("returns the session and its lines ordered by sequence_no", async () => {
-    const supabase = makeSupabaseMock([
-      { data: { id: "s1", status: "counting" }, error: null },
-      { data: [{ id: "l1", sequence_no: 1 }], error: null },
-    ]);
+  it("returns the session and its enriched lines from one RPC, scoped to the branch", async () => {
+    const session = { id: "s1", status: "counting", organization_id: ORG_ID, branch_id: BRANCH_ID };
+    const lines = [{ id: "l1", sequence_no: 1, sku: "A", movedAfterCount: false }];
+    const supabase = makeSupabaseMock([], [{ data: { session, lines }, error: null }]);
 
     const result = await InventoryCountSessionsService.getSessionDetail(
       supabase as any,
@@ -148,20 +146,43 @@ describe("getSessionDetail", () => {
       "s1"
     );
 
-    expect(result).toEqual({
-      success: true,
-      data: { session: { id: "s1", status: "counting" }, lines: [{ id: "l1", sequence_no: 1 }] },
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_count_session_detail", {
+      p_count_session_id: "s1",
+      p_branch_id: BRANCH_ID,
     });
+    expect(supabase.from).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true, data: { session, lines } });
   });
 
-  it("fails when the session lookup errors", async () => {
-    const supabase = makeSupabaseMock([{ data: null, error: { message: "not found" } }]);
+  it("fails when the RPC errors", async () => {
+    const supabase = makeSupabaseMock([], [{ data: null, error: { message: "not found" } }]);
     const result = await InventoryCountSessionsService.getSessionDetail(
       supabase as any,
       ...COUNT_SCOPE,
       "s1"
     );
     expect(result).toEqual({ success: false, error: "not found" });
+  });
+
+  it("treats a session of another organization as not found", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        {
+          data: {
+            session: { id: "s1", organization_id: "other-org", branch_id: BRANCH_ID },
+            lines: [],
+          },
+          error: null,
+        },
+      ]
+    );
+    const result = await InventoryCountSessionsService.getSessionDetail(
+      supabase as any,
+      ...COUNT_SCOPE,
+      "s1"
+    );
+    expect(result).toEqual({ success: false, error: "Inventory count session not found" });
   });
 });
 
@@ -329,282 +350,92 @@ describe("listAuditSuppliers", () => {
 // ─── updateCountLine ────────────────────────────────────────────────────────────
 
 describe("updateCountLine", () => {
-  it("updates counted_quantity and stamps counted_by/counted_at", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "pending",
-          expected_quantity: 0,
-          counted_quantity: null,
-          variance_quantity: null,
-          reason_code: null,
-        },
-        error: null,
-      },
-      { data: { id: "session-1", status: "counting" }, error: null },
-      { data: { id: "line-1" }, error: null },
-    ]);
-    const result = await InventoryCountSessionsService.updateCountLine(
-      supabase as any,
-      ...COUNT_SCOPE,
-      "line-1",
-      {
-        counted_quantity: 5,
-        actor_user_id: USER_ID,
-      }
-    );
-    expect(result).toEqual({ success: true, data: { id: "line-1" } });
-  });
+  it("sends only the given fields to inventory_count_record_line and returns the saved line", async () => {
+    const saved = {
+      id: "line-1",
+      organization_id: ORG_ID,
+      branch_id: BRANCH_ID,
+      status: "counted",
+      sku: "A",
+    };
+    const supabase = makeSupabaseMock([], [{ data: saved, error: null }]);
 
-  it("allows approving a zero-variance line without a reason_code, even when require_reason_for_variance=true", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "counted",
-          expected_quantity: 5,
-          counted_quantity: 5,
-          variance_quantity: 0,
-          reason_code: null,
-        },
-        error: null,
-      },
-      { data: { id: "session-1", status: "submitted" }, error: null },
-      { data: { id: "line-1" }, error: null },
-    ]);
     const result = await InventoryCountSessionsService.updateCountLine(
       supabase as any,
       ...COUNT_SCOPE,
       "line-1",
-      {
-        status: "approved",
-        variance_quantity: 0,
-        require_reason_for_variance: true,
-      }
+      { counted_quantity: 5, status: "counted", current_status: "pending", actor_user_id: USER_ID }
     );
-    expect(result.success).toBe(true);
-  });
 
-  it("rejects approving a nonzero-variance line without a reason_code when required", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "counted",
-          expected_quantity: 5,
-          counted_quantity: 3,
-          variance_quantity: -2,
-          reason_code: null,
-        },
-        error: null,
-      },
-      {
-        data: {
-          id: "session-1",
-          status: "submitted",
-          scope: { require_reason_for_variance: true },
-        },
-        error: null,
-      },
-    ]);
-    const result = await InventoryCountSessionsService.updateCountLine(
-      supabase as any,
-      ...COUNT_SCOPE,
-      "line-1",
-      {
-        status: "approved",
-        variance_quantity: -2,
-        require_reason_for_variance: true,
-        reason_code: null,
-      }
-    );
-    expect(result).toEqual({
-      success: false,
-      error: "A reason is required to approve a line with a quantity variance",
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_count_record_line", {
+      p_line_id: "line-1",
+      p_patch: { counted_quantity: 5, status: "counted" },
+      p_branch_id: BRANCH_ID,
     });
-    expect(supabase.from).toHaveBeenCalledTimes(2);
+    expect(supabase.from).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true, data: saved });
   });
 
-  it("allows approving a nonzero-variance line without a reason when the session does not require one", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "counted",
-          expected_quantity: 5,
-          counted_quantity: 3,
-          variance_quantity: -2,
-          reason_code: null,
+  it("passes an explicit null (clearing a reason) through the patch", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        {
+          data: {
+            id: "line-1",
+            organization_id: ORG_ID,
+            branch_id: BRANCH_ID,
+            status: "counted",
+            sku: "A",
+          },
+          error: null,
         },
-        error: null,
-      },
-      {
-        data: {
-          id: "session-1",
-          status: "submitted",
-          scope: { require_reason_for_variance: false },
+      ]
+    );
+    await InventoryCountSessionsService.updateCountLine(supabase as any, ...COUNT_SCOPE, "line-1", {
+      reason_code: null,
+      note: "x",
+    });
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "inventory_count_record_line",
+      expect.objectContaining({ p_patch: { reason_code: null, note: "x" } })
+    );
+  });
+
+  it("surfaces the database's rejection unchanged (transition, reason, closed session)", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        {
+          data: null,
+          error: { message: "A reason is required to approve a line with a quantity variance" },
         },
-        error: null,
-      },
-      { data: { id: "line-1" }, error: null },
-    ]);
+      ]
+    );
     const result = await InventoryCountSessionsService.updateCountLine(
       supabase as any,
       ...COUNT_SCOPE,
       "line-1",
-      {
-        status: "approved",
-        variance_quantity: -2,
-        require_reason_for_variance: false,
-      }
+      { status: "approved" }
     );
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects an invalid transition using the database line status", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "approved",
-          expected_quantity: 5,
-          counted_quantity: 5,
-          variance_quantity: 0,
-          reason_code: null,
-        },
-        error: null,
-      },
-      { data: { id: "session-1", status: "submitted", scope: {} }, error: null },
-    ]);
-    const result = await InventoryCountSessionsService.updateCountLine(
-      supabase as any,
-      ...COUNT_SCOPE,
-      "line-1",
-      {
-        status: "pending",
-        current_status: "counted",
-      }
-    );
-    expect(result.success).toBe(false);
-    expect(supabase.from).toHaveBeenCalledTimes(2);
-  });
-
-  it("uses the database line status when current_status is omitted", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "pending",
-          expected_quantity: 0,
-          counted_quantity: null,
-          variance_quantity: null,
-          reason_code: null,
-        },
-        error: null,
-      },
-      { data: { id: "session-1", status: "counting" }, error: null },
-      { data: { id: "line-1" }, error: null },
-    ]);
-    const result = await InventoryCountSessionsService.updateCountLine(
-      supabase as any,
-      ...COUNT_SCOPE,
-      "line-1",
-      {
-        status: "skipped",
-      }
-    );
-    expect(result.success).toBe(true);
-  });
-
-  it("does not trust a client-supplied zero variance when the database row has nonzero variance", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "counted",
-          expected_quantity: 5,
-          counted_quantity: 3,
-          variance_quantity: -2,
-          reason_code: null,
-        },
-        error: null,
-      },
-      {
-        data: {
-          id: "session-1",
-          status: "submitted",
-          scope: { require_reason_for_variance: true },
-        },
-        error: null,
-      },
-    ]);
-    const result = await InventoryCountSessionsService.updateCountLine(
-      supabase as any,
-      ...COUNT_SCOPE,
-      "line-1",
-      {
-        status: "approved",
-        variance_quantity: 0,
-        require_reason_for_variance: false,
-      }
-    );
-
     expect(result).toEqual({
       success: false,
       error: "A reason is required to approve a line with a quantity variance",
     });
   });
 
-  it("propagates a DB error", async () => {
-    const supabase = makeSupabaseMock([{ data: null, error: { message: "constraint violated" } }]);
-    const result = await InventoryCountSessionsService.updateCountLine(
-      supabase as any,
-      ...COUNT_SCOPE,
-      "line-1",
-      {
-        status: "skipped",
-      }
+  it("treats a line of another organization as not found", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [{ data: { id: "line-1", organization_id: "other", branch_id: BRANCH_ID }, error: null }]
     );
-    expect(result).toEqual({ success: false, error: "constraint violated" });
-  });
-
-  it("rejects updates when the owning session is already approved", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "counted",
-          expected_quantity: 5,
-          counted_quantity: 5,
-          variance_quantity: 0,
-          reason_code: null,
-        },
-        error: null,
-      },
-      { data: { id: "session-1", status: "approved" }, error: null },
-    ]);
-
     const result = await InventoryCountSessionsService.updateCountLine(
       supabase as any,
       ...COUNT_SCOPE,
       "line-1",
       { status: "skipped" }
     );
-
-    expect(result).toEqual({
-      success: false,
-      error: "Inventory count session is approved and can no longer be changed",
-    });
-    expect(supabase.from).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ success: false, error: "Inventory count line not found" });
   });
 });
 
@@ -712,176 +543,59 @@ describe("bulkApproveLines", () => {
     const result = await InventoryCountSessionsService.bulkApproveLines(
       supabase as any,
       ...COUNT_SCOPE,
-      [],
-      {
-        require_reason_for_variance: true,
-      }
+      []
     );
     expect(result).toEqual({ success: true, data: { approvedIds: [], skippedIds: [] } });
+    expect(supabase.rpc).not.toHaveBeenCalled();
     expect(supabase.from).not.toHaveBeenCalled();
   });
 
-  it("approves counted lines with no variance or with a reason, skips counted lines missing a required reason, skips non-counted lines", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: [
-          {
-            id: "l-match",
-            count_session_id: "session-1",
-            status: "counted",
-            variance_quantity: 0,
-            reason_code: null,
-          },
-          {
-            id: "l-has-reason",
-            count_session_id: "session-1",
-            status: "counted",
-            variance_quantity: -2,
-            reason_code: "damaged",
-          },
-          {
-            id: "l-missing-reason",
-            count_session_id: "session-1",
-            status: "counted",
-            variance_quantity: 3,
-            reason_code: null,
-          },
-          {
-            id: "l-skipped",
-            count_session_id: "session-1",
-            status: "skipped",
-            variance_quantity: null,
-            reason_code: null,
-          },
-          {
-            id: "l-pending",
-            count_session_id: "session-1",
-            status: "pending",
-            variance_quantity: null,
-            reason_code: null,
-          },
-        ],
-        error: null,
-      },
-      { data: { id: "session-1", status: "submitted" }, error: null },
-      { data: null, error: null }, // bulk update
-    ]);
-
+  it("approves through one RPC call and maps approved and skipped ids", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        {
+          data: { count_session_id: "s1", approved_ids: ["l1", "l2"], skipped_ids: ["l3"] },
+          error: null,
+        },
+      ]
+    );
     const result = await InventoryCountSessionsService.bulkApproveLines(
       supabase as any,
       ...COUNT_SCOPE,
-      ["l-match", "l-has-reason", "l-missing-reason", "l-skipped", "l-pending"],
-      { require_reason_for_variance: true }
+      ["l1", "l2", "l3"]
     );
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.approvedIds.sort()).toEqual(["l-has-reason", "l-match"].sort());
-      expect(result.data.skippedIds.sort()).toEqual(
-        ["l-missing-reason", "l-pending", "l-skipped"].sort()
-      );
-    }
+    expect(supabase.rpc).toHaveBeenCalledWith("inventory_count_bulk_approve_lines", {
+      p_line_ids: ["l1", "l2", "l3"],
+      p_branch_id: BRANCH_ID,
+    });
+    expect(result).toEqual({
+      success: true,
+      data: { approvedIds: ["l1", "l2"], skippedIds: ["l3"] },
+    });
   });
 
-  it("never issues the update call when nothing qualifies", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: [
-          {
-            id: "l-pending",
-            count_session_id: "session-1",
-            status: "pending",
-            variance_quantity: null,
-            reason_code: null,
-          },
-        ],
-        error: null,
-      },
-      { data: { id: "session-1", status: "submitted" }, error: null },
-    ]);
+  it("surfaces the database's rejection (several sessions, closed session) unchanged", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        {
+          data: null,
+          error: { message: "Bulk approving lines from multiple audit sessions is not allowed" },
+        },
+      ]
+    );
     const result = await InventoryCountSessionsService.bulkApproveLines(
       supabase as any,
       ...COUNT_SCOPE,
-      ["l-pending"],
-      {
-        require_reason_for_variance: true,
-      }
+      ["l1", "l2"]
     );
-    expect(result.success).toBe(true);
-    // The lines and owning session are checked, but no update is issued.
-    expect(supabase.from).toHaveBeenCalledTimes(2);
-  });
-
-  it("rejects bulk approval when selected lines span multiple sessions", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: [
-          {
-            id: "l-1",
-            count_session_id: "session-1",
-            status: "counted",
-            variance_quantity: 0,
-            reason_code: null,
-          },
-          {
-            id: "l-2",
-            count_session_id: "session-2",
-            status: "counted",
-            variance_quantity: 0,
-            reason_code: null,
-          },
-        ],
-        error: null,
-      },
-    ]);
-
-    const result = await InventoryCountSessionsService.bulkApproveLines(
-      supabase as any,
-      ...COUNT_SCOPE,
-      ["l-1", "l-2"],
-      { require_reason_for_variance: true }
-    );
-
     expect(result).toEqual({
       success: false,
       error: "Bulk approving lines from multiple audit sessions is not allowed",
     });
-    expect(supabase.from).toHaveBeenCalledTimes(1);
-  });
-
-  it("rejects bulk approval for a closed session", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: [
-          {
-            id: "l-1",
-            count_session_id: "session-1",
-            status: "counted",
-            variance_quantity: 0,
-            reason_code: null,
-          },
-        ],
-        error: null,
-      },
-      { data: { id: "session-1", status: "approved" }, error: null },
-    ]);
-
-    const result = await InventoryCountSessionsService.bulkApproveLines(
-      supabase as any,
-      ...COUNT_SCOPE,
-      ["l-1"],
-      { require_reason_for_variance: true }
-    );
-
-    expect(result).toEqual({
-      success: false,
-      error: "Inventory count session is approved and can no longer be changed",
-    });
-    expect(supabase.from).toHaveBeenCalledTimes(2);
   });
 });
-
-// ─── approveCountSession: magazyn and cancelCountSession (2026-12-14) ─────────
 
 describe("approveCountSession magazyn", () => {
   it("passes the magazyn to the RPC and never writes the session scope itself", async () => {
@@ -1241,7 +955,7 @@ describe("T-RLS: RLS denial", () => {
     expect(result.success).toBe(false);
   });
 
-  it("getSessionDetail surfaces an RLS permission error on SELECT", async () => {
+  it("getSessionDetail surfaces an RLS permission error from the RPC", async () => {
     const supabase = makeRlsDeniedClient();
     const result = await InventoryCountSessionsService.getSessionDetail(
       supabase as any,
@@ -1251,7 +965,7 @@ describe("T-RLS: RLS denial", () => {
     expect(result.success).toBe(false);
   });
 
-  it("updateCountLine surfaces an RLS permission error on UPDATE", async () => {
+  it("updateCountLine surfaces an RLS permission error from the RPC", async () => {
     const supabase = makeRlsDeniedClient();
     const result = await InventoryCountSessionsService.updateCountLine(
       supabase as any,
@@ -1303,77 +1017,37 @@ describe("T-BRANCH/T-ORG: isolation invariants", () => {
     );
   });
 
-  it("getSessionDetail scopes both the session and line queries to the given organization and branch", async () => {
-    const supabase = makeSupabaseMock([
-      { data: { id: "s1", status: "counting" }, error: null },
-      { data: [], error: null },
-    ]);
+  it("getSessionDetail, updateCountLine and bulkApproveLines pass the branch to their RPCs", async () => {
+    const supabase = makeSupabaseMock(
+      [],
+      [
+        { data: null, error: { message: "x" } },
+        { data: null, error: { message: "x" } },
+        { data: null, error: { message: "x" } },
+      ]
+    );
     await InventoryCountSessionsService.getSessionDetail(
       supabase as any,
       "org-A",
       "branch-A",
       "s1"
     );
-    expectScopedQuery(supabase.chains[0], "org-A", "branch-A");
-    expectScopedQuery(supabase.chains[1], "org-A", "branch-A");
-  });
-
-  it("updateCountLine scopes the update to the given organization and branch", async () => {
-    const supabase = makeSupabaseMock([
-      {
-        data: {
-          id: "line-1",
-          count_session_id: "session-1",
-          status: "pending",
-          expected_quantity: 0,
-          counted_quantity: null,
-          variance_quantity: null,
-          reason_code: null,
-        },
-        error: null,
-      },
-      { data: { id: "session-1", status: "counting" }, error: null },
-      { data: { id: "line-1" }, error: null },
-    ]);
     await InventoryCountSessionsService.updateCountLine(
       supabase as any,
       "org-A",
       "branch-A",
-      "line-1",
-      { status: "skipped" }
-    );
-    expectScopedQuery(supabase.chains[0], "org-A", "branch-A");
-    expectScopedQuery(supabase.chains[1], "org-A", "branch-A");
-    expectScopedQuery(supabase.chains[2], "org-A", "branch-A");
-  });
-
-  it("bulkApproveLines scopes both the select and update to the given organization and branch", async () => {
-    const supabase = makeSupabaseMock([
+      "l1",
       {
-        data: [
-          {
-            id: "line-1",
-            count_session_id: "session-1",
-            status: "counted",
-            variance_quantity: 0,
-            reason_code: null,
-          },
-        ],
-        error: null,
-      },
-      { data: { id: "session-1", status: "submitted" }, error: null },
-      { data: null, error: null },
-    ]);
-    await InventoryCountSessionsService.bulkApproveLines(
-      supabase as any,
-      "org-A",
-      "branch-A",
-      ["line-1"],
-      { require_reason_for_variance: true }
+        status: "skipped",
+      }
     );
-    expectScopedQuery(supabase.chains[0], "org-A", "branch-A");
-    expectScopedQuery(supabase.chains[1], "org-A", "branch-A");
-    expectScopedQuery(supabase.chains[2], "org-A", "branch-A");
+    await InventoryCountSessionsService.bulkApproveLines(supabase as any, "org-A", "branch-A", [
+      "l1",
+    ]);
+    for (const call of supabase.rpc.mock.calls) {
+      expect(call[1]).toEqual(expect.objectContaining({ p_branch_id: "branch-A" }));
+    }
+    expect(supabase.rpc).toHaveBeenCalledTimes(3);
   });
 
   it("updateSessionStatus scopes the update to the given organization and branch", async () => {

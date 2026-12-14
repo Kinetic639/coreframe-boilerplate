@@ -8,10 +8,7 @@ import {
 } from "@/lib/constants/permissions";
 import { InventoryCountSessionsService } from "@/server/services/inventory-count-sessions.service";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
-import {
-  enrichCountLines,
-  enrichReorderReportRows,
-} from "@/server/services/warehouse-audit-enrichment.service";
+import { enrichReorderReportRows } from "@/server/services/warehouse-audit-enrichment.service";
 import {
   emitInventoryEvent,
   hasPermission,
@@ -83,15 +80,7 @@ export async function getInventoryCountSessionAction(rawInput: unknown) {
       branch.branchId,
       parsed.data.id
     );
-    if (!detail.success) return detail;
-
-    const enrichedLines = await enrichCountLines(
-      supabase,
-      auth.context.app.activeOrgId,
-      branch.branchId,
-      detail.data.lines
-    );
-    return { success: true, data: { session: detail.data.session, lines: enrichedLines } };
+    return detail;
   } catch (error) {
     return mapUnexpected(error);
   }
@@ -311,10 +300,7 @@ export async function bulkApproveCountLinesAction(rawInput: unknown) {
       supabase,
       auth.context.app.activeOrgId,
       branch.branchId,
-      parsed.data.line_ids,
-      {
-        require_reason_for_variance: parsed.data.require_reason_for_variance,
-      }
+      parsed.data.line_ids
     );
 
     if (result.success && result.data.approvedIds.length > 0) {
