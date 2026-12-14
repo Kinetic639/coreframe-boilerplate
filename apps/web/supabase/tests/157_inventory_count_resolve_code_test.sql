@@ -8,8 +8,8 @@
 -- * R3 an EAN set on the product → its variant, not on the list (no lines).
 -- * R4 an unknown code → unknown.
 -- * R5 a session asked for with another branch is not found.
--- * V1 value of the differences: +2 × 10.00 and −1 × 4.00 → surplus 20,
---      shortage −4, net 16; a difference without a cost is counted apart.
+-- * V1 value of the differences: +2 × 10.00 → surplus 20, net 20; the −1 on
+--      a part without a cost is counted apart, not valued.
 -- * P1 the count line carries the product id and its main photo.
 -- Executed live against supabase-target via Supabase MCP; everything rolls back.
 
