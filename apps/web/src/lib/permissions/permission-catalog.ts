@@ -41,6 +41,7 @@ const GROUP_ORDER = [
   "analytics",
   "tools",
   "messages",
+  "games",
   "org",
   "branches",
   "branch",
