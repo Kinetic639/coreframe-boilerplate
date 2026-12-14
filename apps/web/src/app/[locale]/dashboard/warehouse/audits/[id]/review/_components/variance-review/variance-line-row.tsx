@@ -4,7 +4,10 @@ import { useState } from "react";
 import { Edit2, FileText, Save, Tag } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/utils";
-import { getReasonOptionsForVariance } from "@/lib/warehouse/count-reason-codes";
+import {
+  COUNT_VARIANCE_REASON_OPTIONS,
+  getReasonOptionsForVariance,
+} from "@/lib/warehouse/count-reason-codes";
 import type { EnrichedCountLine } from "./types";
 
 type VarianceKind = "shortage" | "surplus" | "match" | "needsRecount" | "skipped";
@@ -304,12 +307,8 @@ export function VarianceLineRow({
 }
 
 function reasonLabelKey(code: string): string {
-  const map: Record<string, string> = {
-    damaged: "reasonDamaged",
-    placement_error: "reasonPlacementError",
-    theft: "reasonUnidentified",
-    supplier_shortage: "reasonSupplierShortage",
-    unexpected_surplus: "reasonUnexpectedSurplus",
-  };
-  return map[code] ?? "reasonDamaged";
+  return (
+    COUNT_VARIANCE_REASON_OPTIONS.find((option) => option.value === code)?.labelKey ??
+    "reasonDamaged"
+  );
 }

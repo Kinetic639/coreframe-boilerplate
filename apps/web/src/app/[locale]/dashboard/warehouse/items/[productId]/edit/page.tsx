@@ -12,6 +12,7 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { createClient } from "@/utils/supabase/server";
 import { InventoryProductsService } from "@/server/services/inventory-products.service";
 import { InventoryProductGroupsService } from "@/server/services/inventory-product-groups.service";
+import { InventoryCountSessionsService } from "@/server/services/inventory-count-sessions.service";
 import { InventoryProductEditClient } from "./_components/inventory-product-edit-client";
 
 type PageProps = {
@@ -64,6 +65,11 @@ export default async function WarehouseEditItemPage({ params }: PageProps) {
 
   if (!productResult.success || !productResult.data) notFound();
 
+  const openCountNumber = await InventoryCountSessionsService.getOpenCountNumberForVariants(
+    supabase,
+    productResult.data.variants.map((variant) => variant.id)
+  );
+
   return (
     <InventoryProductEditClient
       product={productResult.data}
@@ -74,6 +80,7 @@ export default async function WarehouseEditItemPage({ params }: PageProps) {
       customFields={customFieldsResult.success ? customFieldsResult.data : []}
       groups={groupsResult.success ? groupsResult.data : []}
       canUseCrm={checkPermission(context.user.permissionSnapshot, CRM_PARTIES_READ)}
+      openCountNumber={openCountNumber}
     />
   );
 }
