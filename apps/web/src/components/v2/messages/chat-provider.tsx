@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { gamesKeys } from "@/lib/games/query-keys";
+import type { GameInboxEvent } from "@/lib/games/types";
 import { createClient } from "@/utils/supabase/client";
 import { messagesKeys } from "@/hooks/queries/messages";
 import {
@@ -196,10 +198,19 @@ export function ChatProvider({
       inbox = supabase
         .channel(`user:${meId}:inbox`, { config: { private: true } })
         .on("broadcast", { event: "chat" }, ({ payload }) => handle(payload as ChatInboxEvent))
+        // Hidden games: a lobby or a game changed; the games window refetches
+        .on("broadcast", { event: "game" }, ({ payload }) => {
+          const event = payload as GameInboxEvent;
+          void queryClient.invalidateQueries({ queryKey: gamesKeys.list(orgId) });
+          void queryClient.invalidateQueries({ queryKey: gamesKeys.game(event.game_id) });
+        })
         .subscribe((status) => {
           if (status !== "SUBSCRIBED") return;
           // Re-joined after a dropped connection: events sent meanwhile were lost
-          if (joined) void queryClient.invalidateQueries({ queryKey: messagesKeys.all });
+          if (joined) {
+            void queryClient.invalidateQueries({ queryKey: messagesKeys.all });
+            void queryClient.invalidateQueries({ queryKey: gamesKeys.all });
+          }
           joined = true;
         });
     })();

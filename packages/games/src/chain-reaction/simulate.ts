@@ -54,7 +54,7 @@ export function simulate(options: SimulationOptions): SimulationReport {
     while (state.turn !== null && state.moveCount < moveLimit) {
       const seat = state.turn;
       const result = playMove(state, seat, { cell: botFor(seat)(state, rng) });
-      if (!result.ok) throw new Error(`Bot made an illegal move: ${result.error}`);
+      if (result.ok === false) throw new Error(`Bot made an illegal move: ${result.error}`);
       let waves = 0;
       let explosions = 0;
       for (const event of result.events) {
