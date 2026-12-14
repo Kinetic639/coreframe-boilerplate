@@ -73,6 +73,22 @@ export function replaceMessage(
   return found ? { ...data, pages } : data;
 }
 
+/** Drops a loaded message that was removed outright; unknown messages are ignored */
+export function removeMessage(
+  data: MessagesInfiniteData | undefined,
+  messageId: string
+): MessagesInfiniteData | undefined {
+  if (!data) return data;
+  let found = false;
+  const pages = data.pages.map((page) => {
+    const messages = page.messages.filter((message) => message.id !== messageId);
+    if (messages.length === page.messages.length) return page;
+    found = true;
+    return { ...page, messages };
+  });
+  return found ? { ...data, pages } : data;
+}
+
 /** Conversation list after an edit or a delete: only the preview of that message changes */
 export function applyMessageUpdateToList(
   list: ChatConversationSummary[] | undefined,

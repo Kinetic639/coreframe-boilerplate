@@ -17,6 +17,7 @@ import { messagesKeys } from "@/hooks/queries/messages";
 import {
   applyMessageToList,
   applyMessageUpdateToList,
+  removeMessage,
   replaceMessage,
   applyReadReceipt,
   upsertMessage,
@@ -154,6 +155,14 @@ export function ChatProvider({
         queryClient.setQueryData<ChatConversationSummary[]>(listKey, (list) =>
           applyMessageUpdateToList(list, event.message)
         );
+      }
+      if (event.type === "message_removed") {
+        queryClient.setQueryData<MessagesInfiniteData>(
+          messagesKeys.thread(event.conversation_id),
+          (data) => removeMessage(data, event.message_id)
+        );
+        // The preview, time and unread count fall back to the messages that remain
+        void queryClient.invalidateQueries({ queryKey: listKey });
       }
       if (event.type === "read") {
         queryClient.setQueryData<ChatConversationDetail>(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyMessageUpdateToList,
+  removeMessage,
   replaceMessage,
   applyMessageToList,
   applyReadReceipt,
@@ -173,5 +174,18 @@ describe("display", () => {
 
   it("falls back to the e-mail for initials", () => {
     expect(memberInitials({ first_name: null, last_name: null, email: "ab@x.pl" })).toBe("AB");
+  });
+});
+
+describe("removeMessage", () => {
+  it("drops a removed message and leaves the rest", () => {
+    const data: MessagesInfiniteData = {
+      pages: [{ messages: [message({ id: "a" }), message({ id: "b" })], nextCursor: null }],
+      pageParams: [null],
+    } as unknown as MessagesInfiniteData;
+    const next = removeMessage(data, "a");
+    expect(flattenMessages(next).map((m) => m.id)).toEqual(["b"]);
+    expect(removeMessage(data, "zz")).toBe(data);
+    expect(removeMessage(undefined, "a")).toBeUndefined();
   });
 });
