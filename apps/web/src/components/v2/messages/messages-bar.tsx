@@ -35,6 +35,7 @@ import { useChat } from "./chat-provider";
 import { ChatInvitations } from "./chat-invitations";
 import { ConversationRow } from "./conversation-row";
 import { NewConversationPopover } from "./new-conversation-popover";
+import { GamesBarButton } from "@/components/v2/games/games-bar-button";
 import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
 
 export const MESSAGES_BAR_COLLAPSED_WIDTH = 52;
@@ -170,6 +171,7 @@ export function MessagesBar() {
                 <span className="my-0.5 h-px w-6 bg-primary/30" />
               </>
             ) : null}
+            <GamesBarButton />
             <NewConversationPopover onCreated={(id) => openWindow(id)}>
               <button
                 type="button"
@@ -316,6 +318,7 @@ function ExpandedList({
             </button>
           </>
         ) : null}
+        <GamesBarButton compact />
         <button
           type="button"
           aria-label={soundOn ? t("bar.soundOff") : t("bar.soundOn")}

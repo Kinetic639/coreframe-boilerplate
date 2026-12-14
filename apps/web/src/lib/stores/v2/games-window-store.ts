@@ -1,0 +1,28 @@
+"use client";
+
+import { create } from "zustand";
+
+/**
+ * The games window (hidden games): one window next to the chat windows on a
+ * desktop, full screen on a phone. Not saved: a reload closes it.
+ */
+
+export type GamesView =
+  /** My games: lobbies, running games, finished ones */
+  | { kind: "list" }
+  /** A new game whose invitation goes to this conversation ("/gra") */
+  | { kind: "new"; conversationId: string }
+  /** One game: its lobby, the board, or the result */
+  | { kind: "game"; gameId: string };
+
+interface GamesWindowStore {
+  view: GamesView | null;
+  open: (view: GamesView) => void;
+  close: () => void;
+}
+
+export const useGamesWindowStore = create<GamesWindowStore>((set) => ({
+  view: null,
+  open: (view) => set({ view }),
+  close: () => set({ view: null }),
+}));

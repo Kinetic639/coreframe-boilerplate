@@ -13289,6 +13289,17 @@
       "fromUnknown": "Zaproszenie do grupy",
       "join": "Dołącz",
       "decline": "Odrzuć"
+    },
+    "commands": {
+      "title": "Komendy",
+      "gra": "Zagraj z tą rozmową",
+      "gry": "Moje gry"
+    },
+    "cards": {
+      "gameInvite": "{name} zaprasza do gry",
+      "gameInviteMine": "Zapraszasz do gry",
+      "open": "Otwórz",
+      "unavailable": "Gra niedostępna"
     }
   },
   "contactsDrawer": {
@@ -13893,5 +13904,73 @@
       "sick": "Na zwolnieniu"
     },
     "at": "o {time}"
+  },
+  "games": {
+    "window": {
+      "title": "Gry",
+      "back": "Wróć do listy",
+      "close": "Zamknij"
+    },
+    "bar": {
+      "open": "Gry",
+      "waiting": "Gry: czeka na Ciebie"
+    },
+    "list": {
+      "empty": "Nie masz jeszcze gier. Wpisz /gra w rozmowie, żeby zaprosić do gry.",
+      "players": "{count, plural, one {# gracz} few {# graczy} many {# graczy} other {# gracza}}"
+    },
+    "new": {
+      "title": "Nowa gra",
+      "chainReaction": "Kulki rosną i wybuchają na sąsiednie pola, przejmując je. Wygrywa ostatni gracz z kulkami.",
+      "length": "Długość gry",
+      "hint": "Zaproszenie trafi do tej rozmowy. Dołączyć może każdy jej uczestnik.",
+      "create": "Utwórz lobby"
+    },
+    "length": {
+      "short": "Krótka",
+      "standard": "Standardowa",
+      "long": "Długa"
+    },
+    "status": {
+      "lobby": "Lobby",
+      "active": "W toku",
+      "finished": "Zakończona",
+      "cancelled": "Anulowana",
+      "yourTurn": "Twój ruch"
+    },
+    "player": {
+      "invited": "zaproszony",
+      "joined": "dołączył",
+      "declined": "odrzucił",
+      "left": "wyszedł",
+      "expired": "wygasło",
+      "active": "gra",
+      "eliminated": "odpadł",
+      "resigned": "poddał się"
+    },
+    "game": {
+      "you": "Ty",
+      "someone": "Ktoś",
+      "notAvailable": "Ta gra nie jest dostępna.",
+      "join": "Dołącz",
+      "decline": "Odrzuć",
+      "start": "Rozpocznij",
+      "cancel": "Anuluj grę",
+      "leave": "Opuść lobby",
+      "boardSoon": "Plansza pojawi się w kolejnej wersji okna gier."
+    },
+    "errors": {
+      "forbidden": "Nie masz dostępu do tej gry.",
+      "invalid": "Nieprawidłowe dane.",
+      "notFound": "Nie znaleziono gry.",
+      "notActive": "Gra już się nie toczy.",
+      "notYourTurn": "To nie Twój ruch.",
+      "illegal": "Ten ruch jest niedozwolony.",
+      "stale": "Gra zmieniła się w międzyczasie. Odświeżono widok.",
+      "full": "Lobby jest pełne.",
+      "limit": "Masz już za dużo otwartych gier.",
+      "outdated": "Ta gra wymaga nowszej wersji aplikacji.",
+      "failed": "Coś poszło nie tak. Spróbuj ponownie."
+    }
   }
 }

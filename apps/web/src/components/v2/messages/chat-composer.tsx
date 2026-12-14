@@ -15,6 +15,12 @@ import { useConversation, useMessageChanges, useSendMessage } from "@/hooks/quer
 import { isPlainDocument } from "@/lib/mentions";
 import { ENTITY_MENTIONS } from "@/components/v2/mentions/mention-suggestion-list";
 import { MentionScopeProvider } from "@/components/v2/mentions/mention-scope";
+import type { SlashCommandOptions } from "@repo/rich-text/command";
+import { useGamesAvailable } from "@/hooks/queries/games";
+import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
+import { availableCommands, exactCommand, type ChatCommand } from "./commands/chat-commands";
+import { CommandScopeProvider } from "./commands/command-scope";
+import { CommandSuggestionList } from "./commands/command-suggestion-list";
 import type { PendingChatMessage } from "@/lib/messages/cache";
 import { CHAT_MESSAGE_MAX_LENGTH, type ChatErrorCode, type ChatMedia } from "@/lib/messages/types";
 import { memberName } from "@/lib/messages/display";
@@ -80,6 +86,32 @@ export const ChatComposer = forwardRef<
     [members]
   );
 
+  // "/" commands (games); a command clears the box and is never sent
+  const gamesAvailable = useGamesAvailable(orgId);
+  const commands = useMemo(() => availableCommands({ games: gamesAvailable }), [gamesAvailable]);
+  const openGames = useGamesWindowStore((s) => s.open);
+  const runCommand = (command: ChatCommand) => {
+    setDraft("");
+    onStopped();
+    command.run({ conversationId, openGames });
+  };
+  const runCommandRef = useRef(runCommand);
+  const commandsRef = useRef(commands);
+  useEffect(() => {
+    runCommandRef.current = runCommand;
+    commandsRef.current = commands;
+  });
+  const commandOptions = useMemo<SlashCommandOptions>(
+    () => ({
+      SuggestionList: CommandSuggestionList,
+      onRun: (item) => {
+        const command = commandsRef.current.find((c) => c.name === item.id);
+        if (command) runCommandRef.current(command);
+      },
+    }),
+    []
+  );
+
   const sendNow = async (
     bodyPlain: string,
     bodyRich: unknown | null,
@@ -108,6 +140,13 @@ export const ChatComposer = forwardRef<
     const value = editorRef.current?.getValue() ?? null;
     const body = extractPlainText(value);
     if ((!body && files.length === 0) || upload.isPending) return;
+    // "/gra" with the list closed (Esc, or typed fast): still a command, not a message
+    const command = !editingId && files.length === 0 ? exactCommand(commands, body) : null;
+    if (command) {
+      editorRef.current?.clear();
+      runCommand(command);
+      return;
+    }
     // Text only: the plain body is enough; mentions and formatting travel as a document
     const bodyRich = body && value && !isPlainDocument(value) ? value : null;
     if (editingId) {
@@ -299,24 +338,27 @@ export const ChatComposer = forwardRef<
         className="flex items-end gap-0.5 rounded-md border bg-background px-2 py-[3px] pr-[3px] focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/50"
       >
         <MentionScopeProvider value={mentionScope}>
-          <CompactEditor
-            ref={editorRef}
-            autoFocus={autoFocus}
-            maxLength={CHAT_MESSAGE_MAX_LENGTH}
-            ariaLabel={t("window.placeholder")}
-            placeholder={t("window.placeholder")}
-            mention={ENTITY_MENTIONS}
-            onSubmit={() => void submit()}
-            onTextChange={(text) => {
-              setDraft(text);
-              if (text) onTyping();
-              else onStopped();
-            }}
-            className={cn(
-              "min-h-6 py-[3px] text-xs leading-[17px]",
-              comfortable ? "max-h-[101px] text-[13px] leading-[19px]" : "max-h-[91px]"
-            )}
-          />
+          <CommandScopeProvider value={commands}>
+            <CompactEditor
+              ref={editorRef}
+              autoFocus={autoFocus}
+              maxLength={CHAT_MESSAGE_MAX_LENGTH}
+              ariaLabel={t("window.placeholder")}
+              placeholder={t("window.placeholder")}
+              mention={ENTITY_MENTIONS}
+              commands={commandOptions}
+              onSubmit={() => void submit()}
+              onTextChange={(text) => {
+                setDraft(text);
+                if (text) onTyping();
+                else onStopped();
+              }}
+              className={cn(
+                "min-h-6 py-[3px] text-xs leading-[17px]",
+                comfortable ? "max-h-[101px] text-[13px] leading-[19px]" : "max-h-[91px]"
+              )}
+            />
+          </CommandScopeProvider>
         </MentionScopeProvider>
         <input
           ref={fileRef}

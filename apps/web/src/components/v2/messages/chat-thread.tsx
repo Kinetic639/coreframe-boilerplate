@@ -43,6 +43,7 @@ import {
 import { isImageMimeType } from "@/components/primitives/attachments/attachment-utils";
 import type { AppAttachment } from "@/server/services/attachments.service";
 import { useChat } from "./chat-provider";
+import { MessageCard } from "./cards/message-card";
 import { ChatPeoplePopover } from "./chat-people-popover";
 import { systemEventText } from "./chat-text";
 import {
@@ -380,6 +381,20 @@ export function ChatThread({
                     <p className="text-center text-[11px] text-muted-foreground">
                       {systemEventText(message.system_event, message.author_id, members, meId, t)}
                     </p>
+                  ) : message.kind === "card" ? (
+                    <div
+                      className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}
+                      data-message-id={message.id}
+                    >
+                      <span className="px-0.5 text-[10px] text-muted-foreground">
+                        {formatChatTime(message.created_at, locale)}
+                      </span>
+                      <MessageCard
+                        message={message}
+                        mine={mine}
+                        authorName={author ? memberName(author) : t("system.someone")}
+                      />
+                    </div>
                   ) : (
                     <div
                       className={cn("flex flex-col gap-0.5", mine ? "items-end" : "items-start")}

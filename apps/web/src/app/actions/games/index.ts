@@ -8,7 +8,13 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { GAMES_PLAY } from "@/lib/constants/permissions";
 import { GamesService } from "@/server/services/games.service";
 import { gameName } from "@/lib/games/names";
-import type { GameDetail, GameErrorCode, GameResult, GameSummary } from "@/lib/games/types";
+import type {
+  GameDetail,
+  GameErrorCode,
+  GameResult,
+  GameSettings,
+  GameSummary,
+} from "@/lib/games/types";
 
 /**
  * Hidden games (the games window). Every action needs the session, the active
@@ -69,6 +75,13 @@ async function run<I, T>(
     console.error(`[games.${scope}]`, error);
     return { success: false, error: "failed" as GameErrorCode };
   }
+}
+
+/** The organization's switches: the chat hides the games commands when games are off */
+export async function getGamesSettingsAction(): Promise<GameResult<GameSettings>> {
+  return run(z.undefined(), undefined, "settings", (ctx) =>
+    GamesService.settings(ctx.supabase, ctx.orgId)
+  );
 }
 
 export async function listGamesAction(): Promise<GameResult<GameSummary[]>> {

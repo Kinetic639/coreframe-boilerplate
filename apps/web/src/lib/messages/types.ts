@@ -71,10 +71,23 @@ export interface ChatPendingInvite {
   invited_by: string | null;
 }
 
+/** "card": a static card from a feature (a game invitation), shown by the card registry */
+export type ChatMessageKind = "text" | "system" | "card";
+
+/**
+ * What a card message points at (chat_messages.card_ref). The card is static:
+ * it only opens the feature, the feature shows the current state.
+ */
+export interface ChatCardRef {
+  type: string;
+  id: string;
+  [key: string]: unknown;
+}
+
 export interface ChatLastMessage {
   id: string;
   author_id: string | null;
-  kind: "text" | "system";
+  kind: ChatMessageKind;
   body_plain: string;
   system_event: ChatSystemEvent | null;
   attachment_count: number;
@@ -117,7 +130,7 @@ export interface ChatMessage {
   id: string;
   conversation_id: string;
   author_id: string | null;
-  kind: "text" | "system";
+  kind: ChatMessageKind;
   body_plain: string;
   body_rich: unknown | null;
   mentions: unknown[];
@@ -133,6 +146,8 @@ export interface ChatMessage {
   media?: ChatMedia | null;
   /** The message this one answers (missing before the replies migration) */
   reply_to_id?: string | null;
+  /** Kind "card" only: what the card opens (missing before the games migration) */
+  card_ref?: ChatCardRef | null;
   /**
    * The answered message as loaded with the page: the quote still shows when
    * the original is older than the loaded pages (null when it was removed)
@@ -144,7 +159,7 @@ export interface ChatMessage {
 export interface ChatReplyPreview {
   id: string;
   author_id: string | null;
-  kind: "text" | "system";
+  kind: ChatMessageKind;
   body_plain: string;
   deleted_at: string | null;
   media?: ChatMedia | null;

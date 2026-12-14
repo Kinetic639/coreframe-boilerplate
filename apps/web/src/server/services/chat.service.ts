@@ -38,6 +38,8 @@ const REPLY_PREVIEW_COLUMNS = "id, author_id, kind, body_plain, deleted_at, medi
  * dropped reply_to_id from every message loaded from the server.
  */
 const REPLY_MESSAGE_COLUMNS = `${MESSAGE_COLUMNS}, reply_to_id`;
+/** With the card of a card message (migration 20270130090000_games_foundation.sql) */
+const CARD_MESSAGE_COLUMNS = `${REPLY_MESSAGE_COLUMNS}, card_ref`;
 /** Postgres "undefined column": the reactions / replies migration is not applied yet */
 const UNDEFINED_COLUMN = "42703";
 /**
@@ -217,7 +219,8 @@ export class ChatService {
       return query;
     };
 
-    let { data, error } = await page(REPLY_MESSAGE_COLUMNS);
+    let { data, error } = await page(CARD_MESSAGE_COLUMNS);
+    if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(REPLY_MESSAGE_COLUMNS));
     // Before the replies / reactions migrations are applied the chat keeps working without them
     if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(MESSAGE_COLUMNS));
     if (error?.code === UNDEFINED_COLUMN) ({ data, error } = await page(LEGACY_MESSAGE_COLUMNS));
