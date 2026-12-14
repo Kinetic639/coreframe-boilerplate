@@ -57,13 +57,15 @@ function checkInvariants(state: ChainReactionState) {
   const board = generateBoard(state.board);
   const total = state.orbs.reduce((sum, n) => sum + n, 0);
   expect(total).toBe(state.moveCount);
+  // Plain checks per cell: an expect() per cell makes the property runs slow
   state.owners.forEach((owner, cell) => {
     const orbs = state.orbs[cell]!;
-    expect(orbs >= 0).toBe(true);
-    expect(owner === EMPTY).toBe(orbs === 0);
-    expect(owner === EMPTY || owner === NEUTRAL || state.seats[owner] !== undefined).toBe(true);
+    const ownerOk = owner === EMPTY || owner === NEUTRAL || state.seats[owner] !== undefined;
     // A board in play is stable; a finished one may stop mid-reaction
-    if (state.winner === null) expect(orbs).toBeLessThan(board.cells[cell]!.criticalMass);
+    const stable = state.winner !== null || orbs < board.cells[cell]!.criticalMass;
+    if (orbs < 0 || (owner === EMPTY) !== (orbs === 0) || !ownerOk || !stable) {
+      throw new Error(`Bad cell ${cell}: owner ${owner}, orbs ${orbs}, move ${state.moveCount}`);
+    }
   });
   const playing = state.seats.filter((s) => s === "playing").length;
   if (state.winner === null) {

@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   BOARD_LIMITS,
@@ -16,15 +15,16 @@ const massCounts = (board: Board) => {
   return Object.fromEntries([...counts.entries()].sort(([a], [b]) => a - b));
 };
 
-const specArbitrary: fc.Arbitrary<BoardSpec> = fc.oneof(
-  fc.record({
-    geometry: fc.constant("square" as const),
-    width: fc.integer(BOARD_LIMITS.square),
-    height: fc.integer(BOARD_LIMITS.square),
-  }),
-  fc.record({ geometry: fc.constant("hexagon" as const), side: fc.integer(BOARD_LIMITS.hexagon) }),
-  fc.record({ geometry: fc.constant("triangle" as const), side: fc.integer(BOARD_LIMITS.triangle) })
-);
+const range = ({ min, max }: { min: number; max: number }) =>
+  Array.from({ length: max - min + 1 }, (_, i) => min + i);
+
+const ALL_SPECS: BoardSpec[] = [
+  ...range(BOARD_LIMITS.square).flatMap((width) =>
+    range(BOARD_LIMITS.square).map((height) => ({ geometry: "square" as const, width, height }))
+  ),
+  ...range(BOARD_LIMITS.hexagon).map((side) => ({ geometry: "hexagon" as const, side })),
+  ...range(BOARD_LIMITS.triangle).map((side) => ({ geometry: "triangle" as const, side })),
+];
 
 describe("square board", () => {
   it("6x6: 4 corners, 16 edges, 16 inner cells, capacity 84", () => {
@@ -78,38 +78,43 @@ describe("triangle board", () => {
 });
 
 describe("every board", () => {
+  // The spec space is small (118 boards), so check all of them instead of sampling
   it("is a connected graph with symmetric neighbours and critical mass = neighbours >= 2", () => {
-    fc.assert(
-      fc.property(specArbitrary, (spec) => {
-        const board = generateBoard(spec);
-        for (const cell of board.cells) {
-          expect(cell.criticalMass).toBe(cell.neighbors.length);
-          expect(cell.criticalMass).toBeGreaterThanOrEqual(2);
-          expect(new Set(cell.neighbors).size).toBe(cell.neighbors.length);
-          expect(cell.neighbors).not.toContain(cell.id);
-          expect([...cell.neighbors].sort((a, b) => a - b)).toEqual(cell.neighbors);
-          for (const neighbor of cell.neighbors) {
-            expect(board.cells[neighbor]?.neighbors).toContain(cell.id);
-          }
-          expect(cell.x).toBeGreaterThan(0);
-          expect(cell.y).toBeGreaterThan(0);
-          expect(cell.x).toBeLessThan(board.width);
-          expect(cell.y).toBeLessThan(board.height);
+    const problems: string[] = [];
+    for (const spec of ALL_SPECS) {
+      const board = generateBoard(spec);
+      const key = boardKey(spec);
+      for (const cell of board.cells) {
+        const { neighbors } = cell;
+        if (cell.criticalMass !== neighbors.length) problems.push(`${key}#${cell.id}: mass`);
+        if (cell.criticalMass < 2) problems.push(`${key}#${cell.id}: mass < 2`);
+        if (new Set(neighbors).size !== neighbors.length || neighbors.includes(cell.id)) {
+          problems.push(`${key}#${cell.id}: duplicate or self neighbour`);
         }
-        const seen = new Set([0]);
-        const stack = [0];
-        while (stack.length > 0) {
-          for (const next of board.cells[stack.pop() as number]?.neighbors ?? []) {
-            if (!seen.has(next)) {
-              seen.add(next);
-              stack.push(next);
-            }
+        if (neighbors.some((n, i) => i > 0 && n <= neighbors[i - 1]!)) {
+          problems.push(`${key}#${cell.id}: neighbours not sorted`);
+        }
+        if (neighbors.some((n) => !board.cells[n]?.neighbors.includes(cell.id))) {
+          problems.push(`${key}#${cell.id}: not symmetric`);
+        }
+        if (!(cell.x > 0 && cell.y > 0 && cell.x < board.width && cell.y < board.height)) {
+          problems.push(`${key}#${cell.id}: out of bounds`);
+        }
+      }
+      const seen = new Set([0]);
+      const stack = [0];
+      while (stack.length > 0) {
+        for (const next of board.cells[stack.pop() as number]?.neighbors ?? []) {
+          if (!seen.has(next)) {
+            seen.add(next);
+            stack.push(next);
           }
         }
-        expect(seen.size).toBe(board.cells.length);
-      }),
-      { numRuns: 200 }
-    );
+      }
+      if (seen.size !== board.cells.length) problems.push(`${key}: not connected`);
+    }
+    expect(ALL_SPECS).toHaveLength(118);
+    expect(problems).toEqual([]);
   });
 
   it("is generated the same way every time", () => {
