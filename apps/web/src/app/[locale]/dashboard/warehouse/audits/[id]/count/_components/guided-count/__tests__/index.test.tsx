@@ -120,7 +120,7 @@ describe("GuidedCountScreen", () => {
   it("saves directly without a reason modal when counted quantity matches expected", async () => {
     vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
       success: true,
-      data: { id: "line-1" },
+      data: { id: "line-1" } as never,
     });
 
     render(
@@ -144,7 +144,7 @@ describe("GuidedCountScreen", () => {
   it("regression: progress tracker updates immediately after a save, without remounting", async () => {
     vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
       success: true,
-      data: { id: "line-1" },
+      data: { id: "line-1" } as never,
     });
 
     render(

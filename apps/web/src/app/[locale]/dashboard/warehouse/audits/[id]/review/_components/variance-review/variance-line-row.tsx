@@ -213,6 +213,15 @@ export function VarianceLineRow({
               {t("unexpectedFoundBadge")}
             </span>
           )}
+          {line.movedAfterCount && (
+            <span
+              data-testid="moved-after-count-badge"
+              title={t("movedAfterCountHint")}
+              className="rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-wide text-amber-600"
+            >
+              {t("movedAfterCountBadge")}
+            </span>
+          )}
         </div>
         <h4 className="mt-0.5 truncate text-sm font-bold leading-snug text-foreground">
           {line.productName}

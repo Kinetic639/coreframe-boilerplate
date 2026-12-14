@@ -11181,6 +11181,8 @@
         "balance": "Balance:",
         "matchBadge": "MATCH",
         "unexpectedFoundBadge": "Unexpected / found",
+        "movedAfterCountBadge": "Moved after counting",
+        "movedAfterCountHint": "The stock moved after this line was counted. The difference is taken against the stock at the moment of counting, so that movement stays as it is.",
         "reasonRequiredLabel": "Reason for the difference (required):",
         "reasonSelectPlaceholder": "-- Select a reason --",
         "noteOptionalLabel": "Note / comment (optional):",

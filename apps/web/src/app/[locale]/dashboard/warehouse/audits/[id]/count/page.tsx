@@ -6,7 +6,6 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { createClient } from "@/utils/supabase/server";
 import { InventoryCountSessionsService } from "@/server/services/inventory-count-sessions.service";
 import { WarehouseLocationsService } from "@/server/services/warehouse-locations.service";
-import { enrichCountLines } from "@/server/services/warehouse-audit-enrichment.service";
 import { GuidedCountScreen } from "./_components/guided-count";
 import type { GuidedCountSessionInfo } from "./_components/guided-count/types";
 import type { CountSessionScope } from "@/lib/warehouse/count-session-types";
@@ -62,7 +61,7 @@ export default async function GuidedCountPage({ params }: PageProps) {
     });
   }
 
-  const enrichedLines = await enrichCountLines(supabase, context.app.activeOrgId, branchId, lines);
+  const enrichedLines = lines;
 
   const locationsResult = branchId
     ? await WarehouseLocationsService.listByBranch(supabase, context.app.activeOrgId, branchId)
