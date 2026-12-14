@@ -16,6 +16,7 @@ import type {
   GameMoveRecord,
   GamePlayer,
   GameResult,
+  GameSettings,
   GameSummary,
 } from "@/lib/games/types";
 
@@ -137,6 +138,21 @@ export interface CreateGameInput {
 }
 
 export const GamesService = {
+  /** The organization's switches; a missing row means the defaults (games on, ranking off) */
+  async settings(supabase: Client, orgId: string): Promise<GameResult<GameSettings>> {
+    const { data, error } = await supabase
+      .from("game_settings")
+      .select("enabled, ranking_enabled")
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (error) return { success: false, error: gameErrorCode(error) };
+    const row = data as { enabled: boolean; ranking_enabled: boolean } | null;
+    return {
+      success: true,
+      data: { enabled: row?.enabled ?? true, rankingEnabled: row?.ranking_enabled ?? false },
+    };
+  },
+
   async list(supabase: Client, orgId: string): Promise<GameResult<GameSummary[]>> {
     const { data, error } = await supabase.rpc("game_list", { p_org: orgId, p_limit: 50 });
     if (error) return { success: false, error: gameErrorCode(error) };

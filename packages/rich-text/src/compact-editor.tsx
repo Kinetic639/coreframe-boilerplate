@@ -9,6 +9,11 @@ import CharacterCount from "@tiptap/extension-character-count";
 import { cn } from "@repo/ui/utils";
 import { buildEntityMention, isMentionListOpen } from "./mention/entity-mention";
 import type { MentionOptions } from "./mention/mention-types";
+import {
+  buildSlashCommands,
+  isSlashCommandListOpen,
+  type SlashCommandOptions,
+} from "./command/slash-command";
 import { createEmptyRichText, extractPlainText, toPlainRichText } from "./rich-text-utils";
 import type { RichTextValue } from "./rich-text-types";
 
@@ -30,6 +35,8 @@ export interface CompactEditorProps {
   disabled?: boolean;
   /** "@" mentions; off when omitted */
   mention?: MentionOptions;
+  /** "/" commands at the start of an empty message; off when omitted */
+  commands?: SlashCommandOptions;
   /** Enter (without Shift, with the mention list closed) */
   onSubmit: () => void;
   /** After every edit: the plain text of the content */
@@ -51,6 +58,7 @@ export const CompactEditor = forwardRef<CompactEditorHandle, CompactEditorProps>
       autoFocus = false,
       disabled = false,
       mention,
+      commands,
       onSubmit,
       onTextChange,
       className,
@@ -80,16 +88,17 @@ export const CompactEditor = forwardRef<CompactEditorHandle, CompactEditorProps>
         ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
         ...(maxLength !== undefined ? [CharacterCount.configure({ limit: maxLength })] : []),
         ...(mention ? [buildEntityMention(mention)] : []),
+        ...(commands ? [buildSlashCommands(commands)] : []),
         Extension.create({
           name: "submitOnEnter",
-          // After the mention list (priority 101: it picks a row with Enter, or closes
+          // After the mention and command lists (priority 101: they pick a row with Enter, or close
           // itself when it has none) and before the default Enter (100: new paragraph)
           priority: 100.5,
           addKeyboardShortcuts() {
             return {
               Enter: ({ editor: current }) => {
-                // The open mention list picks its row with Enter
-                if (isMentionListOpen(current)) return false;
+                // An open mention or command list picks its row with Enter
+                if (isMentionListOpen(current) || isSlashCommandListOpen(current)) return false;
                 if (current.view.composing) return false;
                 onSubmitRef.current();
                 return true;

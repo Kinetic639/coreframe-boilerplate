@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  CHAT_COMMANDS,
+  availableCommands,
+  exactCommand,
+  matchCommands,
+} from "../commands/chat-commands";
+
+describe("chat commands", () => {
+  it("offers the games commands only when games are available", () => {
+    expect(availableCommands({ games: false })).toEqual([]);
+    expect(availableCommands({ games: true }).map((c) => c.name)).toEqual(["gra", "gry"]);
+  });
+
+  it("matches by name and alias prefix", () => {
+    const all = availableCommands({ games: true });
+    expect(matchCommands(all, "").map((c) => c.name)).toEqual(["gra", "gry"]);
+    expect(matchCommands(all, "gr").map((c) => c.name)).toEqual(["gra", "gry"]);
+    expect(matchCommands(all, "gry").map((c) => c.name)).toEqual(["gry"]);
+    expect(matchCommands(all, "pl").map((c) => c.name)).toEqual(["gra"]);
+    expect(matchCommands(all, "GAM").map((c) => c.name)).toEqual(["gry"]);
+    expect(matchCommands(all, "x")).toEqual([]);
+    // A sentence after "/" is a message, not a command
+    expect(matchCommands(all, "gra w karty")).toEqual([]);
+  });
+
+  it("recognises a whole message that is a command", () => {
+    const all = availableCommands({ games: true });
+    expect(exactCommand(all, "/gra")?.name).toBe("gra");
+    expect(exactCommand(all, " /Play ")?.name).toBe("gra");
+    expect(exactCommand(all, "/games")?.name).toBe("gry");
+    expect(exactCommand(all, "/gra teraz")).toBeNull();
+    expect(exactCommand(all, "/ścieżka")).toBeNull();
+    expect(exactCommand(all, "gra")).toBeNull();
+    expect(exactCommand([], "/gra")).toBeNull();
+  });
+
+  it("opens the right games view", () => {
+    const openGames = vi.fn();
+    const [gra, gry] = CHAT_COMMANDS;
+    gra?.run({ conversationId: "c1", openGames });
+    gry?.run({ conversationId: "c1", openGames });
+    expect(openGames).toHaveBeenNthCalledWith(1, { kind: "new", conversationId: "c1" });
+    expect(openGames).toHaveBeenNthCalledWith(2, { kind: "list" });
+  });
+});

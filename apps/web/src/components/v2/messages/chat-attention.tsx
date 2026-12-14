@@ -33,7 +33,7 @@ export function ChatAttention() {
   useEffect(
     () =>
       subscribe((event) => {
-        if (event.type !== "message" || event.message.kind !== "text") return;
+        if (event.type !== "message" || event.message.kind === "system") return;
         if (event.message.author_id === meId) return;
         if (mutedRef.current.has(event.conversation_id)) return;
         // "Nie przeszkadzać": the count and the tab title still change, silently

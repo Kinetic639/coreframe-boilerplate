@@ -95,3 +95,10 @@ export type GameErrorCode =
   | "failed";
 
 export type GameResult<T> = { success: true; data: T } | { success: false; error: GameErrorCode };
+
+/** Per-organization switches (game_settings) */
+export interface GameSettings {
+  /** Kill switch: off hides the commands and closes every lobby to new players */
+  enabled: boolean;
+  rankingEnabled: boolean;
+}

@@ -6,6 +6,7 @@ import {
   createGameAction,
   declineGameAction,
   getGameAction,
+  getGamesSettingsAction,
   inviteToGameAction,
   joinGameAction,
   leaveGameLobbyAction,
@@ -15,7 +16,9 @@ import {
   startGameAction,
 } from "@/app/actions/games";
 import { gamesKeys } from "@/lib/games/query-keys";
-import type { GameDetail, GameResult, GameSummary } from "@/lib/games/types";
+import { GAMES_PLAY } from "@/lib/constants/permissions";
+import { usePermissions } from "@/hooks/v2/use-permissions";
+import type { GameDetail, GameResult, GameSettings, GameSummary } from "@/lib/games/types";
 
 export { gamesKeys };
 
@@ -34,6 +37,23 @@ class GameActionError extends Error {
 function unwrap<T>(result: GameResult<T>): T {
   if (result.success === false) throw new GameActionError(result.error);
   return result.data;
+}
+
+/**
+ * Whether this person can play in this organization: `games.play` and the
+ * organization's switch. While the switch loads, games count as off (the
+ * commands and the games icon appear a moment later instead of flickering).
+ */
+export function useGamesAvailable(orgId: string | null | undefined): boolean {
+  const { can } = usePermissions();
+  const allowed = !!orgId && can(GAMES_PLAY);
+  const settings = useQuery({
+    queryKey: gamesKeys.settings(orgId ?? ""),
+    queryFn: async (): Promise<GameSettings> => unwrap(await getGamesSettingsAction()),
+    enabled: allowed,
+    staleTime: 5 * 60_000,
+  });
+  return allowed && settings.data?.enabled === true;
 }
 
 export function useGames(orgId: string | null | undefined) {

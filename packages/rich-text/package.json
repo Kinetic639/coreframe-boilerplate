@@ -13,7 +13,8 @@
     "./comments": "./src/comments/index.ts",
     "./mention": "./src/mention/index.ts",
     "./compact-editor": "./src/compact-editor.tsx",
-    "./mention-utils": "./src/mention/mention-utils.ts"
+    "./mention-utils": "./src/mention/mention-utils.ts",
+    "./command": "./src/command/index.ts"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
