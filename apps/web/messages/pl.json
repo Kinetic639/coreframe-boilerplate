@@ -11262,7 +11262,12 @@
         "foundItemCancel": "Anuluj",
         "editProduct": "Edytuj towar",
         "photoAdded": "Zdjęcie dodane do towaru",
-        "photoUploadFailed": "Nie udało się dodać zdjęcia"
+        "photoUploadFailed": "Nie udało się dodać zdjęcia",
+        "savedOffline": "Brak sieci: zapisano w telefonie, wyślę po powrocie połączenia",
+        "finishBlockedPending": "Nie wszystkie policzone pozycje dotarły na serwer. Połącz się z siecią i spróbuj ponownie.",
+        "saveQueuePending": "{count, plural, one {# zapis czeka na wysłanie} few {# zapisy czekają na wysłanie} many {# zapisów czeka na wysłanie} other {# zapisu czeka na wysłanie}}",
+        "saveQueueOffline": "{count, plural, =0 {Brak sieci: zapisy zostaną w telefonie} one {Brak sieci: # zapis czeka w telefonie} few {Brak sieci: # zapisy czekają w telefonie} many {Brak sieci: # zapisów czeka w telefonie} other {Brak sieci: # zapisu czeka w telefonie}}",
+        "saveQueueRetry": "Wyślij teraz"
       },
       "review": {
         "title": "Weryfikacja",

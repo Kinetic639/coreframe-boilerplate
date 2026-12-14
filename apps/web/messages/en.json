@@ -11179,7 +11179,12 @@
         "foundItemCancel": "Cancel",
         "editProduct": "Edit item",
         "photoAdded": "Photo added to the item",
-        "photoUploadFailed": "Could not add the photo"
+        "photoUploadFailed": "Could not add the photo",
+        "savedOffline": "No connection: saved on this device, will send when back online",
+        "finishBlockedPending": "Some counted lines have not reached the server yet. Connect and try again.",
+        "saveQueuePending": "{count, plural, one {# save waiting to send} other {# saves waiting to send}}",
+        "saveQueueOffline": "{count, plural, =0 {No connection: saves stay on this device} one {No connection: # save waiting on this device} other {No connection: # saves waiting on this device}}",
+        "saveQueueRetry": "Send now"
       },
       "review": {
         "title": "Review",

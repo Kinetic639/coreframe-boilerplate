@@ -13,6 +13,7 @@ import {
   useUpdateCountSessionStatusMutation,
 } from "@/hooks/queries/warehouse/audits";
 import type { CountCodeResolution } from "@/lib/warehouse/count-session-types";
+import { applyQueuedCountPatches } from "@/lib/warehouse/count-offline-queue";
 import { LoadingOverlay } from "@/components/branding";
 import { useUiStoreV2 } from "@/lib/stores/v2/ui-store";
 import { useCountSessionState } from "./use-count-session-state";
@@ -69,7 +70,22 @@ export function GuidedCountScreen({
     session: session as unknown as Record<string, unknown>,
     lines: initialLines,
   });
-  const lines = data?.lines ?? initialLines;
+  const serverLines = data?.lines ?? initialLines;
+
+  const {
+    saveLine,
+    skipLine,
+    saveNote,
+    finishCounting,
+    pauseSession,
+    isFinishing,
+    queue: saveQueue,
+  } = useCountSubmission(session.id);
+  // Saves still waiting on the device show on top of the server's lines.
+  const lines = useMemo(
+    () => applyQueuedCountPatches(serverLines, saveQueue.entries),
+    [serverLines, saveQueue.entries]
+  );
 
   // Full-bleed mobile-first screen — no dashboard-shell padding around it.
   const setFlushContent = useUiStoreV2((s) => s.setFlushContent);
@@ -93,8 +109,6 @@ export function GuidedCountScreen({
     setLocationFilter,
   } = useCountSessionState(lines);
 
-  const { saveLine, skipLine, saveNote, finishCounting, pauseSession, isFinishing } =
-    useCountSubmission(session.id);
   const updateSessionStatus = useUpdateCountSessionStatusMutation();
 
   // Mark the session as "counting" the first time someone enters this screen.
@@ -292,6 +306,12 @@ export function GuidedCountScreen({
         onSelectIndex={selectIndex}
         onPrevious={handlePrevious}
         onNext={handleNext}
+        saveQueue={{
+          pendingCount: saveQueue.pendingCount,
+          online: saveQueue.online,
+          sending: saveQueue.flushing,
+          onRetry: () => void saveQueue.flush(),
+        }}
       />
 
       <div className="relative z-10 mx-auto w-full max-w-3xl flex-1 space-y-4 px-3 py-4">

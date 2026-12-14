@@ -99,7 +99,10 @@ const SESSION: GuidedCountSessionInfo = {
 
 const LOCATIONS = [{ id: "loc-1", code: "A-01", name: "Aisle A, Shelf 1" }];
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
 
 describe("GuidedCountScreen", () => {
   it("renders the current line's SKU and name", () => {
@@ -332,6 +335,131 @@ describe("GuidedCountScreen", () => {
       expect(screen.getByTestId("count-add-photo")).toBeDisabled();
       await userEvent.click(screen.getByText("details"));
       expect(screen.queryByTestId("count-edit-product")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("saves without a connection", () => {
+    async function countTen() {
+      const input = screen.getByPlaceholderText("quantityPlaceholder");
+      await userEvent.clear(input);
+      await userEvent.type(input, "10");
+      await userEvent.click(screen.getByText("saveAndNext"));
+    }
+
+    it("keeps a save on the device when the server cannot be reached and sends it when back online", async () => {
+      vi.mocked(updateInventoryCountLineAction).mockRejectedValueOnce(
+        new TypeError("Failed to fetch")
+      );
+
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={[makeLine()]} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+      await countTen();
+
+      // Still shown as counted, kept on the device, and the counter is told.
+      await waitFor(() => {
+        expect(screen.getByTestId("count-save-queue")).toHaveTextContent(
+          'saveQueuePending:{"count":1}'
+        );
+      });
+      expect(
+        screen.getByText('progress:{"percent":100,"counted":1,"total":1}')
+      ).toBeInTheDocument();
+      const stored = JSON.parse(window.localStorage.getItem("ambra:count-queue:session-1")!);
+      expect(stored).toEqual([
+        expect.objectContaining({
+          lineId: "line-1",
+          patch: expect.objectContaining({ counted_quantity: 10, status: "counted" }),
+        }),
+      ]);
+
+      // The connection comes back: the save goes out and leaves the device.
+      vi.mocked(updateInventoryCountLineAction).mockResolvedValueOnce({
+        success: true,
+        data: { id: "line-1" } as never,
+      });
+      window.dispatchEvent(new Event("online"));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId("count-save-queue")).not.toBeInTheDocument();
+      });
+      expect(updateInventoryCountLineAction).toHaveBeenCalledTimes(2);
+      expect(window.localStorage.getItem("ambra:count-queue:session-1")).toBeNull();
+    });
+
+    it("sends saves left on the device by an earlier visit", async () => {
+      window.localStorage.setItem(
+        "ambra:count-queue:session-1",
+        JSON.stringify([
+          {
+            lineId: "line-1",
+            patch: { counted_quantity: 10, status: "counted" },
+            version: 1,
+            queuedAt: "2026-12-14T07:00:00.000Z",
+          },
+        ])
+      );
+      vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
+        success: true,
+        data: { id: "line-1" } as never,
+      });
+
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={[makeLine()]} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+
+      await waitFor(() => {
+        expect(updateInventoryCountLineAction).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "line-1", counted_quantity: 10, status: "counted" })
+        );
+      });
+      await waitFor(() => {
+        expect(window.localStorage.getItem("ambra:count-queue:session-1")).toBeNull();
+      });
+    });
+
+    it("drops a save the server refuses and tells the counter", async () => {
+      const { toast } = await import("react-toastify");
+      vi.mocked(updateInventoryCountLineAction).mockResolvedValue({
+        success: false,
+        error: "Inventory count session is approved and can no longer be changed",
+      });
+
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={[makeLine()]} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+      await countTen();
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          "Inventory count session is approved and can no longer be changed"
+        );
+      });
+      expect(window.localStorage.getItem("ambra:count-queue:session-1")).toBeNull();
+    });
+
+    it("does not finish the count while saves are still waiting", async () => {
+      const { toast } = await import("react-toastify");
+      vi.mocked(updateInventoryCountLineAction).mockRejectedValue(new TypeError("Failed to fetch"));
+
+      render(
+        <GuidedCountScreen session={SESSION} initialLines={[makeLine()]} locations={LOCATIONS} />,
+        { wrapper: makeWrapper() }
+      );
+      await countTen();
+      await waitFor(() => {
+        expect(screen.getByTestId("count-save-queue")).toBeInTheDocument();
+      });
+
+      await userEvent.click(screen.getByText("finishAndSubmit"));
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("finishBlockedPending");
+      });
+      expect(pushMock).not.toHaveBeenCalled();
     });
   });
 });
