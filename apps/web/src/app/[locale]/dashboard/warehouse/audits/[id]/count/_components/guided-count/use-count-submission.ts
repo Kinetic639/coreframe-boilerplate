@@ -4,10 +4,8 @@ import { useCallback, useState } from "react";
 import { toast } from "react-toastify";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
-import {
-  useUpdateCountLineMutation,
-  useUpdateCountSessionStatusMutation,
-} from "@/hooks/queries/warehouse/audits";
+import { useUpdateCountSessionStatusMutation } from "@/hooks/queries/warehouse/audits";
+import { useCountOfflineQueue } from "./use-count-offline-queue";
 import type { EnrichedCountLine } from "./types";
 
 export interface SaveLineInput {
@@ -23,20 +21,18 @@ export interface SaveLineInput {
  * onFinishCounting. variance_quantity is never sent to the server — it's a
  * DB-generated stored column derived from counted_quantity.
  *
- * Line mutations are fire-and-forget (`.mutate`, not `.mutateAsync`) and the
- * feedback toast fires immediately at call time rather than after the
- * network round-trip resolves — the optimistic cache patch already updates
- * the UI instantly, so waiting for the server before toasting only adds a
- * visible lag, and on a backgrounded tab (throttled fetch/timers) it made
- * toasts queue up and burst all at once when the tab regained focus.
- * `onError` (wired in the mutation itself) still surfaces failures and rolls
- * the optimistic patch back.
+ * Line saves go through the queue kept on the device (useCountOfflineQueue):
+ * stored first, shown at once on top of the server's lines, sent in the
+ * background, and kept until sent when there is no connection. The feedback
+ * toast fires at call time; without a connection it says the save waits on
+ * the device. Finishing the count first sends whatever is still waiting.
  */
 export function useCountSubmission(sessionId: string) {
   const t = useTranslations("warehouseInventory.audits.feedback");
   const tCount = useTranslations("warehouseInventory.audits.count");
   const router = useRouter();
-  const updateLine = useUpdateCountLineMutation(sessionId);
+  const queue = useCountOfflineQueue(sessionId);
+  const { submit } = queue;
   const updateSessionStatus = useUpdateCountSessionStatusMutation();
   // updateSessionStatus.isPending resets as soon as the network call settles,
   // but router.push() + the review screen's own data fetch still take a beat
@@ -46,62 +42,72 @@ export function useCountSubmission(sessionId: string) {
   // unmounts this screen, so there's nothing left to reset it for).
   const [isNavigating, setIsNavigating] = useState(false);
 
+  // Without a connection the toast says the save waits on the device.
+  const confirmSaved = useCallback(
+    (message: string, kind: "success" | "warning" | "info") => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        toast.info(tCount("savedOffline"));
+        return;
+      }
+      toast[kind](message);
+    },
+    [tCount]
+  );
+
   const saveLine = useCallback(
     (line: EnrichedCountLine, input: SaveLineInput) => {
-      updateLine.mutate({
-        id: line.id,
-        current_status: line.status,
+      submit(line.id, {
         counted_quantity: input.countedQuantity,
         status: "counted",
         reason_code: input.reasonCode ?? null,
         note: input.note ?? null,
       });
-      toast.success(t("lineUpdated"));
+      confirmSaved(t("lineUpdated"), "success");
     },
-    [updateLine, t]
+    [submit, t, confirmSaved]
   );
 
   const markNotFound = useCallback(
     (line: EnrichedCountLine) => {
-      updateLine.mutate({
-        id: line.id,
-        current_status: line.status,
+      submit(line.id, {
         counted_quantity: 0,
         status: "counted",
         reason_code: "not_found",
         note: tCount("itemNotFoundNote"),
       });
-      toast.warning(tCount("lineMarkedMissing"));
+      confirmSaved(tCount("lineMarkedMissing"), "warning");
     },
-    [updateLine, tCount]
+    [submit, tCount, confirmSaved]
   );
 
   const skipLine = useCallback(
     (line: EnrichedCountLine) => {
-      updateLine.mutate({
-        id: line.id,
-        current_status: line.status,
+      submit(line.id, {
         status: "skipped",
       });
-      toast.info(tCount("lineSkipped"));
+      confirmSaved(tCount("lineSkipped"), "info");
     },
-    [updateLine, tCount]
+    [submit, tCount, confirmSaved]
   );
 
   const saveNote = useCallback(
     (line: EnrichedCountLine, note: string) => {
-      updateLine.mutate({
-        id: line.id,
-        current_status: line.status,
+      submit(line.id, {
         note: note.trim() === "" ? null : note,
       });
-      toast.success(t("lineUpdated"));
+      confirmSaved(t("lineUpdated"), "success");
     },
-    [updateLine, t]
+    [submit, t, confirmSaved]
   );
 
   const finishCounting = useCallback(async () => {
     setIsNavigating(true);
+    // Every count must reach the server before the session goes to review.
+    if (!(await queue.flush())) {
+      setIsNavigating(false);
+      toast.error(tCount("finishBlockedPending"));
+      return;
+    }
     try {
       await updateSessionStatus.mutateAsync({ id: sessionId, status: "submitted" });
       router.push({
@@ -111,7 +117,7 @@ export function useCountSubmission(sessionId: string) {
     } catch {
       setIsNavigating(false);
     }
-  }, [updateSessionStatus, sessionId, router]);
+  }, [queue, updateSessionStatus, sessionId, router, tCount]);
 
   const pauseSession = useCallback(() => {
     router.push({ pathname: "/dashboard/warehouse/audits" });
@@ -124,7 +130,8 @@ export function useCountSubmission(sessionId: string) {
     saveNote,
     finishCounting,
     pauseSession,
-    isSaving: updateLine.isPending,
+    isSaving: queue.flushing,
+    queue,
     isFinishing: isNavigating || updateSessionStatus.isPending,
   };
 }
