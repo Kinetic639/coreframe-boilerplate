@@ -30,6 +30,7 @@ export const nextConfig = {
     "@repo/rich-text",
     "@repo/app-urls",
     "@repo/app-version",
+    "@repo/games",
   ],
   allowedDevOrigins: [
     "localhost:3001",

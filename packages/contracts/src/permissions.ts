@@ -270,6 +270,9 @@ export const PLANNING_NOTES_MANAGE = "planning.notes.manage" as const;
 // Seeded in migration 20261009193050_chat_foundation.sql.
 export const MESSAGES_USE = "messages.use" as const;
 
+// Hidden games in the chat (ERP bundle). Seeded in migration 20270130090000_games_foundation.sql.
+export const GAMES_PLAY = "games.play" as const;
+
 // CRM / Kontrahenci Permissions (org+branch-scoped — Professional/Enterprise)
 // crm.*                 — wildcard for org_owner; compiler expands to all concrete crm.X slugs
 // crm.read              — view the CRM module shell and overview
@@ -467,6 +470,7 @@ export type PermissionSlug =
   | typeof PLANNING_NOTES_IMPORTANT
   | typeof PLANNING_NOTES_MANAGE
   | typeof MESSAGES_USE
+  | typeof GAMES_PLAY
   | typeof MODULE_CRM_ACCESS
   | typeof CRM_WILDCARD
   | typeof CRM_READ

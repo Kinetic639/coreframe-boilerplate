@@ -6,6 +6,7 @@ import { ORG_READ, ORG_UPDATE } from "@/lib/constants/permissions";
 import { createClient } from "@/utils/supabase/server";
 import { OrgProfileService } from "@/server/services/organization.service";
 import { OrgProfileClient } from "./_components/org-profile-client";
+import { GamesSettingsCard } from "./_components/games-settings-card";
 
 export default async function OrgProfilePage() {
   const locale = await getLocale();
@@ -18,6 +19,7 @@ export default async function OrgProfilePage() {
 
   const t = await getTranslations("modules.organizationManagement");
 
+  const canEdit = checkPermission(context.user.permissionSnapshot, ORG_UPDATE);
   const supabase = await createClient();
   const profileResult = await OrgProfileService.getProfile(supabase, context.app.activeOrgId);
 
@@ -28,9 +30,10 @@ export default async function OrgProfilePage() {
         <p className="text-sm text-muted-foreground">{t("description")}</p>
       </div>
       <OrgProfileClient
-        canEdit={checkPermission(context.user.permissionSnapshot, ORG_UPDATE)}
+        canEdit={canEdit}
         initialProfile={profileResult.success ? profileResult.data : null}
       />
+      {canEdit ? <GamesSettingsCard /> : null}
     </div>
   );
 }

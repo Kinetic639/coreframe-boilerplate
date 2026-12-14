@@ -39,6 +39,7 @@
     "crm.settings.manage",
     "events.org_activity.read",
     "events.org_sensitive.read",
+    "games.play",
     "helpdesk.*",
     "helpdesk.manage",
     "helpdesk.read",

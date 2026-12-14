@@ -13204,6 +13204,17 @@
       "fromUnknown": "Group invitation",
       "join": "Join",
       "decline": "Decline"
+    },
+    "commands": {
+      "title": "Commands",
+      "gra": "Play with this conversation",
+      "gry": "My games"
+    },
+    "cards": {
+      "gameInvite": "{name} invites you to play",
+      "gameInviteMine": "You invited to play",
+      "open": "Open",
+      "unavailable": "Game unavailable"
     }
   },
   "contactsDrawer": {
@@ -13808,5 +13819,145 @@
       "sick": "Out sick"
     },
     "at": "at {time}"
+  },
+  "games": {
+    "window": {
+      "title": "Games",
+      "back": "Back to the list",
+      "close": "Close",
+      "expand": "Expand",
+      "collapse": "Collapse"
+    },
+    "bar": {
+      "open": "Games",
+      "waiting": "Games: waiting for you"
+    },
+    "list": {
+      "empty": "No games yet. Type /gra in a conversation to invite people.",
+      "section": {
+        "waiting": "Waiting for you",
+        "running": "In progress",
+        "finished": "Finished"
+      },
+      "invitedBy": "Invited by {name}",
+      "lobby": "Lobby · {joined} of {max} players",
+      "turnOf": "turn: {name}",
+      "winner": "{name} won",
+      "place": "Place {place}",
+      "hint": "Start a new game by typing <cmd>/gra</cmd> in a conversation."
+    },
+    "new": {
+      "title": "New game",
+      "chainReaction": "Orbs grow and explode into neighbouring cells, taking them over. The last player with orbs wins.",
+      "length": "Game length",
+      "hint": "The invitation goes to this conversation. Any of its members can join.",
+      "create": "Create lobby"
+    },
+    "length": {
+      "short": "Short",
+      "standard": "Standard",
+      "long": "Long"
+    },
+    "status": {
+      "lobby": "Lobby",
+      "active": "In progress",
+      "finished": "Finished",
+      "cancelled": "Cancelled",
+      "yourTurn": "Your turn",
+      "invitation": "Invitation"
+    },
+    "player": {
+      "invited": "invited",
+      "joined": "joined",
+      "declined": "declined",
+      "left": "left",
+      "expired": "expired",
+      "active": "playing",
+      "eliminated": "eliminated",
+      "resigned": "resigned"
+    },
+    "game": {
+      "you": "You",
+      "someone": "Someone",
+      "notAvailable": "This game is not available.",
+      "join": "Join",
+      "decline": "Decline",
+      "start": "Start",
+      "cancel": "Cancel game",
+      "leave": "Leave lobby",
+      "cancelled": "This game was cancelled."
+    },
+    "errors": {
+      "forbidden": "You have no access to this game.",
+      "invalid": "Invalid data.",
+      "notFound": "Game not found.",
+      "notActive": "The game is no longer running.",
+      "notYourTurn": "It is not your turn.",
+      "illegal": "This move is not allowed.",
+      "stale": "The game changed meanwhile. The view was refreshed.",
+      "full": "The lobby is full.",
+      "limit": "You have too many open games.",
+      "outdated": "This game needs a newer version of the app.",
+      "failed": "Something went wrong. Try again."
+    },
+    "lobby": {
+      "host": "host",
+      "invite": "{name} invites you to play {game}.",
+      "players": "Players ({count} of {max})",
+      "free": "{count, plural, one {Free seat} other {# free seats}}",
+      "boardAtStart": "Board picked at the start",
+      "waitingForPlayers": "At least one more player is needed. The invitation waits in the conversation.",
+      "waitingForHost": "Waiting for the host to start.",
+      "start": "Start ({count, plural, one {# player} other {# players}})",
+      "join": "Join the game",
+      "full": "The lobby is full."
+    },
+    "play": {
+      "yourTurn": "Your turn",
+      "turnOf": "Turn: {name}",
+      "board": "Chain Reaction board",
+      "cellEmpty": "Cell {row}, {col}: empty",
+      "cell": "Cell {row}, {col}: {orbs, plural, one {# orb} other {# orbs}}, {owner}",
+      "cellNeutral": "Cell {row}, {col}: {orbs, plural, one {# neutral orb} other {# neutral orbs}}",
+      "watching": "You are watching",
+      "move": "Move {count}",
+      "resign": "Resign",
+      "resignConfirm": "Sure?",
+      "no": "No"
+    },
+    "result": {
+      "title": "Result",
+      "youWon": "You won!",
+      "winner": "{name} won",
+      "moves": "{count, plural, one {# move} other {# moves}}",
+      "won": "winner",
+      "resigned": "resigned",
+      "out": "out",
+      "rematchHint": "A rematch opens a new lobby with the same players. The next person in order starts.",
+      "toList": "Back to games",
+      "rematch": "Rematch"
+    },
+    "stats": {
+      "title": "Statistics",
+      "empty": "Statistics appear after your first finished game.",
+      "played": "Played",
+      "wins": "Wins",
+      "averagePlace": "Average place",
+      "aboveExpectation": "Wins above expectation",
+      "aboveExpectationHint": "Winning among 6 is harder than among 2, so each win counts minus the chance luck alone would give. Above zero means you win more often than chance.",
+      "headToHead": "Head-to-head",
+      "recent": "Recent games",
+      "place": "{place} of {players}"
+    },
+    "settings": {
+      "title": "Games in messages",
+      "description": "Hidden games for people with the “Games in messages” permission: the /gra and /gry commands in conversations.",
+      "enabled": "Games on",
+      "enabledHint": "When off, game commands and buttons disappear and no new lobbies can open. Running games can be finished.",
+      "ranking": "Organization ranking",
+      "rankingHint": "Player ratings are kept from the first game. There is no ranking screen yet; this option will decide whether the whole organization can see it.",
+      "saved": "Game settings saved.",
+      "failed": "Could not save the game settings."
+    }
   }
 }

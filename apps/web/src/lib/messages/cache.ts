@@ -111,7 +111,10 @@ export function applyMessageToList(
   const index = list.findIndex((conversation) => conversation.id === message.conversation_id);
   if (index < 0) return list;
   const current = list[index];
-  const counts = message.kind === "text" && message.author_id !== meId && !isOpenAndVisible;
+  const counts =
+    (message.kind === "text" || message.kind === "card") &&
+    message.author_id !== meId &&
+    !isOpenAndVisible;
   const updated: ChatConversationSummary = {
     ...current,
     activity_at: message.created_at,

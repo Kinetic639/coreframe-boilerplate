@@ -4311,6 +4311,7 @@
             "analytics": "Analityka i raporty",
             "tools": "Narzędzia",
             "messages": "Wiadomości",
+            "games": "Gry",
             "org": "Organizacja",
             "branches": "Oddziały",
             "branch": "Zarządzanie oddziałem",
@@ -4410,6 +4411,7 @@
             "tools__manage": "Włączanie i wyłączanie narzędzi",
             "tools__read": "Podgląd narzędzi",
             "messages__use": "Korzystanie z wiadomości",
+            "games__play": "Gry w komunikatorze",
             "org__read": "Podgląd profilu organizacji",
             "org__update": "Edycja profilu i logo organizacji",
             "branches__read": "Podgląd oddziałów",
@@ -13287,6 +13289,17 @@
       "fromUnknown": "Zaproszenie do grupy",
       "join": "Dołącz",
       "decline": "Odrzuć"
+    },
+    "commands": {
+      "title": "Komendy",
+      "gra": "Zagraj z tą rozmową",
+      "gry": "Moje gry"
+    },
+    "cards": {
+      "gameInvite": "{name} zaprasza do gry",
+      "gameInviteMine": "Zapraszasz do gry",
+      "open": "Otwórz",
+      "unavailable": "Gra niedostępna"
     }
   },
   "contactsDrawer": {
@@ -13891,5 +13904,145 @@
       "sick": "Na zwolnieniu"
     },
     "at": "o {time}"
+  },
+  "games": {
+    "window": {
+      "title": "Gry",
+      "back": "Wróć do listy",
+      "close": "Zamknij",
+      "expand": "Rozwiń",
+      "collapse": "Zwiń"
+    },
+    "bar": {
+      "open": "Gry",
+      "waiting": "Gry: czeka na Ciebie"
+    },
+    "list": {
+      "empty": "Nie masz jeszcze gier. Wpisz /gra w rozmowie, żeby zaprosić do gry.",
+      "section": {
+        "waiting": "Czeka na Ciebie",
+        "running": "W toku",
+        "finished": "Zakończone"
+      },
+      "invitedBy": "Zaprasza {name}",
+      "lobby": "Lobby · {joined} z {max} graczy",
+      "turnOf": "tura: {name}",
+      "winner": "Wygrywa {name}",
+      "place": "{place}. miejsce",
+      "hint": "Nową grę zaczniesz, wpisując <cmd>/gra</cmd> w rozmowie."
+    },
+    "new": {
+      "title": "Nowa gra",
+      "chainReaction": "Kulki rosną i wybuchają na sąsiednie pola, przejmując je. Wygrywa ostatni gracz z kulkami.",
+      "length": "Długość gry",
+      "hint": "Zaproszenie trafi do tej rozmowy. Dołączyć może każdy jej uczestnik.",
+      "create": "Utwórz lobby"
+    },
+    "length": {
+      "short": "Krótka",
+      "standard": "Standardowa",
+      "long": "Długa"
+    },
+    "status": {
+      "lobby": "Lobby",
+      "active": "W toku",
+      "finished": "Zakończona",
+      "cancelled": "Anulowana",
+      "yourTurn": "Twój ruch",
+      "invitation": "Zaproszenie"
+    },
+    "player": {
+      "invited": "zaproszony",
+      "joined": "dołączył",
+      "declined": "odrzucił",
+      "left": "wyszedł",
+      "expired": "wygasło",
+      "active": "gra",
+      "eliminated": "odpadł",
+      "resigned": "poddał się"
+    },
+    "game": {
+      "you": "Ty",
+      "someone": "Ktoś",
+      "notAvailable": "Ta gra nie jest dostępna.",
+      "join": "Dołącz",
+      "decline": "Odrzuć",
+      "start": "Rozpocznij",
+      "cancel": "Anuluj grę",
+      "leave": "Opuść lobby",
+      "cancelled": "Ta gra została anulowana."
+    },
+    "errors": {
+      "forbidden": "Nie masz dostępu do tej gry.",
+      "invalid": "Nieprawidłowe dane.",
+      "notFound": "Nie znaleziono gry.",
+      "notActive": "Gra już się nie toczy.",
+      "notYourTurn": "To nie Twój ruch.",
+      "illegal": "Ten ruch jest niedozwolony.",
+      "stale": "Gra zmieniła się w międzyczasie. Odświeżono widok.",
+      "full": "Lobby jest pełne.",
+      "limit": "Masz już za dużo otwartych gier.",
+      "outdated": "Ta gra wymaga nowszej wersji aplikacji.",
+      "failed": "Coś poszło nie tak. Spróbuj ponownie."
+    },
+    "lobby": {
+      "host": "gospodarz",
+      "invite": "{name} zaprasza Cię do gry {game}.",
+      "players": "Gracze ({count} z {max})",
+      "free": "{count, plural, one {Wolne miejsce} few {# wolne miejsca} many {# wolnych miejsc} other {# wolnego miejsca}}",
+      "boardAtStart": "Plansza dobierana przy starcie",
+      "waitingForPlayers": "Potrzebny jest co najmniej jeden gracz więcej. Zaproszenie czeka w rozmowie.",
+      "waitingForHost": "Czekamy, aż gospodarz rozpocznie grę.",
+      "start": "Rozpocznij ({count, plural, one {# gracz} few {# graczy} many {# graczy} other {# gracza}})",
+      "join": "Dołącz do gry",
+      "full": "Lobby jest pełne."
+    },
+    "play": {
+      "yourTurn": "Twój ruch",
+      "turnOf": "Tura: {name}",
+      "board": "Plansza Chain Reaction",
+      "cellEmpty": "Pole {row}, {col}: puste",
+      "cell": "Pole {row}, {col}: {orbs, plural, one {# kulka} few {# kulki} many {# kulek} other {# kulki}}, {owner}",
+      "cellNeutral": "Pole {row}, {col}: {orbs, plural, one {# neutralna kulka} few {# neutralne kulki} many {# neutralnych kulek} other {# neutralnej kulki}}",
+      "watching": "Oglądasz grę",
+      "move": "Ruch {count}",
+      "resign": "Poddaj się",
+      "resignConfirm": "Na pewno?",
+      "no": "Nie"
+    },
+    "result": {
+      "title": "Wynik",
+      "youWon": "Wygrywasz!",
+      "winner": "Wygrywa {name}",
+      "moves": "{count, plural, one {# ruch} few {# ruchy} many {# ruchów} other {# ruchu}}",
+      "won": "wygrana",
+      "resigned": "poddał się",
+      "out": "odpadł",
+      "rematchHint": "Rewanż tworzy nowe lobby z tymi samymi graczami. Zaczyna kolejna osoba w kolejności.",
+      "toList": "Do listy gier",
+      "rematch": "Rewanż"
+    },
+    "stats": {
+      "title": "Statystyki",
+      "empty": "Statystyki pojawią się po pierwszej zakończonej grze.",
+      "played": "Rozegrane",
+      "wins": "Wygrane",
+      "averagePlace": "Średnie miejsce",
+      "aboveExpectation": "Wygrane ponad oczekiwania",
+      "aboveExpectationHint": "Wygrana w 6 osób jest trudniejsza niż w 2. Liczymy więc każdą wygraną minus szansę, jaką dawał sam los. Wynik powyżej zera oznacza, że wygrywasz częściej niż przy rzucie monetą.",
+      "headToHead": "Bilans z osobami",
+      "recent": "Ostatnie partie",
+      "place": "{place}. z {players}"
+    },
+    "settings": {
+      "title": "Gry w komunikatorze",
+      "description": "Ukryte gry dla osób z uprawnieniem „Gry w komunikatorze”: komendy /gra i /gry w rozmowach.",
+      "enabled": "Gry włączone",
+      "enabledHint": "Po wyłączeniu znikają komendy i przyciski gier, a nowe lobby nie powstaną. Trwające gry można dokończyć.",
+      "ranking": "Ranking organizacji",
+      "rankingHint": "Rating graczy jest zapisywany od pierwszej partii. Ekranu rankingu jeszcze nie ma, a ta opcja zdecyduje, czy będzie widoczny dla całej organizacji.",
+      "saved": "Zapisano ustawienia gier.",
+      "failed": "Nie udało się zapisać ustawień gier."
+    }
   }
 }

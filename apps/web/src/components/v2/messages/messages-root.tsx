@@ -16,7 +16,18 @@ import {
   MESSAGES_BAR_EXPANDED_WIDTH,
   MessagesBar,
 } from "./messages-bar";
+import dynamic from "next/dynamic";
+import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
+
+/**
+ * The games window and the game engine load only when someone opens it,
+ * so the dashboard bundle does not grow for people who never play
+ */
+const GamesWindow = dynamic(
+  () => import("@/components/v2/games/games-window").then((m) => m.GamesWindow),
+  { ssr: false }
+);
 
 /** Height of the dashboard status bar the windows sit above */
 const STATUS_BAR_HEIGHT = 32;
@@ -53,7 +64,10 @@ export function MessagesRoot({ children }: { children: ReactNode }) {
   );
 }
 
-/** Up to three windows at the bottom, next to the bar (newest on the right) */
+/**
+ * Up to three windows at the bottom, next to the bar (newest on the right),
+ * and the games window left of them (full screen on a phone)
+ */
 function ChatWindowsDock() {
   const windows = useChatWindowsStore((s) => s.windows);
   const expanded = useChatWindowsStore((s) => s.expanded);
@@ -71,7 +85,7 @@ function ChatWindowsDock() {
   useEffect(
     () =>
       subscribe((event) => {
-        if (event.type !== "message" || event.message.kind !== "text") return;
+        if (event.type !== "message" || event.message.kind === "system") return;
         if (event.message.author_id === meId || isVisible(event.conversation_id)) return;
         if (quietRef.current) return;
         const state = useChatWindowsStore.getState();
@@ -81,20 +95,28 @@ function ChatWindowsDock() {
     [isVisible, meId, openWindow, subscribe]
   );
 
-  if (onMessagesPage || windows.length === 0) return null;
+  const gamesOpen = useGamesWindowStore((s) => s.view !== null);
+  // Chat windows stay off the Messages page; the games window opens there too
+  const showWindows = !onMessagesPage && windows.length > 0;
+  if (!showWindows && !gamesOpen) return null;
 
   return (
     <div
-      className="pointer-events-none fixed z-40 hidden items-end gap-2 lg:flex"
+      className="pointer-events-none fixed z-40 flex items-end gap-2"
       style={{
         bottom: STATUS_BAR_HEIGHT,
         right: (expanded ? MESSAGES_BAR_EXPANDED_WIDTH : MESSAGES_BAR_COLLAPSED_WIDTH) + 12,
       }}
       data-testid="chat-windows"
     >
-      {windows.map((state) => (
-        <ChatWindow key={state.conversationId} state={state} />
-      ))}
+      {gamesOpen ? <GamesWindow /> : null}
+      {showWindows ? (
+        <div className="hidden items-end gap-2 lg:flex">
+          {windows.map((state) => (
+            <ChatWindow key={state.conversationId} state={state} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

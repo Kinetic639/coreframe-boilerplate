@@ -49,6 +49,7 @@ export const BASE_BUNDLE = ["account.*", "self.*", "org.read", "module.home.acce
 export const ERP_BUNDLE = [
   "app.erp.access",
   "branches.read",
+  "games.play",
   "members.read",
   "messages.use",
   "module.tools.access",
