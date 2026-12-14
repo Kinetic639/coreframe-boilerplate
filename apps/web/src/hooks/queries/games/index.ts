@@ -65,10 +65,19 @@ export function useGames(orgId: string | null | undefined) {
   });
 }
 
+/**
+ * One game. A refetch asks for the moves after the version already shown
+ * (`moves`), so the board can animate what other players did.
+ */
 export function useGame(gameId: string | null | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: gamesKeys.game(gameId ?? ""),
-    queryFn: async (): Promise<GameDetail> => unwrap(await getGameAction({ gameId })),
+    queryFn: async (): Promise<GameDetail> => {
+      const previous = queryClient.getQueryData<GameDetail>(gamesKeys.game(gameId ?? ""));
+      const sinceVersion = previous?.status === "active" ? previous.version : null;
+      return unwrap(await getGameAction({ gameId, sinceVersion }));
+    },
     enabled: !!gameId,
     staleTime: 10_000,
   });

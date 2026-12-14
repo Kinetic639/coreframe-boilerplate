@@ -4,7 +4,14 @@
 import { describe, expect, it } from "vitest";
 import { chainReaction, createRng } from "@repo/games";
 import { randomBot, type ChainReactionState } from "@repo/games/chain-reaction";
-import { gameDefinition, planCommit, planStart, type StoredGame, type StoredPlayer } from "../plan";
+import {
+  gameDefinition,
+  planCommit,
+  planStart,
+  rematchSeats,
+  type StoredGame,
+  type StoredPlayer,
+} from "../plan";
 import { rateGame } from "../ratings";
 
 const USERS = ["u-a", "u-b", "u-c"];
@@ -194,5 +201,14 @@ describe("rateGame", () => {
     expect(result[0]!.won).toBe(true);
     expect(result[1]!.mu).toBeLessThan(30);
     expect(rateGame([["a"]], [])).toEqual([]);
+  });
+});
+
+describe("rematchSeats", () => {
+  it("rotates returning players so the next one starts and adds newcomers at the end", () => {
+    expect(rematchSeats(["a", "b", "c"], ["c", "a", "b"])).toEqual(["b", "c", "a"]);
+    expect(rematchSeats(["a", "b", "c"], ["c", "d", "a"])).toEqual(["c", "a", "d"]);
+    expect(rematchSeats([], ["x", "y"])).toEqual(["x", "y"]);
+    expect(rematchSeats(["z"], ["x", "y"])).toEqual(["x", "y"]);
   });
 });

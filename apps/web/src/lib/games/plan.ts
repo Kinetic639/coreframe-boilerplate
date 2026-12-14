@@ -55,11 +55,17 @@ export interface StartPlan {
   turnUserIds: string[];
 }
 
-/** Seats the joined players in a random order fixed by the game's seed */
+/**
+ * Seats the joined players in a random order fixed by the game's seed. A
+ * rematch passes the previous game's seat order (user ids, seat 0 first):
+ * returning players keep their order shifted by one, so a different person
+ * starts; newcomers join at the end in random order.
+ */
 export function planStart(
   def: AnyGameDefinition,
   game: StoredGame,
-  players: StoredPlayer[]
+  players: StoredPlayer[],
+  previousSeats: string[] = []
 ): Plan<StartPlan> {
   if (game.status !== "lobby") return { ok: false, error: "notActive" };
   if (game.engine_version !== def.engineVersion) return { ok: false, error: "outdated" };
@@ -78,7 +84,8 @@ export function planStart(
   ) {
     return { ok: false, error: "invalid" };
   }
-  const seats = shuffle(createRng(game.seed), joined).map((p) => p.user_id);
+  const shuffled = shuffle(createRng(game.seed), joined).map((p) => p.user_id);
+  const seats = rematchSeats(previousSeats, shuffled);
   let state: unknown;
   try {
     state = def.init(config, count);
@@ -185,4 +192,14 @@ export function planCommit(
         : null,
     },
   };
+}
+
+/** Rotation for a rematch: see planStart */
+export function rematchSeats(previousSeats: string[], shuffled: string[]): string[] {
+  const present = new Set(shuffled);
+  const returning = previousSeats.filter((id) => present.has(id));
+  if (returning.length === 0) return shuffled;
+  const rotated = [...returning.slice(1), returning[0]!];
+  const known = new Set(rotated);
+  return [...rotated, ...shuffled.filter((id) => !known.has(id))];
 }

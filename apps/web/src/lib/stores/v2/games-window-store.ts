@@ -17,12 +17,18 @@ export type GamesView =
 
 interface GamesWindowStore {
   view: GamesView | null;
+  /** Folded to its header (desktop) */
+  collapsed: boolean;
+  /** Opens (expanded) at this view */
   open: (view: GamesView) => void;
   close: () => void;
+  toggleCollapsed: () => void;
 }
 
 export const useGamesWindowStore = create<GamesWindowStore>((set) => ({
   view: null,
-  open: (view) => set({ view }),
-  close: () => set({ view: null }),
+  collapsed: false,
+  open: (view) => set({ view, collapsed: false }),
+  close: () => set({ view: null, collapsed: false }),
+  toggleCollapsed: () => set((s) => ({ collapsed: !s.collapsed })),
 }));
