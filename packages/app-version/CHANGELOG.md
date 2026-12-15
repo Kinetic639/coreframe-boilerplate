@@ -1,5 +1,21 @@
 # @repo/app-version
 
+## 1.28.0 (2026-12-15)
+
+### Nowe funkcje
+
+- Gry: nowa komenda /pojedynek w rozmowie dwóch osób. Wyzwanie, mała plansza Chain Reaction 6 × 6 i wynik pokazują się w samym czacie, z opcjonalnym limitem 3 minut na gracza. W historii rozmowy zostają tylko krótkie linijki o wyzwaniu i wyniku, a pod nazwą rozmowy pojawia się „Twoja tura!” z przewinięciem do planszy.
+
+- Gry: można ponaglić gracza, który zwleka z ruchem, a po dobie bez ruchu zakończyć jego udział walkowerem. Lobby nieużywane przez 12 godzin zamyka się samo. Osoby, które odrzuciły rewanż, wypadają z czatu gry, a w czacie lobby nie ma już komend „/”.
+
+- Gry: po zakończeniu gry wszyscy gracze wracają do tego samego lobby (ten sam host, ustawienia i czat), a host rozpoczyna rewanż bez wysyłania nowych wyzwań. Każdy gracz może poprosić hosta o rewanż, a gdy host opuści lobby, inny gracz może przejąć jego rolę.
+
+### Poprawki
+
+- Gry: ruchy docierają do serwera od razu, bez czekania w kolejce za innymi akcjami, a wykonany ruch nie cofa się już na chwilę na planszy, gdy zapis trwa dłużej.
+
+- Komenda /gra nie otwiera już starego lobby sprzed zmian (bez czatu), tylko tworzy nowe.
+
 ## 1.27.0 (2026-12-15)
 
 ### Nowe funkcje
