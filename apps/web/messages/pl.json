@@ -13210,7 +13210,12 @@
       "declined": "{actor} odrzucił(a) zaproszenie",
       "withdrawn": "{actor} wycofał(a) zaproszenie: {users}",
       "avatar": "{actor} zmienił(a) zdjęcie grupy",
-      "avatarRemoved": "{actor} usunął(-ęła) zdjęcie grupy"
+      "avatarRemoved": "{actor} usunął(-ęła) zdjęcie grupy",
+      "duelChallenged": "{actor} → {users}: wyzwanie na pojedynek {game}",
+      "duelDeclined": "{actor}: pojedynek {game} odrzucony",
+      "duelWithdrawn": "{actor}: pojedynek {game} wycofany",
+      "duelExpired": "Pojedynek {game}: brak odpowiedzi ({users})",
+      "duelWon": "Pojedynek {game}: wygrywa {actor}"
     },
     "preview": {
       "gif": "GIF",
@@ -13293,7 +13298,8 @@
     "commands": {
       "title": "Komendy",
       "gra": "Otwórz lobby gry",
-      "gry": "Moje gry"
+      "gry": "Moje gry",
+      "pojedynek": "Pojedynek w tej rozmowie"
     },
     "cards": {
       "gameInvite": "{name} zaprasza do gry",
@@ -14092,7 +14098,8 @@
       "left": "zostało {time}",
       "accept": "Przyjmij",
       "decline": "Odrzuć",
-      "lobby": "Lobby"
+      "lobby": "Lobby",
+      "receivedDuel": "{name} wyzywa Cię na pojedynek: {game}"
     },
     "chat": {
       "toggle": "Czat lobby",
@@ -14108,6 +14115,28 @@
       "no": "Nie",
       "received": "{name} czeka na Twój ruch w grze {game}",
       "rematchReceived": "{name} prosi o rewanż w grze {game}"
+    },
+    "duel": {
+      "title": "Pojedynek",
+      "game": "Gra",
+      "timeLimit": "Czas",
+      "noLimit": "Bez limitu",
+      "clock": "{minutes} min na gracza",
+      "cancel": "Anuluj",
+      "challenge": "Wyzwij",
+      "close": "Zamknij",
+      "withdraw": "Wycofaj",
+      "sent": "Wyzwanie wysłane: {name}",
+      "starting": "Start…",
+      "declined": "{name}: wyzwanie odrzucone",
+      "noAnswer": "{name}: brak odpowiedzi",
+      "received": "{name} wyzywa Cię na pojedynek",
+      "decline": "Odrzuć",
+      "accept": "Przyjmij",
+      "yourTurn": "Twoja tura!",
+      "headerChallenge": "Wyzwanie na pojedynek!",
+      "headerPlaying": "Pojedynek trwa",
+      "ended": "Koniec pojedynku"
     }
   }
 }

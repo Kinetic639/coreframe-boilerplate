@@ -8,6 +8,7 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { GAMES_PLAY, ORG_UPDATE } from "@/lib/constants/permissions";
 import { computeStats, type GameStats } from "@/lib/games/stats";
 import { GamesService } from "@/server/services/games.service";
+import { duelConfig } from "@/lib/games/duel";
 import type {
   GameDetail,
   GameErrorCode,
@@ -143,14 +144,18 @@ export async function listGamesAction(): Promise<GameResult<GameSummary[]>> {
  */
 export async function getGameAction(rawInput: unknown): Promise<GameResult<GameDetail>> {
   return run(getSchema, rawInput, "get", async (ctx, input) => {
-    const first = await GamesService.get(ctx.supabase, input.gameId, input.sinceVersion ?? null);
-    if (first.success === false) return first;
-    if (!first.data.players.some((p) => p.forfeitRequested && p.status === "active")) return first;
-    await GamesService.applyForfeits(
-      createServiceClient({ actorUserId: ctx.userId }),
-      input.gameId
-    );
-    return GamesService.get(ctx.supabase, input.gameId, input.sinceVersion ?? null);
+    const service = createServiceClient({ actorUserId: ctx.userId });
+    // A game clock ran out: the server settles it on the next read
+    let clock = await GamesService.applyTimeouts(service, input.gameId);
+    let game = await GamesService.get(ctx.supabase, input.gameId, input.sinceVersion ?? null);
+    if (game.success === false) return game;
+    if (game.data.players.some((p) => p.forfeitRequested && p.status === "active")) {
+      await GamesService.applyForfeits(service, input.gameId);
+      clock = await GamesService.clock(service, input.gameId);
+      game = await GamesService.get(ctx.supabase, input.gameId, input.sinceVersion ?? null);
+      if (game.success === false) return game;
+    }
+    return { success: true, data: { ...game.data, clock } };
   });
 }
 
@@ -183,9 +188,46 @@ export async function inviteToGameAction(rawInput: unknown): Promise<GameResult<
 }
 
 export async function joinGameAction(rawInput: unknown): Promise<GameResult<null>> {
-  return run(gameSchema, rawInput, "join", (ctx, input) =>
-    GamesService.lobby(ctx.supabase, "game_join", { p_game_id: input.gameId })
-  );
+  return run(gameSchema, rawInput, "join", async (ctx, input) => {
+    const joined = await GamesService.lobby(ctx.supabase, "game_join", { p_game_id: input.gameId });
+    if (joined.success === false) return joined;
+    // A duel has no lobby: accepting starts it
+    return GamesService.startDuel(createServiceClient({ actorUserId: ctx.userId }), input.gameId);
+  });
+}
+
+const duelSchema = z.object({
+  conversationId: uuid,
+  clockSeconds: z.number().int().positive().nullable(),
+  clientId: uuid,
+});
+
+/**
+ * "/pojedynek" in a conversation of two: Chain Reaction on a 6 × 6 board,
+ * the other person is challenged, and it starts when they accept
+ */
+export async function createDuelAction(rawInput: unknown): Promise<GameResult<GameSummary>> {
+  return run(duelSchema, rawInput, "duel", async (ctx, input) => {
+    const { data: members, error } = await ctx.supabase
+      .from("chat_members")
+      .select("user_id")
+      .eq("conversation_id", input.conversationId)
+      .is("left_at", null);
+    if (error) return { success: false, error: "failed" };
+    const ids = (members ?? []).map((m) => m.user_id as string);
+    const opponent = ids.find((id) => id !== ctx.userId);
+    if (ids.length !== 2 || !ids.includes(ctx.userId) || !opponent) {
+      return { success: false, error: "invalid" };
+    }
+    return GamesService.create(ctx.supabase, ctx.orgId, {
+      gameKey: "chain-reaction",
+      config: duelConfig(input.clockSeconds),
+      conversationId: input.conversationId,
+      invitees: [opponent],
+      clientId: input.clientId,
+      maxPlayers: 2,
+    });
+  });
 }
 
 export async function declineGameAction(rawInput: unknown): Promise<GameResult<null>> {

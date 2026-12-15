@@ -13125,7 +13125,12 @@
       "declined": "{actor} declined the invitation",
       "withdrawn": "{actor} withdrew the invitation: {users}",
       "avatar": "{actor} changed the group photo",
-      "avatarRemoved": "{actor} removed the group photo"
+      "avatarRemoved": "{actor} removed the group photo",
+      "duelChallenged": "{actor} → {users}: {game} duel challenge",
+      "duelDeclined": "{actor} declined the {game} duel",
+      "duelWithdrawn": "{actor} withdrew the {game} duel",
+      "duelExpired": "{game} duel: no answer ({users})",
+      "duelWon": "{game} duel: {actor} wins"
     },
     "preview": {
       "gif": "GIF",
@@ -13208,7 +13213,8 @@
     "commands": {
       "title": "Commands",
       "gra": "Open a game lobby",
-      "gry": "My games"
+      "gry": "My games",
+      "pojedynek": "Duel in this conversation"
     },
     "cards": {
       "gameInvite": "{name} invites you to play",
@@ -14007,7 +14013,8 @@
       "left": "{time} left",
       "accept": "Accept",
       "decline": "Decline",
-      "lobby": "Lobby"
+      "lobby": "Lobby",
+      "receivedDuel": "{name} challenges you to a duel: {game}"
     },
     "chat": {
       "toggle": "Lobby chat",
@@ -14023,6 +14030,28 @@
       "no": "No",
       "received": "{name} is waiting for your move in {game}",
       "rematchReceived": "{name} asks for a rematch in {game}"
+    },
+    "duel": {
+      "title": "Duel",
+      "game": "Game",
+      "timeLimit": "Time",
+      "noLimit": "No limit",
+      "clock": "{minutes} min per player",
+      "cancel": "Cancel",
+      "challenge": "Challenge",
+      "close": "Close",
+      "withdraw": "Withdraw",
+      "sent": "Challenge sent: {name}",
+      "starting": "Starting…",
+      "declined": "{name}: challenge declined",
+      "noAnswer": "{name}: no answer",
+      "received": "{name} challenges you to a duel",
+      "decline": "Decline",
+      "accept": "Accept",
+      "yourTurn": "Your turn!",
+      "headerChallenge": "Duel challenge!",
+      "headerPlaying": "Duel in progress",
+      "ended": "Duel over"
     }
   }
 }

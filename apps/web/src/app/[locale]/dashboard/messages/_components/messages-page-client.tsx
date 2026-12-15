@@ -18,6 +18,7 @@ import {
 } from "@/lib/messages/display";
 import { ChatAvatar } from "@/components/v2/messages/chat-avatar";
 import { ChatComposer, type ChatComposerHandle } from "@/components/v2/messages/chat-composer";
+import { DuelHeaderStatus, useDuelThreadItem } from "@/components/v2/games/duel/duel-thread";
 import { usePersonStatus } from "@/components/v2/presence/presence-provider";
 import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatInvitations } from "@/components/v2/messages/chat-invitations";
@@ -217,6 +218,8 @@ function ConversationPane({
   const detail = useConversation(conversationId);
   const summary = useConversations(chat.orgId).data?.find((c) => c.id === conversationId);
   const source = detail.data ?? summary;
+  // A duel ("/pojedynek") shows in the thread, its status under the name
+  const duelItem = useDuelThreadItem(conversationId);
   const composerRef = useRef<ChatComposerHandle>(null);
   const { typing, notifyTyping, notifyStopped } = useTypingIndicator({
     client: chat.supabase,
@@ -295,6 +298,7 @@ function ConversationPane({
                 ) : (
                   <span className="truncate">{status}</span>
                 )}
+                <DuelHeaderStatus conversationId={conversationId} />
               </div>
             ) : null}
           </div>
@@ -321,6 +325,7 @@ function ConversationPane({
           onReply={(message) => composerRef.current?.reply(message)}
           jumpToId={jumpToId}
           density="comfortable"
+          inline={duelItem}
         />
         <ChatComposer
           ref={composerRef}

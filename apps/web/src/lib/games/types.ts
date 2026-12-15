@@ -1,3 +1,4 @@
+import type { GameClock } from "./game-clock";
 /**
  * Hidden games: types shared by the server and the games window.
  * Rows come from the generic tables of migration 20270130090000_games_foundation.sql;
@@ -74,6 +75,8 @@ export interface GameDetail extends GameSummary {
   moves: GameMoveRecord[] | null;
   /** Set when the app applied a move before the server stored it (ms) */
   optimisticAt?: number;
+  /** A duel's game clock (time used per player); null without a time limit */
+  clock?: GameClock | null;
 }
 
 /** Realtime event "game" on user:<id>:inbox (no state: clients refetch) */

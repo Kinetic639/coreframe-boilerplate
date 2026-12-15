@@ -36,6 +36,6 @@ export {
   type GameLength,
 } from "./catalog";
 export { parseEvents, replayFrames, type ReplayFlight, type ReplayFrame } from "./replay";
-export { chainReaction, type ChainReactionConfig } from "./definition";
+export { chainReaction, CLOCK_SECONDS, type ChainReactionConfig } from "./definition";
 export { greedyBot, heuristicBot, randomBot, scorePosition, type ChainReactionBot } from "./bots";
 export { simulate, type SimulationOptions, type SimulationReport } from "./simulate";

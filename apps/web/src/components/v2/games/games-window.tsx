@@ -8,6 +8,7 @@ import { useCreateGame, useGame, useGames, useGamesAvailable } from "@/hooks/que
 import { useConversations } from "@/hooks/queries/messages";
 import { conversationTitle } from "@/lib/messages/display";
 import { gameName } from "@/lib/games/names";
+import { isDuel } from "@/lib/games/game-clock";
 import type { GameDetail } from "@/lib/games/types";
 import { useGamesWindowStore, type GamesView } from "@/lib/stores/v2/games-window-store";
 import { useChat } from "@/components/v2/messages/chat-provider";
@@ -224,7 +225,11 @@ function NewGameView({ conversationId }: { conversationId: string }) {
     started.current = true;
     // Lobbies from before the lobby chat (no chat) are not reused
     const mine = games.data.find(
-      (g) => g.status === "lobby" && g.createdBy === meId && g.chatConversationId !== null
+      (g) =>
+        g.status === "lobby" &&
+        g.createdBy === meId &&
+        g.chatConversationId !== null &&
+        !isDuel(g.config)
     );
     if (mine) {
       open({ kind: "game", gameId: mine.id });
