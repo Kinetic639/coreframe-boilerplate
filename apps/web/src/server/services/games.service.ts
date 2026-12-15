@@ -1,3 +1,12 @@
+import {
+  CLOCK_GRACE_MS,
+  clockFromMoves,
+  clockSecondsOf,
+  isDuel,
+  timeLeft,
+  type ClockMove,
+  type GameClock,
+} from "@/lib/games/game-clock";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -157,6 +166,8 @@ export interface CreateGameInput {
   invitees?: string[];
   clientId?: string | null;
   rematchOf?: string | null;
+  /** Fewer seats than the game allows (a duel: 2) */
+  maxPlayers?: number;
 }
 
 const STATS_GAME_LIMIT = 300;
@@ -315,7 +326,10 @@ export const GamesService = {
       p_engine_version: def.engineVersion,
       p_config: config,
       p_min_players: def.minPlayers,
-      p_max_players: def.maxPlayers,
+      p_max_players: Math.max(
+        def.minPlayers,
+        Math.min(input.maxPlayers ?? def.maxPlayers, def.maxPlayers)
+      ),
       p_conversation_id: input.conversationId ?? null,
       p_invitees: input.invitees ?? [],
       p_client_id: input.clientId ?? null,
@@ -422,8 +436,65 @@ export const GamesService = {
     action: Exclude<PlayerAction, { kind: "forfeit" }>,
     clientId: string | null
   ): Promise<GameResult<{ version: number; duplicate: boolean }>> {
+    await GamesService.applyTimeouts(service, gameId);
     await GamesService.applyForfeits(service, gameId);
     return commit(service, userId, gameId, expectedVersion, action, clientId);
+  },
+
+  /** A duel's game clock (time used by each player), or null without a time limit */
+  async clock(service: Client, gameId: string): Promise<GameClock | null> {
+    const { data: game } = await service
+      .from("games")
+      .select("status, config, started_at, turn_user_ids")
+      .eq("id", gameId)
+      .maybeSingle();
+    if (!game || !game.started_at || clockSecondsOf(game.config) === null) return null;
+    const { data: moves } = await service
+      .from("game_moves")
+      .select("user_id, kind, created_at")
+      .eq("game_id", gameId)
+      .order("move_no");
+    const turn = game.status === "active" ? ((game.turn_user_ids as string[])[0] ?? null) : null;
+    return clockFromMoves(game.started_at as string, (moves ?? []) as ClockMove[], turn);
+  },
+
+  /**
+   * A player's game clock ran out: they forfeit (and lose the duel). Checked
+   * on every read and move, so no job is needed.
+   */
+  async applyTimeouts(service: Client, gameId: string): Promise<GameClock | null> {
+    const clock = await GamesService.clock(service, gameId);
+    if (!clock?.turnUserId) return clock;
+    const { data: game } = await service
+      .from("games")
+      .select("config")
+      .eq("id", gameId)
+      .maybeSingle();
+    const limit = clockSecondsOf(game?.config);
+    if (limit === null) return clock;
+    const left = timeLeft(clock, limit, clock.turnUserId, Date.now() - CLOCK_GRACE_MS);
+    if (left > 0) return clock;
+    await service
+      .from("game_players")
+      .update({ forfeit_requested_at: new Date().toISOString() })
+      .eq("game_id", gameId)
+      .eq("user_id", clock.turnUserId)
+      .eq("status", "active")
+      .is("forfeit_requested_at", null);
+    await GamesService.applyForfeits(service, gameId);
+    return GamesService.clock(service, gameId);
+  },
+
+  /** A duel's challenge was accepted: it starts at once, as its host */
+  async startDuel(service: Client, gameId: string): Promise<GameResult<null>> {
+    const { data } = await service
+      .from("games")
+      .select("status, config, created_by")
+      .eq("id", gameId)
+      .maybeSingle();
+    if (!data || data.status !== "lobby" || !isDuel(data.config))
+      return { success: true, data: null };
+    return GamesService.start(service, data.created_by as string, gameId);
   },
 
   /** Resigns, through the engine, every player whose access was taken away */

@@ -23,7 +23,14 @@ export interface ChainReactionConfig {
   geometry: BoardGeometry | "auto";
   /** Set only for games started with a fixed board (tests, simulations, later custom games) */
   board?: BoardSpec;
+  /** "duel": two players in their own conversation, no lobby (a fixed 6 × 6 board) */
+  mode?: "duel";
+  /** Each player's time for the whole game (a chess clock); whoever runs out loses. Absent: no limit */
+  clockSeconds?: number;
 }
+
+/** Game time limits per player a game can have */
+export const CLOCK_SECONDS: readonly number[] = [60, 180, 300];
 
 const GEOMETRIES: ReadonlyArray<BoardGeometry | "auto"> = ["auto", "square", "hexagon", "triangle"];
 
@@ -44,9 +51,20 @@ export const chainReaction: GameDefinition<
     const length = GAME_LENGTHS.find((value) => value === raw.length);
     const geometry = GEOMETRIES.find((value) => value === (raw.geometry ?? "auto"));
     if (!length || !geometry) return null;
-    if (raw.board === undefined) return { length, geometry };
+    const extra: Pick<ChainReactionConfig, "mode" | "clockSeconds"> = {};
+    if (raw.mode !== undefined) {
+      if (raw.mode !== "duel") return null;
+      extra.mode = "duel";
+    }
+    if (raw.clockSeconds !== undefined && raw.clockSeconds !== null) {
+      if (typeof raw.clockSeconds !== "number" || !CLOCK_SECONDS.includes(raw.clockSeconds)) {
+        return null;
+      }
+      extra.clockSeconds = raw.clockSeconds;
+    }
+    if (raw.board === undefined) return { length, geometry, ...extra };
     const board = parseBoardSpec(raw.board);
-    return board ? { length, geometry, board } : null;
+    return board ? { length, geometry, board, ...extra } : null;
   },
 
   parseMove(input) {

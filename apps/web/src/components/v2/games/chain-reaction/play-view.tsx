@@ -1,38 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { canPlace, orbsBySeat } from "@repo/games/chain-reaction";
 import { cn } from "@/lib/utils";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  useClaimGameWalkover,
-  useNudgeGame,
-  usePlayGameMove,
-  useResignGame,
-} from "@/hooks/queries/games";
-import { applyPeerMove } from "@/lib/games/peer-move";
-import { beginPendingMove } from "@/lib/games/optimistic-hold";
-import { gamesKeys } from "@/lib/games/query-keys";
+import { useClaimGameWalkover, useNudgeGame, useResignGame } from "@/hooks/queries/games";
 import { seatColor } from "@/lib/games/colors";
 import type { GameDetail } from "@/lib/games/types";
 import { GameChatToggle } from "../game-conversation";
-import { useGameChannel } from "../game-channel";
 import { GameFooter, SecondaryButton, SeatDot } from "../game-ui";
 import { useGameErrorToast } from "../use-game-error";
-import { useGamePeople } from "../use-game-people";
 import { ChainReactionBoard } from "./board";
 import { useNow } from "../use-now";
-import { useChainReaction } from "./use-chain-reaction";
+import { useChainReactionPlay } from "./use-chain-reaction-play";
 
 const FINAL_PAUSE_MS = 1500;
 /** A turn this long without a move lets the others ask for a walkover (as the server) */
 const WALKOVER_AFTER_MS = 24 * 60 * 60 * 1000;
-/**
- * A move refused as stale waits for the previous move to be stored: the
- * player saw it at once, but the server may still be writing it
- */
-const STALE_RETRY_MS = [300, 400, 600, 800, 1_000, 1_500, 2_000, 2_500];
 
 /**
  * A running game: players with their orbs, whose turn, the board and
@@ -47,9 +30,19 @@ export function ChainReactionPlayView({
   onFinished?: () => void;
 }) {
   const t = useTranslations("games");
-  const { meId, shortName } = useGamePeople();
-  const { state, shown, animating, playLocally, reset } = useChainReaction(game);
-  const play = usePlayGameMove();
+  const {
+    state,
+    shown,
+    animating,
+    me,
+    mySeat,
+    turnSeat,
+    myTurn,
+    playable,
+    totals,
+    nameOfSeat,
+    onPlay,
+  } = useChainReactionPlay(game);
   const resign = useResignGame();
   const onError = useGameErrorToast();
   const [confirmResign, setConfirmResign] = useState(false);
@@ -59,81 +52,8 @@ export function ChainReactionPlayView({
     const id = setTimeout(onFinished, FINAL_PAUSE_MS);
     return () => clearTimeout(id);
   }, [animating, game.version, onFinished]);
-  const channel = useGameChannel();
-  const queryClient = useQueryClient();
-
-  const bySeat = useMemo(() => {
-    const seats = new Map<number, string>();
-    for (const player of game.players)
-      if (player.seat !== null) seats.set(player.seat, player.userId);
-    return seats;
-  }, [game.players]);
-  const me = game.players.find((p) => p.userId === meId && p.seat !== null);
-  const mySeat = me?.seat ?? null;
-  const turnSeat = state?.turn ?? null;
-  const myTurn = mySeat !== null && turnSeat === mySeat && me?.status === "active";
-  const pending = play.isPending || animating;
-
-  const playable = useMemo(() => {
-    const cells = new Set<number>();
-    if (!state || !myTurn || pending || mySeat === null) return cells;
-    for (let cell = 0; cell < state.owners.length; cell++) {
-      if (canPlace(state, mySeat, cell)) cells.add(cell);
-    }
-    return cells;
-  }, [myTurn, mySeat, pending, state]);
 
   if (!state || !shown) return null;
-  const totals = orbsBySeat({ ...state, owners: shown.owners, orbs: shown.orbs });
-  const nameOfSeat = (seat: number) => shortName(bySeat.get(seat) ?? "");
-
-  const onPlay = (cell: number) => {
-    if (mySeat === null || !playLocally(mySeat, cell)) return;
-    const version = game.version;
-    // The others see the move at once; the server stores it meanwhile
-    channel.sendMove({ version, seat: mySeat, cell });
-    const next = applyPeerMove(game, { version, seat: mySeat, cell, userId: meId });
-    if (next) queryClient.setQueryData(gamesKeys.game(game.id), next);
-    const input = {
-      gameId: game.id,
-      expectedVersion: version,
-      move: { cell },
-      clientId: crypto.randomUUID(),
-    };
-    // Until the server answers, older reads must not undo the move on screen
-    const settle = beginPendingMove(game.id);
-    void (async () => {
-      // The previous move may reach me before the server stored it: wait for it
-      try {
-        for (let attempt = 0; ; attempt++) {
-          try {
-            await play.mutateAsync(input);
-            return;
-          } catch (error) {
-            const stale = error instanceof Error && error.message === "stale";
-            if (stale && attempt < STALE_RETRY_MS.length) {
-              await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_MS[attempt]));
-              continue;
-            }
-            channel.sendRevert(version);
-            settle();
-            // Refused: show the server's board, not the move held on screen
-            const key = gamesKeys.game(game.id);
-            const cached = queryClient.getQueryData<GameDetail>(key);
-            if (cached?.optimisticAt !== undefined) {
-              queryClient.setQueryData(key, { ...cached, optimisticAt: undefined });
-            }
-            await queryClient.invalidateQueries({ queryKey: key });
-            reset();
-            onError(error);
-            return;
-          }
-        }
-      } finally {
-        settle();
-      }
-    })();
-  };
 
   const onResign = () => {
     setConfirmResign(false);

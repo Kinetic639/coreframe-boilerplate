@@ -7,6 +7,7 @@ import {
   nudgeGameAction,
   requestGameRematchAction,
   takeGameHostAction,
+  createDuelAction,
   createGameAction,
   setGameConfigAction,
   declineGameAction,
@@ -139,6 +140,7 @@ function useGameMutation<I, T>(action: (input: I) => Promise<GameResult<T>>) {
 }
 
 export const useCreateGame = () => useGameMutation(createGameAction);
+export const useCreateDuel = () => useGameMutation(createDuelAction);
 export const useInviteToGame = () => useGameMutation(inviteToGameAction);
 export const useSetGameConfig = () => useGameMutation(setGameConfigAction);
 export const useJoinGame = () => useGameMutation(joinGameAction);

@@ -19,6 +19,7 @@ import type { SlashCommandOptions } from "@repo/rich-text/command";
 import { useGamesAvailable } from "@/hooks/queries/games";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { availableCommands, exactCommand, type ChatCommand } from "./commands/chat-commands";
+import { useDuelStore } from "@/lib/stores/v2/duel-store";
 import { CommandScopeProvider } from "./commands/command-scope";
 import { CommandSuggestionList } from "./commands/command-suggestion-list";
 import type { PendingChatMessage } from "@/lib/messages/cache";
@@ -93,15 +94,19 @@ export const ChatComposer = forwardRef<
 
   // "/" commands (games); a command clears the box and is never sent
   const gamesAvailable = useGamesAvailable(orgId);
+  // A duel needs a conversation of exactly two people
+  const duelAvailable = (members ?? []).filter((member) => !member.left_at).length === 2;
   const commands = useMemo(
-    () => (commandsEnabled ? availableCommands({ games: gamesAvailable }) : []),
-    [commandsEnabled, gamesAvailable]
+    () =>
+      commandsEnabled ? availableCommands({ games: gamesAvailable, duel: duelAvailable }) : [],
+    [commandsEnabled, duelAvailable, gamesAvailable]
   );
   const openGames = useGamesWindowStore((s) => s.open);
+  const openDuelSetup = useDuelStore((s) => s.openSetup);
   const runCommand = (command: ChatCommand) => {
     setDraft("");
     onStopped();
-    command.run({ conversationId, openGames });
+    command.run({ conversationId, openGames, openDuel: () => openDuelSetup(conversationId) });
   };
   const runCommandRef = useRef(runCommand);
   const commandsRef = useRef(commands);

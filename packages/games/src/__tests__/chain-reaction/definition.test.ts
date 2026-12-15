@@ -31,6 +31,30 @@ describe("chainReaction definition", () => {
     });
   });
 
+  it("keeps a duel and its game time limit", () => {
+    expect(
+      chainReaction.parseConfig({
+        length: "standard",
+        geometry: "square",
+        board: { geometry: "square", width: 6, height: 6 },
+        mode: "duel",
+        clockSeconds: 180,
+      })
+    ).toEqual({
+      length: "standard",
+      geometry: "square",
+      board: { geometry: "square", width: 6, height: 6 },
+      mode: "duel",
+      clockSeconds: 180,
+    });
+    expect(chainReaction.parseConfig({ length: "short", mode: "arena" })).toBeNull();
+    expect(chainReaction.parseConfig({ length: "short", clockSeconds: 7 })).toBeNull();
+    expect(chainReaction.parseConfig({ length: "short", clockSeconds: null })).toEqual({
+      length: "short",
+      geometry: "auto",
+    });
+  });
+
   it("rejects invalid settings", () => {
     for (const input of [
       null,

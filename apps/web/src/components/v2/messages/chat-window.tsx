@@ -21,6 +21,7 @@ import {
 import { useChatWindowsStore, type ChatWindowState } from "@/lib/stores/v2/chat-windows-store";
 import { ChatAvatar } from "./chat-avatar";
 import { ChatComposer, type ChatComposerHandle } from "./chat-composer";
+import { DuelHeaderStatus, useDuelThreadItem } from "@/components/v2/games/duel/duel-thread";
 import { usePersonStatus } from "@/components/v2/presence/presence-provider";
 import { useStatusText } from "@/components/v2/presence/use-status-text";
 import { ChatPeoplePopover } from "./chat-people-popover";
@@ -84,6 +85,8 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
   });
 
   useReadWhileVisible(conversationId, !collapsed);
+  // A duel ("/pojedynek") shows in the thread, its status under the name
+  const duelItem = useDuelThreadItem(conversationId);
 
   const title = source ? conversationTitle(source, meId) : "";
   const peer = source ? directPeer(source, meId) : null;
@@ -136,7 +139,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
           >
             {title}
           </button>
-          {status || summary?.muted ? (
+          {status || summary?.muted || duelItem ? (
             <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
               {summary?.muted ? (
                 <BellOff className="size-2.5 shrink-0" aria-label={t("page.muted")} />
@@ -160,6 +163,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
                   {status}
                 </button>
               )}
+              {!collapsed ? <DuelHeaderStatus conversationId={conversationId} /> : null}
             </span>
           ) : null}
         </div>
@@ -200,6 +204,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
             onRetry={(message) => composerRef.current?.retry(message)}
             onEdit={(message) => composerRef.current?.edit(message)}
             onReply={(message) => composerRef.current?.reply(message)}
+            inline={duelItem}
           />
           <ChatComposer
             ref={composerRef}
