@@ -10,6 +10,12 @@ describe("chat commands", () => {
   it("offers the games commands only when games are available", () => {
     expect(availableCommands({ games: false })).toEqual([]);
     expect(availableCommands({ games: true }).map((c) => c.name)).toEqual(["gra", "gry"]);
+    expect(availableCommands({ games: true, duel: true }).map((c) => c.name)).toEqual([
+      "gra",
+      "gry",
+      "pojedynek",
+    ]);
+    expect(availableCommands({ games: false, duel: true })).toEqual([]);
   });
 
   it("matches by name and alias prefix", () => {
@@ -42,5 +48,14 @@ describe("chat commands", () => {
     gry?.run({ conversationId: "c1", openGames });
     expect(openGames).toHaveBeenNthCalledWith(1, { kind: "new", conversationId: "c1" });
     expect(openGames).toHaveBeenNthCalledWith(2, { kind: "list" });
+  });
+
+  it("opens the duel settings in the conversation", () => {
+    const openDuel = vi.fn();
+    const duel = CHAT_COMMANDS.find((c) => c.name === "pojedynek");
+    duel?.run({ conversationId: "c1", openGames: vi.fn(), openDuel });
+    expect(openDuel).toHaveBeenCalledOnce();
+    const all = availableCommands({ games: true, duel: true });
+    expect(exactCommand(all, "/duel")?.name).toBe("pojedynek");
   });
 });

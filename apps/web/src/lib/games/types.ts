@@ -1,3 +1,4 @@
+import type { GameClock } from "./game-clock";
 /**
  * Hidden games: types shared by the server and the games window.
  * Rows come from the generic tables of migration 20270130090000_games_foundation.sql;
@@ -29,6 +30,8 @@ export interface GamePlayer {
   joinedAt: string | null;
   /** An open challenge lapses then (only while invited) */
   inviteExpiresAt: string | null;
+  /** Asked the host for a rematch (in a lobby, until the game starts) */
+  rematchRequestedAt: string | null;
 }
 
 export interface GameSummary {
@@ -45,7 +48,6 @@ export interface GameSummary {
   turnUserIds: string[];
   createdBy: string;
   rematchOf: string | null;
-  inviteMessageId: string | null;
   /** The lobby's own chat (hidden from the conversation list); null for older games */
   chatConversationId: string | null;
   createdAt: string;
@@ -73,9 +75,20 @@ export interface GameDetail extends GameSummary {
   moves: GameMoveRecord[] | null;
   /** Set when the app applied a move before the server stored it (ms) */
   optimisticAt?: number;
+  /** A duel's game clock (time used per player); null without a time limit */
+  clock?: GameClock | null;
 }
 
 /** Realtime event "game" on user:<id>:inbox (no state: clients refetch) */
+/** The player whose turn it is was nudged by another player */
+export interface GameNudgeEvent {
+  /** nudge: my turn; rematch: a player in my room asks for a rematch */
+  type: "nudge" | "rematch";
+  game_id: string;
+  game_key: string;
+  from_user_id: string;
+}
+
 export interface GameInboxEvent {
   type: "game";
   game_id: string;
@@ -99,6 +112,7 @@ export type GameErrorCode =
   | "limit"
   | "outdated"
   | "expired"
+  | "tooSoon"
   | "failed";
 
 export type GameResult<T> = { success: true; data: T } | { success: false; error: GameErrorCode };

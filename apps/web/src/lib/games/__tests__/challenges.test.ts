@@ -20,6 +20,7 @@ function player(userId: string, status: GamePlayer["status"], expiresIn?: number
     forfeitRequested: false,
     joinedAt: null,
     inviteExpiresAt: expiresIn === undefined ? null : at(expiresIn),
+    rematchRequestedAt: null,
   };
 }
 
@@ -38,7 +39,6 @@ function game(id: string, players: GamePlayer[], extra: Partial<GameSummary> = {
     turnUserIds: [],
     createdBy: "host",
     rematchOf: null,
-    inviteMessageId: null,
     chatConversationId: null,
     createdAt: at(-10),
     updatedAt: at(-10),

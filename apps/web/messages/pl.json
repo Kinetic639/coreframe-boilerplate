@@ -13210,7 +13210,12 @@
       "declined": "{actor} odrzucił(a) zaproszenie",
       "withdrawn": "{actor} wycofał(a) zaproszenie: {users}",
       "avatar": "{actor} zmienił(a) zdjęcie grupy",
-      "avatarRemoved": "{actor} usunął(-ęła) zdjęcie grupy"
+      "avatarRemoved": "{actor} usunął(-ęła) zdjęcie grupy",
+      "duelChallenged": "{actor} → {users}: wyzwanie na pojedynek {game}",
+      "duelDeclined": "{actor}: pojedynek {game} odrzucony",
+      "duelWithdrawn": "{actor}: pojedynek {game} wycofany",
+      "duelExpired": "Pojedynek {game}: brak odpowiedzi ({users})",
+      "duelWon": "Pojedynek {game}: wygrywa {actor}"
     },
     "preview": {
       "gif": "GIF",
@@ -13293,7 +13298,8 @@
     "commands": {
       "title": "Komendy",
       "gra": "Otwórz lobby gry",
-      "gry": "Moje gry"
+      "gry": "Moje gry",
+      "pojedynek": "Pojedynek w tej rozmowie"
     },
     "cards": {
       "gameInvite": "{name} zaprasza do gry",
@@ -13983,7 +13989,8 @@
       "limit": "Masz już za dużo otwartych gier.",
       "outdated": "Ta gra wymaga nowszej wersji aplikacji.",
       "failed": "Coś poszło nie tak. Spróbuj ponownie.",
-      "expired": "Wyzwanie wygasło."
+      "expired": "Wyzwanie wygasło.",
+      "tooSoon": "Za wcześnie. Spróbuj ponownie za chwilę."
     },
     "lobby": {
       "host": "gospodarz",
@@ -14015,7 +14022,12 @@
       "fromChat": "Z rozmowy, w której otwarto lobby",
       "otherPeople": "Pozostałe osoby",
       "people": "Osoby",
-      "nobody": "Nikogo nie znaleziono."
+      "nobody": "Nikogo nie znaleziono.",
+      "wantsRematch": "chce rewanżu",
+      "requestRematch": "Poproś o rewanż",
+      "rematchRequested": "Poproszono",
+      "hostGone": "Host opuścił lobby.",
+      "takeHost": "Przejmij hosta"
     },
     "play": {
       "yourTurn": "Twój ruch",
@@ -14038,9 +14050,10 @@
       "won": "wygrana",
       "resigned": "poddał się",
       "out": "odpadł",
-      "rematchHint": "Rewanż tworzy nowe lobby z tymi samymi graczami. Zaczyna kolejna osoba w kolejności.",
+      "rematchHint": "Wszyscy wracają do lobby z tymi samymi ustawieniami i czatem. Host rozpoczyna kolejną grę; zaczyna następna osoba w kolejności.",
       "toList": "Do listy gier",
-      "rematch": "Rewanż"
+      "rematch": "Rewanż",
+      "backToLobby": "Wróć do lobby"
     },
     "stats": {
       "title": "Statystyki",
@@ -14085,12 +14098,45 @@
       "left": "zostało {time}",
       "accept": "Przyjmij",
       "decline": "Odrzuć",
-      "lobby": "Lobby"
+      "lobby": "Lobby",
+      "receivedDuel": "{name} wyzywa Cię na pojedynek: {game}"
     },
     "chat": {
       "toggle": "Czat lobby",
       "title": "Czat lobby",
       "close": "Zamknij czat"
+    },
+    "nudge": {
+      "waiting": "Teraz ruch: {name}",
+      "send": "Ponaglij",
+      "sent": "Ponaglono",
+      "walkover": "Walkower",
+      "walkoverConfirm": "Brak ruchu od doby ({name}). Zakończyć udział tej osoby walkowerem?",
+      "no": "Nie",
+      "received": "{name} czeka na Twój ruch w grze {game}",
+      "rematchReceived": "{name} prosi o rewanż w grze {game}"
+    },
+    "duel": {
+      "title": "Pojedynek",
+      "game": "Gra",
+      "timeLimit": "Czas",
+      "noLimit": "Bez limitu",
+      "clock": "{minutes} min na gracza",
+      "cancel": "Anuluj",
+      "challenge": "Wyzwij",
+      "close": "Zamknij",
+      "withdraw": "Wycofaj",
+      "sent": "Wyzwanie wysłane: {name}",
+      "starting": "Start…",
+      "declined": "{name}: wyzwanie odrzucone",
+      "noAnswer": "{name}: brak odpowiedzi",
+      "received": "{name} wyzywa Cię na pojedynek",
+      "decline": "Odrzuć",
+      "accept": "Przyjmij",
+      "yourTurn": "Twoja tura!",
+      "headerChallenge": "Wyzwanie na pojedynek!",
+      "headerPlaying": "Pojedynek trwa",
+      "ended": "Koniec pojedynku"
     }
   }
 }

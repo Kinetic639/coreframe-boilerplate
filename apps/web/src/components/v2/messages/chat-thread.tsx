@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,7 +11,16 @@ import {
   useState,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertCircle, ArrowDown, CheckCheck, Loader2, Pencil, Reply, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDown,
+  CheckCheck,
+  Loader2,
+  Pencil,
+  Reply,
+  Swords,
+  Trash2,
+} from "lucide-react";
 import { toast } from "react-toastify";
 import { TypingIndicator, type TypingPerson } from "@repo/rich-text/comments";
 import type { MentionItem } from "@repo/rich-text/mention-utils";
@@ -70,6 +80,15 @@ const HIGHLIGHT_MS = 1600;
  * last own message, "typing…". Scrolls to the bottom on open and on new
  * messages while the reader is at the bottom; older pages load at the top.
  */
+/** An item shown among the messages at its time (see ChatThread's `inline`) */
+export interface ThreadInline {
+  /** Unique; also its data-message-id, to scroll to it */
+  key: string;
+  /** ISO time it belongs at */
+  at: string;
+  node: ReactNode;
+}
+
 export function ChatThread({
   conversationId,
   conversation,
@@ -79,6 +98,7 @@ export function ChatThread({
   onReply,
   jumpToId,
   density = "compact",
+  inline,
 }: {
   conversationId: string;
   conversation: ChatConversationDetail | undefined;
@@ -91,6 +111,11 @@ export function ChatThread({
   /** Message to show once loaded (a notification about a reply or a mention) */
   jumpToId?: string | null;
   density?: "compact" | "comfortable";
+  /**
+   * Something shown in the thread among the messages, at its time, that is
+   * not a message (a duel's board): nothing is stored in the conversation
+   */
+  inline?: ThreadInline | null;
 }) {
   const t = useTranslations("chat");
   const locale = useLocale();
@@ -208,7 +233,14 @@ export function ChatThread({
   // Content that grows after it is shown (images and GIFs loading, reactions, a quote,
   // "typing…", fonts) keeps the view at the bottom while the reader is there
   const contentRef = useRef<HTMLDivElement>(null);
-  const hasContent = !thread.isLoading && !thread.isError && messages.length > 0;
+  const hasContent = !thread.isLoading && !thread.isError && (messages.length > 0 || !!inline);
+  // The inline item goes before the first message written after it
+  const inlineIndex = inline ? messages.findIndex((m) => m.created_at > inline.at) : -2;
+  const inlineNode = inline ? (
+    <div key={inline.key} data-message-id={inline.key} className="scroll-my-2">
+      {inline.node}
+    </div>
+  ) : null;
   useEffect(() => {
     const el = scrollRef.current;
     const content = contentRef.current;
@@ -331,7 +363,7 @@ export function ChatThread({
               {t("window.retry")}
             </button>
           </div>
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && !inline ? (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             {t("window.empty")}
           </div>
@@ -366,6 +398,7 @@ export function ChatThread({
 
               return (
                 <Fragment key={message.id}>
+                  {index === inlineIndex ? inlineNode : null}
                   {newDay ? (
                     <div className="my-1 flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                       <span className="h-px flex-1 bg-border/70" />
@@ -377,7 +410,15 @@ export function ChatThread({
                     </div>
                   ) : null}
 
-                  {message.kind === "system" ? (
+                  {message.kind === "system" && message.system_event?.action === "duel" ? (
+                    // A duel's result: one compact line, like a reply's quote
+                    <p className="mx-auto flex max-w-[90%] items-center gap-1.5 rounded border-l-2 border-primary/60 bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">
+                      <Swords className="size-3 shrink-0 text-primary" aria-hidden />
+                      <span className="min-w-0 truncate">
+                        {systemEventText(message.system_event, message.author_id, members, meId, t)}
+                      </span>
+                    </p>
+                  ) : message.kind === "system" ? (
                     <p className="text-center text-[11px] text-muted-foreground">
                       {systemEventText(message.system_event, message.author_id, members, meId, t)}
                     </p>
@@ -697,6 +738,7 @@ export function ChatThread({
                 </Fragment>
               );
             })}
+            {inlineIndex === -1 ? inlineNode : null}
             <TypingIndicator people={typing} className="text-[10px]" />
           </div>
         )}

@@ -1,3 +1,4 @@
+import { gameName } from "@/lib/games/names";
 import type { useTranslations } from "next-intl";
 import { memberName } from "@/lib/messages/display";
 import type {
@@ -51,6 +52,21 @@ export function systemEventText(
       return t("system.joined", { actor: actorId === meId ? actor : event.name || actor });
     case "declined":
       return t("system.declined", { actor: actorId === meId ? actor : event.name || actor });
+    case "duel": {
+      const game = gameName(event.game_key ?? "");
+      switch (event.stage) {
+        case "challenged":
+          return t("system.duelChallenged", { actor, users, game });
+        case "declined":
+          return t("system.duelDeclined", { actor, game });
+        case "withdrawn":
+          return t("system.duelWithdrawn", { actor, game });
+        case "expired":
+          return t("system.duelExpired", { users, game });
+        default:
+          return t("system.duelWon", { actor, game });
+      }
+    }
     case "avatar":
       return event.removed ? t("system.avatarRemoved", { actor }) : t("system.avatar", { actor });
     default:

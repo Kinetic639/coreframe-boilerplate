@@ -31,7 +31,9 @@ export type ChatSystemAction =
   | "declined"
   | "withdrawn"
   /** The group photo was set or (removed: true) taken off */
-  | "avatar";
+  | "avatar"
+  /** A duel ended (hidden games): its result */
+  | "duel";
 
 export interface ChatSystemEvent {
   action: ChatSystemAction;
@@ -42,6 +44,13 @@ export interface ChatSystemEvent {
   names?: string[];
   /** "avatar": the photo was removed */
   removed?: boolean;
+  /**
+   * "duel": what happened (the author challenged, declined, withdrew or won;
+   * user_ids: the other player) and the game
+   */
+  stage?: "challenged" | "declined" | "withdrawn" | "expired" | "won";
+  game_id?: string;
+  game_key?: string;
 }
 
 /** An invitation to a group waiting for the user's answer */

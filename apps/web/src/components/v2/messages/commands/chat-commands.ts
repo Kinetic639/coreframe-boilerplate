@@ -4,11 +4,15 @@ import type { GamesView } from "@/lib/stores/v2/games-window-store";
 export interface ChatCommandContext {
   conversationId: string;
   openGames: (view: GamesView) => void;
+  /** Opens the duel settings in this conversation's window */
+  openDuel?: () => void;
 }
 
 /** What decides whether a command is offered at all */
 export interface ChatCommandAvailability {
   games: boolean;
+  /** A conversation of exactly two people (a duel needs one) */
+  duel?: boolean;
 }
 
 /**
@@ -41,6 +45,13 @@ export const CHAT_COMMANDS: ChatCommand[] = [
     descriptionKey: "gry",
     available: (a) => a.games,
     run: (ctx) => ctx.openGames({ kind: "list" }),
+  },
+  {
+    name: "pojedynek",
+    aliases: ["duel"],
+    descriptionKey: "pojedynek",
+    available: (a) => a.games && !!a.duel,
+    run: (ctx) => ctx.openDuel?.(),
   },
 ];
 

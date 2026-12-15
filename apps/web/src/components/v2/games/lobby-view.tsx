@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, Search, Settings2, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -10,8 +10,10 @@ import {
   useInviteToGame,
   useJoinGame,
   useLeaveGameLobby,
+  useRequestRematch,
   useSetGameConfig,
   useStartGame,
+  useTakeGameHost,
 } from "@/hooks/queries/games";
 import { useChatPeople, useConversation } from "@/hooks/queries/messages";
 import { effectiveStatus, formatCountdown, isChallengeOpen } from "@/lib/games/challenges";
@@ -30,6 +32,7 @@ import { seatColor } from "@/lib/games/colors";
 import type { GameDetail, GamePlayer } from "@/lib/games/types";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { useChat } from "@/components/v2/messages/chat-provider";
+import { useGameChannel } from "./game-channel";
 import { GameConversation } from "./game-conversation";
 import { GameFooter, PrimaryButton, SecondaryButton, SeatDot } from "./game-ui";
 import { gameSeats } from "./games-list-view";
@@ -38,6 +41,20 @@ import { useGamePeople } from "./use-game-people";
 import { useNow } from "./use-now";
 
 type Panel = "settings" | "invite" | null;
+
+/** The host has had the room closed in their app this long: a player may take over */
+const HOST_GONE_MS = 60_000;
+/** One rematch request a minute (as the server) */
+const REMATCH_REQUEST_MS = 60_000;
+
+/** Since when the host has been away from the room (presence), or null */
+function useHostGoneSince(hostId: string): number | null {
+  const { present } = useGameChannel();
+  const here = present === null || present.has(hostId);
+  const [since, setSince] = useState<number | null>(null);
+  useEffect(() => setSince(here ? null : Date.now()), [here]);
+  return since;
+}
 
 /**
  * A lobby: the game and its settings, who is in and who was challenged, and
@@ -54,14 +71,24 @@ export function LobbyView({ game }: { game: GameDetail }) {
   const cancel = useCancelGame();
   const start = useStartGame();
   const invite = useInviteToGame();
+  const requestRematch = useRequestRematch();
+  const takeHost = useTakeGameHost();
   const closeWindow = useGamesWindowStore((s) => s.close);
   const onError = useGameErrorToast();
   const [panel, setPanel] = useState<Panel>(null);
 
-  const waiting = game.players.some((p) => p.status === "invited");
-  const now = useNow(waiting);
   const me = game.players.find((p) => p.userId === meId);
   const host = game.createdBy === meId;
+  const hostGoneSince = useHostGoneSince(game.createdBy);
+  const myRequest = me?.rematchRequestedAt ? Date.parse(me.rematchRequestedAt) : null;
+  const waiting = game.players.some((p) => p.status === "invited");
+  const now = useNow(waiting || hostGoneSince !== null || myRequest !== null);
+  const canTakeHost =
+    !host &&
+    me?.status === "joined" &&
+    hostGoneSince !== null &&
+    now - hostGoneSince >= HOST_GONE_MS;
+  const requestedRecently = myRequest !== null && now - myRequest < REMATCH_REQUEST_MS;
   const seats = gameSeats(game).filter((p) => effectiveStatus(p, now) !== "expired");
   const gone = game.players.filter((p) => {
     const status = effectiveStatus(p, now);
@@ -77,7 +104,9 @@ export function LobbyView({ game }: { game: GameDetail }) {
     leave.isPending ||
     cancel.isPending ||
     start.isPending ||
-    invite.isPending;
+    invite.isPending ||
+    requestRematch.isPending ||
+    takeHost.isPending;
   const act = (fn: () => Promise<unknown>) => () => void fn().catch(onError);
   const challenge = (userId: string) =>
     invite.mutateAsync({ gameId: game.id, userIds: [userId] }).catch(onError);
@@ -117,9 +146,11 @@ export function LobbyView({ game }: { game: GameDetail }) {
               <span className="text-[10px] text-muted-foreground">
                 {player.userId === game.createdBy
                   ? t("lobby.host")
-                  : player.status === "invited" && player.inviteExpiresAt
-                    ? formatCountdown(Date.parse(player.inviteExpiresAt) - now)
-                    : null}
+                  : player.rematchRequestedAt
+                    ? t("lobby.wantsRematch")
+                    : player.status === "invited" && player.inviteExpiresAt
+                      ? formatCountdown(Date.parse(player.inviteExpiresAt) - now)
+                      : null}
               </span>
             </li>
           ))}
@@ -209,8 +240,8 @@ export function LobbyView({ game }: { game: GameDetail }) {
           </>
         ) : me?.status === "joined" ? (
           <>
-            <span className="flex-1 text-xs text-muted-foreground">
-              {t("lobby.waitingForHost")}
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+              {canTakeHost ? t("lobby.hostGone") : t("lobby.waitingForHost")}
             </span>
             <SecondaryButton
               disabled={busy}
@@ -218,6 +249,21 @@ export function LobbyView({ game }: { game: GameDetail }) {
             >
               {t("game.leave")}
             </SecondaryButton>
+            {canTakeHost ? (
+              <PrimaryButton
+                disabled={busy}
+                onClick={act(() => takeHost.mutateAsync({ gameId: game.id }))}
+              >
+                {t("lobby.takeHost")}
+              </PrimaryButton>
+            ) : game.rematchOf ? (
+              <PrimaryButton
+                disabled={busy || requestedRecently}
+                onClick={act(() => requestRematch.mutateAsync({ gameId: game.id }))}
+              >
+                {requestedRecently ? t("lobby.rematchRequested") : t("lobby.requestRematch")}
+              </PrimaryButton>
+            ) : null}
           </>
         ) : myChallengeOpen && free > 0 ? (
           <>

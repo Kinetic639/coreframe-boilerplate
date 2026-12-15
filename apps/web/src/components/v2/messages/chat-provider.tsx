@@ -12,6 +12,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { isGameChat } from "@/lib/games/game-chats";
 import { gamesKeys } from "@/lib/games/query-keys";
+import { emitGameNudge, isGameNudge } from "@/lib/games/nudges";
 import type { GameInboxEvent } from "@/lib/games/types";
 import { createClient } from "@/utils/supabase/client";
 import { messagesKeys } from "@/hooks/queries/messages";
@@ -214,6 +215,11 @@ export function ChatProvider({
         .on("broadcast", { event: "chat" }, ({ payload }) => handle(payload as ChatInboxEvent))
         // Hidden games: a lobby or a game changed; the games window refetches
         .on("broadcast", { event: "game" }, ({ payload }) => {
+          // Another player reminds me it is my turn
+          if (isGameNudge(payload)) {
+            emitGameNudge(payload);
+            return;
+          }
           const event = payload as GameInboxEvent;
           void queryClient.invalidateQueries({ queryKey: gamesKeys.list(orgId) });
           void queryClient.invalidateQueries({ queryKey: gamesKeys.game(event.game_id) });

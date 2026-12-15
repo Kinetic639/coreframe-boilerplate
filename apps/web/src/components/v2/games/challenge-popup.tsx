@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
+import { toast } from "react-toastify";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { Gamepad2, Loader2 } from "lucide-react";
@@ -8,7 +9,10 @@ import { useDeclineGame, useGames, useGamesAvailable, useJoinGame } from "@/hook
 import { formatCountdown, incomingChallenges } from "@/lib/games/challenges";
 import { gameName } from "@/lib/games/names";
 import { gamesKeys } from "@/lib/games/query-keys";
+import { onGameNudge } from "@/lib/games/nudges";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
+import { useChatWindowsStore } from "@/lib/stores/v2/chat-windows-store";
+import { isDuel } from "@/lib/games/game-clock";
 import { useChat } from "@/components/v2/messages/chat-provider";
 import { useGameErrorToast } from "./use-game-error";
 import { useGamePeople } from "./use-game-people";
@@ -32,6 +36,7 @@ export function GameChallengePopup() {
   );
   const now = useNow(waiting);
   const challenges = available && games ? incomingChallenges(games, meId, now) : [];
+  useNudgeToasts();
 
   // A lapsed one: refresh my games once, so the list and the bar forget it too
   const count = useRef(0);
@@ -54,6 +59,7 @@ export function GameChallengePopup() {
           gameId={game.id}
           gameKey={game.gameKey}
           host={game.createdBy}
+          duelIn={isDuel(game.config) ? game.conversationId : null}
           left={expiresAt - now}
         />
       ))}
@@ -66,16 +72,20 @@ function ChallengeCard({
   gameKey,
   host,
   left,
+  duelIn,
 }: {
   gameId: string;
   gameKey: string;
   host: string;
   left: number;
+  /** A duel: it plays in this conversation's window, not the games window */
+  duelIn: string | null;
 }) {
   const t = useTranslations("games.challenge");
   const join = useJoinGame();
   const decline = useDeclineGame();
   const openGames = useGamesWindowStore((s) => s.open);
+  const openChat = useChatWindowsStore((s) => s.openWindow);
   const onError = useGameErrorToast();
   const { fullName } = useGamePeople();
   const busy = join.isPending || decline.isPending;
@@ -91,7 +101,10 @@ function ChallengeCard({
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">
-          {t("received", { name: fullName(host), game: gameName(gameKey) })}
+          {t(duelIn ? "receivedDuel" : "received", {
+            name: fullName(host),
+            game: gameName(gameKey),
+          })}
         </span>
         <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
           {t("left", { time: formatCountdown(left) })}
@@ -111,7 +124,7 @@ function ChallengeCard({
         onClick={() =>
           join
             .mutateAsync({ gameId })
-            .then(() => openGames({ kind: "game", gameId }))
+            .then(() => (duelIn ? openChat(duelIn) : openGames({ kind: "game", gameId })))
             .catch(onError)
         }
         className="flex h-8 shrink-0 items-center gap-1 rounded bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground disabled:opacity-50"
@@ -120,5 +133,34 @@ function ChallengeCard({
         {t("accept")}
       </button>
     </div>
+  );
+}
+
+/**
+ * "Anna czeka na Twój ruch" when another player nudges me, "Anna prosi o
+ * rewanż" in my room; a click opens the game
+ */
+function useNudgeToasts() {
+  const t = useTranslations("games.nudge");
+  const { fullName } = useGamePeople();
+  const openGames = useGamesWindowStore((s) => s.open);
+  const latest = useRef({ t, fullName, openGames });
+  latest.current = { t, fullName, openGames };
+  useEffect(
+    () =>
+      onGameNudge((event) => {
+        const { t, fullName, openGames } = latest.current;
+        toast.info(
+          t(event.type === "rematch" ? "rematchReceived" : "received", {
+            name: fullName(event.from_user_id),
+            game: gameName(event.game_key),
+          }),
+          {
+            toastId: `game-${event.type}-${event.game_id}-${event.from_user_id}`,
+            onClick: () => openGames({ kind: "game", gameId: event.game_id }),
+          }
+        );
+      }),
+    []
   );
 }
