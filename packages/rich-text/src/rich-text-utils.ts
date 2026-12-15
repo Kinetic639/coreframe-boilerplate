@@ -2,7 +2,15 @@ import type { JSONContent } from "@tiptap/core";
 import type { RichTextValue } from "./rich-text-types";
 import { mentionText } from "./mention/mention-utils";
 
-const BLOCK_TYPES = new Set(["paragraph", "heading", "blockquote", "listItem", "codeBlock"]);
+const BLOCK_TYPES = new Set([
+  "paragraph",
+  "heading",
+  "blockquote",
+  "listItem",
+  "taskItem",
+  "codeBlock",
+  "detailsSummary",
+]);
 
 function walkNode(node: JSONContent): string {
   if (node.type === "text") return node.text ?? "";
@@ -32,8 +40,17 @@ export function extractPlainText(value: RichTextValue | null | undefined): strin
     .trim();
 }
 
+/** Blocks that are content without any text (a picture, a divider, a table of contents). */
+const CONTENT_WITHOUT_TEXT = new Set(["image", "horizontalRule", "tableOfContents"]);
+
+function hasContentWithoutText(node: JSONContent): boolean {
+  if (node.type && CONTENT_WITHOUT_TEXT.has(node.type)) return true;
+  return node.content?.some(hasContentWithoutText) ?? false;
+}
+
 export function isRichTextEmpty(value: RichTextValue | null | undefined): boolean {
-  return extractPlainText(value).length === 0;
+  if (!value) return true;
+  return extractPlainText(value).length === 0 && !hasContentWithoutText(value);
 }
 
 /**
@@ -66,7 +83,15 @@ const BLANK_TEXT = /^[\s\u00a0\u200b-\u200d\u2060\ufeff]*$/;
 /** Inline nodes that carry content even without text. */
 const CONTENT_INLINE = new Set(["mention", "image"]);
 /** Containers whose children are blocks; code keeps every line as typed. */
-const BLOCK_CONTAINERS = new Set(["doc", "blockquote", "listItem", "bulletList", "orderedList"]);
+const BLOCK_CONTAINERS = new Set([
+  "doc",
+  "blockquote",
+  "listItem",
+  "bulletList",
+  "orderedList",
+  "callout",
+  "detailsContent",
+]);
 /** Line breaks kept in a row inside one paragraph (2 = one empty line). */
 const MAX_HARD_BREAKS = 2;
 
@@ -150,4 +175,55 @@ export function compactRichText(value: RichTextValue): RichTextValue {
 export function compactRichInput<T>(value: T): T {
   const doc = normalizeRichText(value);
   return (doc ? compactRichText(doc) : value) as T;
+}
+
+// ---------------------------------------------------------------------------
+// Heading anchors (table of contents)
+// ---------------------------------------------------------------------------
+
+function slugify(text: string): string {
+  return text
+    .toLocaleLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+/** An id for a heading's link target, unique within one document ("rt-plan-dnia", "rt-plan-dnia-2"). */
+export function headingAnchorId(text: string, used: Map<string, number>): string {
+  const base = `rt-${slugify(text) || "sekcja"}`;
+  const count = (used.get(base) ?? 0) + 1;
+  used.set(base, count);
+  return count === 1 ? base : `${base}-${count}`;
+}
+
+export interface RichTextHeading {
+  level: number;
+  text: string;
+  id: string;
+}
+
+/** The document's headings in order, with the ids the renderer gives them. */
+export function collectHeadings(value: RichTextValue | null | undefined): RichTextHeading[] {
+  const out: RichTextHeading[] = [];
+  const used = new Map<string, number>();
+  const walk = (node: JSONContent) => {
+    if (node.type === "heading") {
+      const text = walkNode(node).trim();
+      if (text) {
+        out.push({
+          level: Number((node.attrs as Record<string, unknown> | undefined)?.level ?? 1),
+          text,
+          id: headingAnchorId(text, used),
+        });
+      }
+      return;
+    }
+    node.content?.forEach(walk);
+  };
+  if (value) walk(value);
+  return out;
 }

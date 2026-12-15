@@ -43,7 +43,7 @@ const nextConfig = {
     NEXT_PUBLIC_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
   },
   reactStrictMode: true,
-  transpilePackages: ["@repo/ui", "@repo/i18n", "@repo/app-urls"],
+  transpilePackages: ["@repo/ui", "@repo/i18n", "@repo/rich-text", "@repo/app-urls"],
   async redirects() {
     return [
       ...erpAuthRedirects.map((redirect) => ({ ...redirect, permanent: false })),

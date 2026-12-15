@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { RichTextEditorField } from "@/components/primitives/rich-text/rich-text-editor-field";
 import { RichTextRenderer } from "@/components/primitives/rich-text/rich-text-renderer";
-import type { RichTextValue, EditorMode } from "@/components/primitives/rich-text/rich-text-types";
+import type {
+  RichTextValue,
+  RichTextVariant,
+} from "@/components/primitives/rich-text/rich-text-types";
 import {
   isRichTextEmpty,
   extractPlainText,
@@ -12,12 +15,17 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/utils";
 
-const MODE_OPTIONS: { value: EditorMode; label: string; description: string }[] = [
-  { value: "simple", label: "Simple", description: "Bold, italic, underline, lists, links" },
+const VARIANT_OPTIONS: { value: RichTextVariant; label: string; description: string }[] = [
   {
-    value: "full",
-    label: "Full",
-    description: "All of simple + headings, alignment, blockquote, code, strikethrough",
+    value: "document",
+    label: "Document",
+    description: "Notes and long documents: drag handle, word count",
+  },
+  { value: "field", label: "Field", description: "Form fields such as descriptions" },
+  {
+    value: "comment",
+    label: "Comment",
+    description: "Comments: compact chrome, Ctrl+Enter submits",
   },
 ];
 
@@ -76,7 +84,7 @@ const INITIAL_CONTENT: RichTextValue = {
               content: [
                 {
                   type: "text",
-                  text: "Switch to Full mode to unlock headings, alignment, and more",
+                  text: "Type / to insert any block, or select text to format it",
                 },
               ],
             },
@@ -89,7 +97,7 @@ const INITIAL_CONTENT: RichTextValue = {
 
 export default function RichTextDemoPage() {
   const [value, setValue] = useState<RichTextValue>(INITIAL_CONTENT);
-  const [mode, setMode] = useState<EditorMode>("full");
+  const [variant, setVariant] = useState<RichTextVariant>("document");
   const [showJson, setShowJson] = useState(false);
 
   const charCount = extractPlainText(value).length;
@@ -108,16 +116,16 @@ export default function RichTextDemoPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Mode switcher */}
+            {/* Variant switcher: same features everywhere, only the chrome differs */}
             <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1">
-              {MODE_OPTIONS.map((opt) => (
+              {VARIANT_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
-                  onClick={() => setMode(opt.value)}
+                  onClick={() => setVariant(opt.value)}
                   title={opt.description}
                   className={cn(
                     "rounded-md px-3 py-1 text-sm font-medium transition-all",
-                    mode === opt.value
+                    variant === opt.value
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   )}
@@ -158,7 +166,8 @@ export default function RichTextDemoPage() {
           <RichTextEditorField
             value={value}
             onChange={setValue}
-            mode={mode}
+            key={variant}
+            variant={variant}
             placeholder="Start typing…"
             maxLength={5000}
             className="flex-1"

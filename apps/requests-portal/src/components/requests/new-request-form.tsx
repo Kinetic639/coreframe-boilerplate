@@ -71,7 +71,6 @@ export function NewRequestForm({
   layout: "dialog" | "page";
 }) {
   const t = useTranslations("requests.new");
-  const tb = useTranslations("requests.editor");
   const locale = useLocale();
   const { branches, typesByBranch, warehousesByBranch } = options;
   const [state, action, pending] = useActionState<ActionState, FormData>(createRequestAction, null);
@@ -183,19 +182,8 @@ export function NewRequestForm({
               onChange={setDescription}
               placeholder={t("descriptionPlaceholder")}
               maxLength={LIMITS.bodyMax}
-              mode="simple"
               disabled={pending}
               contentClassName="min-h-[140px]"
-              toolbarLabels={{
-                bold: tb("bold"),
-                italic: tb("italic"),
-                underline: tb("underline"),
-                strikethrough: tb("strikethrough"),
-                bulletList: tb("bulletList"),
-                orderedList: tb("orderedList"),
-                link: tb("link"),
-                linkPrompt: tb("linkPrompt"),
-              }}
             />
           </div>
         </div>

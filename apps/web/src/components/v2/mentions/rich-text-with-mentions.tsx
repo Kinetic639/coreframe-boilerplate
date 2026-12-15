@@ -15,15 +15,20 @@ import { MentionChip } from "./mention-chip";
  * documents (chat, comments) batch the access check themselves.
  */
 export function RichTextWithMentions(props: Omit<RichTextRendererProps, "renderMention">) {
+  const renderMention = useDocumentMentionRenderer(props.value);
+  return <RichTextRenderer {...props} renderMention={renderMention} />;
+}
+
+/** Ambra's mention chips for one document (access checked for the signed-in user). */
+export function useDocumentMentionRenderer(value: RichTextRendererProps["value"]) {
   const orgId = useAppStoreV2((s) => s.activeOrgId);
   const meId = useUserStoreV2((s) => s.user?.id ?? null);
-  const documents = useMemo(() => (props.value ? [props.value] : []), [props.value]);
+  const documents = useMemo(() => (value ? [value] : []), [value]);
   const access = useMentionAccess(orgId, documents);
-  const renderMention = useCallback(
+  return useCallback(
     (mention: MentionItem) => (
       <MentionChip mention={mention} access={access(mention)} meId={meId} />
     ),
     [access, meId]
   );
-  return <RichTextRenderer {...props} renderMention={renderMention} />;
 }

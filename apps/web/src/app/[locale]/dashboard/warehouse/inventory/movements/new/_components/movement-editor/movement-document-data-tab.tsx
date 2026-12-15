@@ -218,7 +218,6 @@ export const MovementDocumentDataTab = React.memo(function MovementDocumentDataT
             value={noteRichText}
             onChange={onNoteRichTextChange}
             placeholder={t("notesPlaceholder")}
-            mode="simple"
             maxLength={2000}
             contentClassName="min-h-[80px] [&_.ProseMirror]:min-h-[60px]"
             label={t("movementNotes")}

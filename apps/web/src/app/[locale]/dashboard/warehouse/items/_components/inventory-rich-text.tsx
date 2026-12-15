@@ -82,7 +82,6 @@ export function InventoryRichTextFormField({
         <RichTextEditorField
           value={value}
           onChange={setValue}
-          mode="simple"
           maxLength={5000}
           placeholder={placeholder}
           id={editorId}

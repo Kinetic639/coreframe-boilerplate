@@ -399,15 +399,13 @@ export function PlanningTaskCreateForm({
 
       <div className="flex flex-col gap-1.5">
         <Label>{t("description")}</Label>
-        <div className="border-input rounded-md border">
-          <RichTextEditorField
-            value={descriptionRich}
-            onChange={setDescriptionRich}
-            placeholder={t("descriptionPlaceholder")}
-            disabled={submitting}
-            mention={ENTITY_MENTIONS}
-          />
-        </div>
+        <RichTextEditorField
+          value={descriptionRich}
+          onChange={setDescriptionRich}
+          placeholder={t("descriptionPlaceholder")}
+          disabled={submitting}
+          mention={ENTITY_MENTIONS}
+        />
       </div>
 
       <div className="flex flex-col gap-2">

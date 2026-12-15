@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { EditorMode, RichTextValue } from "../rich-text-types";
+import type { RichTextFileUploader, RichTextValue } from "../rich-text-types";
 import type { MentionItem, MentionOptions } from "../mention/mention-types";
 
 export type CommentDensity = "default" | "compact";
@@ -26,7 +26,8 @@ export interface CommentEditorProps {
   disabled?: boolean;
   submitting?: boolean;
   maxLength?: number;
-  mode?: EditorMode;
+  /** Uploads pasted, dropped and picked files (images, attachments). */
+  upload?: RichTextFileUploader | null;
   density?: CommentDensity;
   autoDisableSubmitWhenEmpty?: boolean;
   className?: string;

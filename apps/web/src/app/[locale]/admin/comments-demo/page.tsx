@@ -158,7 +158,6 @@ export default function CommentsDemoPage() {
                 author={CURRENT_USER}
                 placeholder={t("pagePlaceholder")}
                 submitLabel={t("addNote")}
-                mode="simple"
                 density="default"
                 maxLength={4000}
               />
@@ -208,7 +207,6 @@ export default function CommentsDemoPage() {
                 author={CURRENT_USER}
                 placeholder={t("panelPlaceholder")}
                 submitLabel={t("save")}
-                mode="simple"
                 density="compact"
                 maxLength={1200}
               />

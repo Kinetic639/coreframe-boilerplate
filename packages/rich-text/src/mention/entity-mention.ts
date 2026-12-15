@@ -16,7 +16,7 @@ export function isMentionListOpen(editor: Editor): boolean {
  * app's suggestion list next to the caret; the list fetches and filters by
  * itself (the query is passed down) and calls `onSelect` with the item.
  */
-export function buildEntityMention(options: MentionOptions): AnyExtension {
+export function buildEntityMention(options?: MentionOptions): AnyExtension {
   return Mention.extend({
     addStorage() {
       return { open: false };
@@ -52,7 +52,16 @@ export function buildEntityMention(options: MentionOptions): AnyExtension {
       allowSpaces: true,
       // The list component searches by itself; nothing is resolved here
       items: () => [],
-      render: suggestionPopup<MentionItem>(options.SuggestionList, "mention", "data-mention-popup"),
+      // Without a list the node still exists (saved mentions keep showing), "@" types text
+      ...(options
+        ? {
+            render: suggestionPopup<MentionItem>(
+              options.SuggestionList,
+              "mention",
+              "data-mention-popup"
+            ),
+          }
+        : { allow: () => false }),
     },
   });
 }
