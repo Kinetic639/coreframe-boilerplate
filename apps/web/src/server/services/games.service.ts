@@ -78,6 +78,7 @@ function mapPlayer(row: Row): GamePlayer {
     forfeitRequested: Boolean(row.forfeit_requested),
     joinedAt: (row.joined_at as string | null) ?? null,
     inviteExpiresAt: (row.invite_expires_at as string | null) ?? null,
+    rematchRequestedAt: (row.rematch_requested_at as string | null) ?? null,
   };
 }
 
@@ -360,6 +361,20 @@ export const GamesService = {
    */
   async nudge(supabase: Client, gameId: string): Promise<GameResult<null>> {
     const { error } = await supabase.rpc("game_nudge", { p_game_id: gameId });
+    if (error) return { success: false, error: gameErrorCode(error) };
+    return { success: true, data: null };
+  },
+
+  /** In a room: ask the host for a rematch (popup for the host) */
+  async requestRematch(supabase: Client, gameId: string): Promise<GameResult<null>> {
+    const { error } = await supabase.rpc("game_request_rematch", { p_game_id: gameId });
+    if (error) return { success: false, error: gameErrorCode(error) };
+    return { success: true, data: null };
+  },
+
+  /** The host left the room without closing it: a player takes over */
+  async takeHost(supabase: Client, gameId: string): Promise<GameResult<null>> {
+    const { error } = await supabase.rpc("game_take_host", { p_game_id: gameId });
     if (error) return { success: false, error: gameErrorCode(error) };
     return { success: true, data: null };
   },

@@ -13931,7 +13931,12 @@
       "fromChat": "From the conversation the lobby was opened in",
       "otherPeople": "Other people",
       "people": "People",
-      "nobody": "Nobody found."
+      "nobody": "Nobody found.",
+      "wantsRematch": "wants a rematch",
+      "requestRematch": "Ask for a rematch",
+      "rematchRequested": "Asked",
+      "hostGone": "The host left the lobby.",
+      "takeHost": "Take over as host"
     },
     "play": {
       "yourTurn": "Your turn",
@@ -13954,9 +13959,10 @@
       "won": "winner",
       "resigned": "resigned",
       "out": "out",
-      "rematchHint": "A rematch opens a new lobby with the same players. The next person in order starts.",
+      "rematchHint": "Everyone goes back to the lobby with the same settings and chat. The host starts the next game; the next player in order moves first.",
       "toList": "Back to games",
-      "rematch": "Rematch"
+      "rematch": "Rematch",
+      "backToLobby": "Back to lobby"
     },
     "stats": {
       "title": "Statistics",
@@ -14015,7 +14021,8 @@
       "walkover": "Walkover",
       "walkoverConfirm": "{name} has not moved for a day. End their game by walkover?",
       "no": "No",
-      "received": "{name} is waiting for your move in {game}"
+      "received": "{name} is waiting for your move in {game}",
+      "rematchReceived": "{name} asks for a rematch in {game}"
     }
   }
 }

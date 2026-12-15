@@ -3,21 +3,34 @@
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useCreateGame } from "@/hooks/queries/games";
+import { useGames, useRequestRematch } from "@/hooks/queries/games";
 import { seatColor } from "@/lib/games/colors";
 import type { GameDetail } from "@/lib/games/types";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
+import { useChat } from "@/components/v2/messages/chat-provider";
 import { GameFooter, PrimaryButton, SecondaryButton, SeatDot } from "./game-ui";
 import { useGameErrorToast } from "./use-game-error";
 import { useGamePeople } from "./use-game-people";
 
-/** Places, the winner, and a rematch with the same people */
+/**
+ * Places and the winner. The players are back in the room (the lobby the
+ * server reopened with the same host, settings and chat): "Rewanż" takes me
+ * there, and asks the host for a rematch when I am not the host.
+ */
 export function ResultView({ game }: { game: GameDetail }) {
   const t = useTranslations("games");
   const { meId, fullName } = useGamePeople();
+  const { orgId } = useChat();
   const open = useGamesWindowStore((s) => s.open);
-  const create = useCreateGame();
+  const games = useGames(orgId).data;
+  const request = useRequestRematch();
   const onError = useGameErrorToast();
+  const room = games?.find(
+    (g) =>
+      g.rematchOf === game.id &&
+      g.status === "lobby" &&
+      g.players.some((p) => p.userId === meId && p.status === "joined")
+  );
 
   const seated = game.players
     .filter((p) => p.seat !== null)
@@ -27,21 +40,12 @@ export function ResultView({ game }: { game: GameDetail }) {
     typeof game.state === "object" && game.state !== null
       ? ((game.state as { moveCount?: number }).moveCount ?? 0)
       : 0;
-  const playedMine = seated.some((p) => p.userId === meId);
 
-  const rematch = async () => {
-    try {
-      const next = await create.mutateAsync({
-        gameKey: game.gameKey,
-        config: game.config,
-        conversationId: game.conversationId,
-        invitees: seated.map((p) => p.userId).filter((id) => id !== meId),
-        rematchOf: game.id,
-        clientId: crypto.randomUUID(),
-      });
-      open({ kind: "game", gameId: next.id });
-    } catch (error) {
-      onError(error);
+  const rematch = () => {
+    if (!room) return;
+    open({ kind: "game", gameId: room.id });
+    if (room.createdBy !== meId) {
+      request.mutateAsync({ gameId: room.id }).catch(onError);
     }
   };
 
@@ -83,7 +87,7 @@ export function ResultView({ game }: { game: GameDetail }) {
             </li>
           ))}
         </ol>
-        {playedMine ? (
+        {room ? (
           <p className="rounded-lg bg-muted/60 p-2.5 text-xs leading-relaxed text-muted-foreground">
             {t("result.rematchHint")}
           </p>
@@ -93,14 +97,10 @@ export function ResultView({ game }: { game: GameDetail }) {
         <SecondaryButton onClick={() => open({ kind: "list" })}>
           {t("result.toList")}
         </SecondaryButton>
-        {playedMine ? (
-          <PrimaryButton
-            className="flex-1"
-            disabled={create.isPending}
-            onClick={() => void rematch()}
-          >
-            {create.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t("result.rematch")}
+        {room ? (
+          <PrimaryButton className="flex-1" disabled={request.isPending} onClick={rematch}>
+            {request.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {room.createdBy === meId ? t("result.backToLobby") : t("result.rematch")}
           </PrimaryButton>
         ) : null}
       </GameFooter>

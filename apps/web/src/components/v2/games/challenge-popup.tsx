@@ -126,7 +126,10 @@ function ChallengeCard({
   );
 }
 
-/** "Anna czeka na Twój ruch" when another player nudges me; a click opens the game */
+/**
+ * "Anna czeka na Twój ruch" when another player nudges me, "Anna prosi o
+ * rewanż" in my room; a click opens the game
+ */
 function useNudgeToasts() {
   const t = useTranslations("games.nudge");
   const { fullName } = useGamePeople();
@@ -138,9 +141,12 @@ function useNudgeToasts() {
       onGameNudge((event) => {
         const { t, fullName, openGames } = latest.current;
         toast.info(
-          t("received", { name: fullName(event.from_user_id), game: gameName(event.game_key) }),
+          t(event.type === "rematch" ? "rematchReceived" : "received", {
+            name: fullName(event.from_user_id),
+            game: gameName(event.game_key),
+          }),
           {
-            toastId: `game-nudge-${event.game_id}`,
+            toastId: `game-${event.type}-${event.game_id}-${event.from_user_id}`,
             onClick: () => openGames({ kind: "game", gameId: event.game_id }),
           }
         );

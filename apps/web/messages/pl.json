@@ -14016,7 +14016,12 @@
       "fromChat": "Z rozmowy, w której otwarto lobby",
       "otherPeople": "Pozostałe osoby",
       "people": "Osoby",
-      "nobody": "Nikogo nie znaleziono."
+      "nobody": "Nikogo nie znaleziono.",
+      "wantsRematch": "chce rewanżu",
+      "requestRematch": "Poproś o rewanż",
+      "rematchRequested": "Poproszono",
+      "hostGone": "Host opuścił lobby.",
+      "takeHost": "Przejmij hosta"
     },
     "play": {
       "yourTurn": "Twój ruch",
@@ -14039,9 +14044,10 @@
       "won": "wygrana",
       "resigned": "poddał się",
       "out": "odpadł",
-      "rematchHint": "Rewanż tworzy nowe lobby z tymi samymi graczami. Zaczyna kolejna osoba w kolejności.",
+      "rematchHint": "Wszyscy wracają do lobby z tymi samymi ustawieniami i czatem. Host rozpoczyna kolejną grę; zaczyna następna osoba w kolejności.",
       "toList": "Do listy gier",
-      "rematch": "Rewanż"
+      "rematch": "Rewanż",
+      "backToLobby": "Wróć do lobby"
     },
     "stats": {
       "title": "Statystyki",
@@ -14100,7 +14106,8 @@
       "walkover": "Walkower",
       "walkoverConfirm": "Brak ruchu od doby ({name}). Zakończyć udział tej osoby walkowerem?",
       "no": "Nie",
-      "received": "{name} czeka na Twój ruch w grze {game}"
+      "received": "{name} czeka na Twój ruch w grze {game}",
+      "rematchReceived": "{name} prosi o rewanż w grze {game}"
     }
   }
 }

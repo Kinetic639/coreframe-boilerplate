@@ -219,6 +219,20 @@ export async function nudgeGameAction(rawInput: unknown): Promise<GameResult<nul
   );
 }
 
+/** In a room after a game: ask the host for a rematch */
+export async function requestGameRematchAction(rawInput: unknown): Promise<GameResult<null>> {
+  return run(gameSchema, rawInput, "rematch", (ctx, input) =>
+    GamesService.requestRematch(ctx.supabase, input.gameId)
+  );
+}
+
+/** The host abandoned the room: I take over */
+export async function takeGameHostAction(rawInput: unknown): Promise<GameResult<null>> {
+  return run(gameSchema, rawInput, "takeHost", (ctx, input) =>
+    GamesService.takeHost(ctx.supabase, input.gameId)
+  );
+}
+
 /** After 24 hours without a move: the absent player is out (walkover) */
 export async function claimGameWalkoverAction(rawInput: unknown): Promise<GameResult<null>> {
   return run(gameSchema, rawInput, "walkover", (ctx, input) =>
