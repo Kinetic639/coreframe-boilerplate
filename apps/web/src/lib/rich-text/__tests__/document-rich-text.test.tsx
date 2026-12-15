@@ -53,6 +53,7 @@ describe("document rich text (notes)", () => {
     expect(html).toContain("<th");
     expect(html).toContain("Wymiana oleju");
     expect(html).toContain('data-checked="true"');
-    expect(html).toContain("line-through");
+    // The ticked item is struck through by rich-text.css ([data-checked="true"])
+    expect(html).toContain('data-type="taskList"');
   });
 });

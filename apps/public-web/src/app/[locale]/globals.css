@@ -1,7 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "../../../../../packages/rich-text/src/rich-text.css";
 
 @source "../../../../../packages/ui/src";
+@source "../../../../../packages/rich-text/src";
 
 @custom-variant dark (&:is(.dark *));
 

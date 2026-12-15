@@ -270,36 +270,9 @@
       }
     },
     "richText": {
-      "toolbar": {
-        "heading1": "Heading 1",
-        "heading2": "Heading 2",
-        "heading3": "Heading 3",
-        "bold": "Bold",
-        "italic": "Italic",
-        "underline": "Underline",
-        "strikethrough": "Strikethrough",
-        "code": "Inline code",
-        "bulletList": "Bullet list",
-        "orderedList": "Numbered list",
-        "blockquote": "Quote",
-        "horizontalRule": "Horizontal line",
-        "link": "Insert link",
-        "linkPrompt": "Link address",
-        "alignLeft": "Align left",
-        "alignCenter": "Center",
-        "alignRight": "Align right",
-        "justify": "Justify",
-        "clearFormatting": "Clear formatting",
-        "undo": "Undo",
-        "redo": "Redo",
-        "taskList": "Checklist",
-        "insertTable": "Insert table",
-        "addRowAfter": "Add row below",
-        "addColumnAfter": "Add column right",
-        "deleteRow": "Delete row",
-        "deleteColumn": "Delete column",
-        "deleteTable": "Delete table",
-        "toggleHeaderRow": "Header row"
+      "upload": {
+        "tooLarge": "“{name}” is too large (up to 15 MB).",
+        "failed": "Could not upload “{name}”."
       }
     },
     "people": {
@@ -13057,6 +13030,7 @@
     },
     "window": {
       "emoji": "Emoji",
+      "formatting": "Text formatting",
       "gif": "GIFs, stickers and memes",
       "removeFile": "Remove file",
       "download": "Download",

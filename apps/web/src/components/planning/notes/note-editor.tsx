@@ -67,6 +67,8 @@ import { noteKeys, noteQuery } from "./note-queries";
 import { NoteShareDialog } from "./note-share-dialog";
 import { NoteActivity } from "./note-activity";
 import { NoteBreadcrumbs } from "./note-breadcrumbs";
+import { ENTITY_MENTIONS } from "@/components/v2/mentions/mention-suggestion-list";
+import { useDocumentMentionRenderer } from "@/components/v2/mentions/rich-text-with-mentions";
 
 type NoteData = { note: PlanningNote; shares: NoteShare[] };
 type Settings = Omit<UpdateNoteSettingsInput, "id">;
@@ -405,6 +407,7 @@ function NoteEditorBody({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const wide = useWideLayout(rootRef);
+  const renderMention = useDocumentMentionRenderer(note.content);
   const [chosenTab, setChosenTab] = useState<EditorTab | null>(null);
   const tab: EditorTab =
     chosenTab === null || (wide && chosenTab === "note") ? (wide ? "details" : "note") : chosenTab;
@@ -623,8 +626,9 @@ function NoteEditorBody({
   const work = (
     <div className="px-4 py-5 sm:px-6">
       <RichTextInlineField
-        mode="document"
         startEditing={isNew}
+        mention={ENTITY_MENTIONS}
+        renderMention={renderMention}
         value={note.content}
         emptyText={t("emptyContent")}
         draftKey={`planning-note:${note.id}`}

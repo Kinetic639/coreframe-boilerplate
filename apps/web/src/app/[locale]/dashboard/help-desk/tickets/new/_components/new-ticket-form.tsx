@@ -307,7 +307,6 @@ export function NewTicketForm({
             <RichTextEditorField
               value={descriptionRich}
               onChange={setDescriptionRich}
-              mode="simple"
               placeholder={t("tickets.fields.descriptionPlaceholder")}
               disabled={busy}
               maxLength={10000}

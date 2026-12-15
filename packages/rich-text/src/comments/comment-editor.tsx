@@ -20,7 +20,7 @@ export function CommentEditor({
   disabled = false,
   submitting = false,
   maxLength = 2000,
-  mode = "simple",
+  upload = null,
   density = "default",
   autoDisableSubmitWhenEmpty = true,
   className,
@@ -45,7 +45,11 @@ export function CommentEditor({
         id={id}
         value={value}
         onChange={onChange}
-        mode={mode}
+        variant="comment"
+        upload={upload}
+        onSubmitShortcut={() => {
+          if (onSubmit && !submitDisabled) onSubmit(value);
+        }}
         placeholder={resolvedPlaceholder}
         disabled={disabled || submitting}
         maxLength={maxLength}
@@ -53,9 +57,7 @@ export function CommentEditor({
         autoFocus={autoFocus}
         className={editorClassName}
         contentClassName={cn(
-          compact
-            ? "min-h-[70px] px-3 py-2 [&_.ProseMirror]:min-h-[52px]"
-            : "min-h-[112px] [&_.ProseMirror]:min-h-[92px]"
+          compact ? "[&_.ProseMirror]:min-h-[52px]" : "[&_.ProseMirror]:min-h-[72px]"
         )}
       />
 

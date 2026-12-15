@@ -80,6 +80,8 @@ describe("CompactEditor with / commands", () => {
   it("sends /text that matches no command", async () => {
     const { onSubmit, onRun, type, press } = await setup();
     type("/zz");
+    // The list mounts on the next render; a person sees it before pressing Enter
+    await waitFor(() => expect(screen.getByTestId("command-list").textContent).toBe("query:zz"));
     press("Enter");
     expect(onRun).not.toHaveBeenCalled();
     expect(onSubmit).toHaveBeenCalledTimes(1);

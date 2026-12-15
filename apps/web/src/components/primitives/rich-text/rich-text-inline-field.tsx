@@ -80,8 +80,8 @@ interface RichTextInlineFieldProps {
   labels: RichTextInlineFieldLabels;
   className?: string;
   contentClassName?: string;
-  /** The editor's tools: "full" (default) or "document" (also tables and checklists). */
-  mode?: RichTextEditorFieldProps["mode"];
+  /** Where the field is: "document" (default: notes, descriptions) or "field". The tools are the same. */
+  variant?: RichTextEditorFieldProps["variant"];
   /** Opens with the editor already open (a record just created). */
   startEditing?: boolean;
 }
@@ -110,7 +110,7 @@ export function RichTextInlineField({
   labels,
   className,
   contentClassName,
-  mode = "full",
+  variant = "document",
   startEditing = false,
 }: RichTextInlineFieldProps) {
   const current = normalizeRichText(value) ?? null;
@@ -246,7 +246,7 @@ export function RichTextInlineField({
             value={draft}
             onChange={change}
             placeholder={placeholder}
-            mode={mode}
+            variant={variant}
             mention={mention}
             maxLength={maxLength}
             autoFocus={!openedWithRecord.current}

@@ -1,12 +1,27 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, createElement, type CSSProperties, type ReactNode } from "react";
 import type { JSONContent } from "@tiptap/core";
 import { cn } from "@repo/ui/utils";
-import { compactRichText, isRichTextEmpty } from "./rich-text-utils";
+import {
+  collectHeadings,
+  compactRichText,
+  extractPlainText,
+  isRichTextEmpty,
+  type RichTextHeading,
+} from "./rich-text-utils";
 import type { RichTextRendererProps } from "./rich-text-types";
 import { mentionFromAttrs, mentionText } from "./mention/mention-utils";
 import type { MentionItem } from "./mention/mention-types";
+import { lowlight } from "./code-highlight";
+import { RICH_TEXT_COLORS, CALLOUT_VARIANTS } from "./labels";
 
 type RenderMention = ((mention: MentionItem) => ReactNode) | undefined;
+
+interface RenderContext {
+  renderMention: RenderMention;
+  headings: RichTextHeading[];
+  /** Index of the next heading with text (ids are given in order) */
+  headingIndex: number;
+}
 
 function safeHref(value: string | undefined): string | null {
   if (!value) return null;
@@ -19,6 +34,24 @@ function safeHref(value: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function safeImageSrc(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "https:" || url.protocol === "http:" ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+function paletteColor(value: unknown): string | undefined {
+  return typeof value === "string" && (RICH_TEXT_COLORS as string[]).includes(value)
+    ? value
+    : undefined;
 }
 
 function applyMarks(text: string, marks: JSONContent[] | undefined): ReactNode {
@@ -34,17 +67,19 @@ function applyMarks(text: string, marks: JSONContent[] | undefined): ReactNode {
       case "strike":
         return <s>{node}</s>;
       case "code":
-        return <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">{node}</code>;
+        return <code>{node}</code>;
+      case "highlight":
+        return <mark data-color={paletteColor(mark.attrs?.color)}>{node}</mark>;
+      case "textColor": {
+        const color = paletteColor(mark.attrs?.color);
+        return color ? <span data-text-color={color}>{node}</span> : node;
+      }
       case "link": {
         const href = safeHref(mark.attrs?.href as string | undefined);
         if (!href) return node;
+        const internal = href.startsWith("#");
         return (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary underline underline-offset-2"
-          >
+          <a href={href} {...(internal ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
             {node}
           </a>
         );
@@ -55,96 +90,116 @@ function applyMarks(text: string, marks: JSONContent[] | undefined): ReactNode {
   }, text as ReactNode);
 }
 
-function renderNode(node: JSONContent, index: number, renderMention: RenderMention): ReactNode {
-  const children = node.content?.map((child, i) => renderNode(child, i, renderMention));
-  const textAlign = (node.attrs as Record<string, unknown> | undefined)?.textAlign as
-    | CSSProperties["textAlign"]
-    | undefined;
-  const style: CSSProperties | undefined = textAlign ? { textAlign } : undefined;
+interface HastNode {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: { className?: string[] | string };
+  children?: HastNode[];
+}
+
+function renderHast(nodes: HastNode[] | undefined): ReactNode {
+  return nodes?.map((node, i) => {
+    if (node.type === "text") return <Fragment key={i}>{node.value}</Fragment>;
+    if (node.type === "element") {
+      const className = node.properties?.className;
+      return (
+        <span key={i} className={Array.isArray(className) ? className.join(" ") : className}>
+          {renderHast(node.children)}
+        </span>
+      );
+    }
+    return null;
+  });
+}
+
+function highlightCode(code: string, language: unknown): ReactNode {
+  try {
+    const tree =
+      typeof language === "string" && lowlight.registered(language)
+        ? lowlight.highlight(language, code)
+        : lowlight.highlightAuto(code);
+    return renderHast(tree.children as HastNode[]);
+  } catch {
+    return code;
+  }
+}
+
+function blockAttrs(node: JSONContent): { style?: CSSProperties; "data-indent"?: number } {
+  const attrs = (node.attrs ?? {}) as Record<string, unknown>;
+  const textAlign = attrs.textAlign as CSSProperties["textAlign"] | undefined;
+  const indent =
+    typeof attrs.indent === "number" && attrs.indent > 0 ? Math.min(attrs.indent, 8) : 0;
+  return {
+    ...(textAlign && textAlign !== "left" ? { style: { textAlign } } : {}),
+    ...(indent ? { "data-indent": indent } : {}),
+  };
+}
+
+function renderNode(node: JSONContent, index: number, ctx: RenderContext): ReactNode {
+  const renderChildren = () => node.content?.map((child, i) => renderNode(child, i, ctx));
+  const attrs = (node.attrs ?? {}) as Record<string, unknown>;
 
   switch (node.type) {
     case "doc":
-      return <Fragment key={index}>{children}</Fragment>;
+      return <Fragment key={index}>{renderChildren()}</Fragment>;
 
-    case "paragraph":
+    case "paragraph": {
+      const children = renderChildren();
       return (
-        <p key={index} style={style} className="leading-relaxed">
-          {children?.length ? children : <br />}
+        <p key={index} {...blockAttrs(node)}>
+          {children?.length ? children : null}
         </p>
       );
+    }
 
     case "heading": {
-      const level = (node.attrs as Record<string, unknown>)?.level as number | undefined;
-      const headingChildren = children;
-      if (level === 1)
-        return (
-          <h1 key={index} style={style} className="text-2xl font-bold">
-            {headingChildren}
-          </h1>
-        );
-      if (level === 2)
-        return (
-          <h2 key={index} style={style} className="text-xl font-semibold">
-            {headingChildren}
-          </h2>
-        );
-      return (
-        <h3 key={index} style={style} className="text-lg font-semibold">
-          {headingChildren}
-        </h3>
-      );
+      const level = Math.min(Math.max(Number(attrs.level ?? 1), 1), 4);
+      const hasText = extractPlainText({ type: "doc", content: [node] }).length > 0;
+      const id = hasText ? ctx.headings[ctx.headingIndex++]?.id : undefined;
+      return createElement(`h${level}`, { key: index, id, ...blockAttrs(node) }, renderChildren());
     }
 
     case "text":
       return <Fragment key={index}>{applyMarks(node.text ?? "", node.marks)}</Fragment>;
 
     case "bulletList":
-      return (
-        <ul key={index} className="list-disc pl-5 space-y-0.5">
-          {children}
-        </ul>
-      );
+      return <ul key={index}>{renderChildren()}</ul>;
 
-    case "orderedList":
+    case "orderedList": {
+      const start = typeof attrs.start === "number" && attrs.start !== 1 ? attrs.start : undefined;
       return (
-        <ol key={index} className="list-decimal pl-5 space-y-0.5">
-          {children}
+        <ol key={index} start={start}>
+          {renderChildren()}
         </ol>
       );
+    }
 
     case "listItem":
-      return <li key={index}>{children}</li>;
+      return <li key={index}>{renderChildren()}</li>;
 
     case "blockquote":
-      return (
-        <blockquote
-          key={index}
-          className="border-l-4 border-muted-foreground/30 pl-4 italic text-muted-foreground"
-        >
-          {children}
-        </blockquote>
-      );
+      return <blockquote key={index}>{renderChildren()}</blockquote>;
 
-    case "codeBlock":
+    case "codeBlock": {
+      const code = (node.content ?? []).map((child) => child.text ?? "").join("");
       return (
-        <pre
-          key={index}
-          className="rounded-md bg-muted px-4 py-3 text-xs font-mono overflow-x-auto"
-        >
-          <code>{children}</code>
+        <pre key={index}>
+          <code className="hljs">{highlightCode(code, attrs.language)}</code>
         </pre>
       );
+    }
 
     case "hardBreak":
       return <br key={index} />;
 
     case "mention": {
-      const mention = mentionFromAttrs(node.attrs as Record<string, unknown> | undefined);
+      const mention = mentionFromAttrs(attrs);
       if (!mention) return null;
       return (
         <Fragment key={index}>
-          {renderMention ? (
-            renderMention(mention)
+          {ctx.renderMention ? (
+            ctx.renderMention(mention)
           ) : (
             <span className="rounded bg-primary/10 px-1 py-px font-medium text-primary">
               {mentionText(mention)}
@@ -156,45 +211,37 @@ function renderNode(node: JSONContent, index: number, renderMention: RenderMenti
 
     case "taskList":
       return (
-        <ul key={index} className="space-y-0.5">
-          {children}
+        <ul key={index} data-type="taskList">
+          {renderChildren()}
         </ul>
       );
 
     case "taskItem": {
-      const checked = Boolean((node.attrs as Record<string, unknown> | undefined)?.checked);
+      const checked = Boolean(attrs.checked);
       return (
-        <li key={index} className="flex items-start gap-2" data-checked={checked}>
-          <input
-            type="checkbox"
-            checked={checked}
-            readOnly
-            disabled
-            aria-hidden="true"
-            className="mt-[3px] h-3.5 w-3.5 shrink-0 accent-primary"
-          />
-          <div className={cn("min-w-0 flex-1", checked && "text-muted-foreground line-through")}>
-            {children}
-          </div>
+        <li key={index} data-checked={checked}>
+          <label>
+            <input type="checkbox" checked={checked} readOnly disabled aria-hidden="true" />
+          </label>
+          <div>{renderChildren()}</div>
         </li>
       );
     }
 
     case "table":
       return (
-        <div key={index} className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <tbody>{children}</tbody>
+        <div key={index} className="rt-table-wrapper">
+          <table>
+            <tbody>{renderChildren()}</tbody>
           </table>
         </div>
       );
 
     case "tableRow":
-      return <tr key={index}>{children}</tr>;
+      return <tr key={index}>{renderChildren()}</tr>;
 
     case "tableHeader":
     case "tableCell": {
-      const attrs = (node.attrs ?? {}) as Record<string, unknown>;
       const Cell = node.type === "tableHeader" ? "th" : "td";
       return (
         <Cell
@@ -205,24 +252,84 @@ function renderNode(node: JSONContent, index: number, renderMention: RenderMenti
           rowSpan={
             typeof attrs.rowspan === "number" && attrs.rowspan > 1 ? attrs.rowspan : undefined
           }
-          className={cn(
-            "border border-border px-2 py-1.5 text-left align-top [&>p+p]:mt-1",
-            node.type === "tableHeader" && "bg-muted font-semibold"
-          )}
         >
-          {children}
+          {renderChildren()}
         </Cell>
       );
     }
 
     case "horizontalRule":
-      return <hr key={index} className="border-border my-2" />;
+      return <hr key={index} />;
+
+    case "callout": {
+      const variant = (CALLOUT_VARIANTS as string[]).includes(String(attrs.variant))
+        ? String(attrs.variant)
+        : "info";
+      return (
+        <div key={index} className="rt-callout" data-callout={variant}>
+          {renderChildren()}
+        </div>
+      );
+    }
+
+    case "details":
+      return (
+        <details key={index} className="rt-details" open={Boolean(attrs.open)}>
+          {renderChildren()}
+        </details>
+      );
+
+    case "detailsSummary":
+      return <summary key={index}>{renderChildren()}</summary>;
+
+    case "detailsContent":
+      return (
+        <div key={index} data-type="detailsContent">
+          {renderChildren()}
+        </div>
+      );
+
+    case "tableOfContents": {
+      if (!ctx.headings.length) return null;
+      const minLevel = Math.min(...ctx.headings.map((h) => h.level));
+      return (
+        <nav key={index} className="rt-toc" data-toc="">
+          <ul>
+            {ctx.headings.map((heading) => (
+              <li key={heading.id} data-level={heading.level - minLevel + 1}>
+                <a href={`#${heading.id}`}>{heading.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      );
+    }
+
+    case "image": {
+      const src = safeImageSrc(attrs.src);
+      if (!src) return null;
+      const alt = typeof attrs.alt === "string" ? attrs.alt : "";
+      return (
+        // Images come from the app's own storage route or the web; sizes are unknown
+        <img
+          key={index}
+          src={src}
+          alt={alt}
+          title={typeof attrs.title === "string" ? attrs.title : undefined}
+          loading="lazy"
+        />
+      );
+    }
 
     default:
       return null;
   }
 }
 
+/**
+ * Saved rich text, drawn from its JSON (no HTML is injected). Uses the same
+ * stylesheet as the editor (rich-text.css), so it looks as it did while typed.
+ */
 export function RichTextRenderer({
   value,
   className,
@@ -236,26 +343,11 @@ export function RichTextRenderer({
   }
 
   // Documents saved before blank-line spam was cleaned on save are cleaned here
-  const nodes = compactRichText(value!).content?.map((node, i) =>
-    renderNode(node, i, renderMention)
-  );
+  const doc = compactRichText(value!);
+  const ctx: RenderContext = { renderMention, headings: collectHeadings(doc), headingIndex: 0 };
+  const nodes = doc.content?.map((node, i) => renderNode(node, i, ctx));
 
   return (
-    <div
-      className={cn(
-        "text-sm",
-        prose && [
-          "[&>p+p]:mt-2",
-          "[&>ul]:my-2 [&>ol]:my-2 [&>div]:my-2",
-          "[&>h1+*]:mt-1 [&>h2+*]:mt-1 [&>h3+*]:mt-1",
-          "[&>blockquote]:my-2",
-          "[&>pre]:my-2",
-          "[&>hr]:my-3",
-        ],
-        className
-      )}
-    >
-      {nodes}
-    </div>
+    <div className={cn("rt-content text-sm", !prose && "[--rt-gap:0px]", className)}>{nodes}</div>
   );
 }

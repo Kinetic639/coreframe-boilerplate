@@ -1,21 +1,29 @@
 import type { ReactNode } from "react";
 import type { JSONContent } from "@tiptap/core";
 import type { MentionItem, MentionOptions } from "./mention/mention-types";
+import type { RichTextLabels } from "./labels";
+import type { RichTextFileUploader } from "./extensions/media";
 
 export type RichTextValue = JSONContent;
 
 /**
- * simple: text, lists and links; full: also headings, quotes and alignment;
- * document: full plus tables and checklists (notes, documents).
+ * Where an editor is shown. Every variant offers exactly the same formatting;
+ * the variant only changes the chrome around it:
+ * - document: notes and descriptions (tall, sticky toolbar, block drag handles, word count)
+ * - field: forms
+ * - comment: comments (short, grows with the text, Ctrl/Cmd+Enter sends)
+ * - chat: one-line message box (Enter sends, toolbar behind the "Aa" button)
  */
-export type EditorMode = "simple" | "full" | "document";
+export type RichTextVariant = "document" | "field" | "comment" | "chat";
+
+export type { RichTextFileUploader };
 
 export interface RichTextEditorFieldProps {
   value?: RichTextValue | null;
   onChange: (value: RichTextValue) => void;
   placeholder?: string;
   disabled?: boolean;
-  mode?: EditorMode;
+  variant?: RichTextVariant;
   maxLength?: number;
   className?: string;
   contentClassName?: string;
@@ -24,46 +32,16 @@ export interface RichTextEditorFieldProps {
   id?: string;
   /** "@" mentions: the app's suggestion list (people, objects). Off when omitted. */
   mention?: MentionOptions;
+  /** Uploads pasted, dropped and picked files; without it images are added by URL only. */
+  upload?: RichTextFileUploader | null;
   /** Puts the cursor at the end once the editor is ready (an editor opened by a click). */
   autoFocus?: boolean;
-  /** The toolbar's button names (tooltips and screen readers); English by default. */
-  toolbarLabels?: Partial<RichTextToolbarLabels>;
+  /** Texts of the toolbar and menus; Polish or English by the app's locale. */
+  labels?: Partial<RichTextLabels>;
   /** Keeps the toolbar at the top of the scrolling area while a long text is edited. */
   stickyToolbar?: boolean;
-}
-
-export interface RichTextToolbarLabels {
-  heading1: string;
-  heading2: string;
-  heading3: string;
-  bold: string;
-  italic: string;
-  underline: string;
-  strikethrough: string;
-  code: string;
-  bulletList: string;
-  orderedList: string;
-  blockquote: string;
-  horizontalRule: string;
-  link: string;
-  /** The prompt asking for the link's address. */
-  linkPrompt: string;
-  alignLeft: string;
-  alignCenter: string;
-  alignRight: string;
-  justify: string;
-  clearFormatting: string;
-  undo: string;
-  redo: string;
-  /** document mode: checklist and table controls */
-  taskList: string;
-  insertTable: string;
-  addRowAfter: string;
-  addColumnAfter: string;
-  deleteRow: string;
-  deleteColumn: string;
-  deleteTable: string;
-  toggleHeaderRow: string;
+  /** Ctrl/Cmd+Enter (comments: send). */
+  onSubmitShortcut?: () => void;
 }
 
 export interface RichTextRendererProps {

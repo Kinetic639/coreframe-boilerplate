@@ -259,16 +259,6 @@
       "details": "Szczegóły",
       "activity": "Aktywność"
     },
-    "editor": {
-      "bold": "Pogrubienie",
-      "italic": "Kursywa",
-      "underline": "Podkreślenie",
-      "strikethrough": "Przekreślenie",
-      "bulletList": "Lista",
-      "orderedList": "Lista numerowana",
-      "link": "Link",
-      "linkPrompt": "Adres linku"
-    },
     "list": {
       "title": "Zgłoszenia",
       "ticket": "Zgłoszenie",
