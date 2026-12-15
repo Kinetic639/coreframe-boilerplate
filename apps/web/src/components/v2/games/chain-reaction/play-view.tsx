@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePlayGameMove, useResignGame } from "@/hooks/queries/games";
 import { applyPeerMove } from "@/lib/games/peer-move";
+import { beginPendingMove } from "@/lib/games/optimistic-hold";
 import { gamesKeys } from "@/lib/games/query-keys";
 import { seatColor } from "@/lib/games/colors";
 import type { GameDetail } from "@/lib/games/types";
@@ -19,8 +20,11 @@ import { ChainReactionBoard } from "./board";
 import { useChainReaction } from "./use-chain-reaction";
 
 const FINAL_PAUSE_MS = 1500;
-const STALE_RETRIES = 5;
-const STALE_RETRY_MS = 300;
+/**
+ * A move refused as stale waits for the previous move to be stored: the
+ * player saw it at once, but the server may still be writing it
+ */
+const STALE_RETRY_MS = [300, 400, 600, 800, 1_000, 1_500, 2_000, 2_500];
 
 /**
  * A running game: players with their orbs, whose turn, the board and
@@ -88,24 +92,37 @@ export function ChainReactionPlayView({
       move: { cell },
       clientId: crypto.randomUUID(),
     };
+    // Until the server answers, older reads must not undo the move on screen
+    const settle = beginPendingMove(game.id);
     void (async () => {
-      // The previous move may reach me before the server stored it: wait for it briefly
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await play.mutateAsync(input);
-          return;
-        } catch (error) {
-          const stale = error instanceof Error && error.message === "stale";
-          if (stale && attempt < STALE_RETRIES) {
-            await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_MS));
-            continue;
+      // The previous move may reach me before the server stored it: wait for it
+      try {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await play.mutateAsync(input);
+            return;
+          } catch (error) {
+            const stale = error instanceof Error && error.message === "stale";
+            if (stale && attempt < STALE_RETRY_MS.length) {
+              await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_MS[attempt]));
+              continue;
+            }
+            channel.sendRevert(version);
+            settle();
+            // Refused: show the server's board, not the move held on screen
+            const key = gamesKeys.game(game.id);
+            const cached = queryClient.getQueryData<GameDetail>(key);
+            if (cached?.optimisticAt !== undefined) {
+              queryClient.setQueryData(key, { ...cached, optimisticAt: undefined });
+            }
+            await queryClient.invalidateQueries({ queryKey: key });
+            reset();
+            onError(error);
+            return;
           }
-          channel.sendRevert(version);
-          await queryClient.invalidateQueries({ queryKey: gamesKeys.game(game.id) });
-          reset();
-          onError(error);
-          return;
         }
+      } finally {
+        settle();
       }
     })();
   };
