@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelGameAction,
   createGameAction,
+  setGameConfigAction,
   declineGameAction,
   getGameAction,
   getGamesSettingsAction,
@@ -117,6 +118,7 @@ function useGameMutation<I, T>(action: (input: I) => Promise<GameResult<T>>) {
 
 export const useCreateGame = () => useGameMutation(createGameAction);
 export const useInviteToGame = () => useGameMutation(inviteToGameAction);
+export const useSetGameConfig = () => useGameMutation(setGameConfigAction);
 export const useJoinGame = () => useGameMutation(joinGameAction);
 export const useDeclineGame = () => useGameMutation(declineGameAction);
 export const useLeaveGameLobby = () => useGameMutation(leaveGameLobbyAction);

@@ -10,7 +10,7 @@ import { applyPeerMove } from "@/lib/games/peer-move";
 import { gamesKeys } from "@/lib/games/query-keys";
 import { seatColor } from "@/lib/games/colors";
 import type { GameDetail } from "@/lib/games/types";
-import { GameChatToggle } from "../game-chat";
+import { GameChatToggle } from "../game-conversation";
 import { useGameChannel } from "../game-channel";
 import { GameFooter, SecondaryButton, SeatDot } from "../game-ui";
 import { useGameErrorToast } from "../use-game-error";
@@ -201,7 +201,7 @@ export function ChainReactionPlayView({
         </div>
       </div>
       <GameFooter>
-        <GameChatToggle gameId={game.id} />
+        <GameChatToggle gameId={game.id} conversationId={game.chatConversationId} />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {mySeat === null ? t("play.watching") : t("play.move", { count: state.moveCount })}
         </span>

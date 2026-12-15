@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { isGameChat } from "@/lib/games/game-chats";
 import { gamesKeys } from "@/lib/games/query-keys";
 import type { GameInboxEvent } from "@/lib/games/types";
 import { createClient } from "@/utils/supabase/client";
@@ -108,6 +109,8 @@ export function ChatProvider({
       const known = queryClient
         .getQueryData<ChatConversationSummary[]>(listKey)
         ?.some((conversation) => conversation.id === message.conversation_id);
+      // A lobby's chat is not in the list and never will be
+      if (isGameChat(queryClient, message.conversation_id)) return;
       if (known) {
         queryClient.setQueryData<ChatConversationSummary[]>(listKey, (list) =>
           // An open window in a background tab is not being read: it counts as
@@ -186,6 +189,8 @@ export function ChatProvider({
           queryKey: messagesKeys.conversation(event.conversation_id),
         });
       }
+      // Lobby chats stay in the games window: no chat window, sound or badge
+      if (event.type === "message" && isGameChat(queryClient, event.conversation_id)) return;
       listeners.current.forEach((listener) => listener(event));
     };
 

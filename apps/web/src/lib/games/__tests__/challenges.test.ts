@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { effectiveStatus, formatCountdown, isChallengeOpen, openChallenge } from "../challenges";
+import {
+  effectiveStatus,
+  formatCountdown,
+  incomingChallenges,
+  isChallengeOpen,
+} from "../challenges";
 import type { GamePlayer, GameSummary } from "../types";
 
 const NOW = Date.parse("2026-12-14T17:00:00Z");
@@ -34,6 +39,7 @@ function game(id: string, players: GamePlayer[], extra: Partial<GameSummary> = {
     createdBy: "host",
     rematchOf: null,
     inviteMessageId: null,
+    chatConversationId: null,
     createdAt: at(-10),
     updatedAt: at(-10),
     startedAt: null,
@@ -51,21 +57,18 @@ describe("challenges", () => {
     expect(effectiveStatus(player("a", "joined"), NOW)).toBe("joined");
   });
 
-  it("shows the challenge to the invited person and to the host", () => {
+  it("shows the invited person their open challenges", () => {
     const g = game("g1", [player("host", "joined"), player("me", "invited", 90)]);
-    expect(openChallenge([g], "c1", "me", NOW)).toMatchObject({ role: "invited" });
-    expect(openChallenge([g], "c1", "host", NOW)).toMatchObject({ role: "host" });
-    expect(openChallenge([g], "c2", "me", NOW)).toBeNull();
+    expect(incomingChallenges([g], "me", NOW)).toHaveLength(1);
+    expect(incomingChallenges([g], "me", NOW)[0]?.expiresAt).toBe(NOW + 90_000);
+    expect(incomingChallenges([g], "host", NOW)).toEqual([]);
   });
 
   it("hides it once answered, lapsed or started", () => {
     const declined = game("g1", [player("host", "joined"), player("me", "declined")]);
     const lapsed = game("g2", [player("host", "joined"), player("me", "invited", -5)]);
     const started = game("g3", [player("me", "invited", 60)], { status: "active" });
-    for (const g of [declined, lapsed, started]) {
-      expect(openChallenge([g], "c1", "me", NOW)).toBeNull();
-      expect(openChallenge([g], "c1", "host", NOW)).toBeNull();
-    }
+    expect(incomingChallenges([declined, lapsed, started], "me", NOW)).toEqual([]);
   });
 
   it("formats the countdown", () => {
