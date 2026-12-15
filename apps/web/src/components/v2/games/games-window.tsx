@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, BarChart3, Gamepad2, Loader2, Minus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -150,6 +150,17 @@ function GamesWindowBody({
   loading: boolean;
 }) {
   const t = useTranslations("games");
+  // The board was on screen while the game ran: when it ends, the last chain
+  // reaction plays out before the result shows
+  const [watched, setWatched] = useState<string | null>(null);
+  const [playedOut, setPlayedOut] = useState<string | null>(null);
+  const gameId = game?.id ?? null;
+  const active = game?.status === "active";
+  useEffect(() => {
+    if (active && gameId) setWatched(gameId);
+  }, [active, gameId]);
+  const onPlayedOut = useCallback(() => setPlayedOut(gameId), [gameId]);
+
   if (view.kind === "new") return <NewGameView conversationId={view.conversationId} />;
   if (view.kind === "stats") return <StatsView />;
   if (view.kind === "list") {
@@ -168,7 +179,12 @@ function GamesWindowBody({
     );
   }
   if (game.status === "lobby") return <LobbyView game={game} />;
-  if (game.status === "finished") return <ResultView game={game} />;
+  if (game.status === "finished") {
+    if (watched === game.id && playedOut !== game.id) {
+      return <ChainReactionPlayView key={game.id} game={game} onFinished={onPlayedOut} />;
+    }
+    return <ResultView game={game} />;
+  }
   return <ChainReactionPlayView key={game.id} game={game} />;
 }
 
