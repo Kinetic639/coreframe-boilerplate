@@ -10,7 +10,7 @@ import { create } from "zustand";
 export type GamesView =
   /** My games: lobbies, running games, finished ones */
   | { kind: "list" }
-  /** A new game whose invitation goes to this conversation ("/gra") */
+  /** "/gra": opens my lobby (a new one, or the one already open); the conversation orders the suggestions */
   | { kind: "new"; conversationId: string }
   /** My statistics: balance, wins above expectation, head-to-head */
   | { kind: "stats" }
@@ -21,9 +21,12 @@ interface GamesWindowStore {
   view: GamesView | null;
   /** Folded to its header (desktop) */
   collapsed: boolean;
-  /** The game's chat panel is open */
+  /** The game's chat panel is open (during a game; the lobby always shows it) */
   chatOpen: boolean;
   toggleChat: (open?: boolean) => void;
+  /** When I last saw each game's chat (ms), for the new-message dot */
+  chatSeenAt: Record<string, number>;
+  markChatSeen: (gameId: string) => void;
   /** Opens (expanded) at this view */
   open: (view: GamesView) => void;
   close: () => void;
@@ -35,6 +38,8 @@ export const useGamesWindowStore = create<GamesWindowStore>((set) => ({
   collapsed: false,
   chatOpen: false,
   toggleChat: (open) => set((s) => ({ chatOpen: open ?? !s.chatOpen })),
+  chatSeenAt: {},
+  markChatSeen: (gameId) => set((s) => ({ chatSeenAt: { ...s.chatSeenAt, [gameId]: Date.now() } })),
   open: (view) => set({ view, collapsed: false, chatOpen: false }),
   close: () => set({ view: null, collapsed: false, chatOpen: false }),
   toggleCollapsed: () => set((s) => ({ collapsed: !s.collapsed })),

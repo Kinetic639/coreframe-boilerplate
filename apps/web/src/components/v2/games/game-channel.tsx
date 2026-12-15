@@ -14,11 +14,6 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { gamesKeys } from "@/lib/games/query-keys";
 import { applyPeerMove, isPeerMove, type PeerMove } from "@/lib/games/peer-move";
 import type { GameDetail } from "@/lib/games/types";
-import {
-  GAME_CHAT_MAX_LENGTH,
-  isGameChatMessage,
-  useGameChatStore,
-} from "@/lib/stores/v2/game-chat-store";
 import { useChat } from "@/components/v2/messages/chat-provider";
 
 interface GameChannelValue {
@@ -26,35 +21,28 @@ interface GameChannelValue {
   sendMove: (move: Omit<PeerMove, "userId">) => void;
   /** My move was refused: the others go back to the server's state */
   sendRevert: (version: number) => void;
-  sendChat: (text: string) => void;
 }
 
-const noop: GameChannelValue = { sendMove: () => {}, sendRevert: () => {}, sendChat: () => {} };
+const noop: GameChannelValue = { sendMove: () => {}, sendRevert: () => {} };
 const GameChannelContext = createContext<GameChannelValue>(noop);
 
 export const useGameChannel = () => useContext(GameChannelContext);
 
 /**
  * The private Realtime channel "game:<id>" while the game is open: moves go
- * player to player at once (the server confirms them a moment later) and the
- * lobby's chat runs on it. Only Broadcast; nothing is stored.
+ * player to player at once (the server confirms them a moment later). Only
+ * Broadcast; nothing is stored.
  */
 export function GameChannelProvider({
   gameId,
-  chatOpen,
   children,
 }: {
   gameId: string | null;
-  /** The chat panel is open: incoming messages count as read */
-  chatOpen: boolean;
   children: ReactNode;
 }) {
   const { supabase, meId } = useChat();
   const queryClient = useQueryClient();
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const chatOpenRef = useRef(chatOpen);
-  chatOpenRef.current = chatOpen;
-  const add = useGameChatStore((s) => s.add);
 
   useEffect(() => {
     if (!gameId) return;
@@ -84,10 +72,6 @@ export function GameChannelProvider({
             queryClient.setQueryData(key, { ...cached, optimisticAt: undefined });
           void queryClient.invalidateQueries({ queryKey: key });
         })
-        .on("broadcast", { event: "chat" }, ({ payload }) => {
-          if (!isGameChatMessage(payload) || payload.userId === meId) return;
-          add(gameId, payload, chatOpenRef.current);
-        })
         .subscribe();
       channelRef.current = channel;
     })();
@@ -97,7 +81,7 @@ export function GameChannelProvider({
       channelRef.current = null;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [add, gameId, meId, queryClient, supabase]);
+  }, [gameId, meId, queryClient, supabase]);
 
   const send = useCallback((event: string, payload: Record<string, unknown>) => {
     void channelRef.current?.send({ type: "broadcast", event, payload });
@@ -107,15 +91,8 @@ export function GameChannelProvider({
     () => ({
       sendMove: (move) => send("move", { ...move, userId: meId }),
       sendRevert: (version) => send("revert", { version }),
-      sendChat: (text) => {
-        const trimmed = text.trim().slice(0, GAME_CHAT_MAX_LENGTH);
-        if (!gameId || !trimmed) return;
-        const message = { id: crypto.randomUUID(), userId: meId, text: trimmed, at: Date.now() };
-        add(gameId, message, true);
-        send("chat", message);
-      },
     }),
-    [add, gameId, meId, send]
+    [meId, send]
   );
 
   return <GameChannelContext.Provider value={value}>{children}</GameChannelContext.Provider>;

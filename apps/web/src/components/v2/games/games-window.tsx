@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, BarChart3, Gamepad2, Loader2, Minus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useCreateGame, useGame, useGamesAvailable } from "@/hooks/queries/games";
+import { useCreateGame, useGame, useGames, useGamesAvailable } from "@/hooks/queries/games";
 import { useConversations } from "@/hooks/queries/messages";
 import { conversationTitle } from "@/lib/messages/display";
 import { gameName } from "@/lib/games/names";
@@ -13,15 +13,13 @@ import { useGamesWindowStore, type GamesView } from "@/lib/stores/v2/games-windo
 import { useChat } from "@/components/v2/messages/chat-provider";
 import { ChainReactionPlayView } from "./chain-reaction/play-view";
 import { GameChannelProvider } from "./game-channel";
-import { GameChatPanel } from "./game-chat";
-import { GameFooter, PrimaryButton } from "./game-ui";
+import { GameChatPanel } from "./game-conversation";
+import { PrimaryButton } from "./game-ui";
 import { GamesListView } from "./games-list-view";
 import { LobbyView } from "./lobby-view";
 import { ResultView } from "./result-view";
 import { StatsView } from "./stats-view";
 import { useGameErrorToast } from "./use-game-error";
-
-const LENGTHS = ["short", "standard", "long"] as const;
 
 /**
  * The games window (hidden games): next to the chat windows on a desktop
@@ -130,10 +128,12 @@ export function GamesWindow() {
           <X className="size-4" />
         </button>
       </header>
-      <GameChannelProvider gameId={live ? (game.data?.id ?? null) : null} chatOpen={chatOpen}>
+      <GameChannelProvider gameId={live ? (game.data?.id ?? null) : null}>
         <div className={cn("relative flex min-h-0 flex-1 flex-col", collapsed && "lg:hidden")}>
           <GamesWindowBody view={view} game={game.data} loading={game.isLoading} />
-          {live && chatOpen && game.data ? <GameChatPanel gameId={game.data.id} /> : null}
+          {game.data?.status === "active" && chatOpen && game.data.chatConversationId ? (
+            <GameChatPanel gameId={game.data.id} conversationId={game.data.chatConversationId} />
+          ) : null}
         </div>
       </GameChannelProvider>
     </section>
@@ -149,7 +149,17 @@ function GamesWindowBody({
   game: GameDetail | undefined;
   loading: boolean;
 }) {
-  const t = useTranslations("games");
+  // The board was on screen while the game ran: when it ends, the last chain
+  // reaction plays out before the result shows
+  const [watched, setWatched] = useState<string | null>(null);
+  const [playedOut, setPlayedOut] = useState<string | null>(null);
+  const gameId = game?.id ?? null;
+  const active = game?.status === "active";
+  useEffect(() => {
+    if (active && gameId) setWatched(gameId);
+  }, [active, gameId]);
+  const onPlayedOut = useCallback(() => setPlayedOut(gameId), [gameId]);
+
   if (view.kind === "new") return <NewGameView conversationId={view.conversationId} />;
   if (view.kind === "stats") return <StatsView />;
   if (view.kind === "list") {
@@ -161,124 +171,80 @@ function GamesWindowBody({
   }
   if (loading) return <Loader2 className="mx-auto mt-8 size-4 animate-spin" />;
   if (!game || game.status === "cancelled") {
-    return (
-      <p className="p-3.5 text-[13px] text-muted-foreground">
-        {game ? t("game.cancelled") : t("game.notAvailable")}
-      </p>
-    );
+    return <GameGoneView cancelled={!!game} />;
   }
   if (game.status === "lobby") return <LobbyView game={game} />;
-  if (game.status === "finished") return <ResultView game={game} />;
+  if (game.status === "finished") {
+    if (watched === game.id && playedOut !== game.id) {
+      return <ChainReactionPlayView key={game.id} game={game} onFinished={onPlayedOut} />;
+    }
+    return <ResultView game={game} />;
+  }
   return <ChainReactionPlayView key={game.id} game={game} />;
 }
 
-/** Most people one challenge can reach (Chain Reaction seats six) */
-const MAX_CHALLENGED = 5;
+/**
+ * The host closed the lobby (or the game is gone): say so, then back to my
+ * games after a moment, so nobody is left on a dead screen.
+ */
+function GameGoneView({ cancelled }: { cancelled: boolean }) {
+  const t = useTranslations("games");
+  const open = useGamesWindowStore((s) => s.open);
+  useEffect(() => {
+    const id = setTimeout(() => open({ kind: "list" }), GONE_RETURN_MS);
+    return () => clearTimeout(id);
+  }, [open]);
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13px]">
+      <p className="text-muted-foreground">
+        {cancelled ? t("game.cancelled") : t("game.notAvailable")}
+      </p>
+      <PrimaryButton onClick={() => open({ kind: "list" })}>{t("result.toList")}</PrimaryButton>
+    </div>
+  );
+}
 
+const GONE_RETURN_MS = 4000;
+
+/**
+ * "/gra": my lobby. One I already have open comes back; otherwise a new,
+ * empty one (the host picks the game, its settings and whom to challenge).
+ */
 function NewGameView({ conversationId }: { conversationId: string }) {
   const t = useTranslations("games");
   const { orgId, meId } = useChat();
+  const games = useGames(orgId);
   const create = useCreateGame();
   const open = useGamesWindowStore((s) => s.open);
   const onError = useGameErrorToast();
-  const [length, setLength] = useState<(typeof LENGTHS)[number]>("standard");
-  const conversation = useConversations(orgId).data?.find((c) => c.id === conversationId);
-  // More people than seats: the host picks whom to challenge
-  const others = useMemo(
-    () => (conversation?.members ?? []).filter((m) => m.user_id !== meId && !m.left_at),
-    [conversation, meId]
-  );
-  const mustPick = (conversation?.member_count ?? 0) - 1 > MAX_CHALLENGED;
-  const [picked, setPicked] = useState<string[]>([]);
+  const started = useRef(false);
 
-  const submit = async () => {
-    try {
-      const game = await create.mutateAsync({
-        gameKey: "chain-reaction",
-        config: { length, geometry: "auto" },
-        conversationId,
-        invitees: mustPick ? picked : undefined,
-        clientId: crypto.randomUUID(),
-      });
-      open({ kind: "game", gameId: game.id });
-    } catch (error) {
-      onError(error);
+  useEffect(() => {
+    if (started.current || !games.data) return;
+    started.current = true;
+    const mine = games.data.find((g) => g.status === "lobby" && g.createdBy === meId);
+    if (mine) {
+      open({ kind: "game", gameId: mine.id });
+      return;
     }
-  };
+    create
+      .mutateAsync({
+        gameKey: "chain-reaction",
+        config: { length: "standard", geometry: "auto" },
+        conversationId,
+        clientId: crypto.randomUUID(),
+      })
+      .then((game) => open({ kind: "game", gameId: game.id }))
+      .catch((error) => {
+        onError(error);
+        open({ kind: "list" });
+      });
+  }, [conversationId, create, games.data, meId, onError, open]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5 text-[13px]">
-        <div className="rounded-lg border p-2.5">
-          <p className="font-semibold">{gameName("chain-reaction")}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("new.chainReaction")}</p>
-        </div>
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 font-semibold">{t("new.length")}</legend>
-          <div className="flex gap-1.5">
-            {LENGTHS.map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={length === value}
-                onClick={() => setLength(value)}
-                className={cn(
-                  "h-10 flex-1 rounded-md border px-2",
-                  length === value
-                    ? "border-2 border-primary bg-primary/10 font-semibold"
-                    : "hover:bg-muted"
-                )}
-              >
-                {t(`length.${value}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        {mustPick ? (
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 font-semibold">
-              {t("new.pick", { max: MAX_CHALLENGED })}
-            </legend>
-            <div className="flex flex-wrap gap-1.5">
-              {others.map((member) => {
-                const on = picked.includes(member.user_id);
-                const name =
-                  [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email;
-                return (
-                  <button
-                    key={member.user_id}
-                    type="button"
-                    aria-pressed={on}
-                    disabled={!on && picked.length >= MAX_CHALLENGED}
-                    onClick={() =>
-                      setPicked((list) =>
-                        on ? list.filter((id) => id !== member.user_id) : [...list, member.user_id]
-                      )
-                    }
-                    className={cn(
-                      "h-8 rounded-full border px-3 text-xs disabled:opacity-40",
-                      on ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted"
-                    )}
-                  >
-                    {name}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        ) : null}
-        <p className="text-xs text-muted-foreground">{t("new.hint")}</p>
-      </div>
-      <GameFooter>
-        <PrimaryButton
-          className="flex-1"
-          onClick={() => void submit()}
-          disabled={create.isPending || (mustPick && picked.length === 0)}
-        >
-          {create.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-          {t("new.create")}
-        </PrimaryButton>
-      </GameFooter>
+    <div className="flex flex-1 items-center justify-center gap-2 text-[13px] text-muted-foreground">
+      <Loader2 className="size-4 animate-spin" />
+      {t("new.opening")}
     </div>
   );
 }

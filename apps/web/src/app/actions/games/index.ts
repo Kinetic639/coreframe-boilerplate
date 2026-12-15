@@ -34,6 +34,7 @@ const createSchema = z.object({
   rematchOf: uuid.nullish(),
 });
 const gameSchema = z.object({ gameId: uuid });
+const configSchema = z.object({ gameId: uuid, config: z.record(z.string(), z.unknown()) });
 const getSchema = z.object({ gameId: uuid, sinceVersion: z.number().int().min(0).nullish() });
 const inviteSchema = z.object({ gameId: uuid, userIds: z.array(uuid).min(1).max(15) });
 const moveSchema = z.object({
@@ -165,6 +166,12 @@ export async function createGameAction(rawInput: unknown): Promise<GameResult<Ga
       rematchOf: input.rematchOf,
       inviteText: `Zaproszenie do gry ${gameName(input.gameKey as string)}`,
     })
+  );
+}
+
+export async function setGameConfigAction(rawInput: unknown): Promise<GameResult<null>> {
+  return run(configSchema, rawInput, "config", (ctx, input) =>
+    GamesService.setConfig(ctx.supabase, input.gameId, input.config)
   );
 }
 

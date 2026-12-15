@@ -46,6 +46,8 @@ export interface GameSummary {
   createdBy: string;
   rematchOf: string | null;
   inviteMessageId: string | null;
+  /** The lobby's own chat (hidden from the conversation list); null for older games */
+  chatConversationId: string | null;
   createdAt: string;
   updatedAt: string;
   startedAt: string | null;
