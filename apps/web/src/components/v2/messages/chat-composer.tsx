@@ -78,6 +78,7 @@ export const ChatComposer = forwardRef<
   const editorRef = useRef<CompactEditorHandle>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [formattingOpen, setFormattingOpen] = useState(false);
   const addFiles = (picked: File[]) => setFiles((all) => [...all, ...picked].slice(0, 10));
   const [gifOpen, setGifOpen] = useState(false);
 
@@ -360,6 +361,7 @@ export const ChatComposer = forwardRef<
               placeholder={t("window.placeholder")}
               mention={ENTITY_MENTIONS}
               commands={commandOptions}
+              toolbarOpen={formattingOpen}
               onSubmit={() => void submit()}
               onTextChange={(text) => {
                 setDraft(text);
@@ -383,6 +385,20 @@ export const ChatComposer = forwardRef<
             event.target.value = "";
           }}
         />
+        <button
+          type="button"
+          aria-label={t("window.formatting")}
+          title={t("window.formatting")}
+          aria-pressed={formattingOpen}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setFormattingOpen((open) => !open)}
+          className={cn(
+            "flex h-6 shrink-0 items-center justify-center rounded px-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground",
+            formattingOpen && "bg-muted text-foreground"
+          )}
+        >
+          Aa
+        </button>
         <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
           <PopoverTrigger asChild>
             <button

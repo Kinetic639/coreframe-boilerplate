@@ -259,16 +259,6 @@
       "details": "Details",
       "activity": "Activity"
     },
-    "editor": {
-      "bold": "Bold",
-      "italic": "Italic",
-      "underline": "Underline",
-      "strikethrough": "Strikethrough",
-      "bulletList": "Bullet list",
-      "orderedList": "Numbered list",
-      "link": "Link",
-      "linkPrompt": "Link address"
-    },
     "list": {
       "title": "Requests",
       "ticket": "Request",

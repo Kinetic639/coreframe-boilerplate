@@ -22,6 +22,10 @@ onlyBuiltDependencies:
 overrides:
   react: ^19.2.0
   react-dom: ^19.2.0
+  # One ProseMirror for Tiptap and its plugins (two copies break editor types and plugins)
+  prosemirror-model: ^1.25.13
+  prosemirror-transform: ^1.13.0
+  prosemirror-view: ^1.44.3
 
 patchedDependencies:
   next@16.1.7: patches/next@16.1.7.patch
