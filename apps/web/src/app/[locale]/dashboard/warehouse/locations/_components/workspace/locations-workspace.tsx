@@ -626,7 +626,17 @@ export function LocationsWorkspace({
               labels={{ title: t("title"), countSuffix: t("countSuffix") }}
               empty={state.q || filtering ? t("noMatch") : t("noLocations")}
               onPreview={open}
-              selectable={false}
+              bulkActions={(ticked) => (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7"
+                  onClick={() => setPrintIds(ticked.map((row) => row.location.id))}
+                >
+                  <Printer className="mr-1.5 size-3.5" aria-hidden="true" />
+                  {t("printLabels")}
+                </Button>
+              )}
             />
           </div>
           {state.view === "tree" ? (
