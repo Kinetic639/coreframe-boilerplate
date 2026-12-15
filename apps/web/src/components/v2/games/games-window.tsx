@@ -222,7 +222,10 @@ function NewGameView({ conversationId }: { conversationId: string }) {
   useEffect(() => {
     if (started.current || !games.data) return;
     started.current = true;
-    const mine = games.data.find((g) => g.status === "lobby" && g.createdBy === meId);
+    // Lobbies from before the lobby chat (no chat) are not reused
+    const mine = games.data.find(
+      (g) => g.status === "lobby" && g.createdBy === meId && g.chatConversationId !== null
+    );
     if (mine) {
       open({ kind: "game", gameId: mine.id });
       return;
