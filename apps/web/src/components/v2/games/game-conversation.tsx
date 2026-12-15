@@ -54,6 +54,7 @@ export function GameConversation({
         conversationId={conversationId}
         onTyping={notifyTyping}
         onStopped={notifyStopped}
+        commandsEnabled={false}
       />
     </div>
   );

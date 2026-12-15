@@ -19,7 +19,6 @@ function detail(): GameDetail {
     turnUserIds: ["a"],
     createdBy: "a",
     rematchOf: null,
-    inviteMessageId: null,
     chatConversationId: null,
     createdAt: "",
     updatedAt: "",

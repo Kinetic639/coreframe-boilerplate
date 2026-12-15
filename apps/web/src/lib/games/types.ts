@@ -45,7 +45,6 @@ export interface GameSummary {
   turnUserIds: string[];
   createdBy: string;
   rematchOf: string | null;
-  inviteMessageId: string | null;
   /** The lobby's own chat (hidden from the conversation list); null for older games */
   chatConversationId: string | null;
   createdAt: string;
@@ -76,6 +75,14 @@ export interface GameDetail extends GameSummary {
 }
 
 /** Realtime event "game" on user:<id>:inbox (no state: clients refetch) */
+/** The player whose turn it is was nudged by another player */
+export interface GameNudgeEvent {
+  type: "nudge";
+  game_id: string;
+  game_key: string;
+  from_user_id: string;
+}
+
 export interface GameInboxEvent {
   type: "game";
   game_id: string;
@@ -99,6 +106,7 @@ export type GameErrorCode =
   | "limit"
   | "outdated"
   | "expired"
+  | "tooSoon"
   | "failed";
 
 export type GameResult<T> = { success: true; data: T } | { success: false; error: GameErrorCode };

@@ -13983,7 +13983,8 @@
       "limit": "Masz już za dużo otwartych gier.",
       "outdated": "Ta gra wymaga nowszej wersji aplikacji.",
       "failed": "Coś poszło nie tak. Spróbuj ponownie.",
-      "expired": "Wyzwanie wygasło."
+      "expired": "Wyzwanie wygasło.",
+      "tooSoon": "Za wcześnie. Spróbuj ponownie za chwilę."
     },
     "lobby": {
       "host": "gospodarz",
@@ -14091,6 +14092,15 @@
       "toggle": "Czat lobby",
       "title": "Czat lobby",
       "close": "Zamknij czat"
+    },
+    "nudge": {
+      "waiting": "Teraz ruch: {name}",
+      "send": "Ponaglij",
+      "sent": "Ponaglono",
+      "walkover": "Walkower",
+      "walkoverConfirm": "Brak ruchu od doby ({name}). Zakończyć udział tej osoby walkowerem?",
+      "no": "Nie",
+      "received": "{name} czeka na Twój ruch w grze {game}"
     }
   }
 }

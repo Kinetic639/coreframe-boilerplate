@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelGameAction,
+  claimGameWalkoverAction,
+  nudgeGameAction,
   createGameAction,
   setGameConfigAction,
   declineGameAction,
@@ -142,6 +144,8 @@ export const useDeclineGame = () => useGameMutation(declineGameAction);
 export const useLeaveGameLobby = () => useGameMutation(leaveGameLobbyAction);
 export const useCancelGame = () => useGameMutation(cancelGameAction);
 export const useStartGame = () => useGameMutation(startGameAction);
+export const useNudgeGame = () => useGameMutation(nudgeGameAction);
+export const useClaimGameWalkover = () => useGameMutation(claimGameWalkoverAction);
 /** A move refused as stale is retried by the board: no refetch in between */
 export function usePlayGameMove() {
   const queryClient = useQueryClient();
