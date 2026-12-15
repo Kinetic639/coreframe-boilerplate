@@ -20,6 +20,7 @@ function player(userId: string, status: GamePlayer["status"], expiresIn?: number
     forfeitRequested: false,
     joinedAt: null,
     inviteExpiresAt: expiresIn === undefined ? null : at(expiresIn),
+    rematchRequestedAt: null,
   };
 }
 

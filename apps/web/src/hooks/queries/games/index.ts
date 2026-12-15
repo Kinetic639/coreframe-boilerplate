@@ -5,6 +5,8 @@ import {
   cancelGameAction,
   claimGameWalkoverAction,
   nudgeGameAction,
+  requestGameRematchAction,
+  takeGameHostAction,
   createGameAction,
   setGameConfigAction,
   declineGameAction,
@@ -145,6 +147,8 @@ export const useLeaveGameLobby = () => useGameMutation(leaveGameLobbyAction);
 export const useCancelGame = () => useGameMutation(cancelGameAction);
 export const useStartGame = () => useGameMutation(startGameAction);
 export const useNudgeGame = () => useGameMutation(nudgeGameAction);
+export const useRequestRematch = () => useGameMutation(requestGameRematchAction);
+export const useTakeGameHost = () => useGameMutation(takeGameHostAction);
 export const useClaimGameWalkover = () => useGameMutation(claimGameWalkoverAction);
 /** A move refused as stale is retried by the board: no refetch in between */
 export function usePlayGameMove() {

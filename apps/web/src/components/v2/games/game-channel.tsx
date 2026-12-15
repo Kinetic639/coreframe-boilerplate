@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,9 +22,11 @@ interface GameChannelValue {
   sendMove: (move: Omit<PeerMove, "userId">) => void;
   /** My move was refused: the others go back to the server's state */
   sendRevert: (version: number) => void;
+  /** Who has this game open right now (Realtime presence); null until known */
+  present: ReadonlySet<string> | null;
 }
 
-const noop: GameChannelValue = { sendMove: () => {}, sendRevert: () => {} };
+const noop: GameChannelValue = { sendMove: () => {}, sendRevert: () => {}, present: null };
 const GameChannelContext = createContext<GameChannelValue>(noop);
 
 export const useGameChannel = () => useContext(GameChannelContext);
@@ -43,6 +46,7 @@ export function GameChannelProvider({
   const { supabase, meId } = useChat();
   const queryClient = useQueryClient();
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const [present, setPresent] = useState<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
     if (!gameId) return;
@@ -56,8 +60,13 @@ export function GameChannelProvider({
       const stale = supabase.getChannels().find((c) => c.topic === `realtime:${topic}`);
       if (stale) await supabase.removeChannel(stale);
       if (!active) return;
-      channel = supabase
-        .channel(topic, { config: { private: true, broadcast: { self: false } } })
+      const live = supabase.channel(topic, {
+        config: { private: true, broadcast: { self: false }, presence: { key: meId } },
+      });
+      channel = live
+        .on("presence", { event: "sync" }, () => {
+          setPresent(new Set(Object.keys(live.presenceState())));
+        })
         .on("broadcast", { event: "move" }, ({ payload }) => {
           if (!isPeerMove(payload) || payload.userId === meId) return;
           const cached = queryClient.getQueryData<GameDetail>(key);
@@ -72,12 +81,15 @@ export function GameChannelProvider({
             queryClient.setQueryData(key, { ...cached, optimisticAt: undefined });
           void queryClient.invalidateQueries({ queryKey: key });
         })
-        .subscribe();
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") void live.track({ at: Date.now() });
+        });
       channelRef.current = channel;
     })();
 
     return () => {
       active = false;
+      setPresent(null);
       channelRef.current = null;
       if (channel) void supabase.removeChannel(channel);
     };
@@ -91,8 +103,9 @@ export function GameChannelProvider({
     () => ({
       sendMove: (move) => send("move", { ...move, userId: meId }),
       sendRevert: (version) => send("revert", { version }),
+      present,
     }),
-    [meId, send]
+    [meId, present, send]
   );
 
   return <GameChannelContext.Provider value={value}>{children}</GameChannelContext.Provider>;

@@ -29,6 +29,8 @@ export interface GamePlayer {
   joinedAt: string | null;
   /** An open challenge lapses then (only while invited) */
   inviteExpiresAt: string | null;
+  /** Asked the host for a rematch (in a lobby, until the game starts) */
+  rematchRequestedAt: string | null;
 }
 
 export interface GameSummary {
@@ -77,7 +79,8 @@ export interface GameDetail extends GameSummary {
 /** Realtime event "game" on user:<id>:inbox (no state: clients refetch) */
 /** The player whose turn it is was nudged by another player */
 export interface GameNudgeEvent {
-  type: "nudge";
+  /** nudge: my turn; rematch: a player in my room asks for a rematch */
+  type: "nudge" | "rematch";
   game_id: string;
   game_key: string;
   from_user_id: string;

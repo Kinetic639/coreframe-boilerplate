@@ -33,6 +33,7 @@ function detail(): GameDetail {
       forfeitRequested: false,
       joinedAt: null,
       inviteExpiresAt: null,
+      rematchRequestedAt: null,
     })),
     state,
     moves: null,

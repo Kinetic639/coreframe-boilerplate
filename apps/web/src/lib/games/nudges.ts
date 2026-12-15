@@ -22,5 +22,9 @@ export function emitGameNudge(event: GameNudgeEvent): void {
 export function isGameNudge(payload: unknown): payload is GameNudgeEvent {
   if (typeof payload !== "object" || payload === null) return false;
   const p = payload as Record<string, unknown>;
-  return p.type === "nudge" && typeof p.game_id === "string" && typeof p.from_user_id === "string";
+  return (
+    (p.type === "nudge" || p.type === "rematch") &&
+    typeof p.game_id === "string" &&
+    typeof p.from_user_id === "string"
+  );
 }
