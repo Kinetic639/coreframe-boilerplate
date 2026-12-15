@@ -1,5 +1,11 @@
 # @repo/app-version
 
+## 1.29.1 (2026-12-15)
+
+### Poprawki
+
+- Lokalizacje: na liście znów można zaznaczać wiersze i drukować etykiety tylko dla zaznaczonych lokalizacji.
+
 ## 1.29.0 (2026-12-15)
 
 ### Nowe funkcje
