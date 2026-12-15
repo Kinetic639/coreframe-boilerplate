@@ -1,5 +1,6 @@
 import { listAttachmentsForTargetAction } from "@/app/actions/attachments";
 import { listCommentsForTargetAction } from "@/app/actions/comments";
+import { getGameAction, listGamesAction } from "@/app/actions/games";
 import {
   listMemberProfileSlugsAction,
   listMentionPeopleAction,
@@ -56,6 +57,8 @@ export const appReads = {
   chatPeople: listChatPeopleAction,
   userPreferences: getUserPreferencesAction,
   dashboardSettings: getDashboardSettingsAction,
+  game: getGameAction,
+  games: listGamesAction,
 } as const;
 
 export type AppReads = typeof appReads;
