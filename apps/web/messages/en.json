@@ -13898,7 +13898,8 @@
       "limit": "You have too many open games.",
       "outdated": "This game needs a newer version of the app.",
       "failed": "Something went wrong. Try again.",
-      "expired": "The challenge has expired."
+      "expired": "The challenge has expired.",
+      "tooSoon": "Too soon. Try again in a moment."
     },
     "lobby": {
       "host": "host",
@@ -14006,6 +14007,15 @@
       "toggle": "Lobby chat",
       "title": "Lobby chat",
       "close": "Close chat"
+    },
+    "nudge": {
+      "waiting": "Waiting for {name} to move",
+      "send": "Nudge",
+      "sent": "Nudged",
+      "walkover": "Walkover",
+      "walkoverConfirm": "{name} has not moved for a day. End their game by walkover?",
+      "no": "No",
+      "received": "{name} is waiting for your move in {game}"
     }
   }
 }

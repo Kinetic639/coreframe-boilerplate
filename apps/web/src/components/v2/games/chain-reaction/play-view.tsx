@@ -5,7 +5,12 @@ import { useTranslations } from "next-intl";
 import { canPlace, orbsBySeat } from "@repo/games/chain-reaction";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { usePlayGameMove, useResignGame } from "@/hooks/queries/games";
+import {
+  useClaimGameWalkover,
+  useNudgeGame,
+  usePlayGameMove,
+  useResignGame,
+} from "@/hooks/queries/games";
 import { applyPeerMove } from "@/lib/games/peer-move";
 import { beginPendingMove } from "@/lib/games/optimistic-hold";
 import { gamesKeys } from "@/lib/games/query-keys";
@@ -17,9 +22,12 @@ import { GameFooter, SecondaryButton, SeatDot } from "../game-ui";
 import { useGameErrorToast } from "../use-game-error";
 import { useGamePeople } from "../use-game-people";
 import { ChainReactionBoard } from "./board";
+import { useNow } from "../use-now";
 import { useChainReaction } from "./use-chain-reaction";
 
 const FINAL_PAUSE_MS = 1500;
+/** A turn this long without a move lets the others ask for a walkover (as the server) */
+const WALKOVER_AFTER_MS = 24 * 60 * 60 * 1000;
 /**
  * A move refused as stale waits for the previous move to be stored: the
  * player saw it at once, but the server may still be writing it
@@ -188,6 +196,9 @@ export function ChainReactionPlayView({
           {turnText}
         </span>
       </div>
+      {me?.status === "active" && !myTurn && turnSeat !== null ? (
+        <WaitingBar key={game.version} game={game} name={nameOfSeat(turnSeat)} />
+      ) : null}
       <div className="flex min-h-0 flex-1 items-center justify-center p-2">
         <div className="aspect-square h-full max-h-full w-full max-w-full">
           <ChainReactionBoard
@@ -244,6 +255,66 @@ export function ChainReactionPlayView({
           )
         ) : null}
       </GameFooter>
+    </div>
+  );
+}
+
+/**
+ * Waiting for someone else: nudge them (a popup on their screen, at most
+ * every 5 minutes), and after a day without a move end their game by walkover
+ */
+function WaitingBar({ game, name }: { game: GameDetail; name: string }) {
+  const t = useTranslations("games.nudge");
+  const nudge = useNudgeGame();
+  const walkover = useClaimGameWalkover();
+  const onError = useGameErrorToast();
+  const [nudged, setNudged] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const now = useNow(true, 60_000);
+  const idle = now - Date.parse(game.updatedAt) >= WALKOVER_AFTER_MS;
+
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3.5 py-1.5 text-xs">
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {confirm ? t("walkoverConfirm", { name }) : t("waiting", { name })}
+      </span>
+      {confirm ? (
+        <>
+          <SecondaryButton className="h-7 text-[11px]" onClick={() => setConfirm(false)}>
+            {t("no")}
+          </SecondaryButton>
+          <SecondaryButton
+            className="h-7 border-destructive/50 text-[11px] text-destructive"
+            disabled={walkover.isPending}
+            onClick={() => {
+              setConfirm(false);
+              walkover.mutateAsync({ gameId: game.id }).catch(onError);
+            }}
+          >
+            {t("walkover")}
+          </SecondaryButton>
+        </>
+      ) : (
+        <>
+          {idle ? (
+            <SecondaryButton className="h-7 text-[11px]" onClick={() => setConfirm(true)}>
+              {t("walkover")}
+            </SecondaryButton>
+          ) : null}
+          <SecondaryButton
+            className="h-7 text-[11px]"
+            disabled={nudge.isPending || nudged}
+            onClick={() =>
+              nudge
+                .mutateAsync({ gameId: game.id })
+                .then(() => setNudged(true))
+                .catch(onError)
+            }
+          >
+            {nudged ? t("sent") : t("send")}
+          </SecondaryButton>
+        </>
+      )}
     </div>
   );
 }

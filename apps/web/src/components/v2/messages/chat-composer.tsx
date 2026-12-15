@@ -55,8 +55,13 @@ export const ChatComposer = forwardRef<
     onStopped: () => void;
     autoFocus?: boolean;
     size?: "compact" | "comfortable";
+    /** "/" commands; off in a game's own chat (a lobby is not opened from a lobby) */
+    commandsEnabled?: boolean;
   }
->(function ChatComposer({ conversationId, onTyping, onStopped, autoFocus, size = "compact" }, ref) {
+>(function ChatComposer(
+  { conversationId, onTyping, onStopped, autoFocus, size = "compact", commandsEnabled = true },
+  ref
+) {
   const t = useTranslations("chat");
   const { meId, orgId } = useChat();
   const send = useSendMessage(meId);
@@ -88,7 +93,10 @@ export const ChatComposer = forwardRef<
 
   // "/" commands (games); a command clears the box and is never sent
   const gamesAvailable = useGamesAvailable(orgId);
-  const commands = useMemo(() => availableCommands({ games: gamesAvailable }), [gamesAvailable]);
+  const commands = useMemo(
+    () => (commandsEnabled ? availableCommands({ games: gamesAvailable }) : []),
+    [commandsEnabled, gamesAvailable]
+  );
   const openGames = useGamesWindowStore((s) => s.open);
   const runCommand = (command: ChatCommand) => {
     setDraft("");

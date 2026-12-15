@@ -8,7 +8,6 @@ import { checkPermission } from "@/lib/utils/permissions";
 import { GAMES_PLAY, ORG_UPDATE } from "@/lib/constants/permissions";
 import { computeStats, type GameStats } from "@/lib/games/stats";
 import { GamesService } from "@/server/services/games.service";
-import { gameName } from "@/lib/games/names";
 import type {
   GameDetail,
   GameErrorCode,
@@ -164,7 +163,6 @@ export async function createGameAction(rawInput: unknown): Promise<GameResult<Ga
       invitees: input.invitees,
       clientId: input.clientId,
       rematchOf: input.rematchOf,
-      inviteText: `Zaproszenie do gry ${gameName(input.gameKey as string)}`,
     })
   );
 }
@@ -211,6 +209,24 @@ export async function cancelGameAction(rawInput: unknown): Promise<GameResult<nu
 export async function startGameAction(rawInput: unknown): Promise<GameResult<null>> {
   return run(gameSchema, rawInput, "start", (ctx, input) =>
     GamesService.start(createServiceClient({ actorUserId: ctx.userId }), ctx.userId, input.gameId)
+  );
+}
+
+/** Reminds the player whose turn it is (at most every 5 minutes) */
+export async function nudgeGameAction(rawInput: unknown): Promise<GameResult<null>> {
+  return run(gameSchema, rawInput, "nudge", (ctx, input) =>
+    GamesService.nudge(ctx.supabase, input.gameId)
+  );
+}
+
+/** After 24 hours without a move: the absent player is out (walkover) */
+export async function claimGameWalkoverAction(rawInput: unknown): Promise<GameResult<null>> {
+  return run(gameSchema, rawInput, "walkover", (ctx, input) =>
+    GamesService.claimWalkover(
+      ctx.supabase,
+      createServiceClient({ actorUserId: ctx.userId }),
+      input.gameId
+    )
   );
 }
 

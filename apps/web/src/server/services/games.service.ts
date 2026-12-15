@@ -45,6 +45,7 @@ export function gameErrorCode(error: PgError | null | undefined): GameErrorCode 
   if (message.includes("not your turn")) return "notYourTurn";
   if (message.includes("not active") || message.includes("not in lobby")) return "notActive";
   if (message.includes("game full")) return "full";
+  if (message.includes("too soon")) return "tooSoon";
   if (message.includes("not found")) return "notFound";
   switch (error?.code) {
     case "42501":
@@ -95,7 +96,6 @@ export function mapGameSummary(row: Row, players: Row[]): GameSummary {
     turnUserIds: (row.turn_user_ids as string[]) ?? [],
     createdBy: row.created_by as string,
     rematchOf: (row.rematch_of as string | null) ?? null,
-    inviteMessageId: (row.invite_message_id as string | null) ?? null,
     chatConversationId: (row.chat_conversation_id as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
@@ -156,7 +156,6 @@ export interface CreateGameInput {
   invitees?: string[];
   clientId?: string | null;
   rematchOf?: string | null;
-  inviteText: string;
 }
 
 const STATS_GAME_LIMIT = 300;
@@ -318,7 +317,6 @@ export const GamesService = {
       p_max_players: def.maxPlayers,
       p_conversation_id: input.conversationId ?? null,
       p_invitees: input.invitees ?? [],
-      p_invite_text: input.inviteText,
       p_client_id: input.clientId ?? null,
       p_rematch_of: input.rematchOf ?? null,
     });
@@ -353,6 +351,27 @@ export const GamesService = {
   ): Promise<GameResult<null>> {
     const { error } = await supabase.rpc(fn, args);
     if (error) return { success: false, error: gameErrorCode(error) };
+    return { success: true, data: null };
+  },
+
+  /**
+   * A game nobody moves in: nudge the player whose turn it is, or (after a
+   * day without a move) put them out by walkover. The RPC checks who may.
+   */
+  async nudge(supabase: Client, gameId: string): Promise<GameResult<null>> {
+    const { error } = await supabase.rpc("game_nudge", { p_game_id: gameId });
+    if (error) return { success: false, error: gameErrorCode(error) };
+    return { success: true, data: null };
+  },
+
+  async claimWalkover(
+    supabase: Client,
+    service: Client,
+    gameId: string
+  ): Promise<GameResult<null>> {
+    const { error } = await supabase.rpc("game_claim_walkover", { p_game_id: gameId });
+    if (error) return { success: false, error: gameErrorCode(error) };
+    await GamesService.applyForfeits(service, gameId);
     return { success: true, data: null };
   },
 

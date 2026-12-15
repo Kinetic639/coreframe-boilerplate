@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
+import { toast } from "react-toastify";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { Gamepad2, Loader2 } from "lucide-react";
@@ -8,6 +9,7 @@ import { useDeclineGame, useGames, useGamesAvailable, useJoinGame } from "@/hook
 import { formatCountdown, incomingChallenges } from "@/lib/games/challenges";
 import { gameName } from "@/lib/games/names";
 import { gamesKeys } from "@/lib/games/query-keys";
+import { onGameNudge } from "@/lib/games/nudges";
 import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 import { useChat } from "@/components/v2/messages/chat-provider";
 import { useGameErrorToast } from "./use-game-error";
@@ -32,6 +34,7 @@ export function GameChallengePopup() {
   );
   const now = useNow(waiting);
   const challenges = available && games ? incomingChallenges(games, meId, now) : [];
+  useNudgeToasts();
 
   // A lapsed one: refresh my games once, so the list and the bar forget it too
   const count = useRef(0);
@@ -120,5 +123,28 @@ function ChallengeCard({
         {t("accept")}
       </button>
     </div>
+  );
+}
+
+/** "Anna czeka na Twój ruch" when another player nudges me; a click opens the game */
+function useNudgeToasts() {
+  const t = useTranslations("games.nudge");
+  const { fullName } = useGamePeople();
+  const openGames = useGamesWindowStore((s) => s.open);
+  const latest = useRef({ t, fullName, openGames });
+  latest.current = { t, fullName, openGames };
+  useEffect(
+    () =>
+      onGameNudge((event) => {
+        const { t, fullName, openGames } = latest.current;
+        toast.info(
+          t("received", { name: fullName(event.from_user_id), game: gameName(event.game_key) }),
+          {
+            toastId: `game-nudge-${event.game_id}`,
+            onClick: () => openGames({ kind: "game", gameId: event.game_id }),
+          }
+        );
+      }),
+    []
   );
 }
