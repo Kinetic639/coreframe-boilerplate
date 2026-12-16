@@ -9,10 +9,17 @@ import {
 describe("chat commands", () => {
   it("offers the games commands only when games are available", () => {
     expect(availableCommands({ games: false })).toEqual([]);
-    expect(availableCommands({ games: true }).map((c) => c.name)).toEqual(["gra", "gry"]);
+    expect(availableCommands({ games: true }).map((c) => c.name)).toEqual([
+      "gra",
+      "gry",
+      "lancuch",
+      "ranking",
+    ]);
     expect(availableCommands({ games: true, duel: true }).map((c) => c.name)).toEqual([
       "gra",
       "gry",
+      "lancuch",
+      "ranking",
       "pojedynek",
     ]);
     expect(availableCommands({ games: false, duel: true })).toEqual([]);
@@ -20,7 +27,9 @@ describe("chat commands", () => {
 
   it("matches by name and alias prefix", () => {
     const all = availableCommands({ games: true });
-    expect(matchCommands(all, "").map((c) => c.name)).toEqual(["gra", "gry"]);
+    expect(matchCommands(all, "").map((c) => c.name)).toEqual(["gra", "gry", "lancuch", "ranking"]);
+    expect(matchCommands(all, "dai").map((c) => c.name)).toEqual(["lancuch"]);
+    expect(matchCommands(all, "ran").map((c) => c.name)).toEqual(["ranking"]);
     expect(matchCommands(all, "gr").map((c) => c.name)).toEqual(["gra", "gry"]);
     expect(matchCommands(all, "gry").map((c) => c.name)).toEqual(["gry"]);
     expect(matchCommands(all, "pl").map((c) => c.name)).toEqual(["gra"]);

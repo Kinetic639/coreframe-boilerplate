@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.31.0",
+    "date": "2026-12-16",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Nowy dokument WZ (wydanie zewnętrzne, ruch 201): w nowym ruchu magazynowym można wydać części klientowi wybranemu z CRM. Stan schodzi z półki i magazynu, numer ma postać WZ(magazyn)/nr/rr/jednostka, a pomyłkę cofa storno."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Edytor tekstu: uchwyt do przeciągania nie znika już, gdy najeżdżasz na niego myszką, przesuwa całą listę (podświetla to, co przeniesie), a pojedyncze pozycje listy przesuwasz skrótem Alt+Shift+↑/↓. Menu nad zaznaczonym tekstem pozwala zmienić styl, kolor i dodać link bez znikania. Pasek narzędzi w wąskich polach mieści się w jednym wierszu, a resztę opcji znajdziesz w „Więcej”. Sekcja zwijana otwiera się od razu po wstawieniu, pusta linia podpowiada „/”, a podczas wysyłania pliku widać komunikat o postępie."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.30.0",
+    "date": "2026-12-16",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Etykiety QR: w szablonie ZPL można ustawić, ile etykiet ma się zmieścić na jednej naklejce (np. 4 etykiety półek na jednej naklejce 50×70, do rozcięcia).",
+          "Gry: nowa zagadka „Łańcuch dnia” dla jednego gracza. Każdego dnia jedna plansza dla wszystkich i 10 ruchów, by wywołać jak najdłuższe reakcje łańcuchowe. Liczy się najlepszy wynik dnia, a ranking organizacji pokazuje dzień, tydzień i wszech czasów. Otwierasz ją z okna gier albo komendami /lancuch i /ranking."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.29.1",
     "date": "2026-12-15",
     "groups": [

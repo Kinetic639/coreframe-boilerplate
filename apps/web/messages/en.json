@@ -2530,6 +2530,8 @@
           "speedValue": "{speed} ips",
           "darkness": "Darkness (0–30)",
           "darknessPrinter": "Printer setting",
+          "perLabel": "Labels per sticker",
+          "perLabelHint": "Several labels stacked on one sticker, to cut apart. Each gets an equal strip with the QR beside its text. ZPL only.",
           "media": "Print mode",
           "mediaOptions": {
             "printer": "Printer setting",
@@ -13188,6 +13190,8 @@
       "title": "Commands",
       "gra": "Open a game lobby",
       "gry": "My games",
+      "lancuch": "Daily chain: puzzle and ranking",
+      "ranking": "Daily chain ranking",
       "pojedynek": "Duel in this conversation"
     },
     "cards": {
@@ -14026,6 +14030,44 @@
       "headerChallenge": "Duel challenge!",
       "headerPlaying": "Duel in progress",
       "ended": "Duel over"
+    },
+    "daily": {
+      "name": "Daily chain",
+      "title": "Daily chain · {day}",
+      "tab": {
+        "play": "Board",
+        "ranking": "Ranking"
+      },
+      "movesLeft": "{count, plural, =0 {no moves left} one {# move left} other {# moves left}}",
+      "points": "{score} pts",
+      "gain": "+{points} · chain {waves}",
+      "intro": "One board today for everyone. You have {moves} moves: add orbs to empty or your own cells and set off chain reactions that take over the grey orbs. An explosion further down a chain is worth more points.",
+      "board": "Daily chain board",
+      "cellGrey": "Cell {row}, {col}: {orbs, plural, one {# grey orb} other {# grey orbs}}",
+      "best": "Your best today: {score} pts · {attempts, plural, one {# try} other {# tries}}",
+      "noBest": "Your best score of the day counts",
+      "showBest": "Show best",
+      "restart": "Restart",
+      "again": "Play again",
+      "play": "Play",
+      "record": "New best of the day!",
+      "notRecord": "Your best today: {best} pts",
+      "breakdown": "Explosions {chain} + cells {cells} + bonus {bonus} · longest chain: {longest}",
+      "cleared": "Board cleared!",
+      "rankingEmpty": "Nobody has a score in this period yet.",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "entryNew": "A new board is waiting. Get on the ranking!",
+      "entryPlayed": "Your score today: {score} pts",
+      "entryPlace": "Your score today: {score} pts · place {place}",
+      "period": {
+        "label": "Ranking period",
+        "day": "Today",
+        "week": "Week",
+        "all": "All time",
+        "dayHint": "Everyone's best score on today's board. A new board at midnight.",
+        "weekHint": "Sum of the best daily scores from Monday to Sunday.",
+        "allHint": "Sum of the best daily scores of all days."
+      }
     }
   }
 }

@@ -9,6 +9,8 @@ import { GAMES_PLAY, ORG_UPDATE } from "@/lib/constants/permissions";
 import { computeStats, type GameStats } from "@/lib/games/stats";
 import { GamesService } from "@/server/services/games.service";
 import { duelConfig } from "@/lib/games/duel";
+import { GamesDailyService } from "@/server/services/games-daily.service";
+import { dailyDayAt, type DailyMine, type DailyOverview } from "@/lib/games/daily";
 import type {
   GameDetail,
   GameErrorCode,
@@ -312,6 +314,44 @@ export async function resignGameAction(
       input.expectedVersion,
       { kind: "resign" },
       input.clientId
+    )
+  );
+}
+
+const dailyOverviewSchema = z.object({ period: z.enum(["day", "week", "all"]) });
+const dailySubmitSchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  moves: z.array(z.number().int().min(0).max(400)).min(1).max(50),
+});
+
+/** Łańcuch dnia: today's puzzle day, my best attempt and the ranking for a period */
+export async function getDailyChainAction(rawInput: unknown): Promise<GameResult<DailyOverview>> {
+  return run(dailyOverviewSchema, rawInput, "daily", async (ctx, input) => {
+    const day = dailyDayAt(new Date());
+    const [mine, ranking] = await Promise.all([
+      GamesDailyService.mine(ctx.supabase, ctx.orgId, ctx.userId, day),
+      GamesDailyService.ranking(ctx.supabase, ctx.orgId, input.period, day),
+    ]);
+    if (mine.success === false) return mine;
+    if (ranking.success === false) return ranking;
+    return {
+      success: true,
+      data: { day, mine: mine.data, ranking: ranking.data, period: input.period },
+    };
+  });
+}
+
+/** Łańcuch dnia: a finished attempt (moves only; the server replays and scores it) */
+export async function submitDailyChainAction(
+  rawInput: unknown
+): Promise<GameResult<{ score: number; best: DailyMine }>> {
+  return run(dailySubmitSchema, rawInput, "dailySubmit", (ctx, input) =>
+    GamesDailyService.submit(
+      createServiceClient({ actorUserId: ctx.userId }),
+      ctx.orgId,
+      ctx.userId,
+      input.day,
+      input.moves
     )
   );
 }

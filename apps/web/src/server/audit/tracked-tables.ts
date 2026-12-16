@@ -203,6 +203,7 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   game_players: "seats of a hidden chat game, not organisation data",
   game_moves: OWN_LOG,
   game_ratings: DERIVED,
+  game_daily_scores: "daily puzzle scores of the hidden chat games, not organisation data",
   game_settings: "on/off switch for the hidden chat games, not organisation data",
   notifications: PERSONAL,
   user_status: PERSONAL,

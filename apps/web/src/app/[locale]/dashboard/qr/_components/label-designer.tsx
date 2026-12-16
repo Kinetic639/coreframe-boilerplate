@@ -58,6 +58,7 @@ import {
   A4_H_MM,
   GRID_MARGIN_MM,
   zplPrintSettings,
+  ZPL_MAX_PER_LABEL,
   type ZplPrintSettings,
   type QrAlign,
   type LabelFooterSize,
@@ -990,6 +991,7 @@ function ZplCustomSize({
 const ZPL_SPEEDS: readonly ZplPrintSpeed[] = [2, 3, 4, 5];
 const ZPL_MEDIA: readonly ZplMediaType[] = ["printer", "transfer", "direct"];
 const ZPL_PRINTER_DARKNESS = "printer";
+const ZPL_PER_LABEL = Array.from({ length: ZPL_MAX_PER_LABEL }, (_, index) => index + 1);
 
 /** Speed, darkness and ribbon mode sent to the thermal printer with ZPL labels. */
 function ZplPrintControls({
@@ -1022,6 +1024,24 @@ function ZplPrintControls({
             </Button>
           ))}
         </div>
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs text-muted-foreground">{t("perLabel")}</Label>
+        <div className="grid grid-cols-6 gap-1">
+          {ZPL_PER_LABEL.map((count) => (
+            <Button
+              key={count}
+              type="button"
+              size="sm"
+              variant={(value.perLabel ?? 1) === count ? "default" : "outline"}
+              className="h-8 text-xs"
+              onClick={() => onChange({ ...value, perLabel: count })}
+            >
+              {count}
+            </Button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{t("perLabelHint")}</p>
       </div>
       <div className="space-y-1">
         <Label htmlFor="zpl-darkness" className="text-xs text-muted-foreground">
