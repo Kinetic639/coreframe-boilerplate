@@ -47,6 +47,20 @@ export const CHAT_COMMANDS: ChatCommand[] = [
     run: (ctx) => ctx.openGames({ kind: "list" }),
   },
   {
+    name: "lancuch",
+    aliases: ["daily"],
+    descriptionKey: "lancuch",
+    available: (a) => a.games,
+    run: (ctx) => ctx.openGames({ kind: "daily", tab: "play" }),
+  },
+  {
+    name: "ranking",
+    aliases: ["leaderboard"],
+    descriptionKey: "ranking",
+    available: (a) => a.games,
+    run: (ctx) => ctx.openGames({ kind: "daily", tab: "ranking" }),
+  },
+  {
     name: "pojedynek",
     aliases: ["duel"],
     descriptionKey: "pojedynek",

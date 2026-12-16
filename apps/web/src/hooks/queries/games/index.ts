@@ -13,6 +13,8 @@ import {
   declineGameAction,
   getGamesSettingsAction,
   getGameStatsAction,
+  getDailyChainAction,
+  submitDailyChainAction,
   inviteToGameAction,
   joinGameAction,
   leaveGameLobbyAction,
@@ -23,6 +25,7 @@ import { GAMES_PLAY } from "@/lib/constants/permissions";
 import { usePermissions } from "@/hooks/v2/use-permissions";
 import type { GameDetail, GameResult, GameSettings, GameSummary } from "@/lib/games/types";
 import type { GameStats } from "@/lib/games/stats";
+import type { DailyOverview, DailyPeriod } from "@/lib/games/daily";
 import { hasPendingMove, keepOptimistic } from "@/lib/games/optimistic-hold";
 import { appRead } from "@/lib/read";
 import type { GameMoveRouteName, GameMoveRoutes } from "@/server/games/move-routes";
@@ -94,6 +97,25 @@ export function useGameStats(orgId: string | null | undefined) {
     queryFn: async (): Promise<GameStats> => unwrap(await getGameStatsAction()),
     enabled: !!orgId,
     staleTime: 60_000,
+  });
+}
+
+/** Łańcuch dnia: today's day, my best attempt and the ranking for a period */
+export function useDailyChain(orgId: string | null | undefined, period: DailyPeriod) {
+  return useQuery({
+    queryKey: gamesKeys.daily(orgId ?? "", period),
+    queryFn: async (): Promise<DailyOverview> => unwrap(await getDailyChainAction({ period })),
+    enabled: !!orgId,
+    staleTime: 30_000,
+  });
+}
+
+export function useSubmitDailyChain() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { day: string; moves: number[] }) =>
+      unwrap(await submitDailyChainAction(input)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["games", "daily"] }),
   });
 }
 
