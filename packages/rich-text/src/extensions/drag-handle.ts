@@ -39,9 +39,13 @@ export const DragHandle = Extension.create<DragHandleOptions>({
     const label = this.options.label;
     let handle: HTMLDivElement | null = null;
     let current: { pos: number; dom: HTMLElement } | null = null;
+    // Outline of the block the grip moves (a whole list, table or section). An overlay,
+    // since ProseMirror resets classes set on the DOM it renders.
+    let outline: HTMLDivElement | null = null;
 
     const hide = () => {
       if (handle) handle.style.display = "none";
+      if (outline) outline.style.display = "none";
       current = null;
     };
 
@@ -56,6 +60,7 @@ export const DragHandle = Extension.create<DragHandleOptions>({
           handle.setAttribute("aria-hidden", "true");
           handle.innerHTML = GRIP_SVG;
           handle.style.display = "none";
+          const grip = handle;
 
           const select = () => {
             if (!current) return null;
@@ -64,12 +69,49 @@ export const DragHandle = Extension.create<DragHandleOptions>({
             return selection;
           };
 
-          handle.addEventListener("mousedown", (event) => event.stopPropagation());
-          handle.addEventListener("click", () => {
+          // Show the grip next to the block under the mouse. The listeners sit on the
+          // editor's wrapper, which holds the left gutter and the grip itself, so moving
+          // the mouse from the text to the grip keeps it on screen.
+          const host = view.dom.parentElement;
+          const onMove = (event: MouseEvent) => {
+            if (!view.editable || !host) return;
+            // Over the grip: keep the block it points at
+            if (grip.contains(event.target as globalThis.Node)) return;
+            const block = blockAt(view, event.clientX, event.clientY);
+            if (!block) return;
+            current = block;
+            const hostBox = host.getBoundingClientRect();
+            const blockBox = block.dom.getBoundingClientRect();
+            const lineHeight = parseFloat(getComputedStyle(block.dom).lineHeight) || 20;
+            grip.style.display = "flex";
+            grip.style.top = `${blockBox.top - hostBox.top + host.scrollTop + Math.min(lineHeight, blockBox.height) / 2 - 10}px`;
+            grip.style.left = `${blockBox.left - hostBox.left - 22}px`;
+          };
+          const onLeave = () => hide();
+
+          grip.addEventListener("mousedown", (event) => event.stopPropagation());
+          outline = document.createElement("div");
+          outline.className = "rt-drag-outline";
+          outline.style.display = "none";
+          const frame = outline;
+          grip.addEventListener("mouseenter", () => {
+            if (!current || !host) return;
+            const hostBox = host.getBoundingClientRect();
+            const box = current.dom.getBoundingClientRect();
+            frame.style.top = `${box.top - hostBox.top + host.scrollTop - 4}px`;
+            frame.style.left = `${box.left - hostBox.left - 4}px`;
+            frame.style.width = `${box.width + 8}px`;
+            frame.style.height = `${box.height + 8}px`;
+            frame.style.display = "block";
+          });
+          grip.addEventListener("mouseleave", () => {
+            frame.style.display = "none";
+          });
+          grip.addEventListener("click", () => {
             select();
             view.focus();
           });
-          handle.addEventListener("dragstart", (event) => {
+          grip.addEventListener("dragstart", (event) => {
             const selection = select();
             if (!selection || !event.dataTransfer || !current) return;
             const slice = selection.content();
@@ -81,45 +123,26 @@ export const DragHandle = Extension.create<DragHandleOptions>({
             event.dataTransfer.setDragImage(current.dom, 0, 0);
             view.dragging = { slice, move: true };
           });
-          handle.addEventListener("dragend", hide);
-          handle.addEventListener("mouseleave", (event) => {
-            const to = event.relatedTarget as globalThis.Node | null;
-            if (!to || !view.dom.contains(to)) hide();
-          });
+          grip.addEventListener("dragend", hide);
 
-          const host = view.dom.parentElement;
-          host?.appendChild(handle);
+          host?.appendChild(frame);
+          host?.appendChild(grip);
+          host?.addEventListener("mousemove", onMove);
+          host?.addEventListener("mouseleave", onLeave);
 
           return {
             destroy: () => {
-              handle?.remove();
+              host?.removeEventListener("mousemove", onMove);
+              host?.removeEventListener("mouseleave", onLeave);
+              grip.remove();
+              frame.remove();
               handle = null;
+              outline = null;
             },
           };
         },
         props: {
           handleDOMEvents: {
-            mousemove: (view, event) => {
-              if (!handle || !view.editable) return false;
-              const block = blockAt(view, event.clientX, event.clientY);
-              if (!block) return false;
-              current = block;
-              const host = handle.parentElement;
-              if (!host) return false;
-              const hostBox = host.getBoundingClientRect();
-              const blockBox = block.dom.getBoundingClientRect();
-              const lineHeight = parseFloat(getComputedStyle(block.dom).lineHeight) || 20;
-              handle.style.display = "flex";
-              handle.style.top = `${blockBox.top - hostBox.top + host.scrollTop + Math.min(lineHeight, blockBox.height) / 2 - 10}px`;
-              handle.style.left = `${blockBox.left - hostBox.left - 22}px`;
-              return false;
-            },
-            mouseleave: (_view, event) => {
-              const to = event.relatedTarget as globalThis.Node | null;
-              if (handle && to && handle.contains(to)) return false;
-              hide();
-              return false;
-            },
             keydown: () => {
               hide();
               return false;

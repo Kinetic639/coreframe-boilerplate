@@ -134,7 +134,8 @@ export function blockMenuItems(
       title: labels.details,
       keywords: ["toggle", "details", "zwijana", "rozwijana", "sekcja"],
       icon: <ChevronRight className={ICON} />,
-      run: (editor) => editor.chain().focus().setDetails().run(),
+      run: (editor) =>
+        editor.chain().focus().setDetails().updateAttributes("details", { open: true }).run(),
     },
     {
       id: "table",
