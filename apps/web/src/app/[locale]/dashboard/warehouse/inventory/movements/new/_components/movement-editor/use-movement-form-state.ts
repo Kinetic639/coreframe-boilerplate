@@ -25,6 +25,8 @@ type ActiveBranchParty = {
 } | null;
 
 const CURRENT_BRANCH_RECIPIENT_CODES = new Set(["101"]);
+// WZ (201): from this branch to a customer chosen from the CRM.
+const CURRENT_BRANCH_SENDER_CODES = new Set(["201"]);
 const CURRENT_BRANCH_BOTH_LOCKED_CODES = new Set(["801", "401", "402"]);
 // MMJ- (303): to another unit; the recipient is a branch.
 const INTER_BRANCH_OUT_CODES = new Set(["303", "311"]);
@@ -118,6 +120,14 @@ function movementPartyContract(code: string) {
       recipientEntityTypes: ["branch"] as Array<"branch" | "crm_party">,
     };
   }
+  if (CURRENT_BRANCH_SENDER_CODES.has(code)) {
+    return {
+      sender: "current_branch_locked" as const,
+      recipient: "select_crm_party" as const,
+      senderEntityTypes: ["branch"] as Array<"branch" | "crm_party">,
+      recipientEntityTypes: ["crm_party"] as Array<"branch" | "crm_party">,
+    };
+  }
   if (INTER_BRANCH_OUT_CODES.has(code)) {
     return {
       sender: "current_branch_locked" as const,
@@ -191,7 +201,11 @@ export function useMovementFormState(
         ? initialBranchFields
         : emptyPartyFields()
   );
-  const [recipientLocked, setRecipientLocked] = useState(initialRecipientBranchLocked);
+  const [recipientLocked, setRecipientLocked] = useState(
+    initialRecipientBranchLocked ||
+      (initialContract.recipient === "select_crm_party" &&
+        Boolean(initialValues?.recipientDetails?.crmPartyId))
+  );
   const [externalReference, setExternalReference] = useState(
     initialValues?.externalReference ?? ""
   );
@@ -456,7 +470,10 @@ export function useMovementFormState(
         setRecipientName(document.recipientName ?? "");
         setRecipientDetails(document.recipientDetails ?? null);
         setRecipientFields(importedRecipientFields);
-        setRecipientLocked(false);
+        setRecipientLocked(
+          nextContract.recipient === "select_crm_party" &&
+            Boolean(importedRecipientFields.crmPartyId)
+        );
       }
       setExternalReference(document.externalReference ?? "");
       setNoteRichText(initNoteValue(document.note ?? undefined));

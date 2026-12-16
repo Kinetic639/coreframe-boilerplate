@@ -282,6 +282,7 @@ export function MovementDocumentForm({
               recipientCanUnlock={form.recipientCanUnlock}
               senderEntityTypes={form.partyContract.senderEntityTypes}
               senderCrmOnly={form.partyContract.sender === "select_crm_party"}
+              recipientCrmOnly={form.partyContract.recipient === "select_crm_party"}
               counterpartyMissing={counterpartyMissing}
               recipientEntityTypes={form.partyContract.recipientEntityTypes}
               senderName={form.senderName}

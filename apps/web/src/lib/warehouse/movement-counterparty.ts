@@ -1,15 +1,15 @@
 /**
  * Kontrahent z CRM na ruchu magazynowym (decyzja 2026-11-29).
  *
- * Każdy ruch zewnętrzny wymaga kontrahenta wybranego z CRM: PZ (101) i jego
- * korekta (102). Ruchy wewnętrzne (inwentaryzacja, przesunięcia BIN, rozchód
+ * Każdy ruch zewnętrzny wymaga kontrahenta wybranego z CRM: PZ (101), jego
+ * korekta (102) i WZ (201, odbiorca). Ruchy wewnętrzne (inwentaryzacja, przesunięcia BIN, rozchód
  * wewnętrzny na zlecenie) i między oddziałami (strona to oddział) nie wymagają
  * kontrahenta, bo strony wpisuje system. Nowy typ ruchu zewnętrznego (np. WZ)
  * dopisz tutaj.
  */
 import type { MovementPartyDetails } from "./inventory-types";
 
-export const CRM_COUNTERPARTY_REQUIRED_CODES: ReadonlySet<string> = new Set(["101", "102"]);
+export const CRM_COUNTERPARTY_REQUIRED_CODES: ReadonlySet<string> = new Set(["101", "102", "201"]);
 
 export function movementRequiresCrmCounterparty(typeCode: string | null | undefined): boolean {
   return !!typeCode && CRM_COUNTERPARTY_REQUIRED_CODES.has(typeCode);
