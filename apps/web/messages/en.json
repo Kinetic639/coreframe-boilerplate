@@ -10383,7 +10383,8 @@
           "already_reversed": "This document has already been reversed.",
           "is_reversal": "A reversal cannot itself be reversed.",
           "stock_moved": "Cannot reverse: some of this document's stock has already been put away, issued or reserved.",
-          "unexpected": "The reversal failed."
+          "unexpected": "The reversal failed.",
+          "has_corrections": "This document has posted corrections (KPZ/KWZ). Post another correction instead of reversing it."
         }
       },
       "related": {
@@ -10411,6 +10412,28 @@
           "too_much": "The quantity exceeds what is left to correct.",
           "invalid_input": "Check the quantities.",
           "stock_moved": "Cannot correct: the stock has already been put away, issued or reserved.",
+          "unexpected": "The correction failed."
+        }
+      },
+      "issueCorrection": {
+        "open": "Correction / return (KWZ)",
+        "title": "Correct document {number}",
+        "description": "A KWZ is a separate document linked to this WZ. It takes the entered quantity back onto the shelf and into the magazyn the WZ issued it from — when the customer returns a part or the WZ issued too many. The original WZ does not change and can no longer be reversed after a correction.",
+        "lineInfo": "Issued {quantity} {unit} · returnable {correctable}",
+        "quantity": "Quantity returned",
+        "reason": "Reason",
+        "reasonPlaceholder": "e.g. customer returned 1 pc, invoice correction 12/2026",
+        "cancel": "Cancel",
+        "confirm": "Post KWZ ({count})",
+        "done": "Posted correction {number}",
+        "errors": {
+          "unauthorized": "You cannot correct movements in this branch.",
+          "not_found": "WZ not found in the active branch.",
+          "not_correctable": "Only a posted WZ can be corrected.",
+          "reason_required": "Enter a reason.",
+          "too_much": "The quantity exceeds what was issued and not yet returned.",
+          "invalid_input": "Check the quantities.",
+          "stock_moved": "The return could not be put back on the shelf.",
           "unexpected": "The correction failed."
         }
       },

@@ -32,6 +32,7 @@ export function movementKindForCode(code: string): string {
     case "401":
     case "402":
     case "102":
+    case "202":
       return "adjustment";
     case "900":
       return "reversal";

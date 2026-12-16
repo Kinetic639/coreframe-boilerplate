@@ -2274,6 +2274,46 @@ export async function postReceiptCorrectionAction(rawInput: unknown) {
   }
 }
 
+/** KWZ: correct a posted WZ of the active branch (customer return), line by line. */
+export async function postIssueCorrectionAction(rawInput: unknown) {
+  try {
+    const auth = await requireWarehouseContext();
+    if (!auth.success) return auth;
+    if (!hasPermission(auth, WAREHOUSE_INVENTORY_OPERATE)) {
+      return { success: false, error: "unauthorized" };
+    }
+    const branch = requireActiveBranch(auth);
+    if (!branch.success) return branch;
+
+    const parsed = receiptCorrectionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.errors.some((e) => e.path[0] === "reason")
+          ? "reason_required"
+          : "invalid_input",
+      };
+    }
+    const userId = userIdFrom(auth);
+    if (!userId) return { success: false, error: "unauthorized" };
+
+    const supabase = await createClient("products.post-issue-correction");
+    return InventoryMovementsService.postIssueCorrection(supabase, {
+      actorUserId: userId,
+      organizationId: auth.context.app.activeOrgId,
+      branchId: branch.branchId,
+      movementId: parsed.data.movement_id!,
+      reason: parsed.data.reason!,
+      lines: parsed.data.lines!.map((l) => ({
+        originalLineId: l.original_line_id!,
+        quantity: l.quantity!,
+      })),
+    });
+  } catch (error) {
+    return mapUnexpected(error);
+  }
+}
+
 export async function addLinesToDraftAction(rawInput: unknown) {
   try {
     const auth = await requireWarehouseContext();
