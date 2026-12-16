@@ -14,6 +14,8 @@ export type GamesView =
   | { kind: "new"; conversationId: string }
   /** My statistics: balance, wins above expectation, head-to-head */
   | { kind: "stats" }
+  /** Łańcuch dnia: today's puzzle, or its ranking ("/ranking") */
+  | { kind: "daily"; tab?: "play" | "ranking" }
   /** One game: its lobby, the board, or the result */
   | { kind: "game"; gameId: string };
 

@@ -39,3 +39,23 @@ export { parseEvents, replayFrames, type ReplayFlight, type ReplayFrame } from "
 export { chainReaction, CLOCK_SECONDS, type ChainReactionConfig } from "./definition";
 export { greedyBot, heuristicBot, randomBot, scorePosition, type ChainReactionBot } from "./bots";
 export { simulate, type SimulationOptions, type SimulationReport } from "./simulate";
+export {
+  CELL_POINTS,
+  CLEAR_BONUS,
+  DAILY_BOARDS,
+  DAILY_MOVES,
+  PLAYER as DAILY_PLAYER,
+  RIVAL as DAILY_RIVAL,
+  SPARE_MOVE_POINTS,
+  canPlayDaily,
+  dailyPuzzle,
+  dailyScore,
+  isDailyDay,
+  playDailyMove,
+  replayDaily,
+  startDaily,
+  type DailyMoveResult,
+  type DailyPuzzle,
+  type DailyScore,
+  type DailyState,
+} from "./daily";

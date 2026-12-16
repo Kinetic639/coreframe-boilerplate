@@ -20,6 +20,7 @@ import { GamesListView } from "./games-list-view";
 import { LobbyView } from "./lobby-view";
 import { ResultView } from "./result-view";
 import { StatsView } from "./stats-view";
+import { DailyChainView } from "./daily/daily-view";
 import { useGameErrorToast } from "./use-game-error";
 
 /**
@@ -51,6 +52,7 @@ export function GamesWindow() {
     if (view.kind === "list") return t("window.title");
     if (view.kind === "new") return t("new.title");
     if (view.kind === "stats") return t("stats.title");
+    if (view.kind === "daily") return t("daily.name");
     const data = game.data;
     if (!data) return t("window.title");
     const name = gameName(data.gameKey);
@@ -163,6 +165,9 @@ function GamesWindowBody({
 
   if (view.kind === "new") return <NewGameView conversationId={view.conversationId} />;
   if (view.kind === "stats") return <StatsView />;
+  if (view.kind === "daily") {
+    return <DailyChainView key={view.tab ?? "play"} tab={view.tab ?? "play"} />;
+  }
   if (view.kind === "list") {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">

@@ -13299,6 +13299,8 @@
       "title": "Komendy",
       "gra": "Otwórz lobby gry",
       "gry": "Moje gry",
+      "lancuch": "Łańcuch dnia: zagadka i ranking",
+      "ranking": "Ranking łańcucha dnia",
       "pojedynek": "Pojedynek w tej rozmowie"
     },
     "cards": {
@@ -14137,6 +14139,44 @@
       "headerChallenge": "Wyzwanie na pojedynek!",
       "headerPlaying": "Pojedynek trwa",
       "ended": "Koniec pojedynku"
+    },
+    "daily": {
+      "name": "Łańcuch dnia",
+      "title": "Łańcuch dnia · {day}",
+      "tab": {
+        "play": "Plansza",
+        "ranking": "Ranking"
+      },
+      "movesLeft": "{count, plural, =0 {koniec ruchów} one {został # ruch} few {zostały # ruchy} other {zostało # ruchów}}",
+      "points": "{score} pkt",
+      "gain": "+{points} · łańcuch {waves}",
+      "intro": "Jedna plansza dziś dla wszystkich. Masz {moves} ruchów: dokładaj kulki na puste lub swoje pola i wywołuj reakcje łańcuchowe, które przejmują szare kulki. Wybuch w dalszej fali łańcucha jest wart więcej punktów.",
+      "board": "Plansza łańcucha dnia",
+      "cellGrey": "Pole {row}, {col}: {orbs, plural, one {# szara kulka} few {# szare kulki} other {# szarych kulek}}",
+      "best": "Twój rekord dziś: {score} pkt · {attempts, plural, one {# próba} few {# próby} other {# prób}}",
+      "noBest": "Liczy się Twój najlepszy wynik dnia",
+      "showBest": "Pokaż rekord",
+      "restart": "Od nowa",
+      "again": "Jeszcze raz",
+      "play": "Graj",
+      "record": "Nowy rekord dnia!",
+      "notRecord": "Twój rekord dziś: {best} pkt",
+      "breakdown": "Wybuchy {chain} + pola {cells} + premia {bonus} · najdłuższy łańcuch: {longest}",
+      "cleared": "Plansza wyczyszczona!",
+      "rankingEmpty": "Nikt jeszcze nie ma wyniku w tym okresie.",
+      "days": "{count, plural, one {# dzień} other {# dni}}",
+      "entryNew": "Nowa plansza czeka. Wbij się do rankingu!",
+      "entryPlayed": "Twój wynik dziś: {score} pkt",
+      "entryPlace": "Twój wynik dziś: {score} pkt · {place}. miejsce",
+      "period": {
+        "label": "Okres rankingu",
+        "day": "Dziś",
+        "week": "Tydzień",
+        "all": "Wszech czasów",
+        "dayHint": "Najlepszy wynik każdej osoby z dzisiejszej planszy. Nowa plansza o północy.",
+        "weekHint": "Suma najlepszych wyników dnia od poniedziałku do niedzieli.",
+        "allHint": "Suma najlepszych wyników ze wszystkich dni."
+      }
     }
   }
 }
