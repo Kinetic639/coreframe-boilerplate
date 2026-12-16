@@ -103,9 +103,29 @@ export interface ZplPrintSettings {
   darkness: number | null;
   /** Thermal transfer (ribbon) or direct thermal (^MT), or keep the printer's mode. */
   media: ZplMediaType;
+  /**
+   * How many labels go on one physical label, stacked top to bottom and cut
+   * apart afterwards (e.g. 4 shelf labels on one 50×70 label). Each one gets
+   * an equal strip with the QR beside its text. Missing in layouts saved
+   * before it existed: 1.
+   */
+  perLabel?: number;
 }
 
-export const DEFAULT_ZPL_PRINT: ZplPrintSettings = { speed: 2, darkness: null, media: "printer" };
+export const ZPL_MAX_PER_LABEL = 6;
+
+export const DEFAULT_ZPL_PRINT: ZplPrintSettings = {
+  speed: 2,
+  darkness: null,
+  media: "printer",
+  perLabel: 1,
+};
+
+/** How many labels one physical ZPL label holds (1 for older layouts). */
+export function zplPerLabel(config: Pick<LabelConfig, "zpl">): number {
+  const value = Math.floor(config.zpl?.perLabel ?? 1);
+  return Math.min(ZPL_MAX_PER_LABEL, Math.max(1, Number.isFinite(value) ? value : 1));
+}
 
 /** The label's ZPL print settings, filled in with defaults for older layouts. */
 export function zplPrintSettings(config: Pick<LabelConfig, "zpl">): ZplPrintSettings {
