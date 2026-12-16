@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_TEXT_LINES } from "@/lib/qr/label-config";
+import { MAX_TEXT_LINES, ZPL_MAX_PER_LABEL } from "@/lib/qr/label-config";
 
 const textLineSchema = z.object({
   id: z.string().min(1).max(80),
@@ -66,6 +66,7 @@ export const labelConfigSchema = z.object({
       speed: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
       darkness: z.number().int().min(0).max(30).nullable(),
       media: z.enum(["printer", "transfer", "direct"]),
+      perLabel: z.number().int().min(1).max(ZPL_MAX_PER_LABEL).optional(),
     })
     .optional(),
 });

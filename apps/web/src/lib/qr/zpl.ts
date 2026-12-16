@@ -1,7 +1,7 @@
 import type { CanvasRenderingContext2D } from "canvas";
 import path from "path";
 import type { LabelConfig } from "@/lib/qr/label-config";
-import { applyCaseTransform, zplPrintSettings } from "@/lib/qr/label-config";
+import { applyCaseTransform, zplPerLabel, zplPrintSettings } from "@/lib/qr/label-config";
 import QRCode from "qrcode";
 import { computeLabelLayout, FOOTER_FONT_RATIO } from "@/lib/qr/label-layout";
 import { parseZplSize, type ZplLabelSize } from "@/lib/qr/label-templates";
@@ -310,23 +310,14 @@ function drawDotGridQr(
   return { x, y, size };
 }
 
-async function renderLabelGraphic(item: ZplLabelItem, size: ZplLabelSize, config: LabelConfig) {
-  await ensureFontsRegistered();
-  const { createCanvas } = await import("canvas");
-  const { widthMm, heightMm } = sizeMm(size);
-  const width = mm(widthMm);
-  const height = mm(heightMm);
-  const isPortraitComposition = config.orientation === "portrait";
-  const renderWidth = isPortraitComposition ? height : width;
-  const renderHeight = isPortraitComposition ? width : height;
-  const canvas = createCanvas(width, height);
-  const ctx = canvas.getContext("2d");
-  const workCanvas = isPortraitComposition ? createCanvas(renderWidth, renderHeight) : canvas;
-  const workCtx = workCanvas.getContext("2d");
-
-  workCtx.fillStyle = "#ffffff";
-  workCtx.fillRect(0, 0, renderWidth, renderHeight);
-
+/** Draws one label's content into a box of the given size at the canvas origin. */
+function drawLabelContent(
+  workCtx: CanvasRenderingContext2D,
+  item: ZplLabelItem,
+  renderWidth: number,
+  renderHeight: number,
+  config: LabelConfig
+) {
   if (config.showBorder) {
     const inset = mm(config.outerPaddingMm);
     workCtx.strokeStyle = "#000000";
@@ -392,6 +383,51 @@ async function renderLabelGraphic(item: ZplLabelItem, size: ZplLabelSize, config
   if (config.footer.show && layout.footerH > 0 && layout.footerW > 0) {
     drawFooterUrl(workCtx, layout.footerX, layout.footerY, layout.footerW, layout.footerH);
   }
+}
+
+/**
+ * The config one strip of a label holding several: the QR beside its text,
+ * whatever the label itself is turned to.
+ */
+function stripConfig(config: LabelConfig): LabelConfig {
+  return {
+    ...config,
+    orientation: "landscape",
+    textPosition: config.textPosition === "left" ? "left" : "right",
+  };
+}
+
+async function renderLabelGraphic(items: ZplLabelItem[], size: ZplLabelSize, config: LabelConfig) {
+  await ensureFontsRegistered();
+  const { createCanvas } = await import("canvas");
+  const { widthMm, heightMm } = sizeMm(size);
+  const width = mm(widthMm);
+  const height = mm(heightMm);
+  const isPortraitComposition = config.orientation === "portrait";
+  const renderWidth = isPortraitComposition ? height : width;
+  const renderHeight = isPortraitComposition ? width : height;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  const workCanvas = isPortraitComposition ? createCanvas(renderWidth, renderHeight) : canvas;
+  const workCtx = workCanvas.getContext("2d");
+
+  workCtx.fillStyle = "#ffffff";
+  workCtx.fillRect(0, 0, renderWidth, renderHeight);
+
+  const perLabel = zplPerLabel(config);
+  if (perLabel === 1) {
+    drawLabelContent(workCtx, items[0], renderWidth, renderHeight, config);
+  } else {
+    // Equal strips from the top, each a label of its own, cut apart later.
+    const strip = stripConfig(config);
+    const stripHeight = Math.floor(renderHeight / perLabel);
+    items.slice(0, perLabel).forEach((item, index) => {
+      workCtx.save();
+      workCtx.translate(0, index * stripHeight);
+      drawLabelContent(workCtx, item, renderWidth, stripHeight, strip);
+      workCtx.restore();
+    });
+  }
 
   if (isPortraitComposition) {
     ctx.fillStyle = "#ffffff";
@@ -420,11 +456,11 @@ export function zplPrintCommands(config: LabelConfig): string[] {
   return commands;
 }
 
-async function singleLabel(item: ZplLabelItem, size: ZplLabelSize, config: LabelConfig) {
+async function singleLabel(items: ZplLabelItem[], size: ZplLabelSize, config: LabelConfig) {
   const { widthMm, heightMm } = sizeMm(size);
   const width = mm(widthMm);
   const height = mm(heightMm);
-  const { bytesPerRow, totalBytes, hex } = await renderLabelGraphic(item, size, config);
+  const { bytesPerRow, totalBytes, hex } = await renderLabelGraphic(items, size, config);
 
   return [
     "^XA",
@@ -444,6 +480,11 @@ export async function generateZplLabels(
   config: LabelConfig
 ): Promise<string> {
   if (items.length === 0) throw new Error("Cannot generate ZPL with no labels.");
-  const labels = await Promise.all(items.map((item) => singleLabel(item, size, config)));
+  const perLabel = zplPerLabel(config);
+  const groups: ZplLabelItem[][] = [];
+  for (let index = 0; index < items.length; index += perLabel) {
+    groups.push(items.slice(index, index + perLabel));
+  }
+  const labels = await Promise.all(groups.map((group) => singleLabel(group, size, config)));
   return labels.join("\n");
 }

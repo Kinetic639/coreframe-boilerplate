@@ -2485,6 +2485,8 @@
           "speedValue": "{speed} ips",
           "darkness": "Zaczernienie (0–30)",
           "darknessPrinter": "Jak w drukarce",
+          "perLabel": "Etykiet na jednej naklejce",
+          "perLabelHint": "Kilka etykiet jedna pod drugą na jednej naklejce, do rozcięcia. Każda dostaje równy pasek z kodem QR obok opisu. Tylko druk ZPL.",
           "media": "Tryb druku",
           "mediaOptions": {
             "printer": "Jak w drukarce",

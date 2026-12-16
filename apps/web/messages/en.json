@@ -2530,6 +2530,8 @@
           "speedValue": "{speed} ips",
           "darkness": "Darkness (0–30)",
           "darknessPrinter": "Printer setting",
+          "perLabel": "Labels per sticker",
+          "perLabelHint": "Several labels stacked on one sticker, to cut apart. Each gets an equal strip with the QR beside its text. ZPL only.",
           "media": "Print mode",
           "mediaOptions": {
             "printer": "Printer setting",

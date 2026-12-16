@@ -132,3 +132,33 @@ describe("custom ZPL sizes", () => {
     );
   });
 });
+
+describe("several labels on one physical label", () => {
+  const stacked = (perLabel: number) => ({
+    ...DEFAULT_LABEL_CONFIG,
+    dimension: { width: 50, height: 70 },
+    orientation: "portrait" as const,
+    zpl: { speed: 2 as const, darkness: null, media: "printer" as const, perLabel },
+  });
+  const labelCount = (zpl: string) => (zpl.match(/\^XA/g) ?? []).length;
+
+  it("puts four items on each label and starts a new one for the rest", async () => {
+    const items = Array.from({ length: 5 }, () => makeItem());
+    expect(labelCount(await generateZplLabels(items, "70x50", stacked(4)))).toBe(2);
+  });
+
+  it("prints one item per label when the layout has no count", async () => {
+    const items = Array.from({ length: 3 }, () => makeItem());
+    expect(labelCount(await generateZplLabels(items, "70x50", stacked(1)))).toBe(3);
+  });
+
+  it("draws every item of a label, not only the first", async () => {
+    const one = await generateZplLabels([makeItem()], "70x50", stacked(4));
+    const four = await generateZplLabels(
+      Array.from({ length: 4 }, () => makeItem()),
+      "70x50",
+      stacked(4)
+    );
+    expect(four).not.toEqual(one);
+  });
+});
