@@ -16,6 +16,7 @@ import type { RichTextVariant } from "./rich-text-types";
 import { buildEntityMention } from "./mention/entity-mention";
 import type { MentionOptions } from "./mention/mention-types";
 import { Indent } from "./extensions/indent";
+import { MoveBlock } from "./extensions/move-block";
 import { IsolateSelection } from "./extensions/isolate-selection";
 import { Callout, TextColor, TextHighlight } from "./extensions/formatting";
 import { TableOfContents } from "./extensions/table-of-contents";
@@ -59,6 +60,7 @@ export function buildExtensions(options: BuildExtensionsOptions = {}): AnyExtens
       alignments: ["left", "center", "right"],
     }),
     Indent,
+    MoveBlock,
     IsolateSelection,
     TextColor,
     TextHighlight,
@@ -87,11 +89,17 @@ export function buildExtensions(options: BuildExtensionsOptions = {}): AnyExtens
     CharacterCount.configure(maxLength !== undefined ? { limit: maxLength } : {}),
   ];
 
-  if (placeholder) {
+  // The field's own hint while it is empty; afterwards, on the empty line with the
+  // caret, a reminder of "/" (Notion). Section titles always say what they are for.
+  const slashHint = variant === "chat" ? "" : labels.slashHint;
+  if (placeholder || slashHint) {
     extensions.push(
       Placeholder.configure({
-        placeholder: ({ node }) =>
-          node.type.name === "detailsSummary" ? labels.detailsSummary : placeholder,
+        placeholder: ({ editor, node }) => {
+          if (node.type.name === "detailsSummary") return labels.detailsSummary;
+          if (editor.isEmpty) return placeholder ?? "";
+          return node.type.name === "paragraph" ? slashHint : "";
+        },
         includeChildren: false,
       })
     );

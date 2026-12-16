@@ -24,6 +24,23 @@ function isImage(file: File) {
  * Uploads the files one by one and puts each at `at` (or the cursor): an
  * image as a picture, any other file as a link with its name.
  */
+/** Files being uploaded right now (the editor shows "Uploading…" while it is above 0). */
+export function uploadingCount(editor: Editor): number {
+  const storage = (editor.storage as unknown as Record<string, { uploading?: number } | undefined>)
+    .fileDrop;
+  return storage?.uploading ?? 0;
+}
+
+function setUploading(editor: Editor, delta: number) {
+  if (editor.isDestroyed) return;
+  const storage = (editor.storage as unknown as Record<string, { uploading?: number } | undefined>)
+    .fileDrop;
+  if (!storage) return;
+  storage.uploading = Math.max(0, (storage.uploading ?? 0) + delta);
+  // An empty transaction so that useEditorState readers see the new count
+  editor.view.dispatch(editor.state.tr.setMeta("rtUploading", storage.uploading));
+}
+
 export async function uploadFilesInto(
   editor: Editor,
   files: File[],
@@ -33,10 +50,13 @@ export async function uploadFilesInto(
   let pos = at;
   for (const file of files) {
     let result: { url: string; name?: string };
+    setUploading(editor, 1);
     try {
       result = await upload(file);
     } catch {
       continue;
+    } finally {
+      setUploading(editor, -1);
     }
     if (editor.isDestroyed) return;
     const name = result.name ?? file.name;
@@ -86,6 +106,10 @@ export const FileDrop = Extension.create<FileDropOptions>({
 
   addOptions() {
     return { upload: null };
+  },
+
+  addStorage() {
+    return { uploading: 0 };
   },
 
   addProseMirrorPlugins() {

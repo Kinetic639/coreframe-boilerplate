@@ -8,6 +8,7 @@ import { RichTextToolbar } from "./rich-text-toolbar";
 import { RichTextBubbleMenu } from "./rich-text-bubble-menu";
 import { createEmptyRichText, toPlainRichText } from "./rich-text-utils";
 import { useRichTextLabels } from "./labels";
+import { uploadingCount } from "./extensions/media";
 import type { RichTextEditorFieldProps, RichTextVariant } from "./rich-text-types";
 
 /** Height of the writing area per variant; everything else is the same. */
@@ -47,6 +48,30 @@ function WordCount({
       {maxLength !== undefined
         ? `${counts.characters} / ${maxLength}`
         : labels.wordCount(counts.words, counts.characters)}
+    </div>
+  );
+}
+
+/** "Uploading…" while pasted, dropped or picked files are on their way. */
+function UploadStatus({
+  editor,
+  labels,
+}: {
+  editor: NonNullable<ReturnType<typeof useEditor>>;
+  labels: ReturnType<typeof useRichTextLabels>;
+}) {
+  const count = useEditorState({
+    editor,
+    selector: ({ editor: e }) => (e ? uploadingCount(e) : 0),
+  });
+  if (!count) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground"
+    >
+      <span className="h-3 w-3 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" />
+      {labels.uploading(count)}
     </div>
   );
 }
@@ -183,6 +208,7 @@ export function RichTextEditorField({
           )}
         />
 
+        {editor && <UploadStatus editor={editor} labels={labels} />}
         {editor && showCount && <WordCount editor={editor} labels={labels} maxLength={maxLength} />}
       </div>
 

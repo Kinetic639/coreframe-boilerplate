@@ -57,7 +57,13 @@ import { getSearchState } from "./extensions/search-replace";
 // State: read through useEditorState so the toolbar follows the cursor
 // ---------------------------------------------------------------------------
 
-type BlockStyle = "paragraph" | "heading1" | "heading2" | "heading3" | "blockquote" | "codeBlock";
+export type BlockStyle =
+  | "paragraph"
+  | "heading1"
+  | "heading2"
+  | "heading3"
+  | "blockquote"
+  | "codeBlock";
 
 export interface ToolbarState {
   bold: boolean;
@@ -206,6 +212,20 @@ const STYLE_CLASSES: Record<BlockStyle, string> = {
   codeBlock: "font-mono text-xs",
 };
 
+/** Turns the selected lines (only those) into a style: text, heading, quote or code. */
+export function applyBlockStyle(editor: Editor, style: BlockStyle) {
+  const chain = editor.chain().focus().isolateSelection();
+  if (style === "paragraph") {
+    // Out of a quote or code block, back to plain text
+    if (editor.isActive("codeBlock")) chain.toggleCodeBlock();
+    else if (editor.isActive("blockquote")) chain.setParagraph().lift("blockquote");
+    else chain.setParagraph();
+  } else if (style === "blockquote") chain.toggleBlockquote();
+  else if (style === "codeBlock") chain.toggleCodeBlock();
+  else chain.setHeading({ level: Number(style.slice(-1)) as 1 | 2 | 3 });
+  chain.run();
+}
+
 export function TextStyleMenu({
   editor,
   state,
@@ -225,18 +245,7 @@ export function TextStyleMenu({
     blockquote: labels.blockquote,
     codeBlock: labels.codeBlock,
   };
-  const apply = (style: BlockStyle) => {
-    const chain = editor.chain().focus().isolateSelection();
-    if (style === "paragraph") {
-      // Out of a quote or code block, back to plain text
-      if (editor.isActive("codeBlock")) chain.toggleCodeBlock();
-      else if (editor.isActive("blockquote")) chain.setParagraph().lift("blockquote");
-      else chain.setParagraph();
-    } else if (style === "blockquote") chain.toggleBlockquote();
-    else if (style === "codeBlock") chain.toggleCodeBlock();
-    else chain.setHeading({ level: Number(style.slice(-1)) as 1 | 2 | 3 });
-    chain.run();
-  };
+  const apply = (style: BlockStyle) => applyBlockStyle(editor, style);
   return (
     <DropdownMenu modal={false}>
       <MenuTrigger label={labels.textStyle} wide={!compact}>
@@ -342,7 +351,7 @@ export function ColorMenu({
   );
 }
 
-function normalizeUrl(value: string): string {
+export function normalizeUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
   if (/^(https?:|mailto:|tel:|\/|#)/i.test(trimmed)) return trimmed;
@@ -590,22 +599,179 @@ function TableMenu({ editor, labels }: { editor: Editor; labels: RichTextLabels 
   );
 }
 
+/** Which groups no longer fit in the toolbar's row and moved into "More". */
+interface Collapsed {
+  /** Quote, indents and alignment */
+  blocks: boolean;
+  /** Undo, redo, strikethrough, inline code */
+  extras: boolean;
+  /** The three list buttons */
+  lists: boolean;
+}
+
+/** Below these widths (px) of the toolbar a group moves into "More" instead of wrapping. */
+const COLLAPSE_AT = { blocks: 780, extras: 630, lists: 500 } as const;
+
+function useCollapsed(ref: React.RefObject<HTMLElement | null>): Collapsed {
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  // Before the first measure (and in tests without layout) show everything
+  if (width === null || width === 0) return { blocks: false, extras: false, lists: false };
+  return {
+    blocks: width < COLLAPSE_AT.blocks,
+    extras: width < COLLAPSE_AT.extras,
+    lists: width < COLLAPSE_AT.lists,
+  };
+}
+
+function MoreItem({
+  icon,
+  label,
+  active,
+  disabled,
+  onSelect,
+}: {
+  icon: ReactNode;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem
+      disabled={disabled}
+      onSelect={onSelect}
+      className={cn("[&_svg]:size-4", active && "bg-accent/60")}
+    >
+      {icon}
+      {label}
+    </DropdownMenuItem>
+  );
+}
+
 function MoreMenu({
   editor,
+  state,
   labels,
+  collapsed,
   onSearch,
 }: {
   editor: Editor;
+  state: ToolbarState;
   labels: RichTextLabels;
+  collapsed: Collapsed;
   onSearch: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const run =
+    (command: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>) => () =>
+      command(editor.chain().focus()).run();
   return (
     <DropdownMenu modal={false}>
       <MenuTrigger label={labels.more}>
         <MoreHorizontal />
       </MenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={keepFocus} className="w-56">
+        {collapsed.extras ? (
+          <>
+            <MoreItem
+              icon={<Undo />}
+              label={labels.undo}
+              disabled={!state.canUndo}
+              onSelect={run((c) => c.undo())}
+            />
+            <MoreItem
+              icon={<Redo />}
+              label={labels.redo}
+              disabled={!state.canRedo}
+              onSelect={run((c) => c.redo())}
+            />
+            <DropdownMenuSeparator />
+            <MoreItem
+              icon={<Strikethrough />}
+              label={labels.strikethrough}
+              active={state.strike}
+              onSelect={run((c) => c.toggleStrike())}
+            />
+            <MoreItem
+              icon={<Code />}
+              label={labels.code}
+              active={state.code}
+              onSelect={run((c) => c.toggleCode())}
+            />
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        {collapsed.lists ? (
+          <>
+            <MoreItem
+              icon={<List />}
+              label={labels.bulletList}
+              active={state.bulletList}
+              onSelect={run((c) => c.isolateSelection().toggleBulletList())}
+            />
+            <MoreItem
+              icon={<ListOrdered />}
+              label={labels.orderedList}
+              active={state.orderedList}
+              onSelect={run((c) => c.isolateSelection().toggleOrderedList())}
+            />
+            <MoreItem
+              icon={<ListChecks />}
+              label={labels.taskList}
+              active={state.taskList}
+              onSelect={run((c) => c.isolateSelection().toggleTaskList())}
+            />
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        {collapsed.blocks ? (
+          <>
+            <MoreItem
+              icon={<Quote />}
+              label={labels.blockquote}
+              active={state.blockquote}
+              onSelect={run((c) => c.isolateSelection().toggleBlockquote())}
+            />
+            <MoreItem
+              icon={<IndentDecrease />}
+              label={labels.outdent}
+              onSelect={run((c) => c.outdent())}
+            />
+            <MoreItem
+              icon={<IndentIncrease />}
+              label={labels.indent}
+              onSelect={run((c) => c.indent())}
+            />
+            <MoreItem
+              icon={<AlignLeft />}
+              label={labels.alignLeft}
+              active={state.align === "left"}
+              onSelect={run((c) => c.isolateSelection().setTextAlign("left"))}
+            />
+            <MoreItem
+              icon={<AlignCenter />}
+              label={labels.alignCenter}
+              active={state.align === "center"}
+              onSelect={run((c) => c.isolateSelection().setTextAlign("center"))}
+            />
+            <MoreItem
+              icon={<AlignRight />}
+              label={labels.alignRight}
+              active={state.align === "right"}
+              onSelect={run((c) => c.isolateSelection().setTextAlign("right"))}
+            />
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem onSelect={onSearch}>
           <Search className="h-4 w-4" />
           {labels.searchReplace}
@@ -860,6 +1026,8 @@ export function RichTextToolbar({
   const state = useToolbarState(editor);
   const [searchOpen, setSearchOpen] = useState(false);
   const [imageUrlOpen, setImageUrlOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const collapsed = useCollapsed(rootRef);
 
   // Ctrl/Cmd+F in the text opens the panel (see SearchReplace)
   useEffect(() => {
@@ -884,6 +1052,7 @@ export function RichTextToolbar({
 
   return (
     <div
+      ref={rootRef}
       role="toolbar"
       aria-label={labels.formatting}
       className={cn(
@@ -894,29 +1063,38 @@ export function RichTextToolbar({
       )}
       data-variant={variant}
     >
-      <div className="flex flex-wrap items-center gap-0.5 px-1.5 py-1">
-        <ToolbarButton
-          label={labels.undo}
-          disabled={!state.canUndo}
-          onClick={() => editor.chain().focus().undo().run()}
-        >
-          <Undo />
-        </ToolbarButton>
-        <ToolbarButton
-          label={labels.redo}
-          disabled={!state.canRedo}
-          onClick={() => editor.chain().focus().redo().run()}
-        >
-          <Redo />
-        </ToolbarButton>
-        <ToolbarSeparator />
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-0.5 py-1",
+          collapsed.lists ? "px-1" : "px-1.5"
+        )}
+      >
+        {collapsed.extras ? null : (
+          <>
+            <ToolbarButton
+              label={labels.undo}
+              disabled={!state.canUndo}
+              onClick={() => editor.chain().focus().undo().run()}
+            >
+              <Undo />
+            </ToolbarButton>
+            <ToolbarButton
+              label={labels.redo}
+              disabled={!state.canRedo}
+              onClick={() => editor.chain().focus().redo().run()}
+            >
+              <Redo />
+            </ToolbarButton>
+            <ToolbarSeparator />
+          </>
+        )}
         <TextStyleMenu
           editor={editor}
           state={state}
           labels={labels}
-          compact={variant === "chat" || variant === "comment"}
+          compact={variant === "chat" || variant === "comment" || collapsed.lists}
         />
-        <ToolbarSeparator />
+        {collapsed.lists ? null : <ToolbarSeparator />}
         <ToolbarButton label={labels.bold} active={state.bold} onClick={mark("bold")}>
           <Bold />
         </ToolbarButton>
@@ -930,53 +1108,72 @@ export function RichTextToolbar({
         >
           <Underline />
         </ToolbarButton>
-        <ToolbarButton label={labels.strikethrough} active={state.strike} onClick={mark("strike")}>
-          <Strikethrough />
-        </ToolbarButton>
-        <ToolbarButton label={labels.code} active={state.code} onClick={mark("code")}>
-          <Code />
-        </ToolbarButton>
+        {collapsed.extras ? null : (
+          <>
+            <ToolbarButton
+              label={labels.strikethrough}
+              active={state.strike}
+              onClick={mark("strike")}
+            >
+              <Strikethrough />
+            </ToolbarButton>
+            <ToolbarButton label={labels.code} active={state.code} onClick={mark("code")}>
+              <Code />
+            </ToolbarButton>
+          </>
+        )}
         <ColorMenu editor={editor} state={state} labels={labels} />
-        <ToolbarSeparator />
-        <ToolbarButton
-          label={labels.bulletList}
-          active={state.bulletList}
-          onClick={() => editor.chain().focus().isolateSelection().toggleBulletList().run()}
-        >
-          <List />
-        </ToolbarButton>
-        <ToolbarButton
-          label={labels.orderedList}
-          active={state.orderedList}
-          onClick={() => editor.chain().focus().isolateSelection().toggleOrderedList().run()}
-        >
-          <ListOrdered />
-        </ToolbarButton>
-        <ToolbarButton
-          label={labels.taskList}
-          active={state.taskList}
-          onClick={() => editor.chain().focus().isolateSelection().toggleTaskList().run()}
-        >
-          <ListChecks />
-        </ToolbarButton>
-        <ToolbarButton
-          label={labels.blockquote}
-          active={state.blockquote}
-          onClick={() => editor.chain().focus().isolateSelection().toggleBlockquote().run()}
-        >
-          <Quote />
-        </ToolbarButton>
-        <ToolbarButton
-          label={labels.outdent}
-          onClick={() => editor.chain().focus().outdent().run()}
-        >
-          <IndentDecrease />
-        </ToolbarButton>
-        <ToolbarButton label={labels.indent} onClick={() => editor.chain().focus().indent().run()}>
-          <IndentIncrease />
-        </ToolbarButton>
-        <AlignMenu editor={editor} state={state} labels={labels} />
-        <ToolbarSeparator />
+        {collapsed.lists ? null : (
+          <>
+            <ToolbarSeparator />
+            <ToolbarButton
+              label={labels.bulletList}
+              active={state.bulletList}
+              onClick={() => editor.chain().focus().isolateSelection().toggleBulletList().run()}
+            >
+              <List />
+            </ToolbarButton>
+            <ToolbarButton
+              label={labels.orderedList}
+              active={state.orderedList}
+              onClick={() => editor.chain().focus().isolateSelection().toggleOrderedList().run()}
+            >
+              <ListOrdered />
+            </ToolbarButton>
+            <ToolbarButton
+              label={labels.taskList}
+              active={state.taskList}
+              onClick={() => editor.chain().focus().isolateSelection().toggleTaskList().run()}
+            >
+              <ListChecks />
+            </ToolbarButton>
+          </>
+        )}
+        {collapsed.blocks ? null : (
+          <>
+            <ToolbarButton
+              label={labels.blockquote}
+              active={state.blockquote}
+              onClick={() => editor.chain().focus().isolateSelection().toggleBlockquote().run()}
+            >
+              <Quote />
+            </ToolbarButton>
+            <ToolbarButton
+              label={labels.outdent}
+              onClick={() => editor.chain().focus().outdent().run()}
+            >
+              <IndentDecrease />
+            </ToolbarButton>
+            <ToolbarButton
+              label={labels.indent}
+              onClick={() => editor.chain().focus().indent().run()}
+            >
+              <IndentIncrease />
+            </ToolbarButton>
+            <AlignMenu editor={editor} state={state} labels={labels} />
+          </>
+        )}
+        {collapsed.lists ? null : <ToolbarSeparator />}
         <LinkPopover editor={editor} state={state} labels={labels} />
         <ImageUrlPopover
           editor={editor}
@@ -994,7 +1191,13 @@ export function RichTextToolbar({
           </span>
         </ImageUrlPopover>
         {state.table ? <TableMenu editor={editor} labels={labels} /> : null}
-        <MoreMenu editor={editor} labels={labels} onSearch={() => setSearchOpen(true)} />
+        <MoreMenu
+          editor={editor}
+          state={state}
+          labels={labels}
+          collapsed={collapsed}
+          onSearch={() => setSearchOpen(true)}
+        />
       </div>
       {searchOpen ? (
         <SearchPanel editor={editor} labels={labels} onClose={() => setSearchOpen(false)} />

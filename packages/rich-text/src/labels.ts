@@ -53,6 +53,7 @@ export interface RichTextLabels {
   tableOfContentsEmpty: string;
   emoji: string;
   more: string;
+  back: string;
   searchReplace: string;
   searchPlaceholder: string;
   replacePlaceholder: string;
@@ -78,7 +79,8 @@ export interface RichTextLabels {
   formatting: string;
   dragBlock: string;
   slashEmpty: string;
-  uploading: string;
+  slashHint: string;
+  uploading: (count: number) => string;
   /** "{words} words · {characters} characters" */
   wordCount: (words: number, characters: number) => string;
   /** "{current} of {total}" */
@@ -184,6 +186,7 @@ export const LABELS_PL: RichTextLabels = {
   tableOfContentsEmpty: "Dodaj nagłówki, a pojawią się tutaj.",
   emoji: "Emoji",
   more: "Więcej",
+  back: "Wstecz",
   searchReplace: "Szukaj i zamień",
   searchPlaceholder: "Szukaj",
   replacePlaceholder: "Zamień na",
@@ -207,9 +210,11 @@ export const LABELS_PL: RichTextLabels = {
   mergeOrSplit: "Scal lub podziel komórki",
   deleteTable: "Usuń tabelę",
   formatting: "Formatowanie",
-  dragBlock: "Przeciągnij, aby przenieść. Kliknij, aby zaznaczyć.",
+  dragBlock:
+    "Przeciągnij, aby przenieść cały blok. Kliknij, aby go zaznaczyć. Alt+Shift+↑/↓ przesuwa pozycję listy lub blok.",
   slashEmpty: "Brak pasujących bloków",
-  uploading: "Wysyłanie…",
+  slashHint: "Wpisz „/”, aby wstawić blok",
+  uploading: (count) => (count === 1 ? "Wysyłanie pliku…" : `Wysyłanie plików (${count})…`),
   wordCount: (words, characters) =>
     `${words} ${polishPlural(words, "słowo", "słowa", "słów")} · ${characters} ${polishPlural(
       characters,
@@ -269,7 +274,7 @@ export const LABELS_EN: RichTextLabels = {
   horizontalRule: "Divider",
   codeBlock: "Code block",
   callout: "Callout",
-  calloutVariants: { info: "Info", tip: "Tip", warning: "Note", danger: "Warning" },
+  calloutVariants: { info: "Info", tip: "Tip", warning: "Caution", danger: "Warning" },
   details: "Toggle section",
   detailsSummary: "Section title",
   image: "Image",
@@ -280,6 +285,7 @@ export const LABELS_EN: RichTextLabels = {
   tableOfContentsEmpty: "Add headings and they will show up here.",
   emoji: "Emoji",
   more: "More",
+  back: "Back",
   searchReplace: "Find and replace",
   searchPlaceholder: "Find",
   replacePlaceholder: "Replace with",
@@ -303,9 +309,11 @@ export const LABELS_EN: RichTextLabels = {
   mergeOrSplit: "Merge or split cells",
   deleteTable: "Delete table",
   formatting: "Formatting",
-  dragBlock: "Drag to move. Click to select.",
+  dragBlock:
+    "Drag to move the whole block. Click to select it. Alt+Shift+↑/↓ moves a list item or block.",
   slashEmpty: "No matching blocks",
-  uploading: "Uploading…",
+  slashHint: "Type “/” for blocks",
+  uploading: (count) => (count === 1 ? "Uploading file…" : `Uploading ${count} files…`),
   wordCount: (words, characters) =>
     `${words} ${words === 1 ? "word" : "words"} · ${characters} ${
       characters === 1 ? "character" : "characters"
