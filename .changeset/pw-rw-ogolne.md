@@ -2,4 +2,11 @@
 "@repo/app-version": minor
 ---
 
-Nowe dokumenty magazynowe w edytorze ruchów: PW (przychód wewnętrzny, np. część znaleziona lub zrobiona na miejscu) i RW ogólne (rozchód wewnętrzny na własne potrzeby, bez zlecenia). Oba wymagają wpisania celu w notatce, nie wymagają kontrahenta z CRM, mają numerację PW(magazyn)/nr/rr/jednostka i RW(magazyn)/nr/rr/jednostka i można je stornować.
+Komplet dokumentów magazynowych z Etapu 2:
+
+- PW (przychód wewnętrzny) i RW ogólne (rozchód na własne potrzeby, bez zlecenia). Oba wymagają celu w notatce.
+- BO (bilans otwarcia) dla stanów sprzed Ambry.
+- Zwrot do dostawcy (ZWD) i likwidacja (LIK) także z wolnego stanu, prosto z edytora ruchów. Powód jest obowiązkowy, a ZWD wymaga dostawcy z CRM.
+- Zwrot niezużytych części ze zlecenia (ZWU): przycisk na dokumencie WU przyjmuje części z powrotem na półkę, a wydana ilość na zleceniu maleje.
+
+Każdy dokument ma numerację TYP(magazyn)/nr/rr/jednostka.

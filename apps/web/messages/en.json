@@ -10438,6 +10438,28 @@
           "unexpected": "The correction failed."
         }
       },
+      "repairReturn": {
+        "open": "Return from repair order (ZWU)",
+        "title": "Return against {number}",
+        "description": "A ZWU is a separate document linked to this WU. It takes unused parts back to the shelf and magazyn the WU issued them from, as free stock. The repair order's issued quantity drops by the return. The original WU stays unchanged and cannot be reversed after a return.",
+        "lineInfo": "Issued {quantity} {unit} · returnable {correctable}",
+        "quantity": "Quantity returned",
+        "reason": "Return reason",
+        "reasonPlaceholder": "e.g. part not needed, repaired without replacement",
+        "cancel": "Cancel",
+        "confirm": "Post ZWU ({count})",
+        "done": "Posted return {number}",
+        "errors": {
+          "unauthorized": "You cannot post returns in this branch.",
+          "not_found": "The WU was not found in the active branch.",
+          "not_correctable": "Only a posted WU can take a return.",
+          "reason_required": "Enter a return reason.",
+          "too_much": "The quantity exceeds what was issued and not yet returned.",
+          "invalid_input": "Check the quantities.",
+          "stock_moved": "The return could not be put back on the shelf.",
+          "unexpected": "The return could not be posted."
+        }
+      },
       "colWarehouse": "Warehouse",
       "counterpartyRequiredToPost": "This document has no counterparty from the CRM. Edit the draft, choose one and post again.",
       "counterpartyNotFoundToPost": "The counterparty of this document is no longer in the CRM or is inactive. Edit the draft and choose another one."

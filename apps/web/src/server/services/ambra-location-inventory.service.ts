@@ -22,6 +22,7 @@ export function movementKindForCode(code: string): string {
   switch (code) {
     case "101":
     case "501":
+    case "561":
       return "receipt";
     case "801":
     case "311":
@@ -30,11 +31,14 @@ export function movementKindForCode(code: string): string {
     case "261":
     case "201":
     case "291":
+    case "122":
+    case "551":
       return "issue";
     case "401":
     case "402":
     case "102":
     case "202":
+    case "262":
       return "adjustment";
     case "900":
       return "reversal";

@@ -606,9 +606,13 @@ export class InventoryMovementsService {
       movementId: string;
       reason: string;
       lines: Array<{ originalLineId: string; quantity: number }>;
-    }
+    },
+    /** KWZ for a WZ (201); ZWU, unused parts back from a WU (261) */
+    rpc:
+      | "inventory_post_issue_correction"
+      | "inventory_post_repair_order_return" = "inventory_post_issue_correction"
   ): Promise<ServiceResult<{ movementId: string; documentNumber: string | null }>> {
-    const { data, error } = await supabase.rpc("inventory_post_issue_correction", {
+    const { data, error } = await supabase.rpc(rpc, {
       p_actor_user_id: input.actorUserId,
       p_organization_id: input.organizationId,
       p_branch_id: input.branchId,

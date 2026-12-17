@@ -26,11 +26,11 @@ type ActiveBranchParty = {
 
 const CURRENT_BRANCH_RECIPIENT_CODES = new Set(["101"]);
 // WZ (201): from this branch to a customer chosen from the CRM.
-const CURRENT_BRANCH_SENDER_CODES = new Set(["201"]);
-// RW ogólne (291): out of this branch to anyone (a person, a department).
-const BRANCH_OUT_ANY_RECIPIENT_CODES = new Set(["291"]);
-// PW (501): into this branch from anyone (found, own production).
-const BRANCH_IN_ANY_SENDER_CODES = new Set(["501"]);
+const CURRENT_BRANCH_SENDER_CODES = new Set(["201", "122"]);
+// RW ogólne (291), LIK (551): out of this branch, to anyone or no one.
+const BRANCH_OUT_ANY_RECIPIENT_CODES = new Set(["291", "551"]);
+// PW (501), BO (561): into this branch from anyone (found, own production, before Ambra).
+const BRANCH_IN_ANY_SENDER_CODES = new Set(["501", "561"]);
 const CURRENT_BRANCH_BOTH_LOCKED_CODES = new Set(["801", "401", "402"]);
 // MMJ- (303): to another unit; the recipient is a branch.
 const INTER_BRANCH_OUT_CODES = new Set(["303", "311"]);

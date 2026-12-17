@@ -10523,6 +10523,28 @@
           "unexpected": "Nie udało się zaksięgować korekty."
         }
       },
+      "repairReturn": {
+        "open": "Zwrot ze zlecenia (ZWU)",
+        "title": "Zwrot do dokumentu {number}",
+        "description": "ZWU to osobny dokument powiązany z tym WU. Przyjmuje niezużyte części z powrotem na półkę i do magazynu, z których WU je wydał, jako wolny stan. Na zleceniu wydana ilość maleje o zwrot. Oryginalny WU się nie zmienia, a po zwrocie nie można go już stornować.",
+        "lineInfo": "Wydano {quantity} {unit} · do zwrotu {correctable}",
+        "quantity": "Ilość zwracana",
+        "reason": "Powód zwrotu",
+        "reasonPlaceholder": "np. część niepotrzebna, naprawa bez wymiany",
+        "cancel": "Anuluj",
+        "confirm": "Zaksięguj ZWU ({count})",
+        "done": "Zaksięgowano zwrot {number}",
+        "errors": {
+          "unauthorized": "Brak uprawnień do zwrotu w tym oddziale.",
+          "not_found": "Nie znaleziono WU w aktywnym oddziale.",
+          "not_correctable": "Zwrot można zrobić tylko do zaksięgowanego WU.",
+          "reason_required": "Podaj powód zwrotu.",
+          "too_much": "Ilość przekracza to, co wydano i jeszcze nie zwrócono.",
+          "invalid_input": "Sprawdź wpisane ilości.",
+          "stock_moved": "Nie udało się przyjąć zwrotu na półkę.",
+          "unexpected": "Nie udało się zaksięgować zwrotu."
+        }
+      },
       "colWarehouse": "Magazyn",
       "counterpartyRequiredToPost": "Ten dokument nie ma kontrahenta z CRM. Edytuj szkic, wybierz kontrahenta i zaksięguj ponownie.",
       "counterpartyNotFoundToPost": "Kontrahenta z tego dokumentu nie ma już w CRM albo jest nieaktywny. Edytuj szkic i wybierz innego."

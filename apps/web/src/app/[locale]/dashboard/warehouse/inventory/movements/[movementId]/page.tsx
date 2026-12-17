@@ -74,13 +74,16 @@ export default async function WarehouseInventoryMovementDetailPage({ params }: P
 
   const canOperate = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_OPERATE);
   // KPZ: a posted PZ can be corrected downwards, line by line; KWZ: a posted
-  // WZ takes back what the customer returns.
+  // WZ takes back what the customer returns; ZWU: a posted WU takes back
+  // the parts the repair order did not use.
   const correctionKind =
     detail.movement_type_code === "101"
       ? ("receipt" as const)
       : detail.movement_type_code === "201"
         ? ("issue" as const)
-        : null;
+        : detail.movement_type_code === "261"
+          ? ("repairReturn" as const)
+          : null;
   const correctedResult =
     canOperate && correctionKind && detail.status === "posted"
       ? await InventoryMovementsService.getCorrectableReceiptLines(supabase, detail.id)
