@@ -208,6 +208,7 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   notifications: PERSONAL,
   user_status: PERSONAL,
   planning_note_user_state: PERSONAL,
+  planning_note_look_presets: PERSONAL,
   planning_note_revisions: "note version history, kept by the notes themselves",
   platform_feedback: PERSONAL,
   push_queue: WORKING,
