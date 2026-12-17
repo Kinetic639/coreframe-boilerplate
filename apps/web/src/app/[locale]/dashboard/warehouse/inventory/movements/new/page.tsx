@@ -18,7 +18,7 @@ import { InventoryReceivingService } from "@/server/services/inventory-receiving
 import { MovementDocumentForm } from "./_components/movement-document-form";
 
 // MMJ+ (305) is created only by accepting an MMJ- at the receiving branch.
-const FLOW_ONLY_MOVEMENT_TYPES = new Set(["102", "261", "305", "900"]);
+const FLOW_ONLY_MOVEMENT_TYPES = new Set(["102", "202", "261", "262", "305", "900"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type SearchParams = Promise<{ type?: string | string[]; svwmsSession?: string | string[] }>;

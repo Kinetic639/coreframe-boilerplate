@@ -26,7 +26,11 @@ type ActiveBranchParty = {
 
 const CURRENT_BRANCH_RECIPIENT_CODES = new Set(["101"]);
 // WZ (201): from this branch to a customer chosen from the CRM.
-const CURRENT_BRANCH_SENDER_CODES = new Set(["201"]);
+const CURRENT_BRANCH_SENDER_CODES = new Set(["201", "122"]);
+// RW ogólne (291), LIK (551): out of this branch, to anyone or no one.
+const BRANCH_OUT_ANY_RECIPIENT_CODES = new Set(["291", "551"]);
+// PW (501), BO (561): into this branch from anyone (found, own production, before Ambra).
+const BRANCH_IN_ANY_SENDER_CODES = new Set(["501", "561"]);
 const CURRENT_BRANCH_BOTH_LOCKED_CODES = new Set(["801", "401", "402"]);
 // MMJ- (303): to another unit; the recipient is a branch.
 const INTER_BRANCH_OUT_CODES = new Set(["303", "311"]);
@@ -126,6 +130,22 @@ function movementPartyContract(code: string) {
       recipient: "select_crm_party" as const,
       senderEntityTypes: ["branch"] as Array<"branch" | "crm_party">,
       recipientEntityTypes: ["crm_party"] as Array<"branch" | "crm_party">,
+    };
+  }
+  if (BRANCH_OUT_ANY_RECIPIENT_CODES.has(code)) {
+    return {
+      sender: "current_branch_locked" as const,
+      recipient: "select_any" as const,
+      senderEntityTypes: ["branch"] as Array<"branch" | "crm_party">,
+      recipientEntityTypes: ["branch", "crm_party"] as Array<"branch" | "crm_party">,
+    };
+  }
+  if (BRANCH_IN_ANY_SENDER_CODES.has(code)) {
+    return {
+      sender: "select_any" as const,
+      recipient: "current_branch_locked" as const,
+      senderEntityTypes: ["branch", "crm_party"] as Array<"branch" | "crm_party">,
+      recipientEntityTypes: ["branch"] as Array<"branch" | "crm_party">,
     };
   }
   if (INTER_BRANCH_OUT_CODES.has(code)) {
@@ -256,6 +276,7 @@ export function useMovementFormState(
   const requiresDestinationLocation = capabilities.requiresDestinationLocation;
   const allowsSender = capabilities.allowsSender;
   const allowsRecipient = capabilities.allowsRecipient;
+  const requiresNote = capabilities.requiresNote;
   const isPZ = selType?.document_type_code === "PZ";
   const is801 = requiresSourceLocation && requiresDestinationLocation;
   const partyContract = useMemo(() => movementPartyContract(typeCode), [typeCode]);
@@ -509,6 +530,7 @@ export function useMovementFormState(
     requiresDestinationLocation,
     allowsSender,
     allowsRecipient,
+    requiresNote,
     senderName,
     setSenderName,
     senderDetails,

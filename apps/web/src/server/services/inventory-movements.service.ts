@@ -88,6 +88,7 @@ export type ReversalError =
   | "already_reversed"
   | "is_reversal"
   | "stock_moved"
+  | "has_corrections"
   | "unexpected";
 
 function mapReversalError(error: { code?: string; message?: string }): ReversalError {
@@ -107,6 +108,9 @@ function mapReversalError(error: { code?: string; message?: string }): ReversalE
       return "is_reversal";
     case "P0003":
       return "stock_moved";
+    case "55000":
+      // A document with posted corrections (KPZ / KWZ) is not reversed.
+      return /corrections/i.test(error.message ?? "") ? "has_corrections" : "unexpected";
     default:
       return "unexpected";
   }
@@ -571,6 +575,44 @@ export class InventoryMovementsService {
     }
   ): Promise<ServiceResult<{ movementId: string; documentNumber: string | null }>> {
     const { data, error } = await supabase.rpc("inventory_post_receipt_correction", {
+      p_actor_user_id: input.actorUserId,
+      p_organization_id: input.organizationId,
+      p_branch_id: input.branchId,
+      p_movement_id: input.movementId,
+      p_lines: input.lines.map((l) => ({
+        original_line_id: l.originalLineId,
+        quantity: l.quantity,
+      })),
+      p_reason: input.reason,
+    });
+    if (error) return { success: false, error: mapCorrectionError(error) };
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      success: true,
+      data: {
+        movementId: String(r.movement_id),
+        documentNumber: (r.document_number as string | null) ?? null,
+      },
+    };
+  }
+
+  /** KWZ: post a correction / customer return (202) against a posted WZ; see inventory_post_issue_correction. */
+  static async postIssueCorrection(
+    supabase: SupabaseClient,
+    input: {
+      actorUserId: string;
+      organizationId: string;
+      branchId: string;
+      movementId: string;
+      reason: string;
+      lines: Array<{ originalLineId: string; quantity: number }>;
+    },
+    /** KWZ for a WZ (201); ZWU, unused parts back from a WU (261) */
+    rpc:
+      | "inventory_post_issue_correction"
+      | "inventory_post_repair_order_return" = "inventory_post_issue_correction"
+  ): Promise<ServiceResult<{ movementId: string; documentNumber: string | null }>> {
+    const { data, error } = await supabase.rpc(rpc, {
       p_actor_user_id: input.actorUserId,
       p_organization_id: input.organizationId,
       p_branch_id: input.branchId,

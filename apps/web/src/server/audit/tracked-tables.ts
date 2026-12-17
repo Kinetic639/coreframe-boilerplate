@@ -154,6 +154,7 @@ export const TRACKED_TABLES = [
   "inventory_import_jobs",
   "inventory_reorder_suggestion_actions",
   "inventory_movement_type_effects",
+  "organization_tax_profiles",
 ] as const;
 
 const DERIVED = "derived from other tables (rebuilt automatically)";
@@ -208,6 +209,7 @@ export const UNTRACKED_TABLES: Record<string, string> = {
   notifications: PERSONAL,
   user_status: PERSONAL,
   planning_note_user_state: PERSONAL,
+  planning_note_look_presets: PERSONAL,
   planning_note_revisions: "note version history, kept by the notes themselves",
   platform_feedback: PERSONAL,
   push_queue: WORKING,

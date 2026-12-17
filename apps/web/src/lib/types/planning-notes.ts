@@ -40,6 +40,9 @@ export interface PlanningNote {
   showUntil: string | null;
   /** Two columns wide on the Start screen (tables). */
   cardWide: boolean;
+  /** Its own look: an icon name (NOTE_ICONS) and a colour (#RRGGBB); null = default. */
+  icon: string | null;
+  color: string | null;
   pinnedAt: string | null;
   pinnedBy: string | null;
   createdAt: string;
@@ -102,4 +105,12 @@ export function canHideNote(
 export function parseNoteNumber(value: string): string | null {
   const match = /^NT-?(\d{1,9})$/i.exec(value.trim());
   return match ? `NT-${match[1]!.padStart(6, "0")}` : null;
+}
+
+/** A look the person saved for reuse (icon + colour). */
+export interface NoteLookPreset {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
 }
