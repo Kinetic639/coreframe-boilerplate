@@ -199,6 +199,10 @@ export const routing = defineRouting({
       en: "/dashboard/warehouse/reports/reorder",
       pl: "/dashboard/magazyn/raporty/uzupelnienia",
     },
+    "/dashboard/warehouse/reports/jpk-mag": {
+      en: "/dashboard/warehouse/reports/jpk-mag",
+      pl: "/dashboard/magazyn/raporty/jpk-mag",
+    },
     "/dashboard/warehouse/internal-orders": {
       en: "/dashboard/warehouse/internal-orders",
       pl: "/dashboard/magazyn/zamowienia-wewnetrzne",

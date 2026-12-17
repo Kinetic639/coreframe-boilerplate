@@ -154,6 +154,7 @@ export const TRACKED_TABLES = [
   "inventory_import_jobs",
   "inventory_reorder_suggestion_actions",
   "inventory_movement_type_effects",
+  "organization_tax_profiles",
 ] as const;
 
 const DERIVED = "derived from other tables (rebuilt automatically)";

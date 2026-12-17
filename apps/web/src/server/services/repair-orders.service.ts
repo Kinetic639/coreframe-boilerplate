@@ -754,9 +754,16 @@ function mapRepairOrderLine(
   const receivedQuantity = links
     .filter((link) => link.relation_type === "receipt")
     .reduce((sum, link) => sum + link.applied_quantity, 0);
-  const issuedQuantity = links
-    .filter((link) => link.relation_type === "issue")
-    .reduce((sum, link) => sum + link.applied_quantity, 0);
+  // A ZWU (262) gives unused parts back: its 'return' links take them off.
+  const issuedQuantity = links.reduce(
+    (sum, link) =>
+      link.relation_type === "issue"
+        ? sum + link.applied_quantity
+        : link.relation_type === "return"
+          ? sum - link.applied_quantity
+          : sum,
+    0
+  );
   // 'reversal' rows are deliberately excluded from both sums -- see
   // listRepairOrderLines' own doc comment for why this is a disclosed
   // limitation, not an oversight.

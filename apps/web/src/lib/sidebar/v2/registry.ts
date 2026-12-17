@@ -9,6 +9,7 @@ import {
   PERMISSION_TOOLS_READ,
   MODULE_WAREHOUSE_ACCESS,
   WAREHOUSE_AUDITS_READ,
+  WAREHOUSE_REPORTS_READ,
   WAREHOUSE_INVENTORY_READ,
   WAREHOUSE_LOCATIONS_READ,
   WAREHOUSE_PRODUCTS_READ,
@@ -162,6 +163,17 @@ export const MAIN_NAV_ITEMS: SidebarItem[] = [
         match: { startsWith: "/dashboard/warehouse/locations" },
         visibility: {
           requiresPermissions: [WAREHOUSE_LOCATIONS_READ],
+        },
+      },
+      {
+        id: "warehouse.jpkMag",
+        title: "JPK_MAG",
+        titleKey: "modules.warehouse.items.jpkMag",
+        iconKey: "barChart",
+        href: "/dashboard/warehouse/reports/jpk-mag",
+        match: { startsWith: "/dashboard/warehouse/reports/jpk-mag" },
+        visibility: {
+          requiresPermissions: [WAREHOUSE_REPORTS_READ],
         },
       },
       {

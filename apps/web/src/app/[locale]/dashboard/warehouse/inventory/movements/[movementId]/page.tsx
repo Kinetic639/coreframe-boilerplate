@@ -17,6 +17,20 @@ import { InventoryMovementDetailPanel } from "../_components/inventory-movement-
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { ReceiptPutawayReport } from "./_components/receipt-putaway-report";
 import { ReceiptCorrectionDialog } from "./_components/receipt-correction-dialog";
+import { DocumentInvoiceSection } from "./_components/document-invoice-dialog";
+
+/** Documents that carry an invoice (JPK_MAG: PZ, WZ, RW with NumerFa / NrKSeF). */
+const INVOICE_DOCUMENT_CODES = new Set([
+  "101",
+  "102",
+  "122",
+  "201",
+  "202",
+  "261",
+  "262",
+  "291",
+  "551",
+]);
 
 type PageProps = {
   params: Promise<{ movementId: string }>;
@@ -74,13 +88,16 @@ export default async function WarehouseInventoryMovementDetailPage({ params }: P
 
   const canOperate = checkPermission(context.user.permissionSnapshot, WAREHOUSE_INVENTORY_OPERATE);
   // KPZ: a posted PZ can be corrected downwards, line by line; KWZ: a posted
-  // WZ takes back what the customer returns.
+  // WZ takes back what the customer returns; ZWU: a posted WU takes back
+  // the parts the repair order did not use.
   const correctionKind =
     detail.movement_type_code === "101"
       ? ("receipt" as const)
       : detail.movement_type_code === "201"
         ? ("issue" as const)
-        : null;
+        : detail.movement_type_code === "261"
+          ? ("repairReturn" as const)
+          : null;
   const correctedResult =
     canOperate && correctionKind && detail.status === "posted"
       ? await InventoryMovementsService.getCorrectableReceiptLines(supabase, detail.id)
@@ -96,6 +113,22 @@ export default async function WarehouseInventoryMovementDetailPage({ params }: P
         correctable: Math.max(line.quantity - (correctedResult.data[line.id] ?? 0), 0),
       }))
     : null;
+
+  const showInvoice =
+    INVOICE_DOCUMENT_CODES.has(detail.movement_type_code ?? "") &&
+    (detail.status === "posted" || detail.status === "reversed");
+  const invoiceResult = showInvoice
+    ? await supabase
+        .from("inventory_movement_headers")
+        .select("invoice_reference, ksef_reference, invoice_date")
+        .eq("id", detail.id)
+        .maybeSingle()
+    : null;
+  const invoiceRow = invoiceResult?.data as {
+    invoice_reference: string | null;
+    ksef_reference: string | null;
+    invoice_date: string | null;
+  } | null;
 
   const stockableLocations = locationsResult.success
     ? locationsResult.data
@@ -132,6 +165,17 @@ export default async function WarehouseInventoryMovementDetailPage({ params }: P
           }
         />
       </section>
+
+      {showInvoice && invoiceRow ? (
+        <DocumentInvoiceSection
+          movementId={detail.id}
+          documentNumber={detail.document_number}
+          invoiceReference={invoiceRow.invoice_reference}
+          ksefReference={invoiceRow.ksef_reference}
+          invoiceDate={invoiceRow.invoice_date}
+          canEdit={canOperate}
+        />
+      ) : null}
 
       {reportResult?.success && (
         <ReceiptPutawayReport documentNumber={detail.document_number} lines={reportResult.data} />

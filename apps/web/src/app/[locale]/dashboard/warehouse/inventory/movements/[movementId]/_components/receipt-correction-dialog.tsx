@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   postIssueCorrectionAction,
+  postRepairOrderReturnAction,
   postReceiptCorrectionAction,
 } from "@/app/actions/warehouse/inventory";
 
@@ -34,7 +35,7 @@ export type CorrectableLine = {
 
 type Props = {
   /** receipt: KPZ against a PZ; issue: KWZ (correction / customer return) against a WZ. */
-  kind?: "receipt" | "issue";
+  kind?: "receipt" | "issue" | "repairReturn";
   movementId: string;
   documentNumber: string | null;
   lines: CorrectableLine[];
@@ -50,6 +51,8 @@ function fmt(value: number) {
  * stays untouched; the KPZ is listed under it.
  * KWZ (kind "issue") -- the same for a WZ: parts the customer returns, or
  * that the WZ issued too many, come back to the shelf they left.
+ * ZWU (kind "repairReturn") -- parts of a WU (261) that the repair order did
+ * not use come back to the shelf as free stock.
  */
 export function ReceiptCorrectionDialog({
   kind = "receipt",
@@ -60,7 +63,9 @@ export function ReceiptCorrectionDialog({
   const t = useTranslations(
     kind === "issue"
       ? "warehouseInventory.movementDetail.issueCorrection"
-      : "warehouseInventory.movementDetail.correction"
+      : kind === "repairReturn"
+        ? "warehouseInventory.movementDetail.repairReturn"
+        : "warehouseInventory.movementDetail.correction"
   );
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -85,7 +90,12 @@ export function ReceiptCorrectionDialog({
   const submit = () => {
     if (!canSubmit) return;
     startTransition(async () => {
-      const post = kind === "issue" ? postIssueCorrectionAction : postReceiptCorrectionAction;
+      const post =
+        kind === "issue"
+          ? postIssueCorrectionAction
+          : kind === "repairReturn"
+            ? postRepairOrderReturnAction
+            : postReceiptCorrectionAction;
       const result = await post({
         movement_id: movementId,
         reason: reason.trim(),
