@@ -1,5 +1,27 @@
 # @repo/app-version
 
+## 1.32.0 (2026-12-17)
+
+### Nowe funkcje
+
+- Magazyn: nowy raport JPK_MAG. Wybierasz magazyn i okres, a Ambra przygotowuje plik JPK_MAG(2) w formacie Ministerstwa Finansów z dokumentami PZ, PW, WZ, RW i MM (korekty i storna jako ilości ujemne). Dane firmy do pliku (NIP, adres, urząd skarbowy, sposób prowadzenia ewidencji) wpisujesz na tej samej stronie. Do zaksięgowanych PZ, WZ i RW można też raz dopisać numer faktury, numer KSeF i datę faktury; trafiają one do pliku JPK_MAG.
+
+- Korekta WZ / zwrot od klienta (KWZ): na zaksięgowanym WZ jest przycisk „Korekta / zwrot (KWZ)”. Zwrócone części wracają na półkę i do magazynu, z których wydał je WZ, a oryginalny WZ zostaje bez zmian. Dokumentu z zaksięgowaną korektą (KPZ lub KWZ) nie da się już stornować, zamiast tego wystawia się kolejną korektę.
+
+- Notatkom można nadać własny wygląd: ikonę i kolor. Do wyboru są gotowe presety (Informacja, Ostrzeżenie, Ważne, Sukces, Pomysł i inne), paleta kolorów z własnym kolorem (próbnik i kod HEX) oraz około 200 ikon w grupach z wyszukiwaniem po polsku. Własne połączenia ikony i koloru można zapisać jako presety. Wygląd widać na liście notatek, w notatce, w przełączniku notatek oraz na kartach i w podglądzie na Start.
+
+- Komplet dokumentów magazynowych z Etapu 2:
+  - PW (przychód wewnętrzny) i RW ogólne (rozchód na własne potrzeby, bez zlecenia). Oba wymagają celu w notatce.
+  - BO (bilans otwarcia) dla stanów sprzed Ambry.
+  - Zwrot do dostawcy (ZWD) i likwidacja (LIK) także z wolnego stanu, prosto z edytora ruchów. Powód jest obowiązkowy, a ZWD wymaga dostawcy z CRM.
+  - Zwrot niezużytych części ze zlecenia (ZWU): przycisk na dokumencie WU przyjmuje części z powrotem na półkę, a wydana ilość na zleceniu maleje.
+
+  Każdy dokument ma numerację TYP(magazyn)/nr/rr/jednostka.
+
+### Poprawki
+
+- Naprawiono korektę WZ / zwrot od klienta (KWZ): księgowanie było odrzucane z błędem „system-managed”. Próba storna dokumentu z korektą pokazuje teraz jasny komunikat zamiast ogólnego błędu.
+
 ## 1.31.0 (2026-12-16)
 
 ### Nowe funkcje
