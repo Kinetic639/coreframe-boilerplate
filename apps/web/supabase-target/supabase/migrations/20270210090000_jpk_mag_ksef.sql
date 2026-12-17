@@ -15,6 +15,7 @@
 -- 1. Tax profile -------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS public.organization_tax_profiles (
+  id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
   organization_id uuid PRIMARY KEY REFERENCES public.organizations(id) ON DELETE CASCADE,
   nip text NOT NULL CHECK (nip ~ '^[0-9]{10}$'),
   full_name text NOT NULL CHECK (length(trim(full_name)) BETWEEN 1 AND 240),
@@ -35,6 +36,9 @@ CREATE TABLE IF NOT EXISTS public.organization_tax_profiles (
 );
 
 ALTER TABLE public.organization_tax_profiles ENABLE ROW LEVEL SECURITY;
+
+-- Changes of the company data go to the audit trail.
+SELECT audit.enable_tracking('public.organization_tax_profiles'::regclass);
 
 REVOKE ALL ON public.organization_tax_profiles FROM anon, authenticated;
 GRANT SELECT ON public.organization_tax_profiles TO authenticated;
@@ -359,7 +363,7 @@ BEGIN
     RAISE EXCEPTION 'Missing warehouse.reports.read permission' USING ERRCODE = '42501';
   END IF;
 
-  SELECT to_jsonb(t) - 'updated_by' - 'created_at' INTO v_profile
+  SELECT to_jsonb(t) - 'id' - 'updated_by' - 'created_at' INTO v_profile
   FROM public.organization_tax_profiles t
   WHERE t.organization_id = p_organization_id;
 
