@@ -3193,7 +3193,8 @@
         "putaway": "Do rozlokowania",
         "reservations": "Rezerwacje",
         "blocks": "Blokady",
-        "documents": "Dokumenty"
+        "documents": "Dokumenty",
+        "jpkMag": "JPK_MAG"
       },
       "partnerTypes": {
         "vendor": "Dostawca",
@@ -10547,7 +10548,30 @@
       },
       "colWarehouse": "Magazyn",
       "counterpartyRequiredToPost": "Ten dokument nie ma kontrahenta z CRM. Edytuj szkic, wybierz kontrahenta i zaksięguj ponownie.",
-      "counterpartyNotFoundToPost": "Kontrahenta z tego dokumentu nie ma już w CRM albo jest nieaktywny. Edytuj szkic i wybierz innego."
+      "counterpartyNotFoundToPost": "Kontrahenta z tego dokumentu nie ma już w CRM albo jest nieaktywny. Edytuj szkic i wybierz innego.",
+      "invoice": {
+        "heading": "Faktura i KSeF",
+        "invoiceNumber": "Numer faktury",
+        "ksefNumber": "Numer KSeF",
+        "invoiceDate": "Data faktury",
+        "open": "Uzupełnij fakturę",
+        "title": "Faktura do dokumentu {number}",
+        "description": "Dane faktury trafią do pliku JPK_MAG.",
+        "ksefHint": "np. 5265877635-20261217-0A1B2C-D3E4F5-7A",
+        "onceNote": "Każde pole można wpisać tylko raz. Sprawdź numer przed zapisaniem.",
+        "cancel": "Anuluj",
+        "confirm": "Zapisz",
+        "saved": "Dane faktury zapisane.",
+        "errors": {
+          "invalid_ksef": "To nie jest poprawny numer KSeF.",
+          "invoice_empty": "Wpisz numer faktury, numer KSeF albo datę faktury.",
+          "invoice_already_set": "Te dane są już wpisane i nie można ich zmienić.",
+          "not_posted": "Fakturę dopisuje się tylko do zaksięgowanego dokumentu.",
+          "unauthorized": "Nie masz uprawnień do tej operacji.",
+          "invalid_input": "Sprawdź wpisane dane.",
+          "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+        }
+      }
     },
     "transfers": {
       "title": "Przesunięcia między oddziałami",
@@ -12169,6 +12193,63 @@
       "copied": "Skopiowano!",
       "footerNote": "Zaakceptowane sugestie zostaną przekazane do działu zakupów w celu wygenerowania oficjalnych zleceń dostaw.",
       "actionFailed": "Nie udało się zaktualizować sugestii"
+    },
+    "jpkMag": {
+      "title": "JPK_MAG — plik dla urzędu skarbowego",
+      "description": "Plik JPK_MAG(2) z dokumentów jednego magazynu za wybrany okres, w formacie wymaganym przez Ministerstwo Finansów.",
+      "exportTitle": "Pobierz plik",
+      "exportDescription": "Wybierz magazyn i okres. Plik obejmuje PZ, PW, WZ, RW i MM; korekty i storna są w nim jako ilości ujemne.",
+      "warehouse": "Magazyn",
+      "warehousePlaceholder": "Wybierz magazyn",
+      "dateFrom": "Od",
+      "dateTo": "Do",
+      "download": "Pobierz JPK_MAG",
+      "downloading": "Przygotowuję plik…",
+      "summary": "W pliku jest {count} dokumentów: {sections}.",
+      "summaryEmpty": "W tym okresie magazyn nie ma dokumentów. Plik zawiera tylko nagłówek.",
+      "note": "Ambra nie wysyła pliku do urzędu. Zachowaj go i przekaż, gdy urząd o niego poprosi.",
+      "profileMissing": "Najpierw uzupełnij dane firmy obok. Bez NIP-u i adresu plik nie przejdzie walidacji.",
+      "profileMissingAskAdmin": "Brakuje danych firmy (NIP, adres, urząd skarbowy). Poproś osobę z uprawnieniem do ustawień magazynu o ich uzupełnienie.",
+      "profileTitle": "Dane firmy do JPK",
+      "profileDescription": "Dane wpisywane do nagłówka każdego pliku JPK_MAG.",
+      "profileSaved": "Dane firmy zapisane.",
+      "saveProfile": "Zapisz dane firmy",
+      "saving": "Zapisuję…",
+      "optional": "opcjonalnie",
+      "fields": {
+        "full_name": "Pełna nazwa firmy",
+        "nip": "NIP",
+        "regon": "REGON",
+        "kod_urzedu": "Kod urzędu skarbowego",
+        "wojewodztwo": "Województwo",
+        "powiat": "Powiat",
+        "gmina": "Gmina",
+        "miejscowosc": "Miejscowość",
+        "kod_pocztowy": "Kod pocztowy",
+        "ulica": "Ulica",
+        "nr_domu": "Nr domu",
+        "nr_lokalu": "Nr lokalu",
+        "jpk_mag_method": "Sposób prowadzenia ewidencji"
+      },
+      "hints": {
+        "nip": "10 cyfr",
+        "kod_urzedu": "4 cyfry, np. 1471",
+        "kod_pocztowy": "00-000"
+      },
+      "methods": {
+        "1": "1 — ilościowo-wartościowa",
+        "2": "2 — ilościowa",
+        "3": "3 — wartościowa",
+        "4": "4 — odpis w koszty przy zakupie"
+      },
+      "errors": {
+        "unauthorized": "Nie masz uprawnień do tej operacji.",
+        "invalid_profile": "Sprawdź zaznaczone pola: NIP to 10 cyfr, kod pocztowy 00-000, kod urzędu 4 cyfry.",
+        "invalid_period": "Data końcowa nie może być wcześniejsza niż początkowa.",
+        "missing_profile": "Najpierw uzupełnij dane firmy do JPK.",
+        "not_found": "Nie znaleziono magazynu.",
+        "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+      }
     }
   },
   "ambraLocations": {
@@ -12904,7 +12985,8 @@
       "accountPreferences": "Preferencje i wygląd",
       "accountNotifications": "Powiadomienia",
       "messages": "Wiadomości",
-      "myFeedback": "Moje błędy i propozycje"
+      "myFeedback": "Moje błędy i propozycje",
+      "warehouseJpkMag": "JPK_MAG"
     },
     "actions": {
       "newRepairOrder": "Nowe zlecenie",

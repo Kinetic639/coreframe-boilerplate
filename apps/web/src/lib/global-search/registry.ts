@@ -204,6 +204,14 @@ export const SEARCH_EXTRA_PAGES: SearchEntry[] = [
     ["raport", "zamowienia", "minimum", "braki", "reorder"]
   ),
   page(
+    "warehouseJpkMag",
+    "warehouse",
+    "/dashboard/warehouse/reports/jpk-mag",
+    "barChart",
+    { ...WAREHOUSE, requiresPermissions: [MODULE_WAREHOUSE_ACCESS, WAREHOUSE_REPORTS_READ] },
+    ["jpk", "jpk_mag", "urzad skarbowy", "ksef", "eksport"]
+  ),
+  page(
     "organizationMembers",
     "organization",
     "/dashboard/organization/users/members",

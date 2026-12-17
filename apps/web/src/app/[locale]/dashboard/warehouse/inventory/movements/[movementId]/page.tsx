@@ -17,6 +17,20 @@ import { InventoryMovementDetailPanel } from "../_components/inventory-movement-
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import { ReceiptPutawayReport } from "./_components/receipt-putaway-report";
 import { ReceiptCorrectionDialog } from "./_components/receipt-correction-dialog";
+import { DocumentInvoiceSection } from "./_components/document-invoice-dialog";
+
+/** Documents that carry an invoice (JPK_MAG: PZ, WZ, RW with NumerFa / NrKSeF). */
+const INVOICE_DOCUMENT_CODES = new Set([
+  "101",
+  "102",
+  "122",
+  "201",
+  "202",
+  "261",
+  "262",
+  "291",
+  "551",
+]);
 
 type PageProps = {
   params: Promise<{ movementId: string }>;
@@ -100,6 +114,22 @@ export default async function WarehouseInventoryMovementDetailPage({ params }: P
       }))
     : null;
 
+  const showInvoice =
+    INVOICE_DOCUMENT_CODES.has(detail.movement_type_code ?? "") &&
+    (detail.status === "posted" || detail.status === "reversed");
+  const invoiceResult = showInvoice
+    ? await supabase
+        .from("inventory_movement_headers")
+        .select("invoice_reference, ksef_reference, invoice_date")
+        .eq("id", detail.id)
+        .maybeSingle()
+    : null;
+  const invoiceRow = invoiceResult?.data as {
+    invoice_reference: string | null;
+    ksef_reference: string | null;
+    invoice_date: string | null;
+  } | null;
+
   const stockableLocations = locationsResult.success
     ? locationsResult.data
         .filter((loc) => loc.can_store_inventory)
@@ -135,6 +165,17 @@ export default async function WarehouseInventoryMovementDetailPage({ params }: P
           }
         />
       </section>
+
+      {showInvoice && invoiceRow ? (
+        <DocumentInvoiceSection
+          movementId={detail.id}
+          documentNumber={detail.document_number}
+          invoiceReference={invoiceRow.invoice_reference}
+          ksefReference={invoiceRow.ksef_reference}
+          invoiceDate={invoiceRow.invoice_date}
+          canEdit={canOperate}
+        />
+      ) : null}
 
       {reportResult?.success && (
         <ReceiptPutawayReport documentNumber={detail.document_number} lines={reportResult.data} />
