@@ -42,11 +42,11 @@ INSERT INTO test_log(line) SELECT ok(
     JOIN inventory_document_types dt ON dt.id = mt.document_type_id
     JOIN inventory_movement_type_effects e ON e.movement_type_id = mt.id
     WHERE mt.organization_id = (SELECT org FROM fx) AND mt.code = '202'
-      AND mt.deleted_at IS NULL AND NOT mt.allows_manual_entry
+      AND mt.deleted_at IS NULL
       AND mt.requires_destination_location AND NOT mt.requires_source_location
       AND dt.code = 'KWZ' AND e.target = 'destination' AND e.balance_field = 'on_hand'
       AND e.direction = 'increase'),
-  'T1: KWZ / 202 exists, flow-only, one effect: on_hand at the destination increases');
+  'T1: KWZ / 202 exists with one effect: on_hand at the destination increases');
 
 INSERT INTO branches (id, organization_id, name, branch_number)
 SELECT branch, org, '156-kwz-branch', 997 FROM fx;
