@@ -16,7 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { postReceiptCorrectionAction } from "@/app/actions/warehouse/inventory";
+import {
+  postIssueCorrectionAction,
+  postReceiptCorrectionAction,
+} from "@/app/actions/warehouse/inventory";
 
 export type CorrectableLine = {
   id: string;
@@ -30,6 +33,8 @@ export type CorrectableLine = {
 };
 
 type Props = {
+  /** receipt: KPZ against a PZ; issue: KWZ (correction / customer return) against a WZ. */
+  kind?: "receipt" | "issue";
   movementId: string;
   documentNumber: string | null;
   lines: CorrectableLine[];
@@ -43,9 +48,20 @@ function fmt(value: number) {
  * KPZ -- a correction document linked to this PZ that takes back part of
  * what it brought in (short delivery, wrong or damaged part). The PZ itself
  * stays untouched; the KPZ is listed under it.
+ * KWZ (kind "issue") -- the same for a WZ: parts the customer returns, or
+ * that the WZ issued too many, come back to the shelf they left.
  */
-export function ReceiptCorrectionDialog({ movementId, documentNumber, lines }: Props) {
-  const t = useTranslations("warehouseInventory.movementDetail.correction");
+export function ReceiptCorrectionDialog({
+  kind = "receipt",
+  movementId,
+  documentNumber,
+  lines,
+}: Props) {
+  const t = useTranslations(
+    kind === "issue"
+      ? "warehouseInventory.movementDetail.issueCorrection"
+      : "warehouseInventory.movementDetail.correction"
+  );
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
@@ -69,7 +85,8 @@ export function ReceiptCorrectionDialog({ movementId, documentNumber, lines }: P
   const submit = () => {
     if (!canSubmit) return;
     startTransition(async () => {
-      const result = await postReceiptCorrectionAction({
+      const post = kind === "issue" ? postIssueCorrectionAction : postReceiptCorrectionAction;
+      const result = await post({
         movement_id: movementId,
         reason: reason.trim(),
         lines: chosen.map((p) => ({ original_line_id: p.line.id, quantity: p.n })),

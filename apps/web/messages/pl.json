@@ -10468,7 +10468,8 @@
           "already_reversed": "Ten dokument został już wycofany.",
           "is_reversal": "Dokumentu storna nie można stornować.",
           "stock_moved": "Nie można stornować: część towaru z tego dokumentu została już rozlokowana, wydana lub jest zarezerwowana.",
-          "unexpected": "Nie udało się wykonać storna."
+          "unexpected": "Nie udało się wykonać storna.",
+          "has_corrections": "Ten dokument ma zaksięgowane korekty (KPZ/KWZ). Zamiast storna wystaw kolejną korektę."
         }
       },
       "related": {
@@ -10496,6 +10497,28 @@
           "too_much": "Ilość przekracza to, co zostało do skorygowania.",
           "invalid_input": "Sprawdź wpisane ilości.",
           "stock_moved": "Nie można skorygować: towar został już rozlokowany, wydany lub zarezerwowany. Skoryguj go tam, gdzie teraz jest.",
+          "unexpected": "Nie udało się zaksięgować korekty."
+        }
+      },
+      "issueCorrection": {
+        "open": "Korekta / zwrot (KWZ)",
+        "title": "Korekta dokumentu {number}",
+        "description": "KWZ to osobny dokument powiązany z tym WZ. Przyjmuje z powrotem wpisaną ilość na półkę i do magazynu, z których WZ ją wydał — gdy klient zwraca część albo WZ wydał za dużo. Oryginalny WZ się nie zmienia, a po korekcie nie można go już stornować.",
+        "lineInfo": "Wydano {quantity} {unit} · do zwrotu {correctable}",
+        "quantity": "Ilość zwracana",
+        "reason": "Powód korekty",
+        "reasonPlaceholder": "np. klient zwrócił 1 szt., korekta faktury FV 12/2026",
+        "cancel": "Anuluj",
+        "confirm": "Zaksięguj KWZ ({count})",
+        "done": "Zaksięgowano korektę {number}",
+        "errors": {
+          "unauthorized": "Brak uprawnień do korekty w tym oddziale.",
+          "not_found": "Nie znaleziono WZ w aktywnym oddziale.",
+          "not_correctable": "Korygować można tylko zaksięgowany WZ.",
+          "reason_required": "Podaj powód korekty.",
+          "too_much": "Ilość przekracza to, co wydano i jeszcze nie zwrócono.",
+          "invalid_input": "Sprawdź wpisane ilości.",
+          "stock_moved": "Nie udało się przyjąć zwrotu na półkę.",
           "unexpected": "Nie udało się zaksięgować korekty."
         }
       },
