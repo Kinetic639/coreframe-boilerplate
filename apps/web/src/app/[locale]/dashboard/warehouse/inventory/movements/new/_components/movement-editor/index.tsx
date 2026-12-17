@@ -133,7 +133,8 @@ export function MovementDocumentForm({
     changesWarehouse,
     { warehouseMissing, transferTargetMissing },
     counterpartyMissing,
-    warehouseStock
+    warehouseStock,
+    form.requiresNote && form.notePlainText.trim().length === 0
   );
   const { isPending, submit, transferPrompt, confirmTransfer, cancelTransferPrompt } =
     useMovementSubmission(

@@ -21,7 +21,9 @@ export function useMovementValidation(
   /** A PZ/KPZ names no counterparty from the CRM yet */
   counterpartyMissing = false,
   /** An issue: what the document's magazyn holds of each part (2026-12-09) */
-  warehouseStock: { code: string; byVariant: Record<string, number> } | null = null
+  warehouseStock: { code: string; byVariant: Record<string, number> } | null = null,
+  /** RW ogólne / PW: the note says what the parts are for (2026-12-17) */
+  noteMissing = false
 ): ValidationResult {
   const t = useTranslations("warehouseInventory.movementEditor");
   return useMemo(() => {
@@ -32,6 +34,7 @@ export function useMovementValidation(
     if (warehouse.warehouseMissing) documentErrors.push(t("warehouseRequired"));
     if (warehouse.transferTargetMissing) documentErrors.push(t("transferTargetRequired"));
     if (counterpartyMissing) documentErrors.push(t("counterpartyRequired"));
+    if (noteMissing) documentErrors.push(t("noteRequired"));
     if (senderName.length > 200) documentErrors.push(t("senderNameTooLong"));
     if (recipientName.length > 200) documentErrors.push(t("recipientNameTooLong"));
 
@@ -84,6 +87,7 @@ export function useMovementValidation(
     warehouse.transferTargetMissing,
     counterpartyMissing,
     warehouseStock,
+    noteMissing,
     t,
   ]);
 }

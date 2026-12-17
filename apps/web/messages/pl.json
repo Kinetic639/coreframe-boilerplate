@@ -10348,6 +10348,7 @@
       "counterpartyFromCrmHint": "Kontrahent pochodzi z CRM. Wpisz jego numer albo wyszukaj go.",
       "counterpartyCurrent": "Wybrany",
       "counterpartyRequired": "Wybierz kontrahenta z CRM.",
+      "noteRequired": "Wpisz w notatce cel dokumentu.",
       "addCounterpartyInCrm": "Dodaj kontrahenta w CRM",
       "addNewCounterparty": "Dodaj nowego kontrahenta",
       "quickCreateTitle": "Nowy kontrahent",

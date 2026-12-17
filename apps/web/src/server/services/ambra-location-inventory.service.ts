@@ -21,6 +21,7 @@ export type ServiceResult<T> = { success: true; data: T } | { success: false; er
 export function movementKindForCode(code: string): string {
   switch (code) {
     case "101":
+    case "501":
       return "receipt";
     case "801":
     case "311":
@@ -28,6 +29,7 @@ export function movementKindForCode(code: string): string {
       return "transfer";
     case "261":
     case "201":
+    case "291":
       return "issue";
     case "401":
     case "402":

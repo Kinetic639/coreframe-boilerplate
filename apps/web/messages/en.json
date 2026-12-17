@@ -10263,6 +10263,7 @@
       "counterpartyFromCrmHint": "The counterparty comes from the CRM. Enter its number or search for it.",
       "counterpartyCurrent": "Selected",
       "counterpartyRequired": "Choose a counterparty from the CRM.",
+      "noteRequired": "Write the purpose of the document in the note.",
       "addCounterpartyInCrm": "Add a counterparty in the CRM",
       "addNewCounterparty": "Add a new counterparty",
       "quickCreateTitle": "New counterparty",
