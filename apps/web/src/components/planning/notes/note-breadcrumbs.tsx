@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ChevronDown, ChevronRight, StickyNote } from "lucide-react";
+import { ChevronDown, ChevronRight, StickyNote } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
 import {
   Command,
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { PlanningNote } from "@/lib/types/planning-notes";
+import { noteLook } from "@/lib/planning/note-look";
+import { NoteLookIcon } from "./note-look";
 import { cn } from "@/utils";
 import { noteListQuery } from "./note-queries";
 
@@ -95,8 +97,8 @@ export function NoteBreadcrumbs({
                   onSelect={() => openNote(item.noteNumber)}
                   className={cn("gap-2", item.id === note.id && "font-medium")}
                 >
-                  {item.isImportant ? (
-                    <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  {noteLook(item) ? (
+                    <NoteLookIcon look={noteLook(item)!} className="size-3.5" />
                   ) : (
                     <StickyNote className="size-3.5 shrink-0 text-muted-foreground" />
                   )}

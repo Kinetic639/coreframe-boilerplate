@@ -10,6 +10,7 @@ import {
   arrangeStartNotesSchema,
   createNoteSchema,
   listNotesSchema,
+  createNoteLookPresetSchema,
   noteIdSchema,
   noteRefSchema,
   saveNoteContentSchema,
@@ -18,6 +19,7 @@ import {
   updateNoteSettingsSchema,
   type ArrangeStartNotesInput,
   type CreateNoteInput,
+  type CreateNoteLookPresetInput,
   type ListNotesInput,
   type NoteIdInput,
   type SaveNoteContentInput,
@@ -26,6 +28,7 @@ import {
   type UpdateNoteSettingsInput,
 } from "@/lib/validations/planning-notes";
 import type {
+  NoteLookPreset,
   NoteRevision,
   NoteShare,
   PlanningNote,
@@ -191,5 +194,29 @@ export async function arrangeStartNotesAction(
     const parsed = arrangeStartNotesSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
     return PlanningNotesService.arrangeStart(ctx.supabase, ctx.viewer.userId, parsed.data.ids);
+  });
+}
+
+export async function listNoteLookPresetsAction(): Promise<ActionResult<NoteLookPreset[]>> {
+  return run("look-presets", async (ctx) =>
+    PlanningNotesService.lookPresets(ctx.supabase, ctx.viewer)
+  );
+}
+
+export async function createNoteLookPresetAction(
+  input: CreateNoteLookPresetInput
+): Promise<ActionResult<NoteLookPreset>> {
+  return run("look-preset-create", async (ctx) => {
+    const parsed = createNoteLookPresetSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
+    return PlanningNotesService.createLookPreset(ctx.supabase, ctx.viewer, parsed.data);
+  });
+}
+
+export async function deleteNoteLookPresetAction(input: NoteIdInput): Promise<ActionResult<null>> {
+  return run("look-preset-delete", async (ctx) => {
+    const parsed = noteIdSchema.safeParse(input);
+    if (!parsed.success) return { success: false, error: firstZodError(parsed.error) };
+    return PlanningNotesService.deleteLookPreset(ctx.supabase, ctx.viewer, parsed.data.id);
   });
 }

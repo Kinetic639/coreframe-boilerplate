@@ -7,6 +7,8 @@ const richTextSchema = z
   .passthrough();
 
 const noteId = z.string().uuid();
+const iconName = z.string().regex(/^[A-Za-z0-9]{1,48}$/);
+const hexColor = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 
 export const createNoteSchema = z.object({
   title: z.string().trim().min(1).max(160),
@@ -32,10 +34,18 @@ export const updateNoteSettingsSchema = z
     importantDismissible: z.boolean().optional(),
     showUntil: z.string().datetime({ offset: true }).nullable().optional(),
     cardWide: z.boolean().optional(),
+    icon: iconName.nullable().optional(),
+    color: hexColor.nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 1, { message: "Nothing to change" });
 
 export const noteIdSchema = z.object({ id: noteId });
+
+export const createNoteLookPresetSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  icon: iconName,
+  color: hexColor,
+});
 
 /** A note by its id or its number (NT-000001). */
 export const noteRefSchema = z.object({
@@ -73,6 +83,7 @@ export const listNotesSchema = z
 export type CreateNoteInput = z.input<typeof createNoteSchema>;
 export type SaveNoteContentInput = z.infer<typeof saveNoteContentSchema>;
 export type UpdateNoteSettingsInput = z.infer<typeof updateNoteSettingsSchema>;
+export type CreateNoteLookPresetInput = z.infer<typeof createNoteLookPresetSchema>;
 export type NoteIdInput = z.infer<typeof noteIdSchema>;
 export type SetNoteSharesInput = z.input<typeof setNoteSharesSchema>;
 export type SetMyNoteStateInput = z.infer<typeof setMyNoteStateSchema>;

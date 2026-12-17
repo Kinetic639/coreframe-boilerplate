@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import {
   getNoteAction,
+  listNoteLookPresetsAction,
   listNoteRevisionsAction,
   listNotesAction,
   listStartNotesAction,
@@ -22,6 +23,8 @@ export const noteKeys = {
   revisions: (orgId: string, id: string) => ["planning-notes", orgId, "revisions", id] as const,
   start: (orgId: string, branchId: string | null) =>
     ["planning-notes", orgId, "start", branchId] as const,
+  /** The caller's saved looks; not under `all`, a note change leaves them. */
+  lookPresets: (orgId: string) => ["planning-note-looks", orgId] as const,
 };
 
 export const noteListQuery = (orgId: string, branchId: string | null) =>
@@ -50,4 +53,11 @@ export const startNotesQuery = (orgId: string, branchId: string | null) =>
     queryKey: noteKeys.start(orgId, branchId),
     queryFn: async () => unwrap(await listStartNotesAction()),
     staleTime: 30_000,
+  });
+
+export const noteLookPresetsQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: noteKeys.lookPresets(orgId),
+    queryFn: async () => unwrap(await listNoteLookPresetsAction()),
+    staleTime: 60_000,
   });

@@ -6476,7 +6476,51 @@
         "untitled": "New note",
         "breadcrumbs": "Note path",
         "switchNote": "Go to another note",
-        "switchNotePlaceholder": "Search notes…"
+        "switchNotePlaceholder": "Search notes…",
+        "look": {
+          "change": "Change note look",
+          "title": "Note look",
+          "reset": "Default",
+          "presetsTitle": "Ready",
+          "myPresetsTitle": "My presets",
+          "savePreset": "Save as preset",
+          "presetName": "Preset name",
+          "removePreset": "Remove preset {name}",
+          "saveFailed": "Could not save the preset.",
+          "removeFailed": "Could not remove the preset.",
+          "icon": "Icon",
+          "color": "Color",
+          "searchIcons": "Search icons",
+          "noIcons": "No icons match this search.",
+          "swatches": "Colors",
+          "customColor": "Custom",
+          "hex": "HEX color",
+          "presets": {
+            "info": "Info",
+            "warning": "Warning",
+            "important": "Important",
+            "success": "Success",
+            "idea": "Idea",
+            "question": "Question",
+            "reminder": "Reminder",
+            "tip": "Tip",
+            "pinned": "Announcement",
+            "procedure": "Procedure",
+            "security": "Security",
+            "plain": "Note"
+          },
+          "groups": {
+            "status": "Status and meaning",
+            "communication": "Communication",
+            "work": "Work and documents",
+            "time": "Time",
+            "people": "People",
+            "places": "Places and transport",
+            "objects": "Objects and equipment",
+            "nature": "Weather and nature",
+            "arrows": "Arrows and shapes"
+          }
+        }
       }
     },
     "crm": {

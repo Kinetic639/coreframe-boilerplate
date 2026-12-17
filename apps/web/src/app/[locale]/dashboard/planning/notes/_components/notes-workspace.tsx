@@ -14,7 +14,14 @@ import { ListPane } from "@/components/data-table/list-pane";
 import { useListKeys } from "@/components/data-table/use-list-keys";
 import { MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { PersonBadge, type PersonOption } from "@/components/people";
-import { NoteEditor, noteKeys, noteListQuery, scopeText } from "@/components/planning/notes";
+import {
+  NoteEditor,
+  NoteLookIcon,
+  noteKeys,
+  noteListQuery,
+  scopeText,
+} from "@/components/planning/notes";
+import { noteLook } from "@/lib/planning/note-look";
 import { archiveNoteAction, createNoteAction } from "@/app/actions/planning/notes";
 import type { NotePermissions, NoteScope, PlanningNoteListItem } from "@/lib/types/planning-notes";
 import { cn } from "@/utils";
@@ -319,6 +326,9 @@ export function NotesWorkspace({
               pinnedSort={sortOf("title")}
               identity={(row) => (
                 <>
+                  {noteLook(row) ? (
+                    <NoteLookIcon look={noteLook(row)!} badge className="size-7" />
+                  ) : null}
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-medium" title={row.title}>
                       {row.title}

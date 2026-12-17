@@ -9,6 +9,7 @@ import {
   NOTE_VERSION_CONFLICT,
   parseNoteNumber,
   type NoteAccess,
+  type NoteLookPreset,
   type NotePermissions,
   type NoteRevision,
   type NoteScope,
@@ -18,13 +19,14 @@ import {
 } from "@/lib/types/planning-notes";
 import type {
   CreateNoteInput,
+  CreateNoteLookPresetInput,
   SaveNoteContentInput,
   UpdateNoteSettingsInput,
 } from "@/lib/validations/planning-notes";
 
 const NOTE_FIELDS =
   "id, note_number, branch_id, title, scope, branch_can_edit, pinned_for_audience, is_important, " +
-  "important_dismissible, show_until, card_wide, pinned_at, pinned_by, version, created_by, " +
+  "important_dismissible, show_until, card_wide, icon, color, pinned_at, pinned_by, version, created_by, " +
   "created_at, updated_by, content_updated_at";
 const LIST_LIMIT = 300;
 const PREVIEW_LENGTH = 160;
@@ -81,6 +83,8 @@ function mapBase(row: Row, access: NoteAccess, state: Row | undefined) {
     importantDismissible: row.important_dismissible !== false,
     showUntil: typeof row.show_until === "string" ? row.show_until : null,
     cardWide: row.card_wide === true,
+    icon: typeof row.icon === "string" ? row.icon : null,
+    color: typeof row.color === "string" ? row.color : null,
     pinnedAt: typeof row.pinned_at === "string" ? row.pinned_at : null,
     pinnedBy: typeof row.pinned_by === "string" ? row.pinned_by : null,
     createdAt: String(row.created_at ?? row.content_updated_at ?? ""),
@@ -334,6 +338,8 @@ export const PlanningNotesService = {
         patch.important_dismissible = input.importantDismissible;
       if (input.showUntil !== undefined) patch.show_until = input.showUntil;
       if (input.cardWide !== undefined) patch.card_wide = input.cardWide;
+      if (input.icon !== undefined) patch.icon = input.icon;
+      if (input.color !== undefined) patch.color = input.color?.toUpperCase() ?? null;
       // A private note is never pinned for others nor edited by the branch.
       if (input.scope === "private") {
         patch.pinned_for_audience = false;
@@ -506,6 +512,85 @@ export const PlanningNotesService = {
           editedAt: String(r.edited_at),
         })),
       };
+    } catch (e) {
+      return failure(e);
+    }
+  },
+
+  /** The caller's own saved looks, oldest first. */
+  async lookPresets(
+    supabase: SupabaseClient,
+    viewer: Pick<NoteViewer, "userId" | "orgId">
+  ): Promise<ServiceResult<NoteLookPreset[]>> {
+    try {
+      const { data, error } = await supabase
+        .from("planning_note_look_presets")
+        .select("id, name, icon, color")
+        .eq("organization_id", viewer.orgId)
+        .eq("user_id", viewer.userId)
+        .order("created_at", { ascending: true })
+        .limit(50);
+      if (error) return { success: false, error: noteError(error.message) };
+      return {
+        success: true,
+        data: ((data ?? []) as Row[]).map((r) => ({
+          id: String(r.id),
+          name: String(r.name),
+          icon: String(r.icon),
+          color: String(r.color),
+        })),
+      };
+    } catch (e) {
+      return failure(e);
+    }
+  },
+
+  async createLookPreset(
+    supabase: SupabaseClient,
+    viewer: Pick<NoteViewer, "userId" | "orgId">,
+    input: CreateNoteLookPresetInput
+  ): Promise<ServiceResult<NoteLookPreset>> {
+    try {
+      const { data, error } = await supabase
+        .from("planning_note_look_presets")
+        .insert({
+          organization_id: viewer.orgId,
+          user_id: viewer.userId,
+          name: input.name,
+          icon: input.icon,
+          color: input.color.toUpperCase(),
+        })
+        .select("id, name, icon, color")
+        .single();
+      if (error) return { success: false, error: noteError(error.message) };
+      const r = data as Row;
+      return {
+        success: true,
+        data: {
+          id: String(r.id),
+          name: String(r.name),
+          icon: String(r.icon),
+          color: String(r.color),
+        },
+      };
+    } catch (e) {
+      return failure(e);
+    }
+  },
+
+  async deleteLookPreset(
+    supabase: SupabaseClient,
+    viewer: Pick<NoteViewer, "userId">,
+    id: string
+  ): Promise<ServiceResult<null>> {
+    try {
+      const { error } = await supabase
+        .from("planning_note_look_presets")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", viewer.userId);
+      if (error) return { success: false, error: noteError(error.message) };
+      return { success: true, data: null };
     } catch (e) {
       return failure(e);
     }

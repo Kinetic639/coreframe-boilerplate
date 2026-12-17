@@ -9,6 +9,8 @@ function note(patch: Partial<PlanningNoteListItem>): PlanningNoteListItem {
   return {
     id: "n",
     noteNumber: "NT-000001",
+    icon: null,
+    color: null,
     branchId: "b",
     title: "Notatka",
     scope: "branch",
