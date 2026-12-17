@@ -20,7 +20,6 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  AlertTriangle,
   ArrowDownUp,
   ExternalLink,
   EyeOff,
@@ -47,6 +46,8 @@ import { MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { PersonBadge, type PersonOption } from "@/components/people";
 import { arrangeStartNotesAction, setMyNoteStateAction } from "@/app/actions/planning/notes";
 import { canHideNote, isNoteHiddenOnStart, type PlanningNote } from "@/lib/types/planning-notes";
+import { noteLook } from "@/lib/planning/note-look";
+import { NoteLookIcon, lookAccent } from "@/components/planning/notes";
 import { cn } from "@/utils";
 
 /**
@@ -292,6 +293,7 @@ function NoteCard({
   const author = people.find((person) => person.user_id === note.createdBy) ?? null;
   const hideable = canHideNote(note);
   const href = noteInListHref(note.noteNumber);
+  const look = noteLook(note);
 
   return (
     <article
@@ -303,8 +305,12 @@ function NoteCard({
         isDragging && "z-10 shadow-lg ring-2 ring-primary/40"
       )}
     >
-      {note.isImportant ? (
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-amber-500" />
+      {look ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-0.5"
+          style={lookAccent(look)}
+        />
       ) : null}
       <header className="flex items-center gap-2 py-1.5 pl-3 pr-1.5">
         {arranging ? (
@@ -318,11 +324,11 @@ function NoteCard({
             <GripVertical className="size-3.5" />
           </button>
         ) : null}
-        {note.isImportant ? (
-          <AlertTriangle
-            role="img"
-            aria-label={t("start.important")}
-            className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+        {look ? (
+          <NoteLookIcon
+            look={look}
+            label={note.isImportant ? t("start.important") : undefined}
+            className="size-3.5"
           />
         ) : null}
         <button
@@ -452,11 +458,11 @@ function NotePreviewDialog({
         {note ? (
           <TooltipProvider delayDuration={300}>
             <header className="flex items-center gap-2 border-b py-2 pl-4 pr-2">
-              {note.isImportant ? (
-                <AlertTriangle
-                  role="img"
-                  aria-label={t("start.important")}
-                  className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+              {noteLook(note) ? (
+                <NoteLookIcon
+                  look={noteLook(note)!}
+                  label={note.isImportant ? t("start.important") : undefined}
+                  className="size-4"
                 />
               ) : null}
               <DialogTitle className="min-w-0 flex-1 truncate text-sm font-semibold">

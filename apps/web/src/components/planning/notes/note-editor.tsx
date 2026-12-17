@@ -20,6 +20,7 @@ import {
   PinOff,
   Plus,
   Share2,
+  SmilePlus,
   Users,
   X,
 } from "lucide-react";
@@ -67,6 +68,8 @@ import { noteKeys, noteQuery } from "./note-queries";
 import { NoteShareDialog } from "./note-share-dialog";
 import { NoteActivity } from "./note-activity";
 import { NoteBreadcrumbs } from "./note-breadcrumbs";
+import { NoteLookIcon, NoteLookPicker } from "./note-look";
+import { noteLook } from "@/lib/planning/note-look";
 import { ENTITY_MENTIONS } from "@/components/v2/mentions/mention-suggestion-list";
 import { useDocumentMentionRenderer } from "@/components/v2/mentions/rich-text-with-mentions";
 
@@ -261,6 +264,8 @@ function NoteEditorBody({
         next.importantDismissible = fields.importantDismissible;
       if (fields.showUntil !== undefined) next.showUntil = fields.showUntil;
       if (fields.cardWide !== undefined) next.cardWide = fields.cardWide;
+      if (fields.icon !== undefined) next.icon = fields.icon;
+      if (fields.color !== undefined) next.color = fields.color;
       if (fields.scope === "private") {
         next.pinnedForAudience = false;
         next.isImportant = false;
@@ -525,14 +530,43 @@ function NoteEditorBody({
     </div>
   );
 
+  const headingLook = noteLook(note);
   const heading = (
     <div className="space-y-4 px-4 pt-4 sm:px-6">
       <div className="flex items-start gap-2">
-        {note.isImportant ? (
-          <AlertTriangle
-            role="img"
-            aria-label={t("start.important")}
-            className="mt-2 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+        {canEdit ? (
+          <NoteLookPicker
+            orgId={orgId}
+            value={{ icon: note.icon, color: note.color }}
+            isImportant={note.isImportant}
+            onChange={(next) => saveSettings(next)}
+          >
+            {(look) => (
+              <button
+                type="button"
+                aria-label={t("look.change")}
+                title={t("look.change")}
+                className={cn(
+                  "mt-1 grid size-8 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  look
+                    ? "hover:opacity-80"
+                    : "text-muted-foreground/60 hover:bg-accent hover:text-foreground"
+                )}
+              >
+                {look ? (
+                  <NoteLookIcon look={look} badge className="size-8" />
+                ) : (
+                  <SmilePlus className="size-4" />
+                )}
+              </button>
+            )}
+          </NoteLookPicker>
+        ) : headingLook ? (
+          <NoteLookIcon
+            look={headingLook}
+            badge
+            label={note.isImportant ? t("start.important") : undefined}
+            className="mt-1 size-8"
           />
         ) : null}
         <div className="min-w-0 flex-1">

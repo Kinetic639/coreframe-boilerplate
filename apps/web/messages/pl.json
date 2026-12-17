@@ -6558,7 +6558,51 @@
         "untitled": "Nowa notatka",
         "breadcrumbs": "Ścieżka notatki",
         "switchNote": "Przejdź do innej notatki",
-        "switchNotePlaceholder": "Szukaj notatki…"
+        "switchNotePlaceholder": "Szukaj notatki…",
+        "look": {
+          "change": "Zmień wygląd notatki",
+          "title": "Wygląd notatki",
+          "reset": "Domyślny",
+          "presetsTitle": "Gotowe",
+          "myPresetsTitle": "Moje presety",
+          "savePreset": "Zapisz jako preset",
+          "presetName": "Nazwa presetu",
+          "removePreset": "Usuń preset {name}",
+          "saveFailed": "Nie udało się zapisać presetu.",
+          "removeFailed": "Nie udało się usunąć presetu.",
+          "icon": "Ikona",
+          "color": "Kolor",
+          "searchIcons": "Szukaj ikony",
+          "noIcons": "Brak ikon dla tego wyszukiwania.",
+          "swatches": "Kolory",
+          "customColor": "Własny",
+          "hex": "Kolor HEX",
+          "presets": {
+            "info": "Informacja",
+            "warning": "Ostrzeżenie",
+            "important": "Ważne",
+            "success": "Sukces",
+            "idea": "Pomysł",
+            "question": "Pytanie",
+            "reminder": "Przypomnienie",
+            "tip": "Wskazówka",
+            "pinned": "Ogłoszenie",
+            "procedure": "Procedura",
+            "security": "Bezpieczeństwo",
+            "plain": "Notatka"
+          },
+          "groups": {
+            "status": "Status i znaczenie",
+            "communication": "Komunikacja",
+            "work": "Praca i dokumenty",
+            "time": "Czas",
+            "people": "Ludzie",
+            "places": "Miejsca i transport",
+            "objects": "Przedmioty i sprzęt",
+            "nature": "Pogoda i natura",
+            "arrows": "Strzałki i kształty"
+          }
+        }
       }
     },
     "crm": {
