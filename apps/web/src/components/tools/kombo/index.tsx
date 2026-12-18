@@ -7,22 +7,27 @@ import "@/components/data-table/ambra-list.css";
 import { usePermissions } from "@/hooks/v2/use-permissions";
 import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { daysSince, plDate, plInt } from "./format";
+import { CheckView, type KomboOrder } from "./check-view";
 import { ImportsView } from "./imports-view";
 import { RulesView } from "./rules-view";
 import { SegmentTabs } from "./ui";
 import { useKomboOverview, type KomboOverview } from "./use-kombo";
 import { WarehousesView } from "./warehouses-view";
 
+type MainTab = "check" | "stock";
 type StockTab = "imports" | "warehouses" | "rules";
 
-/** Kombo: the group's stock from the NDC file, and later order checks. */
+/** Kombo: order checks against the group stock, and the stock from the NDC file. */
 export function KomboTool() {
   const t = useTranslations("modules.tools.kombo");
   const { can } = usePermissions();
   const orgId = useAppStoreV2((s) => s.activeOrgId);
   const canRead = can("kombo.read");
   const { data, isLoading, isError } = useKomboOverview(canRead ? orgId : null);
+  const [main, setMain] = useState<MainTab>("check");
   const [tab, setTab] = useState<StockTab>("imports");
+  // Kept here so the checked order survives a look at the other tab.
+  const [order, setOrder] = useState<KomboOrder | null>(null);
 
   if (!canRead) {
     return (
@@ -35,6 +40,18 @@ export function KomboTool() {
   return (
     <div className="dt-tokens flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentTabs<MainTab>
+          label={t("tabs.label")}
+          items={[
+            { id: "check", label: t("tabs.check") },
+            { id: "stock", label: t("tabs.groupStock") },
+          ]}
+          active={main}
+          onChange={setMain}
+        />
+        {data && <Freshness overview={data} compact={main === "check" || tab !== "imports"} />}
+      </div>
+      {main === "stock" && (
         <SegmentTabs<StockTab>
           label={t("tabs.groupStock")}
           items={[
@@ -45,8 +62,7 @@ export function KomboTool() {
           active={tab}
           onChange={setTab}
         />
-        {data && <Freshness overview={data} compact={tab !== "imports"} />}
-      </div>
+      )}
       {isLoading || !orgId ? (
         <div className="flex items-center justify-center rounded-lg border bg-background p-10 text-muted-foreground">
           <Loader2 className="size-5 animate-spin" aria-hidden />
@@ -55,6 +71,8 @@ export function KomboTool() {
         <div className="rounded-lg border bg-background p-6 text-sm text-[var(--danger)]">
           {t("loadError")}
         </div>
+      ) : main === "check" ? (
+        <CheckView orgId={orgId} order={order} onOrder={setOrder} />
       ) : tab === "imports" ? (
         <ImportsView orgId={orgId} overview={data} canImport={can("kombo.import")} />
       ) : tab === "warehouses" ? (

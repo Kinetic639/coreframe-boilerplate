@@ -13,12 +13,14 @@ import {
   komboBranchCardAction,
   komboImportBranchBookAction,
   komboMarkContactAction,
+  komboSearchAction,
   type KomboOverviewData,
 } from "@/app/actions/tools/kombo";
 import type { BranchBookRow } from "@/lib/tools/kombo/branch-book";
 import { sha256Hex } from "@/lib/tools/kombo/file-hash";
 import { NDC_CHUNK_SIZE, chunk, toImportPayload } from "@/lib/tools/kombo/ndc-parser";
 import { normalizePartNumber } from "@/lib/tools/kombo/normalize";
+import type { GroupStockSearchResult } from "@/lib/tools/kombo/types";
 import type {
   GroupStockImportSummary,
   GroupStockSettings,
@@ -191,5 +193,22 @@ export function useImportBranchBook(_orgId: string | null) {
     mutationFn: async (args: { headName: string; rows: BranchBookRow[] }) =>
       unwrap(await komboImportBranchBookAction(args)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["kombo"] }),
+  });
+}
+
+/** Searches the group's stock for the numbers, 1000 at a time (the database limit). */
+export function useKomboSearch(orgId: string | null, numbers: string[]) {
+  return useQuery({
+    queryKey: ["kombo", "search", orgId, numbers],
+    enabled: !!orgId && numbers.length > 0,
+    staleTime: 60_000,
+    queryFn: async (): Promise<GroupStockSearchResult> => {
+      let result: GroupStockSearchResult | null = null;
+      for (let i = 0; i < numbers.length; i += 1000) {
+        const part = unwrap(await komboSearchAction({ numbers: numbers.slice(i, i + 1000) }));
+        result = result ? { ...result, items: [...result.items, ...part.items] } : part;
+      }
+      return result!;
+    },
   });
 }

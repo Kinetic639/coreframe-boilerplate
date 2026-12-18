@@ -7624,7 +7624,9 @@
       "kombo": {
         "noAccess": "Nie masz dostępu do Kombo. Poproś administratora o poziom „Kombo” w swojej roli.",
         "tabs": {
-          "groupStock": "Zapas grupy"
+          "groupStock": "Zapas grupy",
+          "label": "Kombo",
+          "check": "Sprawdź zamówienie"
         },
         "stockTabs": {
           "imports": "Importy",
@@ -7805,6 +7807,96 @@
           "staleValue": "Wartość",
           "dataDate": "Stan z pliku z {date}.",
           "loadError": "Nie udało się wczytać danych Kombo."
+        },
+        "check": {
+          "title": "Kombo: sprawdź zamówienie",
+          "count": "{count, plural, one {# pozycja} few {# pozycje} other {# pozycji}}",
+          "paste": "Wklej numery",
+          "file": "Wczytaj zamówienie z AutoStacji",
+          "fileHint": "albo wczytaj plik zamówienia wyeksportowany z AutoStacji (.xlsx, .xls, .csv)",
+          "emptyHint": "Wklej numery katalogowe, które chcesz zamówić (jeden w wierszu, np. kolumnę z Excela). Kombo pokaże, które pozycje AutoStacja odrzuci i z którego oddziału je wziąć.",
+          "pasteTitle": "Wklej numery katalogowe",
+          "pasteHint": "Jeden numer w wierszu. Spacje i myślniki nie mają znaczenia.",
+          "pasteLabel": "Numery katalogowe",
+          "pastePlaceholder": "XN2270388BJ\nXD5 271 788 BJ\n…",
+          "check": "{count, plural, =0 {Sprawdź} one {Sprawdź # numer} few {Sprawdź # numery} other {Sprawdź # numerów}}",
+          "cancel": "Anuluj",
+          "clear": "Wyczyść",
+          "search": "Szukaj numeru…",
+          "rule": "reguła: ≥ {days} dni i ≥ {value}",
+          "dataFrom": "stan z {date}",
+          "noData": "Nie ma jeszcze wczytanego stanu grupy. Wczytaj plik NDC w zakładce Zapas grupy.",
+          "staleData": "Stan grupy jest z {date}. Wynik może być nieaktualny, wczytaj nowszy plik NDC.",
+          "searchError": "Nie udało się sprawdzić numerów.",
+          "retry": "Spróbuj ponownie",
+          "nothing": "Brak pozycji dla tego filtra.",
+          "qtyShort": "{qty} szt.",
+          "ownSource": "nasz mag. {warehouse} · {qty} szt.",
+          "checkAll": "Zaznacz wszystkie",
+          "checkRow": "Zaznacz {number}",
+          "checked": "{count, plural, one {# zaznaczona} few {# zaznaczone} other {# zaznaczonych}}",
+          "checkedBranches": "· {count, plural, one {# oddział} few {# oddziały} other {# oddziałów}}",
+          "checkHint": "Zaznacz pozycje, żeby skopiować tylko je.",
+          "copyChecked": "Kopiuj zaznaczone do Excela",
+          "copyAll": "Kopiuj do Excela",
+          "copyQty": "Wziąć szt.",
+          "copied": "{count, plural, one {Skopiowano # pozycję} few {Skopiowano # pozycje} other {Skopiowano # pozycji}}. Wklej w Excelu.",
+          "copyFailed": "Nie udało się skopiować do schowka.",
+          "ordering": "zamawiamy {qty} szt.",
+          "close": "Zamknij",
+          "pcs": "szt.",
+          "daysShort": "dni",
+          "cols": {
+            "number": "Numer",
+            "name": "Nazwa",
+            "qty": "Ilość",
+            "importer": "U imp.",
+            "importerTitle": "Ilość u importera",
+            "status": "Status",
+            "source": "Najlepsze źródło",
+            "branch": "Oddział",
+            "days": "Dni",
+            "branches": "Oddz.",
+            "branchesTitle": "Liczba oddziałów, które mają część"
+          },
+          "status": {
+            "rejects": "Odrzuci AutoStacja",
+            "aging": "Zalega w grupie",
+            "in_group": "Jest w grupie",
+            "own": "Mamy u siebie",
+            "none": "Brak w grupie"
+          },
+          "explain": {
+            "rejects": "AutoStacja odrzuci tę pozycję, bo w grupie leży partia starsza niż {days} dni o wartości co najmniej {value}. Poniżej oddziały, od których warto ją wziąć.",
+            "aging": "Część zalega w grupie dłużej niż {warn} dni. Zamówienie jeszcze przejdzie, ale warto wziąć ją z oddziału.",
+            "in_group": "Część jest w grupie, ale nie blokuje zamówienia. AutoStacja je przyjmie.",
+            "own": "Mamy tę część w swoich magazynach: {qty} szt.",
+            "none": "Żaden oddział grupy nie ma tej części. AutoStacja przyjmie zamówienie."
+          },
+          "detail": {
+            "ours": "U nas",
+            "warehouse": "Magazyn",
+            "lot": "Partia",
+            "qty": "Ilość",
+            "available": "dysp. {qty}",
+            "blocks": "blokuje zamówienie",
+            "take": "Wziąć",
+            "contact": "Kontakt",
+            "noBranch": "magazyn bez oddziału w CRM",
+            "noContact": "brak osoby w CRM",
+            "recommended": "polecane",
+            "request": "Poproś o przesunięcie",
+            "unavailable": "nie do wzięcia (dysp. 0)"
+          },
+          "mail": {
+            "subject": "Prośba o przesunięcie: {number}",
+            "body": "Dzień dobry,\n\nczy możecie przesunąć do nas część {number} {name}, {qty} szt.?\nU Was leży w magazynie {warehouse}, partia {lot}.\n\nDziękuję i pozdrawiam"
+          },
+          "fileErrors": {
+            "no_header": "W pliku nie ma kolumny „Numer katalogowy”.",
+            "no_rows": "Plik nie ma żadnych pozycji.",
+            "read_failed": "Nie udało się odczytać pliku. Sprawdź, czy to plik Excela."
+          }
         }
       }
     }
