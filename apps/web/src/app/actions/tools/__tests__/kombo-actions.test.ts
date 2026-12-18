@@ -27,6 +27,12 @@ vi.mock("@/server/services/group-stock.service", () => ({
     importBranchBook: vi.fn().mockResolvedValue({ success: true, data: { rows: [] } }),
     markContact: vi.fn().mockResolvedValue({ success: true, data: true }),
     branchCard: vi.fn().mockResolvedValue({ success: true, data: null }),
+    createRequests: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    setRequestStatus: vi.fn().mockResolvedValue({ success: true, data: null }),
+    listRequests: vi.fn().mockResolvedValue({
+      success: true,
+      data: [{ id: "r1", created_by: "user-1", lines: [] }],
+    }),
   },
 }));
 
@@ -34,6 +40,9 @@ import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-conte
 import { GroupStockService } from "@/server/services/group-stock.service";
 import {
   komboBranchCardAction,
+  komboCreateRequestsAction,
+  komboRequestsAction,
+  komboSetRequestStatusAction,
   komboImportAddRowsAction,
   komboImportBranchBookAction,
   komboImportFinishAction,
@@ -224,6 +233,77 @@ describe("kombo actions", () => {
       "nie pracuje"
     );
     expect(await komboMarkContactAction({ linkId: id, action: "delete" })).toEqual({
+      success: false,
+      error: "invalid_input",
+    });
+  });
+
+  it("saves requests with kombo.import and validates them", async () => {
+    const request = {
+      party_id: null,
+      location: "Gdańsk, Stoczniowa Seat",
+      party_contact_id: null,
+      to: ["czesci.gdansk@example.com"],
+      subject: "Prośba",
+      order_ref: null,
+      remind_days: 2,
+      lines: [
+        {
+          part_number: "XN2270388BJ",
+          part_name: "Uszczelka drzwi",
+          qty: 1,
+          warehouse_id: null,
+          warehouse: "Magazyn 510 (części) 45 Seat_9091",
+          doc_number: "PZ(510)/1927/25/4550",
+          doc_date: "2025-11-07",
+          days: 406,
+          value: 3467.68,
+          blocks: true,
+        },
+      ],
+    };
+    ctx(["kombo.read"]);
+    expect(await komboCreateRequestsAction({ requests: [request] })).toEqual({
+      success: false,
+      error: "unauthorized",
+    });
+    ctx(["kombo.import"]);
+    await komboCreateRequestsAction({ requests: [request] });
+    expect(GroupStockService.createRequests).toHaveBeenCalledWith(expect.anything(), "org-1", [
+      request,
+    ]);
+    for (const bad of [
+      { ...request, to: ["nie-adres"] },
+      { ...request, lines: [] },
+      { ...request, lines: [{ ...request.lines[0], qty: 0 }] },
+    ])
+      expect(await komboCreateRequestsAction({ requests: [bad] })).toEqual({
+        success: false,
+        error: "invalid_input",
+      });
+  });
+
+  it("moves a request's status with kombo.import and lists them with kombo.read", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    ctx(["kombo.read"]);
+    expect(await komboSetRequestStatusAction({ requestId: id, status: "received" })).toEqual({
+      success: false,
+      error: "unauthorized",
+    });
+    vi.mocked(GroupStockService.userNames).mockResolvedValueOnce({ "user-1": "Anna Demo" });
+    const list = await komboRequestsAction();
+    expect(list).toEqual({
+      success: true,
+      data: [{ id: "r1", created_by: "user-1", lines: [], created_by_name: "Anna Demo" }],
+    });
+    ctx(["kombo.import"]);
+    await komboSetRequestStatusAction({ requestId: id, status: "received", note: "MM+ 11.12" });
+    expect(GroupStockService.setRequestStatus).toHaveBeenCalledWith(expect.anything(), "org-1", {
+      requestId: id,
+      status: "received",
+      note: "MM+ 11.12",
+    });
+    expect(await komboSetRequestStatusAction({ requestId: id, status: "lost" })).toEqual({
       success: false,
       error: "invalid_input",
     });

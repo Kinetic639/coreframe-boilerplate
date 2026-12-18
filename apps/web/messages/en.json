@@ -7541,7 +7541,8 @@
         "tabs": {
           "groupStock": "Group stock",
           "label": "Kombo",
-          "check": "Check an order"
+          "check": "Check an order",
+          "requests": "Requests to branches"
         },
         "stockTabs": {
           "imports": "Imports",
@@ -7811,7 +7812,84 @@
             "no_header": "The file has no \"Numer katalogowy\" column.",
             "no_rows": "The file has no lines.",
             "read_failed": "Could not read the file. Check that it is an Excel file."
+          },
+          "createRequests": "{count, plural, =0 {Create requests} one {Create a request (# branch)} other {Create requests (# branches)}}"
+        },
+        "request": {
+          "title": "Part transfer requests",
+          "summary": "{items, plural, one {# line} other {# lines}}, {branches, plural, one {# branch} other {# branches}}. Each branch gets one e-mail with its lines.",
+          "to": "To",
+          "toPlaceholder": "parts department e-mail",
+          "subject": "Subject",
+          "orderRef": "Order",
+          "orderRefPlaceholder": "ZW number (optional)",
+          "body": "Message",
+          "remind": "Remind me if there is no answer after {days} days",
+          "noEmail": "no parts department e-mail",
+          "hint": "Ambra saves the request with a number and opens the message in your mail app.",
+          "progress": "Saved {done} of {total}. Pick the next branch from the list.",
+          "copy": "Copy text",
+          "copied": "Message text copied.",
+          "copyFailed": "Could not copy to the clipboard.",
+          "send": "Save and open e-mail",
+          "sendAgain": "Save again",
+          "saved": "Request {number} saved.",
+          "savedAs": "Saved as {number}. The message opened in your mail app.",
+          "errors": {
+            "unauthorized": "Creating requests needs the Worker level in Kombo.",
+            "invalid_input": "Check the e-mail addresses and lines.",
+            "not_found": "This branch is no longer in the group.",
+            "unexpected": "Could not save the request. Try again."
           }
+        },
+        "requests": {
+          "title": "Requests to branches",
+          "filterOpen": "Open only",
+          "filterMine": "Mine",
+          "overdueCount": "{count} without an answer",
+          "overdueBy": "overdue {days, plural, =0 {since today} one {# day} other {# days}}",
+          "remindOn": "remind {date}",
+          "loadError": "Could not load the requests.",
+          "empty": "No requests yet. Create them from the Check an order tab.",
+          "nothing": "No requests for this filter.",
+          "cols": {
+            "number": "Request",
+            "branch": "Branch",
+            "parts": "Parts",
+            "lines": "Lines",
+            "status": "Status",
+            "sent": "Sent",
+            "next": "Next"
+          },
+          "status": {
+            "sent": "Sent",
+            "overdue": "No answer",
+            "confirmed": "Confirmed",
+            "in_transit": "In transit",
+            "received": "Received",
+            "rejected": "Rejected",
+            "cancelled": "Cancelled"
+          },
+          "move": {
+            "confirmed": "Confirmed",
+            "in_transit": "In transit (MM)",
+            "received": "Received",
+            "rejected": "Rejected",
+            "cancelled": "Cancel request"
+          },
+          "since": "since {date}",
+          "close": "Close",
+          "sentBy": "Sent by",
+          "to": "To",
+          "orderRef": "Order",
+          "remind": "Reminder",
+          "pcs": "pcs",
+          "days": "{days} days",
+          "note": "Note (e.g. MM number, reason for refusal)",
+          "notePlaceholder": "saved with the status change",
+          "statusSaved": "Status saved.",
+          "statusError": "Could not change the status.",
+          "writeAgain": "Write again"
         }
       }
     }

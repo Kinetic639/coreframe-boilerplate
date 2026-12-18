@@ -157,6 +157,68 @@ export interface GroupStockBranchCard {
   data_date: string | null;
 }
 
+export type GroupStockRequestStatus =
+  | "sent"
+  | "confirmed"
+  | "in_transit"
+  | "received"
+  | "rejected"
+  | "cancelled";
+
+export interface GroupStockRequestLine {
+  id: string;
+  position: number;
+  part_number: string;
+  part_name: string | null;
+  qty: number;
+  warehouse_name: string | null;
+  doc_number: string | null;
+  doc_date: string | null;
+  days: number | null;
+  value: number | null;
+  blocks: boolean;
+}
+
+export interface GroupStockRequest {
+  id: string;
+  number: string;
+  party_id: string | null;
+  location_name: string;
+  to_emails: string[];
+  subject: string | null;
+  order_ref: string | null;
+  status: GroupStockRequestStatus;
+  remind_on: string | null;
+  note: string | null;
+  status_changed_at: string;
+  created_by: string | null;
+  created_at: string;
+  lines: GroupStockRequestLine[];
+}
+
+/** What group_stock_request_create takes for one branch. */
+export interface GroupStockRequestDraft {
+  party_id: string | null;
+  location: string;
+  party_contact_id: string | null;
+  to: string[];
+  subject: string | null;
+  order_ref: string | null;
+  remind_days: number | null;
+  lines: {
+    part_number: string;
+    part_name: string | null;
+    qty: number;
+    warehouse_id: string | null;
+    warehouse: string | null;
+    doc_number: string | null;
+    doc_date: string | null;
+    days: number | null;
+    value: number | null;
+    blocks: boolean;
+  }[];
+}
+
 export class GroupStockService {
   static async beginImport(
     supabase: SupabaseClient,
@@ -350,6 +412,65 @@ export class GroupStockService {
   }
 
   /** Display names of the people who loaded the files. */
+  static async createRequests(
+    supabase: SupabaseClient,
+    organizationId: string,
+    requests: GroupStockRequestDraft[]
+  ): Promise<ServiceResult<{ id: string; number: string; location: string }[]>> {
+    const { data, error } = await supabase.rpc("group_stock_request_create", {
+      p_organization_id: organizationId,
+      p_requests: requests,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    return { success: true, data: data as { id: string; number: string; location: string }[] };
+  }
+
+  static async setRequestStatus(
+    supabase: SupabaseClient,
+    organizationId: string,
+    args: {
+      requestId: string;
+      status: GroupStockRequestStatus;
+      note?: string | null;
+      remindOn?: string | null;
+    }
+  ): Promise<ServiceResult<null>> {
+    const { error } = await supabase.rpc("group_stock_request_set_status", {
+      p_organization_id: organizationId,
+      p_request_id: args.requestId,
+      p_status: args.status,
+      p_note: args.note ?? null,
+      p_remind_on: args.remindOn ?? null,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    return { success: true, data: null };
+  }
+
+  static async listRequests(
+    supabase: SupabaseClient,
+    organizationId: string,
+    limit = 300
+  ): Promise<ServiceResult<GroupStockRequest[]>> {
+    const { data, error } = await supabase
+      .from("group_stock_requests")
+      .select(
+        "id, number, party_id, location_name, to_emails, subject, order_ref, status, remind_on, note, status_changed_at, created_by, created_at, lines:group_stock_request_lines(id, position, part_number, part_name, qty, warehouse_name, doc_number, doc_date, days, value, blocks)"
+      )
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    const rows = (data ?? []) as unknown as GroupStockRequest[];
+    for (const r of rows) {
+      r.lines = [...(r.lines ?? [])].sort((a, b) => a.position - b.position);
+      for (const l of r.lines) {
+        l.qty = Number(l.qty);
+        if (l.value !== null) l.value = Number(l.value);
+      }
+    }
+    return { success: true, data: rows };
+  }
+
   static async userNames(
     supabase: SupabaseClient,
     userIds: string[]

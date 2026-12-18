@@ -160,6 +160,8 @@ export const TRACKED_TABLES = [
   "group_stock_warehouses",
   "group_stock_branches",
   "group_stock_contact_checks",
+  "group_stock_requests",
+  "group_stock_request_lines",
 ] as const;
 
 const DERIVED = "derived from other tables (rebuilt automatically)";

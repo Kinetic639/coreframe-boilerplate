@@ -14,6 +14,9 @@ import {
   komboImportBranchBookAction,
   komboMarkContactAction,
   komboSearchAction,
+  komboCreateRequestsAction,
+  komboRequestsAction,
+  komboSetRequestStatusAction,
   type KomboOverviewData,
 } from "@/app/actions/tools/kombo";
 import type { BranchBookRow } from "@/lib/tools/kombo/branch-book";
@@ -21,6 +24,10 @@ import { sha256Hex } from "@/lib/tools/kombo/file-hash";
 import { NDC_CHUNK_SIZE, chunk, toImportPayload } from "@/lib/tools/kombo/ndc-parser";
 import { normalizePartNumber } from "@/lib/tools/kombo/normalize";
 import type { GroupStockSearchResult } from "@/lib/tools/kombo/types";
+import type {
+  GroupStockRequestDraft,
+  GroupStockRequestStatus,
+} from "@/server/services/group-stock.service";
 import type {
   GroupStockImportSummary,
   GroupStockSettings,
@@ -210,5 +217,41 @@ export function useKomboSearch(orgId: string | null, numbers: string[]) {
       }
       return result!;
     },
+  });
+}
+
+export const komboRequestsKey = (orgId: string | null) => ["kombo", "requests", orgId] as const;
+
+export function useKomboRequests(orgId: string | null) {
+  return useQuery({
+    queryKey: komboRequestsKey(orgId),
+    enabled: !!orgId,
+    queryFn: async () => unwrap(await komboRequestsAction()),
+  });
+}
+
+export function useCreateRequests(orgId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (requests: GroupStockRequestDraft[]) =>
+      unwrap(await komboCreateRequestsAction({ requests })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: komboRequestsKey(orgId) });
+      // the contact was used: branch cards show it
+      void qc.invalidateQueries({ queryKey: ["kombo", "branch-card", orgId] });
+    },
+  });
+}
+
+export function useSetRequestStatus(orgId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: {
+      requestId: string;
+      status: GroupStockRequestStatus;
+      note?: string | null;
+      remindOn?: string | null;
+    }) => unwrap(await komboSetRequestStatusAction(args)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: komboRequestsKey(orgId) }),
   });
 }
