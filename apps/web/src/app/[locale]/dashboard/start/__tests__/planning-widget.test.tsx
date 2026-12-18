@@ -28,6 +28,13 @@ vi.mock("@/app/actions/planning/task-pins", () => ({
 }));
 vi.mock("react-toastify", () => ({ toast: { error: vi.fn() } }));
 
+// jsdom has no ResizeObserver; the panels' scroll area needs one.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 beforeEach(() => {
   planningRead.mockReset();
   setTaskStartPinAction.mockReset();
