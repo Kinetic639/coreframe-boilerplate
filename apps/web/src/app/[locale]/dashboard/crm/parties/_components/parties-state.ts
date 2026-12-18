@@ -39,6 +39,7 @@ export const PARTY_CARD_TABS = [
   "przeglad",
   "osoby",
   "oddzialy",
+  "kombo",
   "adresy",
   "finanse",
   "dokumenty",

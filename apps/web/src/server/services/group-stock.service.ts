@@ -106,6 +106,57 @@ export function mapGroupStockError(error: { code?: string; message?: string }): 
 const SETTINGS_COLUMNS =
   "reject_min_days, reject_min_value, value_basis, warn_days, stale_after_days, skip_unavailable, count_days_to_today";
 
+export interface GroupStockBranchBookResult {
+  head_party_id: string;
+  linked: number;
+  rows: {
+    row: number | null;
+    status: "created" | "updated" | "error";
+    party_id?: string;
+    contact?: "created" | "exists" | null;
+    warehouses?: number;
+    error?: string;
+  }[];
+}
+
+export interface GroupStockBranchContact {
+  link_id: string;
+  contact_id: string;
+  display_name: string;
+  email: string | null;
+  phone: string | null;
+  job_title: string | null;
+  relationship_type: string;
+  is_primary: boolean;
+  verified_at: string | null;
+  last_used_at: string | null;
+  reported_at: string | null;
+  report_reason: string | null;
+}
+
+export interface GroupStockBranchCard {
+  branch: {
+    id: string;
+    party_id: string;
+    location_name: string;
+    unit_code: string | null;
+    dealer_code: string | null;
+    aliases: string[];
+    is_own: boolean;
+  } | null;
+  warehouses: {
+    id: string;
+    name: string;
+    is_own: boolean;
+    included: boolean;
+    lots: number;
+    value: number;
+  }[];
+  stale: { lots: number; value: number; min_days: number; min_value: number };
+  contacts: GroupStockBranchContact[];
+  data_date: string | null;
+}
+
 export class GroupStockService {
   static async beginImport(
     supabase: SupabaseClient,
@@ -204,6 +255,83 @@ export class GroupStockService {
       .order("name", { ascending: true });
     if (error) return { success: false, error: mapGroupStockError(error) };
     return { success: true, data: (data ?? []) as unknown as GroupStockWarehouse[] };
+  }
+
+  /** Branch book: creates or updates the group branches in the CRM. */
+  static async importBranchBook(
+    supabase: SupabaseClient,
+    organizationId: string,
+    headName: string,
+    rows: unknown[]
+  ): Promise<ServiceResult<GroupStockBranchBookResult>> {
+    const { data, error } = await supabase.rpc("group_stock_branch_book_import", {
+      p_organization_id: organizationId,
+      p_head_name: headName,
+      p_rows: rows,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    return { success: true, data: data as GroupStockBranchBookResult };
+  }
+
+  /** Links warehouses without a branch to the branch of their location. */
+  static async autolink(
+    supabase: SupabaseClient,
+    organizationId: string
+  ): Promise<ServiceResult<number>> {
+    const { data, error } = await supabase.rpc("group_stock_autolink", {
+      p_organization_id: organizationId,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    return { success: true, data: Number(data ?? 0) };
+  }
+
+  static async markContact(
+    supabase: SupabaseClient,
+    organizationId: string,
+    linkId: string,
+    action: "verify" | "report" | "used",
+    reason: string | null
+  ): Promise<ServiceResult<true>> {
+    const { error } = await supabase.rpc("group_stock_contact_mark", {
+      p_organization_id: organizationId,
+      p_party_contact_id: linkId,
+      p_action: action,
+      p_reason: reason,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    return { success: true, data: true };
+  }
+
+  /** What Kombo knows about a CRM counterparty; null when it is not a group branch. */
+  static async branchCard(
+    supabase: SupabaseClient,
+    organizationId: string,
+    partyId: string
+  ): Promise<ServiceResult<GroupStockBranchCard | null>> {
+    const { data, error } = await supabase.rpc("group_stock_branch_card", {
+      p_organization_id: organizationId,
+      p_party_id: partyId,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    if (!data) return { success: true, data: null };
+    const card = data as GroupStockBranchCard;
+    return {
+      success: true,
+      data: {
+        ...card,
+        warehouses: card.warehouses.map((w) => ({
+          ...w,
+          lots: Number(w.lots),
+          value: Number(w.value),
+        })),
+        stale: {
+          ...card.stale,
+          lots: Number(card.stale.lots),
+          value: Number(card.stale.value),
+          min_value: Number(card.stale.min_value),
+        },
+      },
+    };
   }
 
   /** Lots and value per warehouse in the current import. */

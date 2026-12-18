@@ -158,6 +158,8 @@ export const TRACKED_TABLES = [
   // kombo (group stock)
   "group_stock_settings",
   "group_stock_warehouses",
+  "group_stock_branches",
+  "group_stock_contact_checks",
 ] as const;
 
 const DERIVED = "derived from other tables (rebuilt automatically)";

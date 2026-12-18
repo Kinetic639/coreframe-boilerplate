@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useTranslations } from "next-intl";
 import { toast } from "react-toastify";
 import { AlertTriangle, Building2, Plus, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { PartyPicker } from "@/app/[locale]/dashboard/crm/_components/party-picker";
+import { BranchBookDialog } from "./branch-book-dialog";
 import { plInt, plMoney } from "./format";
 import { ListHeader, TD, TH } from "./ui";
 import { useUpdateKomboWarehouse, type KomboOverview, type KomboWarehouse } from "./use-kombo";
@@ -21,7 +23,9 @@ export function WarehousesView({
   canManage: boolean;
 }) {
   const t = useTranslations("modules.tools.kombo.warehouses");
+  const tb = useTranslations("modules.tools.kombo.branchBook");
   const update = useUpdateKomboWarehouse(orgId);
+  const [bookOpen, setBookOpen] = useState(false);
   const rows = [...overview.warehouses].sort(
     (a, b) =>
       Number(b.included) - Number(a.included) ||
@@ -43,7 +47,21 @@ export function WarehousesView({
 
   return (
     <section className="dt-list-view flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background">
-      <ListHeader title={t("title")} count={t("count", { warehouses: rows.length, locations })} />
+      <ListHeader title={t("title")} count={t("count", { warehouses: rows.length, locations })}>
+        {canManage && (
+          <Button size="sm" variant="outline" onClick={() => setBookOpen(true)}>
+            {tb("open")}
+          </Button>
+        )}
+      </ListHeader>
+      {canManage && (
+        <BranchBookDialog
+          orgId={orgId}
+          overview={overview}
+          open={bookOpen}
+          onOpenChange={setBookOpen}
+        />
+      )}
       {unassigned > 0 && (
         <div className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           <AlertTriangle className="mr-1 inline size-3.5" aria-hidden />

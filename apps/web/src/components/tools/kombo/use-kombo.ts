@@ -10,8 +10,12 @@ import {
   komboOverviewAction,
   komboSaveSettingsAction,
   komboUpdateWarehouseAction,
+  komboBranchCardAction,
+  komboImportBranchBookAction,
+  komboMarkContactAction,
   type KomboOverviewData,
 } from "@/app/actions/tools/kombo";
+import type { BranchBookRow } from "@/lib/tools/kombo/branch-book";
 import { sha256Hex } from "@/lib/tools/kombo/file-hash";
 import { NDC_CHUNK_SIZE, chunk, toImportPayload } from "@/lib/tools/kombo/ndc-parser";
 import { normalizePartNumber } from "@/lib/tools/kombo/normalize";
@@ -161,4 +165,31 @@ export function useNdcImport(orgId: string | null) {
 
   const busy = ["hashing", "parsing", "starting", "uploading", "finishing"].includes(state.step);
   return { state, run, busy, reset: () => setState({ step: "idle" }) };
+}
+
+export function useBranchCard(orgId: string | null, partyId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["kombo", "branch-card", orgId, partyId],
+    enabled: enabled && !!orgId,
+    staleTime: 60_000,
+    queryFn: async () => unwrap(await komboBranchCardAction({ partyId })),
+  });
+}
+
+export function useMarkContact(orgId: string | null, partyId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: { linkId: string; action: "verify" | "report"; reason?: string }) =>
+      unwrap(await komboMarkContactAction(args)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["kombo", "branch-card", orgId, partyId] }),
+  });
+}
+
+export function useImportBranchBook(_orgId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: { headName: string; rows: BranchBookRow[] }) =>
+      unwrap(await komboImportBranchBookAction(args)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["kombo"] }),
+  });
 }

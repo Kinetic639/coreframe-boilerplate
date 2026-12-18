@@ -23,13 +23,21 @@ vi.mock("@/server/services/group-stock.service", () => ({
     warehouseTotals: vi.fn().mockResolvedValue({ success: true, data: {} }),
     saveSettings: vi.fn().mockResolvedValue({ success: true, data: {} }),
     updateWarehouse: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    autolink: vi.fn().mockResolvedValue({ success: true, data: 0 }),
+    importBranchBook: vi.fn().mockResolvedValue({ success: true, data: { rows: [] } }),
+    markContact: vi.fn().mockResolvedValue({ success: true, data: true }),
+    branchCard: vi.fn().mockResolvedValue({ success: true, data: null }),
   },
 }));
 
 import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
 import { GroupStockService } from "@/server/services/group-stock.service";
 import {
+  komboBranchCardAction,
   komboImportAddRowsAction,
+  komboImportBranchBookAction,
+  komboImportFinishAction,
+  komboMarkContactAction,
   komboImportBeginAction,
   komboOverviewAction,
   komboSaveSettingsAction,
@@ -147,5 +155,77 @@ describe("kombo actions", () => {
     ctx(["kombo.read"]);
     const r = await komboOverviewAction();
     expect(r).toEqual({ success: true, data: { imports: [], warehouses: [], settings: {} } });
+  });
+
+  it("links new warehouses to their branches after a finished import", async () => {
+    ctx(["kombo.import"]);
+    const id = "11111111-1111-4111-8111-111111111111";
+    await komboImportFinishAction({ importId: id });
+    expect(GroupStockService.autolink).toHaveBeenCalledWith(expect.anything(), "org-1");
+  });
+
+  it("imports the branch book only with kombo.manage", async () => {
+    const book = {
+      headName: "Grupa (centrala)",
+      rows: [
+        {
+          row: 2,
+          location: "Poznań, Lipowa VW/Seat",
+          unit_code: "31",
+          dealer_code: "VWO_9030",
+          warehouses: ["Magazyn 110 (części) 31 VWO_9030"],
+          address: {
+            street: "ul. Lipowa",
+            building_number: "11",
+            postal_code: "00-000",
+            city: "Poznań",
+          },
+          phone: null,
+          email: "czesci@example.com",
+          contact: "Piotr Demo",
+          notes: null,
+        },
+      ],
+    };
+    ctx(["kombo.read", "kombo.import"]);
+    expect(await komboImportBranchBookAction(book)).toEqual({
+      success: false,
+      error: "unauthorized",
+    });
+    ctx(["kombo.manage"]);
+    expect((await komboImportBranchBookAction(book)).success).toBe(true);
+    expect(GroupStockService.importBranchBook).toHaveBeenCalledWith(
+      expect.anything(),
+      "org-1",
+      "Grupa (centrala)",
+      book.rows
+    );
+    expect(await komboImportBranchBookAction({ headName: "G", rows: [] })).toEqual({
+      success: false,
+      error: "invalid_input",
+    });
+  });
+
+  it("marks a contact with kombo.import and reads the branch card with kombo.read", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    ctx(["kombo.read"]);
+    expect(await komboMarkContactAction({ linkId: id, action: "verify" })).toEqual({
+      success: false,
+      error: "unauthorized",
+    });
+    expect((await komboBranchCardAction({ partyId: id })).success).toBe(true);
+    ctx(["kombo.import"]);
+    await komboMarkContactAction({ linkId: id, action: "report", reason: "nie pracuje" });
+    expect(GroupStockService.markContact).toHaveBeenCalledWith(
+      expect.anything(),
+      "org-1",
+      id,
+      "report",
+      "nie pracuje"
+    );
+    expect(await komboMarkContactAction({ linkId: id, action: "delete" })).toEqual({
+      success: false,
+      error: "invalid_input",
+    });
   });
 });
