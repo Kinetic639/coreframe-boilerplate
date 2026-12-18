@@ -245,6 +245,7 @@ function ConversationPane({
       initials={source ? conversationInitials(source, chat.meId) : "…"}
       src={source ? conversationAvatarUrl(source, chat.meId) : null}
       group={isGroup}
+      userId={peer?.user_id}
       status={peer ? peerStatus : undefined}
       size={26}
       ringClassName="ring-background"

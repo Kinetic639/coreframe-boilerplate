@@ -232,6 +232,7 @@ export function ConversationDetails({
               <ChatAvatar
                 initials={memberInitials(member)}
                 src={member.avatar_url}
+                userId={member.user_id}
                 status={presence?.statusOf(member.user_id) ?? "offline"}
                 size={26}
                 ringClassName="ring-background"
@@ -276,6 +277,7 @@ export function ConversationDetails({
               <ChatAvatar
                 initials={memberInitials(person)}
                 src={person.avatar_url}
+                userId={person.user_id}
                 size={26}
                 ringClassName="ring-background"
               />
@@ -464,7 +466,12 @@ function AddMembersPopover({
                     isSelected && "bg-primary/10"
                   )}
                 >
-                  <ChatAvatar initials={person.initials} src={person.avatarUrl} size={22} />
+                  <ChatAvatar
+                    initials={person.initials}
+                    src={person.avatarUrl}
+                    userId={person.userId}
+                    size={22}
+                  />
                   <span className="truncate">{person.name}</span>
                 </button>
               );

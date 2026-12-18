@@ -33,6 +33,12 @@ vi.mock("next-intl/server", () => ({
 // Mock the admin context loader
 // ---------------------------------------------------------------------------
 const mockLoadAdminContextV2 = vi.fn();
+// The home page also reads the admin's badge setting
+vi.mock("@/utils/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
+vi.mock("@/server/services/platform-admins.service", () => ({
+  loadOwnBadgeVisible: vi.fn(async () => true),
+}));
+
 vi.mock("@/server/loaders/v2/load-admin-context.v2", () => ({
   loadAdminContextV2: (...args: any[]) => mockLoadAdminContextV2(...args),
 }));

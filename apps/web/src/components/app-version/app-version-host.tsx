@@ -31,21 +31,40 @@ function writeLastSeen(version: string) {
   }
 }
 
+/** Switches from the Admin Panel (Site Settings); both on when not given. */
+export interface VersionNoticeSettings {
+  /** Ask to reload when a newer version was deployed while the tab is open. */
+  updatePrompt?: boolean;
+  /** The note after an update and "What's new" in the menus. */
+  whatsNew?: boolean;
+}
+
 /**
  * Mounted once per app shell: the "What's new" window, a note after the app was updated,
  * and a request to reload when a newer version was deployed while the tab was open.
+ * An admin can turn the notes off; the poll then reads the switches again, so a change
+ * reaches open tabs without a reload.
  */
-export function AppVersionHost() {
+export function AppVersionHost({ updatePrompt = true, whatsNew = true }: VersionNoticeSettings) {
   const t = useTranslations("appVersion");
   const open = useWhatsNewStore((s) => s.open);
   const setOpen = useWhatsNewStore((s) => s.setOpen);
+  const enabled = useWhatsNewStore((s) => s.enabled);
   const tRef = useRef(t);
   tRef.current = t;
+  const updatePromptRef = useRef(updatePrompt);
+  updatePromptRef.current = updatePrompt;
 
-  // After an update: one note with a link to the changes.
+  useEffect(() => {
+    useWhatsNewStore.getState().setEnabled(whatsNew);
+  }, [whatsNew]);
+
+  // After an update: one note with a link to the changes. The version is remembered
+  // either way, so turning the note back on does not announce an old update.
   useEffect(() => {
     const lastSeen = readLastSeen();
     writeLastSeen(BUILD_VERSION);
+    if (!whatsNew) return;
     if (!lastSeen || compareVersions(BUILD_VERSION, lastSeen) <= 0) return;
     toast.info(
       <div className="flex flex-col gap-2">
@@ -61,6 +80,8 @@ export function AppVersionHost() {
       </div>,
       { toastId: "app-version-updated", autoClose: 15_000 }
     );
+    // Only the first render decides: the note is for the page load after the update.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // While the tab is open: compare with the deployment that answers now.
@@ -75,7 +96,19 @@ export function AppVersionHost() {
       try {
         const res = await fetch("/api/version", { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as { version?: string; commit?: string | null };
+        const data = (await res.json()) as {
+          version?: string;
+          commit?: string | null;
+          notices?: { updatePrompt?: boolean; whatsNew?: boolean };
+        };
+        if (typeof data.notices?.whatsNew === "boolean") {
+          useWhatsNewStore.getState().setEnabled(data.notices.whatsNew);
+        }
+        const promptOn =
+          typeof data.notices?.updatePrompt === "boolean"
+            ? data.notices.updatePrompt
+            : updatePromptRef.current;
+        if (!promptOn) return; // Turned off: keep checking in case it is turned on again.
         if (!data.commit || data.commit === BUILD_COMMIT) return;
         notified = true;
         const newer = data.version && data.version !== BUILD_VERSION ? data.version : null;
@@ -108,5 +141,5 @@ export function AppVersionHost() {
     };
   }, []);
 
-  return <WhatsNewDialog open={open} onOpenChange={setOpen} />;
+  return <WhatsNewDialog open={open && enabled} onOpenChange={setOpen} />;
 }

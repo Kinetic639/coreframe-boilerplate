@@ -355,6 +355,7 @@ export function FeedbackDetailPanel({
                   name: message.author?.is_admin
                     ? `${personName(message.author, t("formerUser"))} · ${t("ambraTeam")}`
                     : personName(message.author, t("formerUser")),
+                  userId: message.author?.id ?? null,
                   email: message.author?.email ?? null,
                 }}
                 createdAt={

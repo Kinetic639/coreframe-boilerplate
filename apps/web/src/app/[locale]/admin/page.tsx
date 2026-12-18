@@ -3,6 +3,9 @@ import { getLocale } from "next-intl/server";
 import { loadAdminContextV2 } from "@/server/loaders/v2/load-admin-context.v2";
 import { checkPermission } from "@/lib/utils/permissions";
 import { SUPERADMIN_ADMIN_READ } from "@/lib/constants/permissions";
+import { createClient } from "@/utils/supabase/server";
+import { loadOwnBadgeVisible } from "@/server/services/platform-admins.service";
+import { AdminBadgeToggle } from "./_components/admin-badge-toggle";
 
 export default async function AdminHomePage() {
   const locale = await getLocale();
@@ -16,6 +19,8 @@ export default async function AdminHomePage() {
     return redirect({ href: "/dashboard/start", locale });
   }
 
+  const badgeVisible = await loadOwnBadgeVisible(await createClient(), context.user.id);
+
   return (
     <div className="space-y-6">
       <div>
@@ -24,6 +29,10 @@ export default async function AdminHomePage() {
           Welcome to the Admin Dashboard V2. Use the sidebar to navigate.
         </p>
       </div>
+      <section className="max-w-2xl space-y-3">
+        <h2 className="text-base font-semibold">Twoja odznaka</h2>
+        <AdminBadgeToggle initialVisible={badgeVisible} />
+      </section>
     </div>
   );
 }

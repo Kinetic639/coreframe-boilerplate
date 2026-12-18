@@ -125,6 +125,7 @@ export function ChatWindow({ state }: { state: ChatWindowState }) {
           initials={source ? conversationInitials(source, meId) : "…"}
           src={source ? conversationAvatarUrl(source, meId) : null}
           group={isGroup}
+          userId={peer?.user_id}
           status={peer ? peerStatus : undefined}
           size={22}
           ringClassName="ring-background"

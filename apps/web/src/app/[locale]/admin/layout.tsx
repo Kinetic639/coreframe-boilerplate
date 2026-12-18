@@ -8,6 +8,9 @@ import { SUPERADMIN_ADMIN_READ } from "@/lib/constants/permissions";
 import { buildAdminSidebarModel } from "@/server/sidebar/build-admin-sidebar-model";
 import { getUserDisplayName } from "@/utils/user-helpers";
 import { AdminShell } from "./_components/admin-shell";
+import { createClient } from "@/utils/supabase/server";
+import { loadPlatformAdminIds } from "@/server/services/platform-admins.service";
+import { PlatformAdminsProvider } from "@/components/v2/platform-admin/platform-admins-context";
 
 export const metadata: Metadata = {
   title: "Admin Panel | Ambra",
@@ -38,14 +41,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // Resolve display name — fall back to email if no real name is set
   const displayName = getUserDisplayName(context.user.first_name, context.user.last_name);
   const userData = {
+    id: context.user.id,
     name: displayName !== "User" ? displayName : context.user.email,
     email: context.user.email,
     avatar: context.user.avatar_signed_url || context.user.avatar_url || "",
   };
 
+  const platformAdminIds = await loadPlatformAdminIds(await createClient());
+
   return (
-    <AdminShell sidebarModel={sidebarModel} user={userData}>
-      {children}
-    </AdminShell>
+    <PlatformAdminsProvider userIds={platformAdminIds}>
+      <AdminShell sidebarModel={sidebarModel} user={userData}>
+        {children}
+      </AdminShell>
+    </PlatformAdminsProvider>
   );
 }

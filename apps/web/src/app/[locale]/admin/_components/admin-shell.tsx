@@ -81,7 +81,7 @@ function AdminNavItem({
 // ---------------------------------------------------------------------------
 interface AdminSidebarProps extends React.ComponentProps<typeof Sidebar> {
   model: SidebarModel;
-  user: { name: string; email: string; avatar: string };
+  user: { id?: string; name: string; email: string; avatar: string };
 }
 
 function AdminSidebar({ model, user, ...props }: AdminSidebarProps) {
@@ -149,7 +149,7 @@ function AdminHeader() {
 interface AdminShellProps {
   children: React.ReactNode;
   sidebarModel: SidebarModel;
-  user: { name: string; email: string; avatar: string };
+  user: { id?: string; name: string; email: string; avatar: string };
 }
 
 export function AdminShell({ children, sidebarModel, user }: AdminShellProps) {

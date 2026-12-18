@@ -35,6 +35,8 @@ import { useWhatsNewStore } from "@/components/app-version/whats-new-store";
 import { appUrl } from "@repo/app-urls";
 import { useState } from "react";
 import { useOptionalPresence } from "@/components/v2/presence/presence-provider";
+import { AmbraAdminMark } from "@/components/v2/platform-admin/platform-admin-badge";
+import { useIsPlatformAdmin } from "@/components/v2/platform-admin/platform-admins-context";
 import { StatusMark } from "@/components/v2/presence/status-mark";
 import { StatusMenuSection } from "@/components/v2/presence/status-menu";
 import { SetStatusDialog } from "@/components/v2/presence/set-status-dialog";
@@ -45,6 +47,8 @@ export function NavUser({
   isAdmin = false,
 }: {
   user: {
+    /** Shows the Ambra badge when this user is an Ambra administrator showing it */
+    id?: string | null;
     name: string;
     email: string;
     avatar: string;
@@ -52,6 +56,7 @@ export function NavUser({
   isAdmin?: boolean;
 }) {
   const { isMobile } = useSidebar();
+  const showAdminBadge = useIsPlatformAdmin(user.id);
   const t = useTranslations("dashboard.header.userMenu");
 
   const initials =
@@ -79,6 +84,7 @@ export function NavUser({
 
   const openReportFeedback = useReportFeedbackStore((state) => state.setOpen);
   const openWhatsNew = useWhatsNewStore((state) => state.setOpen);
+  const whatsNewEnabled = useWhatsNewStore((state) => state.enabled);
   const tVersion = useTranslations("appVersion");
   const presence = useOptionalPresence();
   const statusText = useStatusText();
@@ -100,6 +106,14 @@ export function NavUser({
           size={10}
           // Sticks out of the avatar's corner (the menu button below lets it overflow)
           className="absolute -bottom-1 -right-1 ring-2 ring-muted"
+        />
+      ) : null}
+      {showAdminBadge ? (
+        <AmbraAdminMark
+          size={13}
+          tooltip
+          // Opposite corner to the status mark
+          className="absolute -bottom-1 -left-1 ring-2 ring-muted"
         />
       ) : null}
     </span>
@@ -186,10 +200,15 @@ export function NavUser({
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuItem onClick={() => openWhatsNew(true)} data-testid="user-menu-whats-new">
-              <Sparkles />
-              {tVersion("whatsNew")}
-            </DropdownMenuItem>
+            {whatsNewEnabled && (
+              <DropdownMenuItem
+                onClick={() => openWhatsNew(true)}
+                data-testid="user-menu-whats-new"
+              >
+                <Sparkles />
+                {tVersion("whatsNew")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <form action={signOutAction} className="w-full">

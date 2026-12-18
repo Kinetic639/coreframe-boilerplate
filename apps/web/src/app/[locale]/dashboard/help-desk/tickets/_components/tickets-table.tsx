@@ -107,6 +107,7 @@ function AssigneeAvatars({ assignees }: { assignees: HelpdeskTicketListRow["assi
   if (assignees.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
   const users: UserAvatarGroupItem[] = assignees.map((a) => ({
     id: a.user_id,
+    userId: a.user_id,
     fullName: a.name ?? undefined,
     email: a.email ?? undefined,
     src: a.avatar_url ?? undefined,
@@ -238,6 +239,7 @@ export function HelpDeskTicketsTable({
         return row.creator_name || row.creator_email ? (
           <UserAvatar
             className="size-6"
+            userId={row.created_by}
             fullName={row.creator_name}
             email={row.creator_email}
             src={row.creator_avatar_url}

@@ -26,6 +26,10 @@ const SvwmsWddMatcher = dynamic(
   { ssr: false }
 );
 
+const KomboTool = dynamic(() => import("@/components/tools/kombo").then((m) => m.KomboTool), {
+  ssr: false,
+});
+
 const QrGeneratorTool = dynamic(
   () => import("@/components/tools/qr-generator").then((m) => m.QrGeneratorTool),
   { ssr: false }
@@ -38,6 +42,7 @@ const QrGeneratorTool = dynamic(
 const TOOL_REGISTRY: ToolRegistry = {
   "svwms-wdd-matcher": SvwmsWddMatcher,
   "qr-generator": QrGeneratorTool,
+  kombo: KomboTool,
   // "text-converter": TextConverterTool,
 };
 

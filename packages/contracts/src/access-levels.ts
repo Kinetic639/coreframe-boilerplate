@@ -12,6 +12,7 @@
 export type AccessModuleKey =
   | "warehouse"
   | "wdd_matcher"
+  | "kombo"
   | "planning"
   | "crm"
   | "helpdesk"
@@ -156,6 +157,42 @@ export const ACCESS_MODULES: readonly AccessModuleDef[] = [
         descPl: "Zatwierdza dopasowania.",
         descEn: "Approves matches.",
         adds: ["wdd_matcher.approve"],
+      },
+    ],
+  },
+  {
+    key: "kombo",
+    planModule: "tools",
+    namePl: "Kombo",
+    nameEn: "Kombo (group stock)",
+    erp: true,
+    levels: [
+      {
+        key: "view",
+        rank: 1,
+        namePl: "Podgląd",
+        nameEn: "View",
+        descPl: "Sprawdza, gdzie w grupie zalegają części.",
+        descEn: "Checks where parts lie in the group.",
+        adds: ["kombo.read"],
+      },
+      {
+        key: "work",
+        rank: 2,
+        namePl: "Pracownik",
+        nameEn: "Employee",
+        descPl: "Wgrywa plik ze stanem grupy.",
+        descEn: "Uploads the group stock file.",
+        adds: ["kombo.import"],
+      },
+      {
+        key: "manage",
+        rank: 3,
+        namePl: "Kierownik",
+        nameEn: "Manager",
+        descPl: "Ustawia regułę odrzucenia i przypisuje magazyny do oddziałów.",
+        descEn: "Sets the rejection rule and maps warehouses to branches.",
+        adds: ["kombo.manage"],
       },
     ],
   },

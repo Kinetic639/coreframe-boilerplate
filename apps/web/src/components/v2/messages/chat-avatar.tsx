@@ -1,16 +1,22 @@
 import { cn } from "@/lib/utils";
 import type { Availability, PersonStatus } from "@/lib/presence/status";
 import { StatusMark } from "@/components/v2/presence/status-mark";
+import {
+  PlatformAdminBadge,
+  adminBadgeSize,
+} from "@/components/v2/platform-admin/platform-admin-badge";
 
 /**
  * Square chat avatar (compact style of the Start view): initials on a muted
  * square, a group in the accent tint, a photo when there is one, and the
  * person's activity status in the corner (available, away, do not disturb,
- * offline).
+ * offline), and the Ambra badge of an Ambra administrator in the opposite
+ * corner.
  */
 export function ChatAvatar({
   initials,
   src,
+  userId,
   group = false,
   status,
   size = 28,
@@ -20,6 +26,8 @@ export function ChatAvatar({
 }: {
   initials: string;
   src?: string | null;
+  /** The person shown (Ambra badge for an Ambra administrator); none for groups */
+  userId?: string | null;
   group?: boolean;
   /** Activity status of a person (named in a tooltip on the mark); none for groups */
   status?: Availability | PersonStatus;
@@ -58,6 +66,14 @@ export function ChatAvatar({
           tooltip={statusTooltip}
           size={size >= 48 ? 12 : size >= 32 ? 9 : 8}
           className={cn("absolute -bottom-0.5 -right-0.5 ring-2", ringClassName)}
+        />
+      ) : null}
+      {!group ? (
+        <PlatformAdminBadge
+          userId={userId}
+          tooltip={statusTooltip}
+          size={adminBadgeSize(size)}
+          className={cn("absolute -bottom-0.5 -left-0.5 ring-2", ringClassName)}
         />
       ) : null}
     </span>

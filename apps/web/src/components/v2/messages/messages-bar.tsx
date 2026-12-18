@@ -134,6 +134,7 @@ export function MessagesBar() {
                         initials={conversationInitials(conversation, meId)}
                         src={conversationAvatarUrl(conversation, meId)}
                         group={conversation.kind === "group"}
+                        userId={directPeer(conversation, meId)?.user_id}
                         status={peerStatus(conversation)}
                         statusTooltip={false}
                       />

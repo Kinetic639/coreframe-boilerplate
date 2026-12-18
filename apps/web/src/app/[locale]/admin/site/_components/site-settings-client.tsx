@@ -79,6 +79,23 @@ export function SiteSettingsClient({ initialSettings }: Props) {
         disabled={isPending}
         onToggle={(v) => toggle("registrationEnabled", v)}
       />
+      <h2 className="pt-4 text-sm font-medium text-muted-foreground">App updates</h2>
+      <SettingRow
+        id="version-update-prompt"
+        label="New version prompt"
+        description="When a new version is deployed, ask users with an open tab to reload the page. When disabled, users get the new version the next time they open or reload the app."
+        checked={settings.versionUpdatePromptEnabled}
+        disabled={isPending}
+        onToggle={(v) => toggle("versionUpdatePromptEnabled", v)}
+      />
+      <SettingRow
+        id="version-whats-new"
+        label="What's new"
+        description="After an update, show users a note with the new version and a link to the list of changes, and keep “What's new” in the user menu and under the sidebar. When disabled, the sidebar shows only the version number."
+        checked={settings.versionWhatsNewEnabled}
+        disabled={isPending}
+        onToggle={(v) => toggle("versionWhatsNewEnabled", v)}
+      />
     </div>
   );
 }

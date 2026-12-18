@@ -166,6 +166,7 @@ export function ContactsTable({
       <ChatAvatar
         initials={row.kind === "member" ? memberInitials(row) : initials(row.display_name)}
         src={row.avatar_url}
+        userId={row.user_id}
         size={28}
         ringClassName="ring-background"
         className="shrink-0"

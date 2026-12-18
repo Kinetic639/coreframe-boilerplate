@@ -59,9 +59,9 @@ describe("planning dashboard summary", () => {
     expect(screen.getAllByText("Przygotuj części")).toHaveLength(2);
     const calendarLabel = screen.getAllByText("Zadania").find((node) => node.closest("a"));
     expect(calendarLabel).toBeInTheDocument();
-    expect(calendarLabel?.closest("a")).toHaveStyle({
-      borderLeftColor: "#0d9488",
-      backgroundColor: "#0d948814",
+    // The row's left edge takes the calendar's colour.
+    expect(calendarLabel?.closest("a")?.querySelector("span[aria-hidden='true']")).toHaveStyle({
+      background: "#0d9488",
     });
     expect(screen.getByText("Serwis")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();

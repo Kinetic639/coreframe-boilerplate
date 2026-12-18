@@ -21,7 +21,11 @@ import {
 import type { PlanningTaskListRow } from "@/server/services/planning-tasks.service";
 import { cn } from "@/lib/utils";
 import { taskLook } from "@/lib/planning/note-look";
-import { NoteLookIcon } from "@/components/planning/notes/note-look";
+import {
+  LOOK_GROUP_HOVER_TEXT,
+  NoteLookIcon,
+  lookHoverStyle,
+} from "@/components/planning/notes/note-look";
 import type { TaskList } from "./tasks-query";
 import { taskHref, TASK_PAGE_SIZES, type TaskSort, type TaskState } from "./tasks-state";
 import { formatDate, formatDateTime } from "@/lib/date-time/format";
@@ -176,6 +180,7 @@ export function TasksTable({
         return row.assigned_to ? (
           <span className="flex min-w-0 items-center gap-2">
             <UserAvatar
+              userId={row.assigned_to}
               src={row.assignee_avatar_url}
               fullName={row.assignee_name}
               email={row.assignee_email}
@@ -264,7 +269,7 @@ export function TasksTable({
   const identity = (row: Row) => {
     const look = taskLook(row);
     return (
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="group/look flex min-w-0 items-center gap-2">
         {look ? <NoteLookIcon look={look} badge className="size-7" /> : null}
         <span className="min-w-0">
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
@@ -277,7 +282,11 @@ export function TasksTable({
                 <title>{row.is_inbox ? labels.privateInbox : labels.privateBoard}</title>
               </Lock>
             ) : null}
-            <span className="truncate" title={row.title}>
+            <span
+              className={cn("truncate transition-colors", look && LOOK_GROUP_HOVER_TEXT)}
+              style={lookHoverStyle(look)}
+              title={row.title}
+            >
               {row.title}
             </span>
           </span>

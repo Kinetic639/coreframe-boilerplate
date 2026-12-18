@@ -13,11 +13,13 @@ import {
 } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { UserAvatar } from "./user-avatar";
+import { PlatformAdminBadge } from "@/components/v2/platform-admin/platform-admin-badge";
 import type { UserAvatarProps } from "./user-avatar";
 
 export interface UserAvatarGroupItem extends Pick<
   UserAvatarProps,
   | "src"
+  | "userId"
   | "alt"
   | "fallback"
   | "firstName"
@@ -125,12 +127,19 @@ function OverflowAvatar({
             const name = displayName(user);
             const rowContent = (
               <>
-                <Avatar className="h-9 w-9">
-                  {user.src && <AvatarImage src={user.src} alt={user.alt ?? name} />}
-                  <AvatarFallback className="text-xs font-medium">
-                    {initials(user.fallback || name) || <User className="h-4 w-4" />}
-                  </AvatarFallback>
-                </Avatar>
+                <span className="relative flex shrink-0">
+                  <Avatar className="h-9 w-9">
+                    {user.src && <AvatarImage src={user.src} alt={user.alt ?? name} />}
+                    <AvatarFallback className="text-xs font-medium">
+                      {initials(user.fallback || name) || <User className="h-4 w-4" />}
+                    </AvatarFallback>
+                  </Avatar>
+                  <PlatformAdminBadge
+                    userId={user.userId}
+                    size={11}
+                    className="absolute bottom-0 left-0 ring-2 ring-popover"
+                  />
+                </span>
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium leading-tight">{name}</p>

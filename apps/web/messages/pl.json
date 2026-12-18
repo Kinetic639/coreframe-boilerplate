@@ -4279,6 +4279,7 @@
             "module": "Dostęp do modułów",
             "warehouse": "Magazyn",
             "wdd_matcher": "SVWMS Matcher",
+            "kombo": "Kombo",
             "workshop": "Warsztat",
             "planning": "Planowanie",
             "helpdesk": "Help Desk",
@@ -4338,6 +4339,9 @@
             "warehouse__reports__read": "Raporty magazynowe",
             "warehouse__settings__manage": "Ustawienia magazynu",
             "warehouse__structure__manage": "Jednostki i magazyny oddziału",
+            "kombo__read": "Wyszukiwanie w zapasie grupy",
+            "kombo__import": "Wgrywanie stanu grupy",
+            "kombo__manage": "Reguły i magazyny Kombo",
             "wdd_matcher__approve": "Zatwierdzanie sesji",
             "wdd_matcher__read": "Podgląd sesji",
             "wdd_matcher__review": "Przegląd dopasowań",
@@ -7615,6 +7619,192 @@
         },
         "errors": {
           "noFilesProcessed": "Żaden plik nie została przetworzony"
+        }
+      },
+      "kombo": {
+        "noAccess": "Nie masz dostępu do Kombo. Poproś administratora o poziom „Kombo” w swojej roli.",
+        "tabs": {
+          "groupStock": "Zapas grupy"
+        },
+        "stockTabs": {
+          "imports": "Importy",
+          "warehouses": "Magazyny i oddziały",
+          "rules": "Reguły"
+        },
+        "freshness": {
+          "none": "Brak danych grupy",
+          "from": "Stan grupy z",
+          "stats": "{lots} partii · {locations} oddziałów · {warehouses} magazynów",
+          "stale": "dane sprzed {days} dni"
+        },
+        "upload": {
+          "title": "Wczytaj stan grupy",
+          "hint": "plik z dysku wspólnego, raz dziennie wystarczy",
+          "drop": "Przeciągnij plik „Wyszukiwarka numerów katalogowych_NDC” tutaj",
+          "dropHint": ".xlsx / .xlsm · Ambra sprawdzi, czy plik się zmienił",
+          "choose": "Wybierz plik",
+          "noPermission": "Wgrywanie pliku wymaga poziomu Pracownik w Kombo.",
+          "steps": {
+            "hashing": "Sprawdzanie pliku…",
+            "parsing": "Czytanie arkusza…",
+            "starting": "Przygotowanie importu…",
+            "uploading": "Zapisywanie {done}/{total} części",
+            "finishing": "Przeliczanie zmian…",
+            "done": "Gotowe",
+            "error": "Błąd"
+          },
+          "stats": {
+            "rows": "Partie",
+            "parts": "Numery",
+            "value": "Wartość",
+            "date": "Data pliku"
+          },
+          "doneSummary": "Wczytano stan z {date}: {lots} partii, {parts} numerów.",
+          "doneChanges": "Od poprzedniego: zeszło {out} szt., przyszło {in} szt.",
+          "skippedRows": "Pominięto {count} wierszy bez wymaganych danych.",
+          "duplicate": "Ten plik jest już wczytany (stan z {date}).",
+          "older": "W Ambrze jest już nowszy stan (z {date}). Starszego pliku nie wczytuję.",
+          "errors": {
+            "no_sheet": "W pliku nie ma arkusza z danymi NDC („Wyszukiwarka”).",
+            "no_header": "Nie znalazłem nagłówków pliku NDC.",
+            "missing_columns": "W pliku brakuje kolumn: {columns}.",
+            "no_rows": "Plik nie ma żadnych partii.",
+            "no_date": "Nie umiem odczytać daty danych (kolumny Data i Dzień).",
+            "read_failed": "Nie udało się odczytać pliku. Sprawdź, czy to plik Excela.",
+            "unauthorized": "Brak uprawnień do wgrywania.",
+            "older_than_latest": "W międzyczasie ktoś wczytał nowszy stan.",
+            "already_imported": "Ten plik właśnie wczytał ktoś inny.",
+            "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+          }
+        },
+        "state": {
+          "title": "Stan danych",
+          "fresh": "Aktualne. Plik z {date}, wczytany {at}.",
+          "staleTitle": "Dane sprzed {days} dni.",
+          "staleHint": "Wczytaj nowy plik NDC, żeby Kombo pokazywało aktualny zapas.",
+          "warnAfter": "Ostrzeżenie pojawi się, gdy dane będą starsze niż {days} dni.",
+          "empty": "Nikt jeszcze nie wczytał stanu grupy.",
+          "history": "Rotacja liczona z różnic między kolejnymi dniami. Historia: {count} dni."
+        },
+        "history": {
+          "title": "Historia importów",
+          "file": "Plik",
+          "date": "Stan z dnia",
+          "lots": "Partie",
+          "changes": "Zmiany vs dzień wcześniej",
+          "by": "Wczytał",
+          "status": "Status",
+          "statuses": {
+            "done": "Wczytany",
+            "failed": "Przerwany",
+            "staging": "W trakcie"
+          },
+          "empty": "Brak importów."
+        },
+        "warehouses": {
+          "title": "Magazyny w pliku",
+          "count": "{warehouses} magazynów · {locations} lokalizacji",
+          "name": "Magazyn (z pliku)",
+          "location": "Lokalizacja (z pliku)",
+          "party": "Oddział w CRM",
+          "lots": "Partie",
+          "value": "Wartość",
+          "own": "Nasz",
+          "included": "Uwzględniaj",
+          "assign": "przypisz oddział…",
+          "unassigned": "{count, plural, one {# magazyn nie ma} few {# magazyny nie mają} other {# magazynów nie ma}} przypisanego oddziału w CRM. Kombo pokaże je, ale bez kontaktów.",
+          "ownHint": "Nasze magazyny nie są źródłem i liczą się jako „mamy u siebie”.",
+          "clear": "Usuń przypisanie",
+          "empty": "Magazyny pojawią się po pierwszym imporcie.",
+          "saved": "Zapisano",
+          "readOnly": "Zmiany wymagają poziomu Kierownik w Kombo."
+        },
+        "rules": {
+          "title": "Reguły Kombo",
+          "save": "Zapisz",
+          "saved": "Zapisano reguły",
+          "block": "Blokada AutoStacji",
+          "hints": "Oznaczenia i podpowiedzi",
+          "minDays": "Minimalny wiek partii",
+          "minDaysHint": "Od ilu dni zalegania AutoStacja odrzuca zamówienie.",
+          "minValue": "Minimalna wartość",
+          "minValueHint": "Wartość zakupu z pliku (kolumna Wartość).",
+          "basis": "Wartość liczona dla",
+          "basisLot": "pojedynczej partii",
+          "basisPart": "wszystkich partii numeru w magazynie",
+          "warnDays": "Ostrzegaj od",
+          "warnDaysHint": "Żółte oznaczenie, część zaczyna zalegać.",
+          "staleDays": "Dane nieaktualne po",
+          "staleDaysHint": "Baner, gdy nikt nie wczytał nowego pliku.",
+          "toToday": "Licz dni do dzisiaj",
+          "toTodayHint": "Dolicza dni od daty pliku, jak AutoStacja.",
+          "skipUnavailable": "Pomijaj niedysponowane",
+          "skipUnavailableHint": "Nie proponuj partii, gdy ILOSC_DYSP = 0.",
+          "days": "dni",
+          "pln": "zł",
+          "readOnly": "Zmiana reguł wymaga poziomu Kierownik w Kombo.",
+          "invalid": "Sprawdź wartości."
+        },
+        "loadError": "Nie udało się wczytać danych Kombo.",
+        "branchBook": {
+          "open": "Importuj książkę oddziałów",
+          "title": "Książka oddziałów grupy",
+          "description": "Plik CSV z oddziałami (Lokalizacja, Kod jednostki, Kod dealera, Magazyny, Adres, Telefon, E-mail działu części, Osoba kontaktowa). Ambra założy oddziały w CRM pod jedną centralą albo uzupełni istniejące i przypnie do nich magazyny.",
+          "choose": "Wybierz plik CSV",
+          "head": "Centrala w CRM",
+          "headHint": "Nazwa użyta tylko przy pierwszym imporcie, gdy centrali jeszcze nie ma.",
+          "headDefault": "Grupa (centrala)",
+          "location": "Lokalizacja",
+          "codes": "Kody",
+          "warehouses": "Magazyny",
+          "warehousesFound": "{found} z {total} w pliku NDC",
+          "contact": "Osoba",
+          "email": "E-mail",
+          "rows": "{count, plural, one {# oddział} few {# oddziały} other {# oddziałów}} w pliku",
+          "skipped": "Pominięte wiersze (pusta lub powtórzona lokalizacja): {rows}.",
+          "import": "Importuj",
+          "cancel": "Anuluj",
+          "close": "Zamknij",
+          "done": "Gotowe: {created} nowych, {updated} uzupełnionych, {contacts} nowych osób, {linked} magazynów przypiętych.",
+          "errorsTitle": "Nie udało się:",
+          "errorRow": "wiersz {row}: {error}",
+          "errors": {
+            "no_rows": "W pliku nie ma żadnego oddziału.",
+            "missing_columns": "W pliku brakuje kolumny: {columns}.",
+            "read_failed": "Nie udało się odczytać pliku.",
+            "unauthorized": "Import wymaga poziomu Kierownik w Kombo oraz prawa do zakładania kontrahentów i osób w CRM.",
+            "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+          }
+        },
+        "branch": {
+          "tab": "Kombo",
+          "badge": "Oddział grupy",
+          "codes": "Kod jednostki {unit} · {dealer}",
+          "notBranch": "Magazyny z pliku NDC są przypięte do tego kontrahenta, ale nie ma go w książce oddziałów.",
+          "contacts": "Kontakty działu części",
+          "noContacts": "Brak osób. Dodaj je w zakładce Osoby z rolą „Dział części”.",
+          "primary": "główny",
+          "verified": "sprawdzony {date}",
+          "used": "użyty {date}",
+          "reported": "nieaktualny od {date}",
+          "notChecked": "niesprawdzony",
+          "verify": "Potwierdź",
+          "report": "Nieaktualny",
+          "reportPrompt": "Co jest nieaktualne?",
+          "reportPlaceholder": "np. nie pracuje już w dziale części",
+          "send": "Zgłoś",
+          "saved": "Zapisano",
+          "warehouses": "Magazyny z pliku NDC",
+          "noWarehouses": "Żaden magazyn z pliku NDC nie jest przypięty do tego oddziału.",
+          "lotsValue": "{lots} partii · {value}",
+          "excluded": "pominięty",
+          "own": "nasz",
+          "stale": "Zalega u nich",
+          "staleRule": "≥ {days} dni i ≥ {value}",
+          "staleLots": "{lots} partii",
+          "staleValue": "Wartość",
+          "dataDate": "Stan z pliku z {date}.",
+          "loadError": "Nie udało się wczytać danych Kombo."
         }
       }
     }
@@ -14062,7 +14252,8 @@
       "vacation": "Na urlopie",
       "sick": "Na zwolnieniu"
     },
-    "at": "o {time}"
+    "at": "o {time}",
+    "platformAdmin": "Administrator Ambry"
   },
   "games": {
     "window": {

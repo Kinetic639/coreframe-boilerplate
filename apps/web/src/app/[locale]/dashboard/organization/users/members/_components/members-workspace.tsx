@@ -1,5 +1,6 @@
 "use client";
 
+import { WithPlatformAdminBadge } from "@/components/v2/platform-admin/platform-admin-badge";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryStates } from "nuqs";
 import { useTranslations } from "next-intl";
@@ -232,10 +233,12 @@ export function MembersWorkspace({
     </Badge>
   );
   const avatar = (member: OrgMember, size: string) => (
-    <Avatar aria-hidden="true" className={`${size} shrink-0`}>
-      <AvatarImage src={member.user_avatar_url ?? undefined} />
-      <AvatarFallback className="text-xs">{getInitials(member)}</AvatarFallback>
-    </Avatar>
+    <WithPlatformAdminBadge userId={member.user_id}>
+      <Avatar aria-hidden="true" className={`${size} shrink-0`}>
+        <AvatarImage src={member.user_avatar_url ?? undefined} />
+        <AvatarFallback className="text-xs">{getInitials(member)}</AvatarFallback>
+      </Avatar>
+    </WithPlatformAdminBadge>
   );
   const dash = <span className="text-xs text-muted-foreground">—</span>;
 

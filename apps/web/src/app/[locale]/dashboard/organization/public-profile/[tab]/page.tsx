@@ -298,6 +298,7 @@ function MembersTab({
                 />
               ) : (
                 <UserAvatar
+                  userId={member.user_id}
                   src={member.avatar_url}
                   fullName={member.display_name}
                   fallback={fallbackForMember(member)}

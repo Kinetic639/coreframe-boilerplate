@@ -21,6 +21,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   ArrowDownUp,
+  ArrowUpRight,
   ExternalLink,
   EyeOff,
   GripVertical,
@@ -41,13 +42,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PanelIconLink } from "./panel-icon-link";
 import { RichTextRenderer } from "@/components/primitives/rich-text/rich-text-renderer";
 import { MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { PersonBadge, type PersonOption } from "@/components/people";
 import { arrangeStartNotesAction, setMyNoteStateAction } from "@/app/actions/planning/notes";
 import { canHideNote, isNoteHiddenOnStart, type PlanningNote } from "@/lib/types/planning-notes";
 import { noteLook } from "@/lib/planning/note-look";
-import { NoteLookIcon, lookAccent } from "@/components/planning/notes";
+import {
+  LOOK_EDGE,
+  LOOK_HOVER_TEXT,
+  NoteLookIcon,
+  lookAccent,
+  lookHoverStyle,
+} from "@/components/planning/notes";
 import { cn } from "@/utils";
 
 /**
@@ -175,6 +183,13 @@ export function PinnedNotes({
               {arranging ? t("startSection.done") : t("startSection.arrange")}
             </Button>
           ) : null}
+          <PanelIconLink
+            href="/dashboard/planning/notes"
+            label={t("startSection.allNotes")}
+            className={visible.length > 1 ? "ml-0" : undefined}
+          >
+            <ArrowUpRight className="size-3.5" />
+          </PanelIconLink>
         </div>
 
         {visible.length === 0 ? (
@@ -230,25 +245,19 @@ export function PinnedNotes({
           </>
         )}
 
-        <div className="flex items-center border-t">
-          <Link
-            href="/dashboard/planning/notes"
-            className="px-3 py-2 text-xs font-medium underline-offset-4 hover:underline"
-          >
-            {t("startSection.allNotes")}
-          </Link>
-          {(overflowing || expanded) && !arranging ? (
+        {(overflowing || expanded) && !arranging ? (
+          <div className="hidden justify-end border-t sm:flex">
             <button
               type="button"
-              className="ml-auto hidden px-3 py-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:block"
+              className="px-3 py-2 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               onClick={() => setExpanded((value) => !value)}
             >
               {expanded
                 ? t("startSection.showLess")
                 : t("startSection.showAll", { count: visible.length })}
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </section>
       <NotePreviewDialog
         note={visible.find((note) => note.id === previewId) ?? null}
@@ -305,13 +314,7 @@ function NoteCard({
         isDragging && "z-10 shadow-lg ring-2 ring-primary/40"
       )}
     >
-      {look ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 w-0.5"
-          style={lookAccent(look)}
-        />
-      ) : null}
+      {look ? <span aria-hidden="true" className={LOOK_EDGE} style={lookAccent(look)} /> : null}
       <header className="flex items-center gap-2 py-1.5 pl-3 pr-1.5">
         {arranging ? (
           <button
@@ -336,9 +339,11 @@ function NoteCard({
           tabIndex={arranging ? -1 : undefined}
           onClick={onOpen}
           className={cn(
-            "min-w-0 flex-1 truncate text-left text-sm font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            look ? LOOK_HOVER_TEXT : "hover:text-primary",
             arranging && "pointer-events-none"
           )}
+          style={lookHoverStyle(look)}
           title={note.title}
         >
           {note.title}
