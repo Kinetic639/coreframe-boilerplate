@@ -12916,7 +12916,8 @@
       "pages": "Pages",
       "actions": "Actions",
       "exact": "Exact match",
-      "recent": "Recently opened"
+      "recent": "Recently opened",
+      "commands": "Commands"
     },
     "sections": {
       "warehouse": "Warehouse",

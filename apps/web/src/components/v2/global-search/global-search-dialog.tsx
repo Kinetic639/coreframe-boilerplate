@@ -11,6 +11,7 @@ import {
   Building2,
   Check,
   CornerDownLeft,
+  Gamepad2,
   History,
   ScanLine,
   Search,
@@ -56,6 +57,10 @@ import { readUsage, recordUsage, usageScore } from "@/lib/global-search/frecency
 import { applyColorTheme } from "@/lib/global-search/color-theme";
 import { COLOR_THEMES } from "@/lib/constants/color-themes";
 import type { SearchEntry } from "@/lib/global-search/types";
+import { commandItemId, matchPaletteCommands } from "@/lib/global-search/commands";
+import type { ChatCommand } from "@/components/v2/messages/commands/chat-commands";
+import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
+import { usePaletteCommands } from "./use-palette-commands";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useStartDirectChat } from "@/components/v2/messages/use-start-direct-chat";
 import {
@@ -137,7 +142,8 @@ type Target =
   | { type: "branch"; branchId: string; name: string }
   | { type: "hit"; hit: SearchExactHit }
   | { type: "recent"; item: RecentSearchItem }
-  | { type: "link"; href: string; query?: Record<string, string> };
+  | { type: "link"; href: string; query?: Record<string, string> }
+  | { type: "command"; command: ChatCommand };
 
 const RECENT_ITEM_PREFIX = "recent:";
 
@@ -474,9 +480,18 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
     return { items: list, targets: targetMap };
   }, [entries, accessibleBranches, activeBranchId, label, t]);
 
+  // Chat commands ("/gra", "/lancuch"): a query starting with "/" that names
+  // one lists only the commands; anything else after "/" is an ordinary search
+  const paletteCommands = usePaletteCommands();
+  const commandRows = useMemo(
+    () => matchPaletteCommands(paletteCommands, query),
+    [paletteCommands, query]
+  );
+  const commandMode = commandRows.length > 0;
+
   const groups = useMemo(
-    () => buildPaletteGroups(query, items, sources, usageOf),
-    [query, items, sources, usageOf]
+    () => (commandMode ? [] : buildPaletteGroups(query, items, sources, usageOf)),
+    [commandMode, query, items, sources, usageOf]
   );
   const parsed = parsePaletteQuery(query, sources);
   const { actionsMode } = parsed;
@@ -488,7 +503,7 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
   const debounced = parsePaletteQuery(debouncedQuery, sources);
   const dataText = debounced.actionsMode ? "" : debounced.text;
   const dataEnabled =
-    open && !actionsMode && sources.length > 0 && dataText.length >= MIN_DATA_QUERY;
+    open && !actionsMode && !commandMode && sources.length > 0 && dataText.length >= MIN_DATA_QUERY;
   const dataQuery = useQuery({
     ...entitySearchQuery(activeBranchId, debounced.scope, dataText),
     enabled: dataEnabled,
@@ -533,6 +548,8 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
       map.set(hitItemId(hit), { type: "hit", hit });
     }
     for (const item of recentItems) map.set(recentItemId(item), { type: "recent", item });
+    for (const command of commandRows)
+      map.set(commandItemId(command), { type: "command", command });
     for (const group of dataGroups) {
       if (group.showAll) {
         map.set(group.showAll.id, {
@@ -543,7 +560,7 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
       }
     }
     return map;
-  }, [data.results, dataGroups, exactHits, recentItems, targets]);
+  }, [commandRows, data.results, dataGroups, exactHits, recentItems, targets]);
 
   /**
    * Quick keys: Alt+1 … Alt+9 open the first nine results as listed (recent,
@@ -551,6 +568,7 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
    */
   const listedIds = useMemo(
     () => [
+      ...commandRows.map(commandItemId),
       ...recentItems.map(recentItemId),
       ...exactHits.map(hitItemId),
       ...groups.flatMap((group) => group.items.map((item) => item.id)),
@@ -559,7 +577,7 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
         ...(group.showAll ? [group.showAll.id] : []),
       ]),
     ],
-    [dataGroups, exactHits, groups, recentItems]
+    [commandRows, dataGroups, exactHits, groups, recentItems]
   );
   const quickIds = useMemo(() => listedIds.slice(0, QUICK_KEY_COUNT), [listedIds]);
   const quickKeyLabel = (id: string) => {
@@ -597,6 +615,11 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
   useEffect(() => {
     if (firstHitId) setSelected(firstHitId);
   }, [firstHitId]);
+  // "/gra" + Enter runs the command: highlight the first one
+  const firstCommandId = commandRows[0] ? commandItemId(commandRows[0]) : null;
+  useEffect(() => {
+    if (firstCommandId) setSelected(firstCommandId);
+  }, [firstCommandId]);
 
   const close = useCallback(() => setOpen(false), [setOpen]);
 
@@ -706,7 +729,14 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
       if (recentItem) remember(recentItem);
       track(target.type === "recent" ? target.item.id : id);
       if (target.type === "branch") switchBranch(target.branchId, target.name);
-      else if (target.type === "hit" || target.type === "recent") {
+      else if (target.type === "command") {
+        close();
+        // No conversation here: "/gra" opens a lobby that belongs to none
+        target.command.run({
+          conversationId: null,
+          openGames: useGamesWindowStore.getState().open,
+        });
+      } else if (target.type === "hit" || target.type === "recent") {
         close();
         router.push(target.type === "hit" ? hitHref(target.hit) : recentHref(target.item));
       } else if (target.type === "link") {
@@ -1191,6 +1221,32 @@ export function GlobalSearchDialog({ entries, sources = [] }: GlobalSearchDialog
                         ? t("typeMore")
                         : t("empty")}
                   </CommandEmpty>
+                  {commandRows.length > 0 ? (
+                    <CommandGroup heading={t("groups.commands")}>
+                      {commandRows.map((command) => (
+                        <CommandItem
+                          key={command.name}
+                          value={commandItemId(command)}
+                          onSelect={select}
+                          className="group gap-3 rounded-lg px-2 py-2.5 data-[selected=true]:bg-primary/10"
+                        >
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground group-data-[selected=true]:bg-background group-data-[selected=true]:text-primary">
+                            <Gamepad2 className="size-4" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-mono text-sm font-medium">
+                              /{command.name}
+                            </span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {tRoot(`chat.commands.${command.descriptionKey}`)}
+                            </span>
+                          </span>
+                          <QuickKey label={quickKeyLabel(commandItemId(command))} />
+                          <CornerDownLeft className="hidden size-4 text-muted-foreground group-data-[selected=true]:block" />
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  ) : null}
                   {recentItems.length > 0 ? (
                     <CommandGroup heading={t("groups.recent")}>
                       {recentItems.map((item) => {

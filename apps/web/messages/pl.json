@@ -13001,7 +13001,8 @@
       "pages": "Strony",
       "actions": "Akcje",
       "exact": "Dokładne trafienie",
-      "recent": "Ostatnio otwierane"
+      "recent": "Ostatnio otwierane",
+      "commands": "Komendy"
     },
     "sections": {
       "warehouse": "Magazyn",

@@ -216,7 +216,7 @@ const GONE_RETURN_MS = 4000;
  * "/gra": my lobby. One I already have open comes back; otherwise a new,
  * empty one (the host picks the game, its settings and whom to challenge).
  */
-function NewGameView({ conversationId }: { conversationId: string }) {
+function NewGameView({ conversationId }: { conversationId: string | null }) {
   const t = useTranslations("games");
   const { orgId, meId } = useChat();
   const games = useGames(orgId);

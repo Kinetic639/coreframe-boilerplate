@@ -1,8 +1,11 @@
 import type { GamesView } from "@/lib/stores/v2/games-window-store";
 
-/** What a command can reach when it runs from a conversation's message box */
+/**
+ * What a command can reach when it runs: from a conversation's message box,
+ * or from Ctrl+K (no conversation there)
+ */
 export interface ChatCommandContext {
-  conversationId: string;
+  conversationId: string | null;
   openGames: (view: GamesView) => void;
   /** Opens the duel settings in this conversation's window */
   openDuel?: () => void;

@@ -10,8 +10,11 @@ import { create } from "zustand";
 export type GamesView =
   /** My games: lobbies, running games, finished ones */
   | { kind: "list" }
-  /** "/gra": opens my lobby (a new one, or the one already open); the conversation orders the suggestions */
-  | { kind: "new"; conversationId: string }
+  /**
+   * "/gra": opens my lobby (a new one, or the one already open); the conversation
+   * orders the suggestions. None from Ctrl+K (no conversation there).
+   */
+  | { kind: "new"; conversationId: string | null }
   /** My statistics: balance, wins above expectation, head-to-head */
   | { kind: "stats" }
   /** Łańcuch dnia: today's puzzle, or its ranking ("/ranking") */
