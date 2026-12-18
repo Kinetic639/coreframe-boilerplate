@@ -20,7 +20,16 @@ import { getPersonalActivityAction } from "@/app/actions/audit/get-personal-acti
 import { createClient } from "@/utils/supabase/server";
 import { InventoryReceivingService } from "@/server/services/inventory-receiving.service";
 import type { PaginatedResult } from "@/lib/data-view/types";
-import { attentionFilters, canSeeStartNotes, getHomeActions, readWidget } from "./model";
+import {
+  START_PANEL_LIMIT,
+  attentionFilters,
+  canSeeStartNotes,
+  getHomeActions,
+  readWidget,
+  startBoardSummary,
+  startCalendarItems,
+} from "./model";
+import { PlanningTaskPinsService } from "@/server/services/planning-task-pins.service";
 import { PlanningNotesService } from "@/server/services/planning-notes.service";
 import { notePermissions } from "@/server/planning/notes-viewer";
 import { loadNotePeople } from "@/server/planning/note-people";
@@ -172,35 +181,28 @@ export async function loadPlanningSummary(orgId: string, branchId: string) {
     const today = isoToDateOnlyInTimeZone(new Date().toISOString(), timeZone);
     const baseParams = {
       page: 1,
-      pageSize: 4,
+      pageSize: START_PANEL_LIMIT,
       search: "",
       sort: { field: "due_at", direction: "asc" as const },
       filters: {},
     };
+    const countParams = { ...baseParams, pageSize: 1 };
+    const scope = { branch_id_or_global: branchId };
     const canReadBoards = checkPermission(context.user.permissionSnapshot, PLANNING_BOARDS_READ);
-    const [tasks, open, inProgress, calendar, boards] = await Promise.all([
+    const [tasks, open, inProgress, calendar, boards, pins] = await Promise.all([
       PlanningTasksService.listForDataView(supabase, orgId, baseParams, {
-        branch_id_or_global: branchId,
+        ...scope,
         status: ["open", "in_progress"],
+        assignees: [userId],
       }),
-      PlanningTasksService.listForDataView(
-        supabase,
-        orgId,
-        { ...baseParams, pageSize: 1 },
-        {
-          branch_id_or_global: branchId,
-          status: ["open"],
-        }
-      ),
-      PlanningTasksService.listForDataView(
-        supabase,
-        orgId,
-        { ...baseParams, pageSize: 1 },
-        {
-          branch_id_or_global: branchId,
-          status: ["in_progress"],
-        }
-      ),
+      PlanningTasksService.listForDataView(supabase, orgId, countParams, {
+        ...scope,
+        status: ["open"],
+      }),
+      PlanningTasksService.listForDataView(supabase, orgId, countParams, {
+        ...scope,
+        status: ["in_progress"],
+      }),
       getPlanningCalendarDataAction({
         rangeStart: today,
         rangeEnd: today,
@@ -210,50 +212,33 @@ export async function loadPlanningSummary(orgId: string, branchId: string) {
       canReadBoards
         ? KanbanBoardsService.listBoards(supabase, orgId, userId)
         : Promise.resolve({ success: true as const, data: [] }),
+      PlanningTaskPinsService.listIds(supabase, orgId, userId),
     ]);
     if (!tasks.success || !open.success || !inProgress.success || !calendar.success) {
       return { success: false as const, error: "Unavailable" };
     }
-    const firstBoard = boards.success ? boards.data[0] : undefined;
+    const boardList = boards.success ? boards.data : [];
+    const firstBoard = boardList[0];
     const board = firstBoard
       ? await KanbanBoardsService.getBoard(supabase, orgId, firstBoard.id, userId)
       : null;
-    const calendarSources = new Map(calendar.data.sources.map((source) => [source.id, source]));
     return {
       success: true as const,
       data: {
+        orgId,
+        userId,
+        branchId,
         timeZone,
-        todayItems: calendar.data.events
-          .slice()
-          .sort((a, b) =>
-            (a.startAt ?? a.startDate ?? a.dueDate ?? "").localeCompare(
-              b.startAt ?? b.startDate ?? b.dueDate ?? ""
-            )
-          )
-          .slice(0, 5)
-          .map((event) => {
-            const source = calendarSources.get(event.calendarSourceId);
-            return {
-              ...event,
-              calendarLabel: source?.label ?? event.category,
-              calendarColor: event.color ?? source?.color ?? source?.defaultColor ?? "#6366f1",
-            };
-          }),
+        today,
+        todayItems: startCalendarItems(calendar.data, START_PANEL_LIMIT),
         tasks: tasks.data.rows,
+        mineCount: tasks.data.totalCount,
         openCount: open.data.totalCount,
         inProgressCount: inProgress.data.totalCount,
-        board: board?.success
-          ? {
-              id: board.data.id,
-              title: board.data.title,
-              columns: board.data.columns.map((column) => ({
-                id: column.id,
-                title: column.title,
-                color: column.color,
-                count: board.data.cards.filter((card) => card.column_id === column.id).length,
-              })),
-            }
-          : null,
+        // Pins are a convenience: the panel still works without them.
+        pinnedIds: pins.success ? pins.data : [],
+        boards: boardList.map((item) => ({ id: item.id, title: item.title })),
+        board: board?.success ? startBoardSummary(board.data) : null,
       },
     };
   });

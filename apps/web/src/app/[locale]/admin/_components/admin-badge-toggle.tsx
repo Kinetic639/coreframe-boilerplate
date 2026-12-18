@@ -37,7 +37,7 @@ export function AdminBadgeToggle({ initialVisible }: { initialVisible: boolean }
         A
         {visible ? (
           <AmbraAdminMark
-            size={14}
+            size={12}
             className="absolute -bottom-0.5 -left-0.5 ring-2 ring-background"
           />
         ) : null}

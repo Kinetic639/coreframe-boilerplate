@@ -1,5 +1,17 @@
 # @repo/app-version
 
+## 1.35.0 (2026-12-18)
+
+### Nowe funkcje
+
+- Panele planowania na Pulpicie mają przełączniki pod nagłówkiem i przewijaną listę. Zadania: Moje, Wszystkie i Przypięte oraz zapisane widoki z listy zadań. Zadanie przypniesz pinezką przy wierszu, a lupa w nagłówku rozwija pole „Wyszukaj zadania”. Kalendarz: Dziś, Jutro i 7 dni. Kanban: wybór tablicy, który jest zapamiętywany.
+
+### Poprawki
+
+- Odznaka administratora Ambry pokazuje pełne logo Ambry, razem z jasnym „V” u dołu, którego wcześniej brakowało.
+
+- Odznaka administratora Ambry jest czytelniejsza: logo Ambry wypełnia całą odznakę (bez ciemnego tła i pustego marginesu), a sama odznaka ma rozmiar znaczka statusu.
+
 ## 1.34.1 (2026-12-18)
 
 ### Poprawki
