@@ -117,7 +117,7 @@ export function BranchBookDialog({
         onOpenChange(v);
       }}
     >
-      <DialogContent className="dt-tokens max-w-4xl">
+      <DialogContent className="dt-tokens flex max-h-[92dvh] max-w-4xl flex-col overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
@@ -166,7 +166,10 @@ export function BranchBookDialog({
         )}
 
         {parsed?.ok && (
-          <section className="dt-list-view flex min-w-0 flex-col overflow-hidden rounded-lg border">
+          <section
+            className="dt-list-view flex min-w-0 shrink-0 flex-col overflow-hidden rounded-lg border"
+            style={{ height: "auto", minHeight: 0 }}
+          >
             <div className="flex items-center justify-between border-b px-3 py-2 text-xs text-muted-foreground">
               <span>{t("rows", { count: parsed.rows.length })}</span>
               {parsed.skipped.length > 0 && (

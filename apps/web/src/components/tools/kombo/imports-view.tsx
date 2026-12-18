@@ -274,7 +274,10 @@ function ImportHistory({ overview }: { overview: KomboOverview }) {
   const t = useTranslations("modules.tools.kombo.history");
   const rows = overview.imports;
   return (
-    <section className="dt-list-view flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background">
+    <section
+      className="dt-list-view flex min-w-0 flex-col overflow-hidden rounded-lg border bg-background"
+      style={{ height: "auto", minHeight: 0 }}
+    >
       <ListHeader title={t("title")} count={rows.length} />
       <div className="overflow-auto bg-[var(--surface)]">
         <table className="w-full min-w-[760px] table-fixed border-separate border-spacing-0 text-[0.8125rem] leading-5">
