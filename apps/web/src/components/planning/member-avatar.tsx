@@ -76,6 +76,7 @@ export function MemberAvatar({
   return (
     <UserAvatar
       src={profile?.avatar_url ?? src}
+      userId={userId}
       fullName={fullName}
       email={mail}
       fallback={fullName ?? mail ?? undefined}

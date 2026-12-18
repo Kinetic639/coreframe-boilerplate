@@ -21,6 +21,7 @@ function fallbackFor(profile: OrgMemberPublicProfile): string {
 function toAvatarItem(profile: OrgMemberPublicProfile): UserAvatarGroupItem {
   return {
     id: profile.user_id,
+    userId: profile.user_id,
     fullName: profile.display_name,
     fallback: fallbackFor(profile),
     email: profile.email,
@@ -130,6 +131,7 @@ export default async function AdminOrgMembersPage() {
                   className="flex min-w-0 items-center gap-3 rounded-md border bg-muted/20 p-4"
                 >
                   <UserAvatar
+                    userId={profile.user_id}
                     src={profile.avatar_url}
                     fullName={profile.display_name}
                     fallback={fallbackFor(profile)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { WithPlatformAdminBadge } from "@/components/v2/platform-admin/platform-admin-badge";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, Shield, UserCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -77,10 +78,12 @@ export function MemberDetailClient({
 
       <div className="flex min-w-0 items-center gap-4">
         <AvatarPreview src={member.user_avatar_url} name={displayName}>
-          <Avatar className="h-14 w-14">
-            <AvatarImage src={member.user_avatar_url ?? undefined} />
-            <AvatarFallback className="text-lg">{initials}</AvatarFallback>
-          </Avatar>
+          <WithPlatformAdminBadge userId={member.user_id}>
+            <Avatar className="h-14 w-14">
+              <AvatarImage src={member.user_avatar_url ?? undefined} />
+              <AvatarFallback className="text-lg">{initials}</AvatarFallback>
+            </Avatar>
+          </WithPlatformAdminBadge>
         </AvatarPreview>
         <div className="min-w-0">
           <h2 className="truncate text-xl font-semibold" title={displayName}>

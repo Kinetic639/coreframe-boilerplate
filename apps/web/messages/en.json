@@ -13978,7 +13978,8 @@
       "vacation": "On vacation",
       "sick": "Out sick"
     },
-    "at": "at {time}"
+    "at": "at {time}",
+    "platformAdmin": "Ambra administrator"
   },
   "games": {
     "window": {

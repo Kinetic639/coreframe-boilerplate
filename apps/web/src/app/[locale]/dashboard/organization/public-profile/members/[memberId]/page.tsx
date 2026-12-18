@@ -160,6 +160,7 @@ export default async function PublicMemberProfilePage({ params }: PageProps) {
               label={t("memberProfile.showPhoto")}
             >
               <UserAvatar
+                userId={member.user_id}
                 src={member.avatar_url}
                 fullName={member.display_name}
                 fallback={fallbackForMember(member)}

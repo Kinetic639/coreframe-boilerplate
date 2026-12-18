@@ -927,6 +927,7 @@ function AppSidebar({
 
   const userData = user
     ? {
+        id: user.id,
         name: getUserDisplayName(user.first_name, user.last_name),
         email: user.email || "",
         avatar: user.avatar_signed_url || user.avatar_url || "",

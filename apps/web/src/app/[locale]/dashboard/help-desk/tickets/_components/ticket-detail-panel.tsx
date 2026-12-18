@@ -507,11 +507,13 @@ function AcceptancePill({ accepted }: { accepted: boolean }) {
 }
 
 function PersonRow({
+  userId,
   name,
   email,
   avatarUrl,
   profileHref,
 }: {
+  userId?: string | null;
   name: string | null;
   email: string | null;
   avatarUrl: string | null;
@@ -521,6 +523,7 @@ function PersonRow({
     <div className="flex min-w-0 items-center gap-2 py-1">
       <UserAvatar
         className="h-6 w-6"
+        userId={userId}
         fullName={name}
         email={email}
         src={avatarUrl}
@@ -569,6 +572,7 @@ function TicketDetailsTab({
         <SideHeading>{t("card.people")}</SideHeading>
         <p className="pt-1 text-xs text-muted-foreground">{t("columns.createdBy")}</p>
         <PersonRow
+          userId={detail.created_by}
           name={detail.creator_name}
           email={detail.creator_email}
           avatarUrl={detail.creator_avatar_url}
@@ -579,6 +583,7 @@ function TicketDetailsTab({
           detail.assignees.map((a) => (
             <PersonRow
               key={a.user_id}
+              userId={a.user_id}
               name={a.name}
               email={a.email}
               avatarUrl={a.avatar_url}
@@ -610,6 +615,7 @@ function TicketDetailsTab({
               {detail.acceptors.map((a) => (
                 <PersonRow
                   key={a.user_id}
+                  userId={a.user_id}
                   name={a.name}
                   email={a.email}
                   avatarUrl={a.avatar_url}

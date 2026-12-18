@@ -7,6 +7,15 @@ import type { PopoverContentProps } from "@radix-ui/react-popover";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/utils";
+import {
+  ADMIN_BADGE_ON_AVATAR_CLASS as ADMIN_BADGE_CLASS,
+  AmbraAdminMark,
+} from "@/components/v2/platform-admin/platform-admin-badge";
+import { useIsPlatformAdmin } from "@/components/v2/platform-admin/platform-admins-context";
+
+// An Ambra administrator gets the Ambra badge bottom-left (opposite the status
+// corner), sized from the avatar. The avatar is then not clipped, so the badge
+// can stick out; the photo and initials keep the avatar's rounding.
 
 function getInitials(value?: string | null): string {
   if (!value) return "";
@@ -21,6 +30,8 @@ function getInitials(value?: string | null): string {
 
 export interface UserAvatarProps extends React.ComponentPropsWithoutRef<typeof Avatar> {
   src?: string | null;
+  /** The person shown: an Ambra administrator gets the Ambra badge */
+  userId?: string | null;
   alt?: string;
   fallback?: string;
   firstName?: string | null;
@@ -41,6 +52,7 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
   (
     {
       src,
+      userId,
       alt,
       fallback,
       firstName,
@@ -64,6 +76,7 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
     ref
   ) => {
     const [open, setOpen] = React.useState(false);
+    const isPlatformAdmin = useIsPlatformAdmin(userId);
     const closeTimer = React.useRef<number | null>(null);
 
     React.useEffect(() => {
@@ -101,7 +114,7 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
     const avatar = (
       <Avatar
         ref={ref}
-        className={className}
+        className={cn(isPlatformAdmin && "overflow-visible", className)}
         {...avatarProps}
         {...(hasDetails
           ? {
@@ -121,12 +134,25 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
       >
         {children ?? (
           <>
-            {src && <AvatarImage src={src} alt={alt ?? displayName} className={imageClassName} />}
-            <AvatarFallback className={cn("text-xs font-medium", fallbackClassName)}>
+            {src && (
+              <AvatarImage
+                src={src}
+                alt={alt ?? displayName}
+                className={cn(isPlatformAdmin && "rounded-[inherit]", imageClassName)}
+              />
+            )}
+            <AvatarFallback
+              className={cn(
+                "text-xs font-medium",
+                isPlatformAdmin && "rounded-[inherit]",
+                fallbackClassName
+              )}
+            >
               {initials || <User className="h-1/2 w-1/2" />}
             </AvatarFallback>
           </>
         )}
+        {isPlatformAdmin ? <AmbraAdminMark className={ADMIN_BADGE_CLASS} /> : null}
       </Avatar>
     );
 
@@ -134,11 +160,24 @@ export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, User
 
     const content = (
       <div className="flex min-w-0 items-center gap-3">
-        <Avatar className={cn(className, "h-10 w-10")}>
-          {src && <AvatarImage src={src} alt={alt ?? displayName} className={imageClassName} />}
-          <AvatarFallback className={cn("text-xs font-medium", fallbackClassName)}>
+        <Avatar className={cn(className, "h-10 w-10", isPlatformAdmin && "overflow-visible")}>
+          {src && (
+            <AvatarImage
+              src={src}
+              alt={alt ?? displayName}
+              className={cn(isPlatformAdmin && "rounded-[inherit]", imageClassName)}
+            />
+          )}
+          <AvatarFallback
+            className={cn(
+              "text-xs font-medium",
+              isPlatformAdmin && "rounded-[inherit]",
+              fallbackClassName
+            )}
+          >
             {initials || <User className="h-1/2 w-1/2" />}
           </AvatarFallback>
+          {isPlatformAdmin ? <AmbraAdminMark className={ADMIN_BADGE_CLASS} /> : null}
         </Avatar>
 
         <div className="min-w-0 flex-1">

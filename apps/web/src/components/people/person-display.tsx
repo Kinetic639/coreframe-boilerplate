@@ -104,6 +104,7 @@ export function PeopleStack({
           const fullName = profile?.display_name ?? person.name ?? null;
           return {
             id: person.user_id,
+            userId: person.user_id,
             src: profile?.avatar_url ?? person.avatar_url ?? undefined,
             fullName,
             email: profile?.email ?? person.email,

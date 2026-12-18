@@ -1,5 +1,6 @@
 "use client";
 
+import { WithPlatformAdminBadge } from "@/components/v2/platform-admin/platform-admin-badge";
 import { useState, useEffect, useRef, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -155,10 +156,12 @@ export function ProfileClient({ avatarSignedUrl, translations }: ProfileClientPr
             {/* Avatar */}
             <div className="flex items-center gap-4">
               <AvatarPreview src={avatarSrc} name={fullName || user?.email || "Avatar"}>
-                <Avatar className="h-16 w-16">
-                  <AvatarImage src={avatarSrc} alt="Avatar" />
-                  <AvatarFallback className="text-lg">{getInitials()}</AvatarFallback>
-                </Avatar>
+                <WithPlatformAdminBadge userId={user?.id}>
+                  <Avatar className="h-16 w-16">
+                    <AvatarImage src={avatarSrc} alt="Avatar" />
+                    <AvatarFallback className="text-lg">{getInitials()}</AvatarFallback>
+                  </Avatar>
+                </WithPlatformAdminBadge>
               </AvatarPreview>
 
               <div className="flex min-w-0 flex-col gap-2">

@@ -141,6 +141,7 @@ export function ChatPeoplePopover({
                   <ChatAvatar
                     initials={memberInitials(person)}
                     src={person.avatar_url}
+                    userId={person.user_id}
                     status={showStatus ? status : undefined}
                     size={22}
                     ringClassName="ring-popover"
