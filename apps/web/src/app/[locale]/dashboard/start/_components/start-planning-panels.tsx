@@ -101,7 +101,7 @@ function Panel({
         <h2 className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide">{title}</h2>
         <div className="ml-auto flex items-center gap-0.5">{actions}</div>
       </div>
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b px-2">{toolbar}</div>
+      <div className="flex h-8 shrink-0 items-stretch border-b">{toolbar}</div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
         {children}
       </div>
@@ -124,7 +124,7 @@ function Switches<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="flex min-w-0 flex-1 items-center rounded-md bg-muted p-0.5 text-[11px]"
+      className="flex min-w-0 flex-1 items-stretch text-[11px]"
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -136,10 +136,10 @@ function Switches<T extends string>({
             aria-checked={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "-mb-px flex min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               active
-                ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
+                ? "border-foreground text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             <span className="truncate">{option.label}</span>
@@ -578,7 +578,7 @@ function TasksPanel({
             ]}
           />
           {view ? (
-            <span className="flex max-w-[40%] shrink-0 items-center gap-0.5 rounded-md border bg-background py-0.5 pl-1.5 pr-0.5 text-[11px] font-medium">
+            <span className="flex max-w-[40%] shrink-0 items-center gap-0.5 border-l pl-2 pr-1 text-[11px] font-medium">
               <span className="truncate" title={view.name}>
                 {view.name}
               </span>
@@ -740,7 +740,7 @@ function KanbanPanel({ data, copy }: { data: HomePlanningSummary; copy: HomeCopy
           <Select value={boardId ?? undefined} onValueChange={store}>
             <SelectTrigger
               aria-label={copy.chooseBoard}
-              className="h-7 min-w-0 flex-1 border-0 bg-muted px-2 text-[11px] font-medium shadow-none focus:ring-2"
+              className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-3 text-[11px] font-medium shadow-none hover:bg-muted/40 focus:ring-2 focus:ring-inset"
             >
               <SelectValue placeholder={copy.chooseBoard} />
             </SelectTrigger>
@@ -753,7 +753,9 @@ function KanbanPanel({ data, copy }: { data: HomePlanningSummary; copy: HomeCopy
             </SelectContent>
           </Select>
         ) : (
-          <span className="px-1 text-[11px] text-muted-foreground">{copy.kanbanEmpty}</span>
+          <span className="flex items-center px-3 text-[11px] text-muted-foreground">
+            {copy.kanbanEmpty}
+          </span>
         )
       }
     >
