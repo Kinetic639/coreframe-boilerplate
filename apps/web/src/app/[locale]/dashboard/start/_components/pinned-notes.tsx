@@ -51,7 +51,7 @@ import { canHideNote, isNoteHiddenOnStart, type PlanningNote } from "@/lib/types
 import { noteLook } from "@/lib/planning/note-look";
 import {
   LOOK_EDGE,
-  LOOK_HOVER_TEXT,
+  LOOK_GROUP_HOVER_TEXT,
   NoteLookIcon,
   lookAccent,
   lookHoverStyle,
@@ -309,7 +309,7 @@ function NoteCard({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group relative flex h-44 w-[85%] shrink-0 snap-start flex-col border-b border-r bg-card sm:w-auto sm:min-w-0",
+        "group group/look relative flex h-44 w-[85%] shrink-0 snap-start flex-col border-b border-r bg-card sm:w-auto sm:min-w-0",
         note.cardWide ? "sm:flex-[2_1_32rem]" : "sm:flex-[1_1_16rem]",
         isDragging && "z-10 shadow-lg ring-2 ring-primary/40"
       )}
@@ -339,8 +339,9 @@ function NoteCard({
           tabIndex={arranging ? -1 : undefined}
           onClick={onOpen}
           className={cn(
-            "min-w-0 flex-1 truncate text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            look ? LOOK_HOVER_TEXT : "hover:text-primary",
+            "min-w-0 flex-1 truncate text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            // Like a task row: hovering anywhere on the card colours the title.
+            look ? LOOK_GROUP_HOVER_TEXT : "hover:text-primary",
             arranging && "pointer-events-none"
           )}
           style={lookHoverStyle(look)}
