@@ -1,15 +1,15 @@
 import { ArrowUpRight, CalendarDays, Columns3, ListTodo } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { NoteLookIcon } from "@/components/planning/notes/note-look";
+import { cn } from "@/utils";
 import {
   LOOK_EDGE,
   LOOK_HOVER_TEXT,
-  NoteLookIcon,
   lookAccent,
   lookHoverStyle,
-} from "@/components/planning/notes/note-look";
-import { cn } from "@/utils";
-import { taskLook } from "@/lib/planning/note-look";
+  taskLook,
+} from "@/lib/planning/note-look";
 import { PanelIconLink } from "./panel-icon-link";
 import type { ComponentProps, CSSProperties } from "react";
 import type { HomeCopy } from "../_lib/copy";
