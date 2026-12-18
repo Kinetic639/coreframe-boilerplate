@@ -159,4 +159,21 @@ describe("planning dashboard summary", () => {
     const result = Promise.resolve({ state: "unavailable" } as const);
     expect(await PlanningWidget({ resultPromise: result, copy, locale: "pl" })).toBeNull();
   });
+
+  it("searches tasks from the header and hides the title while searching", async () => {
+    planningRead.mockResolvedValue({
+      success: true,
+      data: { rows: [task("task-3", "Filtry hydrauliczne")], totalCount: 1, page: 1, pageSize: 30 },
+    });
+    renderWithQuery(await PlanningWidget({ resultPromise: ready(summary()), copy, locale: "pl" }));
+    fireEvent.click(screen.getByRole("button", { name: copy.searchTasks }));
+    const field = screen.getByRole("searchbox", { name: copy.searchTasks });
+    expect(field).toHaveFocus();
+    expect(screen.getByText(copy.tasks, { selector: "h2" })).toHaveAttribute("aria-hidden", "true");
+    fireEvent.change(field, { target: { value: "filtry" } });
+    expect(await screen.findByText("Filtry hydrauliczne")).toBeInTheDocument();
+    expect(planningRead.mock.calls.at(-1)?.[1]).toMatchObject({ search: "filtry" });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.getByRole("button", { name: copy.searchTasks })).toBeInTheDocument();
+  });
 });

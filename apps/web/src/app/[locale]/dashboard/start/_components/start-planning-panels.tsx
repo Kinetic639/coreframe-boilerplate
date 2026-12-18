@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
@@ -12,6 +12,7 @@ import {
   ListTodo,
   Pin,
   PinOff,
+  Search,
   Users,
   X,
 } from "lucide-react";
@@ -87,9 +88,12 @@ function Panel({
   actions,
   toolbar,
   children,
+  expanded = false,
 }: {
   icon: typeof CalendarDays;
   title: string;
+  /** The header actions take the title's room (an open search). */
+  expanded?: boolean;
   actions: ReactNode;
   toolbar: ReactNode;
   children: ReactNode;
@@ -98,8 +102,23 @@ function Panel({
     <div className="flex h-[19rem] min-w-0 flex-col bg-card text-card-foreground">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
         <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-        <h2 className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide">{title}</h2>
-        <div className="ml-auto flex items-center gap-0.5">{actions}</div>
+        <h2
+          className={cn(
+            "min-w-0 truncate text-xs font-semibold uppercase tracking-wide transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none",
+            expanded ? "-mr-2 max-w-0 opacity-0" : "max-w-[12rem] opacity-100"
+          )}
+          aria-hidden={expanded || undefined}
+        >
+          {title}
+        </h2>
+        <div
+          className={cn(
+            "ml-auto flex min-w-0 items-center justify-end gap-0.5",
+            expanded && "flex-1"
+          )}
+        >
+          {actions}
+        </div>
       </div>
       <div className="flex h-6 shrink-0 items-stretch border-b">{toolbar}</div>
       {/* A classic (non-overlay) scrollbar takes its width from the list only, so rows make room
@@ -368,6 +387,91 @@ function RowsSkeleton() {
 // Tasks
 // ---------------------------------------------------------------------------
 
+/** A magnifier that slides open into a search field in the panel header. */
+function HeaderSearch({
+  open,
+  value,
+  onOpenChange,
+  onChange,
+  placeholder,
+  closeLabel,
+}: {
+  open: boolean;
+  value: string;
+  onOpenChange: (open: boolean) => void;
+  onChange: (value: string) => void;
+  placeholder: string;
+  closeLabel: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+  const close = () => {
+    onChange("");
+    onOpenChange(false);
+  };
+  return (
+    <div
+      className={cn(
+        "relative h-6 min-w-0 overflow-hidden rounded-md transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
+        open ? "w-full shrink bg-muted/60" : "w-6 shrink-0"
+      )}
+    >
+      {open ? null : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={placeholder}
+              aria-expanded={false}
+              onClick={() => onOpenChange(true)}
+              className="absolute inset-0 z-10 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </TooltipTrigger>
+          <TooltipContent>{placeholder}</TooltipContent>
+        </Tooltip>
+      )}
+      <Search
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute left-[5px] top-[5px] size-3.5 transition-colors",
+          open ? "text-foreground" : "text-muted-foreground"
+        )}
+      />
+      <input
+        ref={input}
+        type="search"
+        value={value}
+        tabIndex={open ? 0 : -1}
+        aria-hidden={!open || undefined}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") close();
+        }}
+        onBlur={() => {
+          if (!value.trim()) onOpenChange(false);
+        }}
+        className="size-full bg-transparent pl-6 pr-6 text-xs outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+      />
+      {open ? (
+        <button
+          type="button"
+          aria-label={closeLabel}
+          // Keep the field's focus, so its blur does not close it first.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={close}
+          className="absolute right-1 top-1 grid size-4 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <X className="size-3" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 type TaskTab = "mine" | "all" | "pinned";
 type TaskPage = { rows: PlanningTaskListRow[]; totalCount: number };
 
@@ -385,6 +489,13 @@ function TasksPanel({
   const [viewsOpen, setViewsOpen] = useState(false);
   const [pinned, setPinned] = useState<string[]>(data.pinnedIds);
   const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim().slice(0, 100)), 250);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const views = useQuery({
     queryKey: ["start-task-views", data.orgId],
@@ -402,7 +513,7 @@ function TasksPanel({
     staleTime: STALE_TIME,
   });
 
-  const isDefault = tab === "mine" && !view;
+  const isDefault = tab === "mine" && !view && !search;
   const tasks = useQuery({
     queryKey: [
       "start-tasks",
@@ -411,6 +522,7 @@ function TasksPanel({
       tab,
       view?.query ?? null,
       tab === "pinned" ? pinned.join(",") : null,
+      search,
     ],
     queryFn: async (): Promise<TaskPage> => {
       const state = view ? loadTaskState(new URLSearchParams(view.query)) : null;
@@ -428,7 +540,7 @@ function TasksPanel({
         {
           page: 1,
           pageSize: START_PANEL_LIMIT,
-          search: state?.q.trim().slice(0, 100) ?? "",
+          search: search || (state?.q.trim().slice(0, 100) ?? ""),
           sort: state
             ? { field: state.sort, direction: state.direction }
             : { field: "due_at", direction: "asc" },
@@ -487,20 +599,31 @@ function TasksPanel({
     return { text, overdue: day < data.today };
   };
 
-  const empty = view
-    ? copy.viewEmpty
-    : tab === "mine"
-      ? copy.mineEmpty
-      : tab === "pinned"
-        ? copy.pinnedEmpty
-        : copy.taskListEmpty;
+  const empty = search
+    ? copy.searchEmpty
+    : view
+      ? copy.viewEmpty
+      : tab === "mine"
+        ? copy.mineEmpty
+        : tab === "pinned"
+          ? copy.pinnedEmpty
+          : copy.taskListEmpty;
 
   return (
     <Panel
       icon={ListTodo}
       title={copy.tasks}
+      expanded={searchOpen}
       actions={
         <>
+          <HeaderSearch
+            open={searchOpen}
+            value={searchInput}
+            onOpenChange={setSearchOpen}
+            onChange={setSearchInput}
+            placeholder={copy.searchTasks}
+            closeLabel={copy.closeSearch}
+          />
           <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
             <Tooltip>
               <TooltipTrigger asChild>
