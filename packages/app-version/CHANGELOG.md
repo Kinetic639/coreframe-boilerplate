@@ -1,5 +1,11 @@
 # @repo/app-version
 
+## 1.34.1 (2026-12-18)
+
+### Poprawki
+
+- Naprawiono błąd „Nie udało się wczytać tego podglądu” na Pulpicie (i na liście zadań) po ostatniej zmianie kolorów na hoverze.
+
 ## 1.34.0 (2026-12-18)
 
 ### Nowe funkcje

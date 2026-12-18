@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { HexColorPicker } from "react-colorful";
@@ -58,24 +58,14 @@ export function NoteLookIcon({
   );
 }
 
-/**
- * A title that takes the look's colour on hover: put the style on the title and
- * `LOOK_HOVER_TEXT` (or `LOOK_GROUP_HOVER_TEXT` under a `group/look`) in its class.
- */
-export function lookHoverStyle(look: NoteLook | null): CSSProperties | undefined {
-  return look ? ({ "--look-color": look.color } as CSSProperties) : undefined;
-}
-export const LOOK_HOVER_TEXT = "hover:text-[var(--look-color)]";
-export const LOOK_GROUP_HOVER_TEXT = "group-hover/look:text-[var(--look-color)]";
-
-/** The coloured left edge of a card or row; it thickens when its `group` is hovered. */
-export const LOOK_EDGE =
-  "pointer-events-none absolute inset-y-0 left-0 w-px motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out group-hover:w-[3px]";
-
-/** The accent a note's look gives a card or row (its left edge). */
-export function lookAccent(look: NoteLook | null): CSSProperties | undefined {
-  return look ? { background: look.color } : undefined;
-}
+// Plain helpers live in the shared (server-safe) module; re-exported for client callers.
+export {
+  LOOK_EDGE,
+  LOOK_GROUP_HOVER_TEXT,
+  LOOK_HOVER_TEXT,
+  lookAccent,
+  lookHoverStyle,
+} from "@/lib/planning/note-look";
 
 /**
  * Picks a note's look: ready presets, the person's own presets, a colour
