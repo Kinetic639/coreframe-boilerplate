@@ -4,6 +4,7 @@ vi.mock("@/app/actions/tools/kombo", () => ({}));
 
 import { daysSince, plDate, plMoney } from "../format";
 import { parseRulesDraft } from "../rules-view";
+import { linesFromText, shortWarehouse } from "../check-view";
 import { getToolComponent } from "@/lib/tools/registry";
 
 const draft = {
@@ -60,5 +61,21 @@ describe("Kombo formatting", () => {
 describe("Tools registry", () => {
   it("registers Kombo under its catalog slug", () => {
     expect(getToolComponent("kombo")).not.toBeNull();
+  });
+});
+
+describe("Kombo order check", () => {
+  it("turns pasted text into order lines without quantities", () => {
+    expect(linesFromText("XN2270388BJ\nxn2 270 388 bj\nXS3810295A")).toEqual([
+      { partNumber: "XN2270388BJ", qty: null, importerQty: null, name: null },
+      { partNumber: "XS3810295A", qty: null, importerQty: null, name: null },
+    ]);
+  });
+
+  it("shortens warehouse names", () => {
+    expect(shortWarehouse("Magazyn 115 (blacharnia części) 31 VWO_9030")).toBe(
+      "115 · blacharnia części"
+    );
+    expect(shortWarehouse("Inny magazyn")).toBe("Inny magazyn");
   });
 });
