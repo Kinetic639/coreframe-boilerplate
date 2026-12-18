@@ -5,19 +5,30 @@ export interface SiteSettings {
   announcementBannerEnabled: boolean;
   pricingPageEnabled: boolean;
   registrationEnabled: boolean;
+  /** Ask users to reload when a newer version was deployed while their tab is open. */
+  versionUpdatePromptEnabled: boolean;
+  /** After an update: a note with a link to "What's new", and "What's new" in the menus. */
+  versionWhatsNewEnabled: boolean;
 }
 
 const DEFAULTS: SiteSettings = {
   announcementBannerEnabled: true,
   pricingPageEnabled: true,
   registrationEnabled: true,
+  versionUpdatePromptEnabled: true,
+  versionWhatsNewEnabled: true,
 };
+
+/** A column that is missing (migration not applied yet) keeps its default. */
+function flag(value: unknown, fallback: boolean): boolean {
+  return value === undefined || value === null ? fallback : Boolean(value);
+}
 
 export const SiteSettingsService = {
   async getSettings(supabase: SupabaseClient<Database>): Promise<SiteSettings> {
     const { data, error } = await (supabase as any)
       .from("app_config")
-      .select("announcement_banner_enabled, pricing_page_enabled, registration_enabled")
+      .select("*")
       .eq("id", 1)
       .maybeSingle();
 
@@ -27,6 +38,11 @@ export const SiteSettingsService = {
       announcementBannerEnabled: Boolean(data.announcement_banner_enabled),
       pricingPageEnabled: Boolean(data.pricing_page_enabled),
       registrationEnabled: Boolean(data.registration_enabled),
+      versionUpdatePromptEnabled: flag(
+        data.version_update_prompt_enabled,
+        DEFAULTS.versionUpdatePromptEnabled
+      ),
+      versionWhatsNewEnabled: flag(data.version_whats_new_enabled, DEFAULTS.versionWhatsNewEnabled),
     };
   },
 
@@ -46,6 +62,12 @@ export const SiteSettingsService = {
     }
     if (patch.registrationEnabled !== undefined) {
       update.registration_enabled = patch.registrationEnabled;
+    }
+    if (patch.versionUpdatePromptEnabled !== undefined) {
+      update.version_update_prompt_enabled = patch.versionUpdatePromptEnabled;
+    }
+    if (patch.versionWhatsNewEnabled !== undefined) {
+      update.version_whats_new_enabled = patch.versionWhatsNewEnabled;
     }
 
     const { error } = await (serviceClient as any).from("app_config").update(update).eq("id", 1);
