@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.34.0",
+    "date": "2026-12-18",
+    "groups": [
+      {
+        "kind": "minor",
+        "items": [
+          "Odznaka administratora Ambry: na awatarze administratora Ambry, w rogu naprzeciwko statusu aktywności, widać małe logo Ambry (z podpowiedzią „Administrator Ambry”). Odznaka pokazuje się wszędzie, gdzie jest awatar: w menu użytkownika, czacie, kontaktach, zadaniach, komentarzach, zgłoszeniach, na liście członków i w profilu. Administrator może ją ukryć w Panelu administratora.",
+          "Kombo: oddziały grupy w CRM. W Kombo → Zapas grupy → Magazyny i oddziały jest import książki oddziałów z pliku CSV z podglądem: Ambra zakłada oddziały pod jedną centralą w CRM (albo uzupełnia istniejące), dodaje osoby z działu części i przypina magazyny z pliku NDC. Nowe magazyny znanych oddziałów przypinają się same przy każdym imporcie. Karta oddziału w CRM ma zakładkę Kombo: kontakty działu części z potwierdzaniem i zgłaszaniem nieaktualnych, magazyny z pliku NDC i to, co u nich zalega.",
+          "Narzędzia → Kombo: nowy ekran „Zapas grupy”. Wgrywasz plik NDC z dysku wspólnego (Ambra pomija plik już wczytany i starszy od obecnego), widzisz historię importów ze zmianami dzień do dnia, aktualność danych, magazyny z pliku z przypisaniem do oddziałów w CRM (nasz / uwzględniaj) oraz reguły Kombo (270 dni, 300 zł, ostrzeżenia).",
+          "Panel admina: w ustawieniach strony można wyłączyć prośbę o odświeżenie po wdrożeniu nowej wersji oraz informację „Co nowego” po aktualizacji. Zmiana dociera też do otwartych kart."
+        ]
+      },
+      {
+        "kind": "patch",
+        "items": [
+          "Tytuł zadania lub notatki z własną ikoną przyjmuje na hoverze jej kolor (Start, listy zadań i notatek, kanban). Zadania na Starcie mają separatory na całą szerokość i kolorową lewą krawędź, która pogrubia się na hoverze, tak jak w notatkach. Panele Startu mają w nagłówkach ikonę otwierającą moduł zamiast linków tekstowych na dole."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.33.0",
     "date": "2026-12-18",
     "groups": [
