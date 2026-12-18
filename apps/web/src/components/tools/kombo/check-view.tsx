@@ -16,6 +16,7 @@ import {
   Mail,
   Phone,
   Search,
+  Send,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,9 @@ import type {
   KomboStatus,
   OrderLine,
 } from "@/lib/tools/kombo/types";
+import { shortWarehouse, type RequestItem } from "@/lib/tools/kombo/requests";
 import type { GroupStockBranchContact } from "@/server/services/group-stock.service";
+import { RequestDialog } from "./request-dialog";
 import { plDate, plInt, plMoney } from "./format";
 import { ListHeader, TD, TH } from "./ui";
 import { useBranchCard, useKomboSearch } from "./use-kombo";
@@ -98,11 +101,7 @@ function Days({ days, rule }: { days: number; rule: GroupStockRule }) {
   return <span className={`tabular-nums ${cls}`}>{days}</span>;
 }
 
-/** "115 · blacharnia części" from "Magazyn 115 (blacharnia części) 31 VWO_9030". */
-export function shortWarehouse(name: string): string {
-  const m = /^Magazyn\s+(\S+)\s+\(([^)]+)\)/i.exec(name);
-  return m ? `${m[1]} · ${m[2]}` : name;
-}
+export { shortWarehouse };
 
 /* ------------------------------------------------------------------ */
 
@@ -110,10 +109,16 @@ export function CheckView({
   orgId,
   order,
   onOrder,
+  canRequest,
+  ourLocation,
 }: {
   orgId: string;
   order: KomboOrder | null;
   onOrder: (order: KomboOrder | null) => void;
+  /** kombo.import: requests are saved */
+  canRequest: boolean;
+  /** Our own branch, for the e-mail text */
+  ourLocation: string | null;
 }) {
   const t = useTranslations("modules.tools.kombo.check");
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -169,7 +174,14 @@ export function CheckView({
   return (
     <>
       {order ? (
-        <Results orgId={orgId} order={order} actions={actions} onClear={() => onOrder(null)} />
+        <Results
+          orgId={orgId}
+          order={order}
+          actions={actions}
+          onClear={() => onOrder(null)}
+          canRequest={canRequest}
+          ourLocation={ourLocation}
+        />
       ) : (
         <EmptyState actions={actions} onLines={(lines) => onOrder({ lines, fileName: null })} />
       )}
@@ -278,11 +290,15 @@ function Results({
   order,
   actions,
   onClear,
+  canRequest,
+  ourLocation,
 }: {
   orgId: string;
   order: KomboOrder;
   actions: ReactNode;
   onClear: () => void;
+  canRequest: boolean;
+  ourLocation: string | null;
 }) {
   const t = useTranslations("modules.tools.kombo.check");
   const tStatus = useTranslations("modules.tools.kombo.check.status");
@@ -292,6 +308,7 @@ function Results({
   const [query, setQuery] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [requestItems, setRequestItems] = useState<RequestItem[] | null>(null);
 
   const rows = useMemo(
     () => (data ? buildCheckRows(order.lines, data.items, data.rule) : []),
@@ -309,6 +326,10 @@ function Results({
   const branches = new Set(
     checkedRows.flatMap((r) => r.sources.map((s) => s.lot.location ?? s.lot.warehouse))
   ).size;
+  const checkedItems: RequestItem[] = checkedRows.flatMap((r) =>
+    r.sources.map((src) => ({ number: r.number, name: r.name, qty: src.qty, lot: src.lot }))
+  );
+  const onRequest = canRequest ? (items: RequestItem[]) => setRequestItems(items) : null;
   const allVisibleChecked = visible.length > 0 && visible.every((r) => checked.has(r.key));
 
   function toggle(key: string) {
@@ -603,6 +624,7 @@ function Results({
                   row={selected}
                   rule={rule}
                   onClose={() => setSelectedKey(null)}
+                  onRequest={onRequest}
                 />
               </aside>
             )}
@@ -632,6 +654,17 @@ function Results({
             <Copy className="mr-1.5 size-4" aria-hidden />
             {checkedRows.length ? t("copyChecked") : t("copyAll")}
           </Button>
+          {canRequest && (
+            <Button
+              size="sm"
+              className="h-8"
+              disabled={!checkedItems.length}
+              onClick={() => setRequestItems(checkedItems)}
+            >
+              <Send className="mr-1.5 size-4" aria-hidden />
+              {t("createRequests", { count: branches })}
+            </Button>
+          )}
         </div>
       </section>
 
@@ -647,9 +680,17 @@ function Results({
             row={selected}
             rule={rule}
             onClose={() => setSelectedKey(null)}
+            onRequest={onRequest}
           />
         )}
       </DetailSheet>
+      <RequestDialog
+        orgId={orgId}
+        items={requestItems ?? []}
+        ourLocation={ourLocation}
+        open={!!requestItems}
+        onOpenChange={(o) => !o && setRequestItems(null)}
+      />
     </>
   );
 }
@@ -701,11 +742,14 @@ export function CheckDetail({
   row,
   rule,
   onClose,
+  onRequest,
 }: {
   orgId: string;
   row: CheckRow;
   rule: GroupStockRule;
   onClose: () => void;
+  /** Opens the request window; null without kombo.import (then a plain e-mail) */
+  onRequest: ((items: RequestItem[]) => void) | null;
 }) {
   const t = useTranslations("modules.tools.kombo.check");
   const lots = otherLots(row);
@@ -763,6 +807,7 @@ export function CheckDetail({
             first={i === 0 && pick !== null}
             unavailable={rule.skip_unavailable && pick === null && lot.qty_available === 0}
             rule={rule}
+            onRequest={onRequest}
           />
         ))}
       </div>
@@ -789,6 +834,7 @@ function LotCard({
   first,
   unavailable,
   rule,
+  onRequest,
 }: {
   orgId: string;
   row: CheckRow;
@@ -797,6 +843,7 @@ function LotCard({
   first: boolean;
   unavailable: boolean;
   rule: GroupStockRule;
+  onRequest: ((items: RequestItem[]) => void) | null;
 }) {
   const t = useTranslations("modules.tools.kombo.check");
   const card = useBranchCard(orgId, lot.party_id ?? "", !!lot.party_id);
@@ -878,20 +925,34 @@ function LotCard({
           )}
         </span>
       </div>
-      {(mailto || contact?.phone) && (
+      {(onRequest || mailto || contact?.phone) && (
         <div className="mt-2 grid grid-cols-2 gap-1.5 md:flex">
-          {mailto && (
+          {onRequest ? (
             <Button
-              asChild
               size="sm"
               variant={first ? "default" : "outline"}
               className="h-8 md:h-7"
+              onClick={() =>
+                onRequest([{ number: row.number, name: row.name, qty: pick ?? row.qty ?? 1, lot }])
+              }
             >
-              <a href={mailto}>
-                <Mail className="mr-1 size-3.5" aria-hidden />
-                {t("detail.request")}
-              </a>
+              <Mail className="mr-1 size-3.5" aria-hidden />
+              {t("detail.request")}
             </Button>
+          ) : (
+            mailto && (
+              <Button
+                asChild
+                size="sm"
+                variant={first ? "default" : "outline"}
+                className="h-8 md:h-7"
+              >
+                <a href={mailto}>
+                  <Mail className="mr-1 size-3.5" aria-hidden />
+                  {t("detail.request")}
+                </a>
+              </Button>
+            )
           )}
           {contact?.phone && (
             <Button asChild size="sm" variant="ghost" className="h-8 md:h-7">

@@ -12,6 +12,8 @@ import {
 import {
   GroupStockService,
   type GroupStockImportRow,
+  type GroupStockRequest,
+  type GroupStockRequestDraft,
   type GroupStockSettings,
   type GroupStockWarehouse,
   type ServiceResult,
@@ -299,4 +301,95 @@ export async function komboBranchCardAction(raw: unknown) {
     ctx.orgId,
     parsed.data.partyId
   );
+}
+
+const uuid = z.string().uuid();
+const requestLineSchema = z.object({
+  part_number: z.string().trim().min(1).max(100),
+  part_name: z.string().max(300).nullable(),
+  qty: z.number().positive().max(100_000),
+  warehouse_id: uuid.nullable(),
+  warehouse: z.string().max(300).nullable(),
+  doc_number: z.string().max(100).nullable(),
+  doc_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  days: z.number().int().nullable(),
+  value: z.number().nullable(),
+  blocks: z.boolean(),
+});
+const requestsSchema = z.object({
+  requests: z
+    .array(
+      z.object({
+        party_id: uuid.nullable(),
+        location: z.string().trim().min(1).max(200),
+        party_contact_id: uuid.nullable(),
+        to: z.array(z.string().trim().email().max(200)).max(10),
+        subject: z.string().max(300).nullable(),
+        order_ref: z.string().max(100).nullable(),
+        remind_days: z.number().int().min(1).max(60).nullable(),
+        lines: z.array(requestLineSchema).min(1).max(200),
+      })
+    )
+    .min(1)
+    .max(50),
+});
+
+/** Saves requests to branches (one per branch) before the e-mails open. */
+export async function komboCreateRequestsAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = requestsSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.createRequests(
+    await createClient("kombo.requests"),
+    ctx.orgId,
+    parsed.data.requests as GroupStockRequestDraft[]
+  );
+}
+
+const statusSchema = z.object({
+  requestId: uuid,
+  status: z.enum(["sent", "confirmed", "in_transit", "received", "rejected", "cancelled"]),
+  note: z.string().max(500).nullable().optional(),
+  remindOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+});
+
+export async function komboSetRequestStatusAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = statusSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.setRequestStatus(
+    await createClient("kombo.requests"),
+    ctx.orgId,
+    parsed.data as Parameters<typeof GroupStockService.setRequestStatus>[2]
+  );
+}
+
+export type KomboRequest = GroupStockRequest & { created_by_name: string | null };
+
+export async function komboRequestsAction(): Promise<ServiceResult<KomboRequest[]>> {
+  const ctx = await requireContext(PERMISSION_KOMBO_READ);
+  if (!ctx) return UNAUTHORIZED;
+  const supabase = await createClient("kombo.requests");
+  const result = await GroupStockService.listRequests(supabase, ctx.orgId);
+  if (!result.success) return failure(result);
+  const names = await GroupStockService.userNames(
+    supabase,
+    result.data.map((r) => r.created_by).filter((id): id is string => !!id)
+  );
+  return {
+    success: true,
+    data: result.data.map((r) => ({
+      ...r,
+      created_by_name: r.created_by ? (names[r.created_by] ?? null) : null,
+    })),
+  };
 }

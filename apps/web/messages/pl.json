@@ -7626,7 +7626,8 @@
         "tabs": {
           "groupStock": "Zapas grupy",
           "label": "Kombo",
-          "check": "Sprawdź zamówienie"
+          "check": "Sprawdź zamówienie",
+          "requests": "Prośby do oddziałów"
         },
         "stockTabs": {
           "imports": "Importy",
@@ -7896,7 +7897,84 @@
             "no_header": "W pliku nie ma kolumny „Numer katalogowy”.",
             "no_rows": "Plik nie ma żadnych pozycji.",
             "read_failed": "Nie udało się odczytać pliku. Sprawdź, czy to plik Excela."
+          },
+          "createRequests": "{count, plural, =0 {Utwórz prośby} one {Utwórz prośbę (# oddział)} few {Utwórz prośby (# oddziały)} other {Utwórz prośby (# oddziałów)}}"
+        },
+        "request": {
+          "title": "Prośby o przesunięcie części",
+          "summary": "{items, plural, one {# pozycja} few {# pozycje} other {# pozycji}}, {branches, plural, one {# oddział} few {# oddziały} other {# oddziałów}}. Każdy oddział dostaje jeden e-mail ze swoimi pozycjami.",
+          "to": "Do",
+          "toPlaceholder": "adres e-mail działu części",
+          "subject": "Temat",
+          "orderRef": "Zlecenie",
+          "orderRefPlaceholder": "numer ZW (opcjonalnie)",
+          "body": "Treść wiadomości",
+          "remind": "Przypomnij, jeśli po {days} dniach nie będzie odpowiedzi",
+          "noEmail": "brak e-maila działu części",
+          "hint": "Ambra zapisze prośbę z numerem i otworzy gotową wiadomość w Twojej poczcie.",
+          "progress": "Zapisano {done} z {total}. Wybierz następny oddział z listy.",
+          "copy": "Kopiuj treść",
+          "copied": "Skopiowano treść wiadomości.",
+          "copyFailed": "Nie udało się skopiować do schowka.",
+          "send": "Zapisz i otwórz e-mail",
+          "sendAgain": "Zapisz jeszcze raz",
+          "saved": "Zapisano prośbę {number}.",
+          "savedAs": "Zapisana jako {number}. Wiadomość otworzyła się w poczcie.",
+          "errors": {
+            "unauthorized": "Tworzenie próśb wymaga poziomu Pracownik w Kombo.",
+            "invalid_input": "Sprawdź adresy e-mail i pozycje.",
+            "not_found": "Tego oddziału nie ma już w grupie.",
+            "unexpected": "Nie udało się zapisać prośby. Spróbuj ponownie."
           }
+        },
+        "requests": {
+          "title": "Prośby do oddziałów",
+          "filterOpen": "Tylko otwarte",
+          "filterMine": "Moje",
+          "overdueCount": "{count, plural, one {# bez odpowiedzi} few {# bez odpowiedzi} other {# bez odpowiedzi}}",
+          "overdueBy": "po terminie {days, plural, =0 {od dziś} one {# dzień} other {# dni}}",
+          "remindOn": "przypomnij {date}",
+          "loadError": "Nie udało się wczytać próśb.",
+          "empty": "Nie ma jeszcze próśb. Utworzysz je z zakładki Sprawdź zamówienie.",
+          "nothing": "Brak próśb dla tego filtra.",
+          "cols": {
+            "number": "Prośba",
+            "branch": "Oddział",
+            "parts": "Części",
+            "lines": "Poz.",
+            "status": "Status",
+            "sent": "Wysłana",
+            "next": "Dalej"
+          },
+          "status": {
+            "sent": "Wysłana",
+            "overdue": "Bez odpowiedzi",
+            "confirmed": "Potwierdzona",
+            "in_transit": "W drodze",
+            "received": "Przyjęta",
+            "rejected": "Odmowa",
+            "cancelled": "Anulowana"
+          },
+          "move": {
+            "confirmed": "Potwierdzili",
+            "in_transit": "W drodze (MM)",
+            "received": "Przyjęta",
+            "rejected": "Odmowa",
+            "cancelled": "Anuluj prośbę"
+          },
+          "since": "od {date}",
+          "close": "Zamknij",
+          "sentBy": "Wysłał(a)",
+          "to": "Do",
+          "orderRef": "Zlecenie",
+          "remind": "Przypomnienie",
+          "pcs": "szt.",
+          "days": "{days} dni",
+          "note": "Notatka (np. numer MM, powód odmowy)",
+          "notePlaceholder": "zapisze się razem ze zmianą statusu",
+          "statusSaved": "Zapisano status.",
+          "statusError": "Nie udało się zmienić statusu.",
+          "writeAgain": "Napisz ponownie"
         }
       }
     }

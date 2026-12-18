@@ -9,12 +9,13 @@ import { useAppStoreV2 } from "@/lib/stores/v2/app-store";
 import { daysSince, plDate, plInt } from "./format";
 import { CheckView, type KomboOrder } from "./check-view";
 import { ImportsView } from "./imports-view";
+import { RequestsView } from "./requests-view";
 import { RulesView } from "./rules-view";
 import { SegmentTabs } from "./ui";
 import { useKomboOverview, type KomboOverview } from "./use-kombo";
 import { WarehousesView } from "./warehouses-view";
 
-type MainTab = "check" | "stock";
+type MainTab = "check" | "requests" | "stock";
 type StockTab = "imports" | "warehouses" | "rules";
 
 /** Kombo: order checks against the group stock, and the stock from the NDC file. */
@@ -44,12 +45,13 @@ export function KomboTool() {
           label={t("tabs.label")}
           items={[
             { id: "check", label: t("tabs.check") },
+            { id: "requests", label: t("tabs.requests") },
             { id: "stock", label: t("tabs.groupStock") },
           ]}
           active={main}
           onChange={setMain}
         />
-        {data && <Freshness overview={data} compact={main === "check" || tab !== "imports"} />}
+        {data && <Freshness overview={data} compact={main !== "stock" || tab !== "imports"} />}
       </div>
       {main === "stock" && (
         <SegmentTabs<StockTab>
@@ -72,7 +74,15 @@ export function KomboTool() {
           {t("loadError")}
         </div>
       ) : main === "check" ? (
-        <CheckView orgId={orgId} order={order} onOrder={setOrder} />
+        <CheckView
+          orgId={orgId}
+          order={order}
+          onOrder={setOrder}
+          canRequest={can("kombo.import")}
+          ourLocation={data.warehouses.find((w) => w.is_own && w.included)?.location_name ?? null}
+        />
+      ) : main === "requests" ? (
+        <RequestsView orgId={orgId} canWork={can("kombo.import")} />
       ) : tab === "imports" ? (
         <ImportsView orgId={orgId} overview={data} canImport={can("kombo.import")} />
       ) : tab === "warehouses" ? (
