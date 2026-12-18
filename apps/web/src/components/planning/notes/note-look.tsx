@@ -70,7 +70,7 @@ export const LOOK_GROUP_HOVER_TEXT = "group-hover/look:text-[var(--look-color)]"
 
 /** The coloured left edge of a card or row; it thickens when its `group` is hovered. */
 export const LOOK_EDGE =
-  "pointer-events-none absolute inset-y-0 left-0 w-0.5 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out group-hover:w-1";
+  "pointer-events-none absolute inset-y-0 left-0 w-px motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out group-hover:w-[3px]";
 
 /** The accent a note's look gives a card or row (its left edge). */
 export function lookAccent(look: NoteLook | null): CSSProperties | undefined {

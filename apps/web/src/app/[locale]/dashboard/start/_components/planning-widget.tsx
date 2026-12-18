@@ -50,12 +50,8 @@ function eventTime(
   }).format(new Date(item.startAt));
 }
 
-function calendarEventStyle(color: string): CSSProperties {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return {};
-  return {
-    borderLeftColor: color,
-    backgroundColor: `${color}14`,
-  };
+function calendarEdgeStyle(color: string): CSSProperties | undefined {
+  return /^#[0-9a-f]{6}$/i.test(color) ? { background: color } : undefined;
 }
 
 function PanelHeader({
@@ -104,7 +100,7 @@ export async function PlanningWidget({
           href="/dashboard/planning"
           openLabel={copy.openCalendar}
         />
-        <div className="divide-y px-3">
+        <div className="divide-y">
           {data.todayItems.length ? (
             data.todayItems.map((item) => {
               const look = taskLook({
@@ -117,12 +113,17 @@ export async function PlanningWidget({
                   key={item.id}
                   href={eventHref(item)}
                   className={cn(
-                    "my-1 grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2 rounded-sm border-l-2 px-2 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "group relative grid grid-cols-[4rem_minmax(0,1fr)] gap-2 px-3 py-2 text-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     look ? LOOK_HOVER_TEXT : "hover:text-primary"
                   )}
-                  style={{ ...calendarEventStyle(item.calendarColor), ...lookHoverStyle(look) }}
+                  style={lookHoverStyle(look)}
                 >
-                  <span className="tabular-nums text-muted-foreground">
+                  <span
+                    aria-hidden="true"
+                    className={LOOK_EDGE}
+                    style={calendarEdgeStyle(item.calendarColor)}
+                  />
+                  <span className="whitespace-nowrap tabular-nums text-muted-foreground">
                     {eventTime(item, locale, data.timeZone, copy.allDay)}
                   </span>
                   <span className="min-w-0">
@@ -143,7 +144,7 @@ export async function PlanningWidget({
               );
             })
           ) : (
-            <p className="py-3 text-xs text-muted-foreground">{copy.todayEmpty}</p>
+            <p className="px-3 py-3 text-xs text-muted-foreground">{copy.todayEmpty}</p>
           )}
         </div>
       </Card>
@@ -186,7 +187,7 @@ export async function PlanningWidget({
               );
             })
           ) : (
-            <p className="py-3 text-xs text-muted-foreground">{copy.taskListEmpty}</p>
+            <p className="px-3 py-3 text-xs text-muted-foreground">{copy.taskListEmpty}</p>
           )}
         </div>
       </Card>
