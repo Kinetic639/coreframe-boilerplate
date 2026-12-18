@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
-import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import {
   ArrowUpRight,
   Bookmark,
@@ -103,18 +102,11 @@ function Panel({
         <div className="ml-auto flex items-center gap-0.5">{actions}</div>
       </div>
       <div className="flex h-6 shrink-0 items-stretch border-b">{toolbar}</div>
-      <ScrollAreaPrimitive.Root type="auto" className="relative min-h-0 flex-1 overflow-hidden">
-        {/* Radix wraps the content in a table: block keeps long titles truncated. */}
-        <ScrollAreaPrimitive.Viewport className="size-full overscroll-contain [&>div]:!block">
-          {children}
-        </ScrollAreaPrimitive.Viewport>
-        <ScrollAreaPrimitive.Scrollbar
-          orientation="vertical"
-          className="flex w-1.5 touch-none select-none p-px"
-        >
-          <ScrollAreaPrimitive.Thumb className="relative flex-1 rounded-full bg-muted-foreground/25 transition-colors hover:bg-muted-foreground/50" />
-        </ScrollAreaPrimitive.Scrollbar>
-      </ScrollAreaPrimitive.Root>
+      {/* A classic (non-overlay) scrollbar takes its width from the list only, so rows make room
+          for it while the panel keeps its size. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/25 [&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground/50 [&::-webkit-scrollbar-track]:bg-transparent supports-[not_selector(::-webkit-scrollbar)]:[scrollbar-color:var(--color-border)_transparent] supports-[not_selector(::-webkit-scrollbar)]:[scrollbar-width:thin]">
+        {children}
+      </div>
     </div>
   );
 }
