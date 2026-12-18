@@ -9,7 +9,13 @@ import {
   PERMISSION_KOMBO_MANAGE,
   PERMISSION_KOMBO_READ,
 } from "@repo/contracts/permissions";
-import { GroupStockService } from "@/server/services/group-stock.service";
+import {
+  GroupStockService,
+  type GroupStockImportRow,
+  type GroupStockSettings,
+  type GroupStockWarehouse,
+  type ServiceResult,
+} from "@/server/services/group-stock.service";
 import type { NdcRowPayload } from "@/lib/tools/kombo/types";
 
 /**
@@ -90,7 +96,12 @@ export async function komboImportFinishAction(raw: unknown) {
   if (!ctx) return UNAUTHORIZED;
   const parsed = importIdSchema.safeParse(raw);
   if (!parsed.success) return INVALID;
-  return GroupStockService.finishImport(await createClient("kombo.import"), parsed.data.importId);
+  const supabase = await createClient("kombo.import");
+  const result = await GroupStockService.finishImport(supabase, parsed.data.importId);
+  // New warehouses of known branches get their branch at once; a failure here
+  // does not undo the import.
+  if (result.success) await GroupStockService.autolink(supabase, ctx.orgId);
+  return result;
 }
 
 export async function komboImportAbortAction(raw: unknown) {
@@ -123,21 +134,46 @@ export async function komboSearchAction(raw: unknown) {
   );
 }
 
-export async function komboOverviewAction() {
+export interface KomboOverviewData {
+  imports: (GroupStockImportRow & { created_by_name: string | null })[];
+  warehouses: (GroupStockWarehouse & { lots: number; value: number })[];
+  settings: GroupStockSettings;
+}
+
+/** The failure of a service call (the project is not strict, so no narrowing). */
+function failure(r: { success: boolean }): { success: false; error: string } {
+  return { success: false, error: (r as { error?: string }).error ?? "unexpected" };
+}
+
+export async function komboOverviewAction(): Promise<ServiceResult<KomboOverviewData>> {
   const ctx = await requireContext(PERMISSION_KOMBO_READ);
   if (!ctx) return UNAUTHORIZED;
   const supabase = await createClient("kombo.overview");
-  const [imports, warehouses, settings] = await Promise.all([
+  const [imports, warehouses, settings, totals] = await Promise.all([
     GroupStockService.listImports(supabase, ctx.orgId),
     GroupStockService.listWarehouses(supabase, ctx.orgId),
     GroupStockService.getSettings(supabase, ctx.orgId),
+    GroupStockService.warehouseTotals(supabase, ctx.orgId),
   ]);
-  if (!imports.success) return imports;
-  if (!warehouses.success) return warehouses;
-  if (!settings.success) return settings;
+  if (!imports.success) return failure(imports);
+  if (!warehouses.success) return failure(warehouses);
+  if (!settings.success) return failure(settings);
+  if (!totals.success) return failure(totals);
+  const names = await GroupStockService.userNames(
+    supabase,
+    imports.data.map((i) => i.created_by)
+  );
   return {
     success: true as const,
-    data: { imports: imports.data, warehouses: warehouses.data, settings: settings.data },
+    data: {
+      imports: imports.data.map((i) => ({ ...i, created_by_name: names[i.created_by] ?? null })),
+      warehouses: warehouses.data.map((w) => ({
+        ...w,
+        lots: totals.data[w.id]?.lots ?? 0,
+        value: totals.data[w.id]?.value ?? 0,
+      })),
+      settings: settings.data,
+    },
   };
 }
 
@@ -185,5 +221,82 @@ export async function komboUpdateWarehouseAction(raw: unknown) {
     await createClient("kombo.warehouses"),
     parsed.data.warehouseId,
     parsed.data.changes
+  );
+}
+
+const nullableText = (max: number) => z.string().trim().max(max).nullable();
+
+const branchBookSchema = z.object({
+  headName: z.string().trim().min(1).max(200),
+  rows: z
+    .array(
+      z.object({
+        row: z.number().int().min(1),
+        location: z.string().trim().min(1).max(200),
+        unit_code: nullableText(20),
+        dealer_code: nullableText(40),
+        warehouses: z.array(z.string().trim().min(1).max(300)).max(50),
+        address: z
+          .object({
+            street: nullableText(200),
+            building_number: nullableText(40),
+            postal_code: nullableText(20),
+            city: nullableText(120),
+          })
+          .nullable(),
+        phone: nullableText(80),
+        email: nullableText(200),
+        contact: nullableText(200),
+        notes: nullableText(1000),
+      })
+    )
+    .min(1)
+    .max(500),
+});
+
+export async function komboImportBranchBookAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_MANAGE);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = branchBookSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.importBranchBook(
+    await createClient("kombo.branches"),
+    ctx.orgId,
+    parsed.data.headName,
+    parsed.data.rows
+  );
+}
+
+const contactMarkSchema = z.object({
+  linkId: z.string().uuid(),
+  action: z.enum(["verify", "report", "used"]),
+  reason: z.string().trim().max(300).nullable().optional(),
+});
+
+export async function komboMarkContactAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = contactMarkSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.markContact(
+    await createClient("kombo.contacts"),
+    ctx.orgId,
+    parsed.data.linkId,
+    parsed.data.action,
+    parsed.data.reason ?? null
+  );
+}
+
+const partySchema = z.object({ partyId: z.string().uuid() });
+
+export async function komboBranchCardAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_READ);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = partySchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.branchCard(
+    await createClient("kombo.branch_card"),
+    ctx.orgId,
+    parsed.data.partyId
   );
 }

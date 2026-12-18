@@ -58,6 +58,9 @@ import {
   documentHref,
 } from "./party-card-tabs";
 import { MergePartyDialog } from "./merge-party-dialog";
+import { usePermissions } from "@/hooks/v2/use-permissions";
+import { PartyKomboTab } from "@/components/tools/kombo/party-kombo-tab";
+import { useBranchCard } from "@/components/tools/kombo/use-kombo";
 
 export interface PartyCardPermissions {
   update: boolean;
@@ -169,6 +172,9 @@ function PartyCardBody({
   const queryClient = useQueryClient();
   const [pending, startTransition] = useTransition();
   const [mergeOpen, setMergeOpen] = useState(false);
+  const permissions = usePermissions();
+  const kombo = useBranchCard(orgId, party.id, permissions.can("kombo.read"));
+  const tk = useTranslations("modules.tools.kombo.branch");
 
   /** Runs a change; its answer (the new card) replaces the cached one. */
   const mutate: CardMutation = (run, done) =>
@@ -209,6 +215,7 @@ function PartyCardBody({
     ...(party.branches.length
       ? [{ id: "oddzialy" as const, label: t("card.tabs.branches"), count: party.branches.length }]
       : []),
+    ...(kombo.data ? [{ id: "kombo" as const, label: tk("tab") }] : []),
     { id: "adresy", label: t("card.tabs.addresses"), count: party.addresses.length },
     { id: "finanse", label: t("card.tabs.finance") },
     {
@@ -380,6 +387,13 @@ function PartyCardBody({
           <PartyPeopleTab party={party} options={options} canUpdate={can.update} mutate={mutate} />
         ) : active === "oddzialy" ? (
           <PartyBranchesTab party={party} canAdd={can.update && !archived} />
+        ) : active === "kombo" && kombo.data ? (
+          <PartyKomboTab
+            orgId={orgId}
+            partyId={party.id}
+            card={kombo.data}
+            canMark={permissions.can("kombo.import")}
+          />
         ) : active === "adresy" ? (
           <PartyAddressesTab party={party} canUpdate={can.update} mutate={mutate} />
         ) : active === "finanse" ? (
