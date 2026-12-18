@@ -34,12 +34,6 @@ export function KomboTool() {
 
   return (
     <div className="dt-tokens flex flex-col gap-3">
-      <SegmentTabs
-        label="Kombo"
-        items={[{ id: "groupStock", label: t("tabs.groupStock") }]}
-        active="groupStock"
-        onChange={() => undefined}
-      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SegmentTabs<StockTab>
           label={t("tabs.groupStock")}

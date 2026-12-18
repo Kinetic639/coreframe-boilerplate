@@ -55,14 +55,14 @@ export function WarehousesView({
         {!canManage && <> {t("readOnly")}</>}
       </div>
       <div className="overflow-auto bg-[var(--surface)]">
-        <table className="w-full min-w-[980px] table-fixed border-separate border-spacing-0 text-[0.8125rem] leading-5">
+        <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0 text-[0.8125rem] leading-5">
           <colgroup>
-            <col style={{ width: 290 }} />
-            <col style={{ width: 200 }} />
-            <col style={{ width: 230 }} />
-            <col style={{ width: 80 }} />
-            <col style={{ width: 130 }} />
+            <col style={{ width: 250 }} />
+            <col style={{ width: 190 }} />
+            <col style={{ width: 210 }} />
             <col style={{ width: 70 }} />
+            <col style={{ width: 120 }} />
+            <col style={{ width: 60 }} />
             <col style={{ width: 100 }} />
           </colgroup>
           <thead>
