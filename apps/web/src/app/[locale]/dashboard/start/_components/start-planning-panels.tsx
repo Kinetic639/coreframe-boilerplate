@@ -426,7 +426,7 @@ function HeaderSearch({
               aria-label={placeholder}
               aria-expanded={false}
               onClick={() => onOpenChange(true)}
-              className="absolute inset-0 z-10 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="peer absolute inset-0 z-10 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </TooltipTrigger>
           <TooltipContent>{placeholder}</TooltipContent>
@@ -435,8 +435,9 @@ function HeaderSearch({
       <Search
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute left-[5px] top-[5px] size-3.5 transition-colors",
-          open ? "text-foreground" : "text-muted-foreground"
+          // Above the button, so its hover background never hides the magnifier.
+          "pointer-events-none absolute left-[5px] top-[5px] z-20 size-3.5 transition-colors",
+          open ? "text-foreground" : "text-muted-foreground peer-hover:text-foreground"
         )}
       />
       <input
@@ -454,7 +455,7 @@ function HeaderSearch({
         onBlur={() => {
           if (!value.trim()) onOpenChange(false);
         }}
-        className="size-full bg-transparent pl-6 pr-6 text-xs outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="size-full bg-transparent pl-6 pr-7 text-xs outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
       />
       {open ? (
         <button
@@ -463,9 +464,9 @@ function HeaderSearch({
           // Keep the field's focus, so its blur does not close it first.
           onMouseDown={(event) => event.preventDefault()}
           onClick={close}
-          className="absolute right-1 top-1 grid size-4 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="absolute right-0 top-0 grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <X className="size-3" />
+          <X className="size-3.5" />
         </button>
       ) : null}
     </div>
