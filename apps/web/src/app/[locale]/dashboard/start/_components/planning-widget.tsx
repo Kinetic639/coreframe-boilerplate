@@ -1,8 +1,16 @@
-import { CalendarDays, Columns3, ListTodo } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Columns3, ListTodo } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
-import { NoteLookIcon } from "@/components/planning/notes/note-look";
+import {
+  LOOK_EDGE,
+  LOOK_HOVER_TEXT,
+  NoteLookIcon,
+  lookAccent,
+  lookHoverStyle,
+} from "@/components/planning/notes/note-look";
+import { cn } from "@/utils";
 import { taskLook } from "@/lib/planning/note-look";
+import { PanelIconLink } from "./panel-icon-link";
 import type { ComponentProps, CSSProperties } from "react";
 import type { HomeCopy } from "../_lib/copy";
 import type { HomePlanningSummary, WidgetResult } from "../_lib/model";
@@ -50,11 +58,24 @@ function calendarEventStyle(color: string): CSSProperties {
   };
 }
 
-function PanelHeader({ icon: Icon, title }: { icon: typeof CalendarDays; title: string }) {
+function PanelHeader({
+  icon: Icon,
+  title,
+  href,
+  openLabel,
+}: {
+  icon: typeof CalendarDays;
+  title: string;
+  href: AppHref;
+  openLabel: string;
+}) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-2">
       <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
       <h2 className="text-xs font-semibold uppercase tracking-wide">{title}</h2>
+      <PanelIconLink href={href} label={openLabel}>
+        <ArrowUpRight className="size-3.5" />
+      </PanelIconLink>
     </div>
   );
 }
@@ -77,47 +98,64 @@ export async function PlanningWidget({
       className="grid grid-cols-1 gap-px overflow-hidden rounded-md border bg-border lg:grid-cols-3"
     >
       <Card className="rounded-none border-0 shadow-none">
-        <PanelHeader icon={CalendarDays} title={copy.today} />
+        <PanelHeader
+          icon={CalendarDays}
+          title={copy.today}
+          href="/dashboard/planning"
+          openLabel={copy.openCalendar}
+        />
         <div className="divide-y px-3">
           {data.todayItems.length ? (
-            data.todayItems.map((item) => (
-              <Link
-                key={item.id}
-                href={eventHref(item)}
-                className="my-1 grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2 rounded-sm border-l-2 px-2 py-1.5 text-xs transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={calendarEventStyle(item.calendarColor)}
-              >
-                <span className="tabular-nums text-muted-foreground">
-                  {eventTime(item, locale, data.timeZone, copy.allDay)}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{item.title}</span>
-                  <span className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: item.calendarColor }}
-                    />
-                    <span className="truncate">{item.calendarLabel}</span>
+            data.todayItems.map((item) => {
+              const look = taskLook({
+                icon: typeof item.metadata?.lookIcon === "string" ? item.metadata.lookIcon : null,
+                color:
+                  typeof item.metadata?.lookColor === "string" ? item.metadata.lookColor : null,
+              });
+              return (
+                <Link
+                  key={item.id}
+                  href={eventHref(item)}
+                  className={cn(
+                    "my-1 grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2 rounded-sm border-l-2 px-2 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    look ? LOOK_HOVER_TEXT : "hover:text-primary"
+                  )}
+                  style={{ ...calendarEventStyle(item.calendarColor), ...lookHoverStyle(look) }}
+                >
+                  <span className="tabular-nums text-muted-foreground">
+                    {eventTime(item, locale, data.timeZone, copy.allDay)}
                   </span>
-                </span>
-              </Link>
-            ))
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                      {look ? <NoteLookIcon look={look} className="size-3.5" /> : null}
+                      <span className="truncate">{item.title}</span>
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: item.calendarColor }}
+                      />
+                      <span className="truncate">{item.calendarLabel}</span>
+                    </span>
+                  </span>
+                </Link>
+              );
+            })
           ) : (
             <p className="py-3 text-xs text-muted-foreground">{copy.todayEmpty}</p>
           )}
         </div>
-        <Link
-          href="/dashboard/planning"
-          className="block border-t px-3 py-2 text-xs font-medium underline-offset-4 hover:underline"
-        >
-          {copy.openCalendar}
-        </Link>
       </Card>
 
       <Card className="rounded-none border-0 shadow-none">
-        <PanelHeader icon={ListTodo} title={copy.tasks} />
-        <div className="divide-y px-3">
+        <PanelHeader
+          icon={ListTodo}
+          title={copy.tasks}
+          href="/dashboard/planning/tasks"
+          openLabel={copy.openTasks}
+        />
+        <div className="divide-y">
           {data.tasks.length ? (
             data.tasks.map((task) => {
               const look = taskLook(task);
@@ -128,8 +166,15 @@ export async function PlanningWidget({
                     pathname: "/dashboard/planning/tasks/[taskId]",
                     params: { taskId: task.id },
                   }}
-                  className="flex items-center justify-between gap-2 py-2 text-xs hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(
+                    "group relative flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    look ? LOOK_HOVER_TEXT : "hover:text-primary"
+                  )}
+                  style={lookHoverStyle(look)}
                 >
+                  {look ? (
+                    <span aria-hidden="true" className={LOOK_EDGE} style={lookAccent(look)} />
+                  ) : null}
                   <span className="flex min-w-0 items-center gap-1.5">
                     {look ? <NoteLookIcon look={look} className="size-3.5" /> : null}
                     <span className="truncate font-medium">{task.title}</span>
@@ -144,24 +189,27 @@ export async function PlanningWidget({
             <p className="py-3 text-xs text-muted-foreground">{copy.taskListEmpty}</p>
           )}
         </div>
-        <Link
-          href="/dashboard/planning/tasks"
-          className="block border-t px-3 py-2 text-xs font-medium underline-offset-4 hover:underline"
-        >
-          {copy.openTasks}
-        </Link>
       </Card>
 
       <Card className="rounded-none border-0 shadow-none">
-        <PanelHeader icon={Columns3} title={copy.kanbanSnapshot} />
+        <PanelHeader
+          icon={Columns3}
+          title={copy.kanbanSnapshot}
+          href={
+            data.board
+              ? { pathname: "/dashboard/planning/boards", query: { board: data.board.id } }
+              : "/dashboard/planning/boards"
+          }
+          openLabel={copy.openBoard}
+        />
         {data.board ? (
           <>
             <p className="truncate border-b px-3 py-2 text-xs font-medium">{data.board.title}</p>
-            <div className="divide-y px-3">
+            <div className="divide-y">
               {data.board.columns.slice(0, 5).map((column) => (
                 <div
                   key={column.id}
-                  className="flex items-center justify-between gap-2 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span
@@ -174,23 +222,9 @@ export async function PlanningWidget({
                 </div>
               ))}
             </div>
-            <Link
-              href={{ pathname: "/dashboard/planning/boards", query: { board: data.board.id } }}
-              className="block border-t px-3 py-2 text-xs font-medium underline-offset-4 hover:underline"
-            >
-              {copy.openBoard}
-            </Link>
           </>
         ) : (
-          <>
-            <p className="px-3 py-3 text-xs text-muted-foreground">{copy.kanbanEmpty}</p>
-            <Link
-              href="/dashboard/planning/boards"
-              className="block border-t px-3 py-2 text-xs font-medium underline-offset-4 hover:underline"
-            >
-              {copy.openBoard}
-            </Link>
-          </>
+          <p className="px-3 py-3 text-xs text-muted-foreground">{copy.kanbanEmpty}</p>
         )}
       </Card>
     </section>

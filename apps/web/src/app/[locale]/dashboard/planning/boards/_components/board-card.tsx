@@ -47,7 +47,7 @@ import { DUE_STATE_CLASSES, columnName, dueState, priorityLabel } from "./board-
 import type { BoardActions } from "./use-board-actions";
 import { retryAttachmentImage } from "@/lib/attachments/image-variants";
 import { taskLook } from "@/lib/planning/note-look";
-import { NoteLookIcon } from "@/components/planning/notes/note-look";
+import { NoteLookIcon, lookHoverStyle } from "@/components/planning/notes/note-look";
 
 interface BoardCardProps {
   card: KanbanBoardCard;
@@ -208,7 +208,13 @@ export const BoardCard = memo(function BoardCard({
         ) : (
           <div className="flex items-start gap-2">
             {look ? <NoteLookIcon look={look} className="mt-0.5 size-4" /> : null}
-            <h3 className="line-clamp-3 min-w-0 flex-1 break-words text-sm font-medium">
+            <h3
+              className={cn(
+                "line-clamp-3 min-w-0 flex-1 break-words text-sm font-medium transition-colors",
+                look && "group-hover:text-[var(--look-color)]"
+              )}
+              style={lookHoverStyle(look)}
+            >
               {card.title}
             </h3>
             {/* With nothing above the title, the quick-edit pencil takes this corner on hover. */}

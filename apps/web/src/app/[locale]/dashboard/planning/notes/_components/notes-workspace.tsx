@@ -15,8 +15,10 @@ import { useListKeys } from "@/components/data-table/use-list-keys";
 import { MemberProfilesProvider } from "@/components/planning/member-avatar";
 import { PersonBadge, type PersonOption } from "@/components/people";
 import {
+  LOOK_GROUP_HOVER_TEXT,
   NoteEditor,
   NoteLookIcon,
+  lookHoverStyle,
   noteKeys,
   noteListQuery,
   scopeText,
@@ -325,12 +327,19 @@ export function NotesWorkspace({
               sortOf={(id) => (SORT_FIELD[id] ? sortOf(SORT_FIELD[id]) : undefined)}
               pinnedSort={sortOf("title")}
               identity={(row) => (
-                <>
+                <span className="group/look flex min-w-0 items-center gap-2.5">
                   {noteLook(row) ? (
                     <NoteLookIcon look={noteLook(row)!} badge className="size-7" />
                   ) : null}
                   <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium" title={row.title}>
+                    <span
+                      className={cn(
+                        "block truncate text-[13px] font-medium transition-colors",
+                        noteLook(row) && LOOK_GROUP_HOVER_TEXT
+                      )}
+                      style={lookHoverStyle(noteLook(row))}
+                      title={row.title}
+                    >
                       {row.title}
                     </span>
                     <span className="block truncate text-[11px] leading-4 font-normal text-muted-foreground">
@@ -339,7 +348,7 @@ export function NotesWorkspace({
                       {row.preview || t("emptyContent")}
                     </span>
                   </span>
-                </>
+                </span>
               )}
               value={value}
               plainValue={plainValue}
