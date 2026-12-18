@@ -103,10 +103,10 @@ describe("planning dashboard summary", () => {
     expect(planningRead).not.toHaveBeenCalled();
   });
 
-  it("switches tasks to everyone's and to pinned ones", async () => {
+  it("opens on everyone's tasks and switches to mine and to pinned ones", async () => {
     planningRead.mockResolvedValue({
       success: true,
-      data: { rows: [task("task-2", "Zadanie zespołu")], totalCount: 1, page: 1, pageSize: 30 },
+      data: { rows: [task("task-2", "Moje zadanie")], totalCount: 1, page: 1, pageSize: 30 },
     });
     renderWithQuery(
       await PlanningWidget({
@@ -115,11 +115,20 @@ describe("planning dashboard summary", () => {
         locale: "pl",
       })
     );
-    fireEvent.click(screen.getByRole("radio", { name: new RegExp(copy.tabAll) }));
-    expect(await screen.findByText("Zadanie zespołu")).toBeInTheDocument();
-    const allFilters = planningRead.mock.calls.at(-1)?.[3];
-    expect(allFilters).toMatchObject({ status: ["open", "in_progress"] });
-    expect(allFilters.assignees).toBeUndefined();
+    const tabs = screen.getAllByRole("radio").map((node) => node.textContent);
+    expect(tabs.slice(3, 6)).toEqual([
+      expect.stringContaining(copy.tabAll),
+      expect.stringContaining(copy.tabMine),
+      expect.stringContaining(copy.tabPinned),
+    ]);
+    expect(screen.getByRole("radio", { name: new RegExp(copy.tabAll) })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(copy.tabMine) }));
+    expect(await screen.findByText("Moje zadanie")).toBeInTheDocument();
+    expect(planningRead.mock.calls.at(-1)?.[3]).toMatchObject({
+      status: ["open", "in_progress"],
+      assignees: ["user-1"],
+    });
 
     fireEvent.click(screen.getByRole("radio", { name: new RegExp(copy.tabPinned) }));
     await waitFor(() =>
@@ -151,7 +160,7 @@ describe("planning dashboard summary", () => {
       })
     );
     expect(screen.getByText(copy.todayEmpty)).toBeInTheDocument();
-    expect(screen.getByText(copy.mineEmpty)).toBeInTheDocument();
+    expect(screen.getByText(copy.taskListEmpty)).toBeInTheDocument();
     expect(screen.getAllByText(copy.kanbanEmpty).length).toBeGreaterThan(0);
   });
 

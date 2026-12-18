@@ -7539,7 +7539,9 @@
       "kombo": {
         "noAccess": "You have no access to Kombo. Ask an administrator for the “Kombo” level in your role.",
         "tabs": {
-          "groupStock": "Group stock"
+          "groupStock": "Group stock",
+          "label": "Kombo",
+          "check": "Check an order"
         },
         "stockTabs": {
           "imports": "Imports",
@@ -7720,6 +7722,96 @@
           "staleValue": "Value",
           "dataDate": "Stock as of {date}.",
           "loadError": "Could not load Kombo data."
+        },
+        "check": {
+          "title": "Kombo: check an order",
+          "count": "{count, plural, one {# line} other {# lines}}",
+          "paste": "Paste numbers",
+          "file": "Load an AutoStacja order",
+          "fileHint": "or load the order file exported from AutoStacja (.xlsx, .xls, .csv)",
+          "emptyHint": "Paste the part numbers you want to order (one per line, e.g. a column from Excel). Kombo shows which lines AutoStacja will reject and which branch to take them from.",
+          "pasteTitle": "Paste part numbers",
+          "pasteHint": "One number per line. Spaces and dashes do not matter.",
+          "pasteLabel": "Part numbers",
+          "pastePlaceholder": "XN2270388BJ\nXD5 271 788 BJ\n…",
+          "check": "{count, plural, =0 {Check} one {Check # number} other {Check # numbers}}",
+          "cancel": "Cancel",
+          "clear": "Clear",
+          "search": "Search number…",
+          "rule": "rule: ≥ {days} days and ≥ {value}",
+          "dataFrom": "stock of {date}",
+          "noData": "No group stock loaded yet. Load the NDC file in the Group stock tab.",
+          "staleData": "The group stock is from {date}. The result may be out of date; load a newer NDC file.",
+          "searchError": "Could not check the numbers.",
+          "retry": "Try again",
+          "nothing": "No lines for this filter.",
+          "qtyShort": "{qty} pcs",
+          "ownSource": "our wh. {warehouse} · {qty} pcs",
+          "checkAll": "Select all",
+          "checkRow": "Select {number}",
+          "checked": "{count} selected",
+          "checkedBranches": "· {count, plural, one {# branch} other {# branches}}",
+          "checkHint": "Select lines to copy only those.",
+          "copyChecked": "Copy selected to Excel",
+          "copyAll": "Copy to Excel",
+          "copyQty": "Take pcs",
+          "copied": "{count, plural, one {Copied # line} other {Copied # lines}}. Paste it in Excel.",
+          "copyFailed": "Could not copy to the clipboard.",
+          "ordering": "ordering {qty} pcs",
+          "close": "Close",
+          "pcs": "pcs",
+          "daysShort": "days",
+          "cols": {
+            "number": "Number",
+            "name": "Name",
+            "qty": "Qty",
+            "importer": "Imp.",
+            "importerTitle": "Quantity at the importer",
+            "status": "Status",
+            "source": "Best source",
+            "branch": "Branch",
+            "days": "Days",
+            "branches": "Br.",
+            "branchesTitle": "Number of branches that hold the part"
+          },
+          "status": {
+            "rejects": "AutoStacja rejects",
+            "aging": "Aging in group",
+            "in_group": "In the group",
+            "own": "We have it",
+            "none": "Not in group"
+          },
+          "explain": {
+            "rejects": "AutoStacja will reject this line because a lot older than {days} days worth at least {value} lies in the group. Below are the branches to take it from.",
+            "aging": "The part has been lying in the group for over {warn} days. The order still goes through, but it is worth taking it from a branch.",
+            "in_group": "The part is in the group but does not block the order. AutoStacja accepts it.",
+            "own": "We have this part in our own warehouses: {qty} pcs.",
+            "none": "No branch of the group has this part. AutoStacja accepts the order."
+          },
+          "detail": {
+            "ours": "Ours",
+            "warehouse": "Warehouse",
+            "lot": "Lot",
+            "qty": "Quantity",
+            "available": "avail. {qty}",
+            "blocks": "blocks the order",
+            "take": "Take",
+            "contact": "Contact",
+            "noBranch": "warehouse without a CRM branch",
+            "noContact": "no person in CRM",
+            "recommended": "recommended",
+            "request": "Ask for a transfer",
+            "unavailable": "cannot be taken (avail. 0)"
+          },
+          "mail": {
+            "subject": "Transfer request: {number}",
+            "body": "Hello,\n\ncould you transfer part {number} {name}, {qty} pcs, to us?\nIt lies in your warehouse {warehouse}, lot {lot}.\n\nThank you"
+          },
+          "fileErrors": {
+            "no_header": "The file has no \"Numer katalogowy\" column.",
+            "no_rows": "The file has no lines.",
+            "read_failed": "Could not read the file. Check that it is an Excel file."
+          }
         }
       }
     }
