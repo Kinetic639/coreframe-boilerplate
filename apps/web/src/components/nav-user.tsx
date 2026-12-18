@@ -84,6 +84,7 @@ export function NavUser({
 
   const openReportFeedback = useReportFeedbackStore((state) => state.setOpen);
   const openWhatsNew = useWhatsNewStore((state) => state.setOpen);
+  const whatsNewEnabled = useWhatsNewStore((state) => state.enabled);
   const tVersion = useTranslations("appVersion");
   const presence = useOptionalPresence();
   const statusText = useStatusText();
@@ -199,10 +200,15 @@ export function NavUser({
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuItem onClick={() => openWhatsNew(true)} data-testid="user-menu-whats-new">
-              <Sparkles />
-              {tVersion("whatsNew")}
-            </DropdownMenuItem>
+            {whatsNewEnabled && (
+              <DropdownMenuItem
+                onClick={() => openWhatsNew(true)}
+                data-testid="user-menu-whats-new"
+              >
+                <Sparkles />
+                {tVersion("whatsNew")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <form action={signOutAction} className="w-full">

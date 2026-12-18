@@ -65,6 +65,18 @@ describe("SidebarVersion", () => {
     fireEvent.click(screen.getByRole("button", { name: "label:1.4.0 (a1b2c3d)" }));
     expect(useWhatsNewStore.getState().open).toBe(true);
   });
+
+  it("shows only the number when What's new is turned off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "1.4.0");
+    vi.stubEnv("NEXT_PUBLIC_COMMIT_SHA", "a1b2c3d4e5f6");
+    const { SidebarVersion } = await import("../sidebar-version");
+    const { useWhatsNewStore } = await import("../whats-new-store");
+    useWhatsNewStore.getState().setEnabled(false);
+    render(<SidebarVersion />);
+
+    expect(screen.getByText("label:1.4.0 (a1b2c3d)")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });
 
 describe("AppVersionHost", () => {
@@ -125,6 +137,58 @@ describe("AppVersionHost", () => {
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("skips the update note when What's new is turned off, but remembers the version", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "1.4.0");
+    const { AppVersionHost, LAST_SEEN_VERSION_KEY } = await import("../app-version-host");
+    const { useWhatsNewStore } = await import("../whats-new-store");
+    window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.3.2");
+    render(<AppVersionHost whatsNew={false} />);
+
+    expect(toastInfo).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe("1.4.0");
+    expect(useWhatsNewStore.getState().enabled).toBe(false);
+  });
+
+  it("does not ask to reload when the prompt is turned off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_COMMIT_SHA", "aaaaaaa");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ version: "1.5.0", commit: "bbbbbbb" }),
+      })
+    );
+    const { AppVersionHost } = await import("../app-version-host");
+    render(<AppVersionHost updatePrompt={false} />);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("follows the switches the server sends to an open tab", async () => {
+    vi.stubEnv("NEXT_PUBLIC_COMMIT_SHA", "aaaaaaa");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: "1.5.0",
+        commit: "bbbbbbb",
+        notices: { updatePrompt: false, whatsNew: false },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { AppVersionHost } = await import("../app-version-host");
+    const { useWhatsNewStore } = await import("../whats-new-store");
+    render(<AppVersionHost />);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(useWhatsNewStore.getState().enabled).toBe(false));
     expect(toastInfo).not.toHaveBeenCalled();
   });
 

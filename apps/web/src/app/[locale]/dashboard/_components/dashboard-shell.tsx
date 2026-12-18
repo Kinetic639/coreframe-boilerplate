@@ -43,7 +43,11 @@ import {
 } from "@/components/ui/sidebar";
 import { motion, AnimatePresence } from "framer-motion";
 import { NavUser } from "@/components/nav-user";
-import { AppVersionHost, SidebarVersion } from "@/components/app-version";
+import {
+  AppVersionHost,
+  SidebarVersion,
+  type VersionNoticeSettings,
+} from "@/components/app-version";
 import { SidebarBranchSwitcher } from "./sidebar-branch-switcher";
 import { SidebarOrgHeader } from "./sidebar-org-header";
 import type { BranchDataV2 } from "@/lib/stores/v2/app-store";
@@ -1005,6 +1009,8 @@ interface DashboardShellProps {
   activeBranchId: string | null;
   /** SSR-fetched single latest event for the status bar preview */
   initialLatestEvent: import("@/server/audit/types").ProjectedEvent | null;
+  /** Admin Panel switches for the update notes (both on when not given) */
+  versionNotices?: VersionNoticeSettings;
 }
 
 export function DashboardShell({
@@ -1017,6 +1023,7 @@ export function DashboardShell({
   accessibleBranches,
   activeBranchId,
   initialLatestEvent,
+  versionNotices,
 }: DashboardShellProps) {
   const sidebarCollapsed = useUiStoreV2((s) => s.sidebarCollapsed);
   const setSidebarCollapsed = useUiStoreV2((s) => s.setSidebarCollapsed);
@@ -1064,7 +1071,7 @@ export function DashboardShell({
           </MessagesRoot>
         </SearchSourcesProvider>
         {/* Version: "What's new" window and the reload prompt after a deployment */}
-        <AppVersionHost />
+        <AppVersionHost {...versionNotices} />
         {/* Installed app: push subscription, presence and the number on the icon */}
         <PwaRuntime />
       </PresenceRoot>
