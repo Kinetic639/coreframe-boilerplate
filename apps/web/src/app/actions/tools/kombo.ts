@@ -1,0 +1,189 @@
+"use server";
+
+import { z } from "zod";
+import { createClient } from "@/utils/supabase/server";
+import { loadDashboardContextV2 } from "@/server/loaders/v2/load-dashboard-context.v2";
+import { checkPermission } from "@/lib/utils/permissions";
+import {
+  PERMISSION_KOMBO_IMPORT,
+  PERMISSION_KOMBO_MANAGE,
+  PERMISSION_KOMBO_READ,
+} from "@repo/contracts/permissions";
+import { GroupStockService } from "@/server/services/group-stock.service";
+import type { NdcRowPayload } from "@/lib/tools/kombo/types";
+
+/**
+ * Kombo (group stock) server actions. The database functions check the same
+ * permissions again; these checks give a clear "unauthorized" early.
+ */
+
+async function requireContext(permission: string) {
+  const context = await loadDashboardContextV2();
+  const orgId = context?.app.activeOrgId ?? null;
+  const userId = context?.user.user?.id ?? null;
+  if (!context || !orgId || !userId) return null;
+  if (!checkPermission(context.user.permissionSnapshot, permission)) return null;
+  return { orgId, userId };
+}
+
+const UNAUTHORIZED = { success: false as const, error: "unauthorized" };
+const INVALID = { success: false as const, error: "invalid_input" };
+
+const beginSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  dataDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  rows: z.number().int().min(1).max(1_000_000),
+});
+
+export async function komboImportBeginAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = beginSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.beginImport(
+    await createClient("kombo.import"),
+    ctx.orgId,
+    parsed.data as Parameters<typeof GroupStockService.beginImport>[2]
+  );
+}
+
+const rowSchema = z.object({
+  l: z.string().max(200),
+  n: z.string().min(1).max(100),
+  nm: z.string().max(300).nullable(),
+  d: z.string().max(100).nullable(),
+  dd: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  q: z.number().finite(),
+  v: z.number().finite(),
+  dz: z.number().int(),
+  m: z.string().min(1).max(200),
+  a: z.string().max(50).nullable(),
+  qa: z.number().finite().nullable(),
+  g: z.string().max(50).nullable(),
+});
+
+const addRowsSchema = z.object({
+  importId: z.string().uuid(),
+  rows: z.array(rowSchema).min(1).max(10_000),
+});
+
+export async function komboImportAddRowsAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = addRowsSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.addRows(
+    await createClient("kombo.import"),
+    parsed.data.importId,
+    parsed.data.rows as NdcRowPayload[]
+  );
+}
+
+const importIdSchema = z.object({ importId: z.string().uuid() });
+
+export async function komboImportFinishAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = importIdSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.finishImport(await createClient("kombo.import"), parsed.data.importId);
+}
+
+export async function komboImportAbortAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_IMPORT);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = importIdSchema
+    .extend({ reason: z.string().max(500).nullable().optional() })
+    .safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.abortImport(
+    await createClient("kombo.import"),
+    parsed.data.importId,
+    parsed.data.reason ?? null
+  );
+}
+
+const searchSchema = z.object({
+  numbers: z.array(z.string().trim().min(1).max(100)).min(1).max(1000),
+});
+
+export async function komboSearchAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_READ);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = searchSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.search(
+    await createClient("kombo.search"),
+    ctx.orgId,
+    parsed.data.numbers
+  );
+}
+
+export async function komboOverviewAction() {
+  const ctx = await requireContext(PERMISSION_KOMBO_READ);
+  if (!ctx) return UNAUTHORIZED;
+  const supabase = await createClient("kombo.overview");
+  const [imports, warehouses, settings] = await Promise.all([
+    GroupStockService.listImports(supabase, ctx.orgId),
+    GroupStockService.listWarehouses(supabase, ctx.orgId),
+    GroupStockService.getSettings(supabase, ctx.orgId),
+  ]);
+  if (!imports.success) return imports;
+  if (!warehouses.success) return warehouses;
+  if (!settings.success) return settings;
+  return {
+    success: true as const,
+    data: { imports: imports.data, warehouses: warehouses.data, settings: settings.data },
+  };
+}
+
+const settingsSchema = z
+  .object({
+    reject_min_days: z.number().int().min(1).max(3650),
+    reject_min_value: z.number().min(0).max(10_000_000),
+    value_basis: z.enum(["lot", "part_warehouse"]),
+    warn_days: z.number().int().min(1).max(3650),
+    stale_after_days: z.number().int().min(1).max(60),
+    skip_unavailable: z.boolean(),
+    count_days_to_today: z.boolean(),
+  })
+  .partial();
+
+export async function komboSaveSettingsAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_MANAGE);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = settingsSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.saveSettings(
+    await createClient("kombo.settings"),
+    ctx.orgId,
+    parsed.data
+  );
+}
+
+const warehouseSchema = z.object({
+  warehouseId: z.string().uuid(),
+  changes: z
+    .object({
+      party_id: z.string().uuid().nullable(),
+      is_own: z.boolean(),
+      included: z.boolean(),
+    })
+    .partial(),
+});
+
+export async function komboUpdateWarehouseAction(raw: unknown) {
+  const ctx = await requireContext(PERMISSION_KOMBO_MANAGE);
+  if (!ctx) return UNAUTHORIZED;
+  const parsed = warehouseSchema.safeParse(raw);
+  if (!parsed.success) return INVALID;
+  return GroupStockService.updateWarehouse(
+    await createClient("kombo.warehouses"),
+    parsed.data.warehouseId,
+    parsed.data.changes
+  );
+}

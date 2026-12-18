@@ -52,7 +52,7 @@ export function cellDate(value: unknown): string | null {
   const text = value.trim();
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(text);
   if (m) return validIso(+m[1], +m[2], +m[3]);
-  m = /^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/.exec(text);
+  m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(text);
   if (m) return validIso(+m[3], +m[2], +m[1]);
   return null;
 }
