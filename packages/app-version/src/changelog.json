@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.34.1",
+    "date": "2026-12-18",
+    "groups": [
+      {
+        "kind": "patch",
+        "items": [
+          "Naprawiono błąd „Nie udało się wczytać tego podglądu” na Pulpicie (i na liście zadań) po ostatniej zmianie kolorów na hoverze."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.34.0",
     "date": "2026-12-18",
     "groups": [
