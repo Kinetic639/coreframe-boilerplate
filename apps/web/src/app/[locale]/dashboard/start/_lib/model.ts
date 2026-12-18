@@ -33,7 +33,7 @@ export interface HomePlanningSummary {
   /** Today in the organization's zone, `2026-12-18`. */
   today: string;
   todayItems: StartCalendarItem[];
-  /** The person's own open tasks ("Mine", the default tab). */
+  /** Everyone's open tasks ("All", the default tab). */
   tasks: PlanningTaskListRow[];
   mineCount: number;
   openCount: number;

@@ -189,8 +189,12 @@ export async function loadPlanningSummary(orgId: string, branchId: string) {
     const countParams = { ...baseParams, pageSize: 1 };
     const scope = { branch_id_or_global: branchId };
     const canReadBoards = checkPermission(context.user.permissionSnapshot, PLANNING_BOARDS_READ);
-    const [tasks, open, inProgress, calendar, boards, pins] = await Promise.all([
+    const [tasks, mine, open, inProgress, calendar, boards, pins] = await Promise.all([
       PlanningTasksService.listForDataView(supabase, orgId, baseParams, {
+        ...scope,
+        status: ["open", "in_progress"],
+      }),
+      PlanningTasksService.listForDataView(supabase, orgId, countParams, {
         ...scope,
         status: ["open", "in_progress"],
         assignees: [userId],
@@ -214,7 +218,13 @@ export async function loadPlanningSummary(orgId: string, branchId: string) {
         : Promise.resolve({ success: true as const, data: [] }),
       PlanningTaskPinsService.listIds(supabase, orgId, userId),
     ]);
-    if (!tasks.success || !open.success || !inProgress.success || !calendar.success) {
+    if (
+      !tasks.success ||
+      !mine.success ||
+      !open.success ||
+      !inProgress.success ||
+      !calendar.success
+    ) {
       return { success: false as const, error: "Unavailable" };
     }
     const boardList = boards.success ? boards.data : [];
@@ -232,7 +242,7 @@ export async function loadPlanningSummary(orgId: string, branchId: string) {
         today,
         todayItems: startCalendarItems(calendar.data, START_PANEL_LIMIT),
         tasks: tasks.data.rows,
-        mineCount: tasks.data.totalCount,
+        mineCount: mine.data.totalCount,
         openCount: open.data.totalCount,
         inProgressCount: inProgress.data.totalCount,
         // Pins are a convenience: the panel still works without them.

@@ -157,10 +157,10 @@ function Switches<T extends string>({
             aria-checked={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "-mb-px flex min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              "-mb-px flex min-w-0 flex-1 items-center justify-center gap-1 border-y-2 border-t-transparent px-2 pt-px font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               active
-                ? "border-foreground text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
+                ? "border-b-foreground text-foreground"
+                : "border-b-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             <span className="truncate">{option.label}</span>
@@ -484,7 +484,7 @@ function TasksPanel({
   copy: HomeCopy;
   locale: string;
 }) {
-  const [tab, setTab] = useState<TaskTab>("mine");
+  const [tab, setTab] = useState<TaskTab>("all");
   const [view, setView] = useState<ListSavedView | null>(null);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [pinned, setPinned] = useState<string[]>(data.pinnedIds);
@@ -513,7 +513,7 @@ function TasksPanel({
     staleTime: STALE_TIME,
   });
 
-  const isDefault = tab === "mine" && !view && !search;
+  const isDefault = tab === "all" && !view && !search;
   const tasks = useQuery({
     queryKey: [
       "start-tasks",
@@ -552,7 +552,9 @@ function TasksPanel({
       if (!result.success) throw new Error("error" in result ? result.error : "Error");
       return { rows: result.data.rows, totalCount: result.data.totalCount };
     },
-    initialData: isDefault ? { rows: data.tasks, totalCount: data.mineCount } : undefined,
+    initialData: isDefault
+      ? { rows: data.tasks, totalCount: data.openCount + data.inProgressCount }
+      : undefined,
     staleTime: STALE_TIME,
   });
 
@@ -693,12 +695,12 @@ function TasksPanel({
             value={tab}
             onChange={setTab}
             options={[
-              { value: "mine", label: copy.tabMine, count: view ? undefined : data.mineCount },
               {
                 value: "all",
                 label: copy.tabAll,
                 count: view ? undefined : data.openCount + data.inProgressCount,
               },
+              { value: "mine", label: copy.tabMine, count: view ? undefined : data.mineCount },
               { value: "pinned", label: copy.tabPinned, count: view ? undefined : pinned.length },
             ]}
           />
