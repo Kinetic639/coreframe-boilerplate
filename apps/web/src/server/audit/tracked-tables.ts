@@ -155,6 +155,9 @@ export const TRACKED_TABLES = [
   "inventory_reorder_suggestion_actions",
   "inventory_movement_type_effects",
   "organization_tax_profiles",
+  // kombo (group stock)
+  "group_stock_settings",
+  "group_stock_warehouses",
 ] as const;
 
 const DERIVED = "derived from other tables (rebuilt automatically)";
@@ -166,6 +169,11 @@ const PLATFORM = "platform-wide catalogue or setting, not organisation data";
 const LINK = "link rows written by stock postings (the postings are tracked)";
 
 export const UNTRACKED_TABLES: Record<string, string> = {
+  group_stock_imports: OWN_LOG,
+  group_stock_import_rows: WORKING,
+  group_stock_lots: DERIVED,
+  group_stock_part_warehouse: DERIVED,
+  group_stock_movements: DERIVED,
   crm_registry_cache: "copies of public registry answers, refetched after a day",
   crm_registry_quota: "a daily request counter",
   platform_events: OWN_LOG,

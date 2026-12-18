@@ -4308,6 +4308,7 @@
             "module": "Module access",
             "warehouse": "Warehouse",
             "wdd_matcher": "SVWMS Matcher",
+            "kombo": "Kombo",
             "workshop": "Workshop",
             "planning": "Planning",
             "helpdesk": "Help Desk",

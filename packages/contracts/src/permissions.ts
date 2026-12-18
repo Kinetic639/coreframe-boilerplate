@@ -344,6 +344,14 @@ export const PERMISSION_WDD_MATCHER_UPLOAD = "wdd_matcher.upload" as const;
 export const PERMISSION_WDD_MATCHER_REVIEW = "wdd_matcher.review" as const;
 export const PERMISSION_WDD_MATCHER_APPROVE = "wdd_matcher.approve" as const;
 
+// Kombo Permissions (org-scoped — group stock search, tool "Kombo")
+// kombo.read   — search group stock, see imports, warehouses and settings
+// kombo.import — upload the group stock (NDC) file
+// kombo.manage — warehouse dictionary and the rejection rule settings
+export const PERMISSION_KOMBO_READ = "kombo.read" as const;
+export const PERMISSION_KOMBO_IMPORT = "kombo.import" as const;
+export const PERMISSION_KOMBO_MANAGE = "kombo.manage" as const;
+
 // QR Platform Permissions (org+branch-scoped — platform-wide QR identity and label system)
 // qr.*      — wildcard for org_owner; compiler expands to all concrete qr.X slugs
 // qr.read   — view QR codes and their assignments
@@ -509,6 +517,9 @@ export type PermissionSlug =
   | typeof PERMISSION_WDD_MATCHER_UPLOAD
   | typeof PERMISSION_WDD_MATCHER_REVIEW
   | typeof PERMISSION_WDD_MATCHER_APPROVE
+  | typeof PERMISSION_KOMBO_READ
+  | typeof PERMISSION_KOMBO_IMPORT
+  | typeof PERMISSION_KOMBO_MANAGE
   | typeof QR_WILDCARD
   | typeof QR_READ
   | typeof QR_CREATE
@@ -662,6 +673,9 @@ export const ALL_PERMISSION_SLUGS: PermissionSlug[] = [
   PERMISSION_WDD_MATCHER_UPLOAD,
   PERMISSION_WDD_MATCHER_REVIEW,
   PERMISSION_WDD_MATCHER_APPROVE,
+  PERMISSION_KOMBO_READ,
+  PERMISSION_KOMBO_IMPORT,
+  PERMISSION_KOMBO_MANAGE,
   QR_WILDCARD,
   QR_READ,
   QR_CREATE,
