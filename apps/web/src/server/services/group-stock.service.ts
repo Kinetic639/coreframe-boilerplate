@@ -56,6 +56,7 @@ export interface GroupStockWarehouse {
   is_own: boolean;
   included: boolean;
   last_seen_import_id: string | null;
+  party: { id: string; display_name: string } | null;
 }
 
 export interface GroupStockSettings {
@@ -196,13 +197,50 @@ export class GroupStockService {
     const { data, error } = await supabase
       .from("group_stock_warehouses")
       .select(
-        "id, name, code, kind, unit_code, dealer_code, location_name, party_id, is_own, included, last_seen_import_id"
+        "id, name, code, kind, unit_code, dealer_code, location_name, party_id, is_own, included, last_seen_import_id, party:crm_parties(id, display_name)"
       )
       .eq("organization_id", organizationId)
       .order("location_name", { ascending: true })
       .order("name", { ascending: true });
     if (error) return { success: false, error: mapGroupStockError(error) };
-    return { success: true, data: (data ?? []) as GroupStockWarehouse[] };
+    return { success: true, data: (data ?? []) as unknown as GroupStockWarehouse[] };
+  }
+
+  /** Lots and value per warehouse in the current import. */
+  static async warehouseTotals(
+    supabase: SupabaseClient,
+    organizationId: string
+  ): Promise<ServiceResult<Record<string, { lots: number; value: number }>>> {
+    const { data, error } = await supabase.rpc("group_stock_warehouse_totals", {
+      p_organization_id: organizationId,
+    });
+    if (error) return { success: false, error: mapGroupStockError(error) };
+    const out: Record<string, { lots: number; value: number }> = {};
+    for (const row of (data ?? []) as { warehouse_id: string; lots: number; value: number }[])
+      out[row.warehouse_id] = { lots: Number(row.lots), value: Number(row.value) };
+    return { success: true, data: out };
+  }
+
+  /** Display names of the people who loaded the files. */
+  static async userNames(
+    supabase: SupabaseClient,
+    userIds: string[]
+  ): Promise<Record<string, string>> {
+    if (userIds.length === 0) return {};
+    const { data } = await supabase
+      .from("users")
+      .select("id, first_name, last_name")
+      .in("id", [...new Set(userIds)]);
+    const out: Record<string, string> = {};
+    for (const u of (data ?? []) as {
+      id: string;
+      first_name: string | null;
+      last_name: string | null;
+    }[]) {
+      const name = [u.first_name, u.last_name].filter(Boolean).join(" ").trim();
+      if (name) out[u.id] = name;
+    }
+    return out;
   }
 
   static async getSettings(

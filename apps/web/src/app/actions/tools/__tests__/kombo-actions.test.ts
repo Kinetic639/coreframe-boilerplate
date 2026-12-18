@@ -19,6 +19,8 @@ vi.mock("@/server/services/group-stock.service", () => ({
     listImports: vi.fn().mockResolvedValue({ success: true, data: [] }),
     listWarehouses: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getSettings: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    userNames: vi.fn().mockResolvedValue({}),
+    warehouseTotals: vi.fn().mockResolvedValue({ success: true, data: {} }),
     saveSettings: vi.fn().mockResolvedValue({ success: true, data: {} }),
     updateWarehouse: vi.fn().mockResolvedValue({ success: true, data: {} }),
   },

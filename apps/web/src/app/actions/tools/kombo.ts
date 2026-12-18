@@ -9,7 +9,13 @@ import {
   PERMISSION_KOMBO_MANAGE,
   PERMISSION_KOMBO_READ,
 } from "@repo/contracts/permissions";
-import { GroupStockService } from "@/server/services/group-stock.service";
+import {
+  GroupStockService,
+  type GroupStockImportRow,
+  type GroupStockSettings,
+  type GroupStockWarehouse,
+  type ServiceResult,
+} from "@/server/services/group-stock.service";
 import type { NdcRowPayload } from "@/lib/tools/kombo/types";
 
 /**
@@ -123,21 +129,46 @@ export async function komboSearchAction(raw: unknown) {
   );
 }
 
-export async function komboOverviewAction() {
+export interface KomboOverviewData {
+  imports: (GroupStockImportRow & { created_by_name: string | null })[];
+  warehouses: (GroupStockWarehouse & { lots: number; value: number })[];
+  settings: GroupStockSettings;
+}
+
+/** The failure of a service call (the project is not strict, so no narrowing). */
+function failure(r: { success: boolean }): { success: false; error: string } {
+  return { success: false, error: (r as { error?: string }).error ?? "unexpected" };
+}
+
+export async function komboOverviewAction(): Promise<ServiceResult<KomboOverviewData>> {
   const ctx = await requireContext(PERMISSION_KOMBO_READ);
   if (!ctx) return UNAUTHORIZED;
   const supabase = await createClient("kombo.overview");
-  const [imports, warehouses, settings] = await Promise.all([
+  const [imports, warehouses, settings, totals] = await Promise.all([
     GroupStockService.listImports(supabase, ctx.orgId),
     GroupStockService.listWarehouses(supabase, ctx.orgId),
     GroupStockService.getSettings(supabase, ctx.orgId),
+    GroupStockService.warehouseTotals(supabase, ctx.orgId),
   ]);
-  if (!imports.success) return imports;
-  if (!warehouses.success) return warehouses;
-  if (!settings.success) return settings;
+  if (!imports.success) return failure(imports);
+  if (!warehouses.success) return failure(warehouses);
+  if (!settings.success) return failure(settings);
+  if (!totals.success) return failure(totals);
+  const names = await GroupStockService.userNames(
+    supabase,
+    imports.data.map((i) => i.created_by)
+  );
   return {
     success: true as const,
-    data: { imports: imports.data, warehouses: warehouses.data, settings: settings.data },
+    data: {
+      imports: imports.data.map((i) => ({ ...i, created_by_name: names[i.created_by] ?? null })),
+      warehouses: warehouses.data.map((w) => ({
+        ...w,
+        lots: totals.data[w.id]?.lots ?? 0,
+        value: totals.data[w.id]?.value ?? 0,
+      })),
+      settings: settings.data,
+    },
   };
 }
 

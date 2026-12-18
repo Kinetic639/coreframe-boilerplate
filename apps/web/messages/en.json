@@ -7535,6 +7535,132 @@
         "errors": {
           "noFilesProcessed": "No files could be processed"
         }
+      },
+      "kombo": {
+        "noAccess": "You have no access to Kombo. Ask an administrator for the “Kombo” level in your role.",
+        "tabs": {
+          "groupStock": "Group stock"
+        },
+        "stockTabs": {
+          "imports": "Imports",
+          "warehouses": "Warehouses and branches",
+          "rules": "Rules"
+        },
+        "freshness": {
+          "none": "No group data",
+          "from": "Group stock as of",
+          "stats": "{lots} lots · {locations} branches · {warehouses} warehouses",
+          "stale": "data {days} days old"
+        },
+        "upload": {
+          "title": "Load group stock",
+          "hint": "file from the shared drive, once a day is enough",
+          "drop": "Drop the “Wyszukiwarka numerów katalogowych_NDC” file here",
+          "dropHint": ".xlsx / .xlsm · Ambra checks whether the file changed",
+          "choose": "Choose file",
+          "noPermission": "Uploading needs the Employee level in Kombo.",
+          "steps": {
+            "hashing": "Checking the file…",
+            "parsing": "Reading the sheet…",
+            "starting": "Preparing the import…",
+            "uploading": "Saving part {done}/{total}",
+            "finishing": "Computing changes…",
+            "done": "Done",
+            "error": "Error"
+          },
+          "stats": {
+            "rows": "Lots",
+            "parts": "Numbers",
+            "value": "Value",
+            "date": "File date"
+          },
+          "doneSummary": "Loaded stock as of {date}: {lots} lots, {parts} numbers.",
+          "doneChanges": "Since the previous one: {out} pcs left, {in} pcs came in.",
+          "skippedRows": "Skipped {count} rows without required data.",
+          "duplicate": "This file is already loaded (stock as of {date}).",
+          "older": "Ambra already has newer stock (as of {date}). Not loading the older file.",
+          "errors": {
+            "no_sheet": "The file has no NDC data sheet (“Wyszukiwarka”).",
+            "no_header": "Could not find the NDC file headers.",
+            "missing_columns": "The file is missing columns: {columns}.",
+            "no_rows": "The file has no lots.",
+            "no_date": "Cannot read the data date (Data and Dzień columns).",
+            "read_failed": "Could not read the file. Check that it is an Excel file.",
+            "unauthorized": "No permission to upload.",
+            "older_than_latest": "Someone loaded newer stock meanwhile.",
+            "already_imported": "Someone else just loaded this file.",
+            "unexpected": "Something went wrong. Try again."
+          }
+        },
+        "state": {
+          "title": "Data status",
+          "fresh": "Up to date. File from {date}, loaded {at}.",
+          "staleTitle": "Data is {days} days old.",
+          "staleHint": "Load a new NDC file so Kombo shows current stock.",
+          "warnAfter": "A warning shows when data is older than {days} days.",
+          "empty": "Nobody has loaded group stock yet.",
+          "history": "Rotation comes from differences between days. History: {count} days."
+        },
+        "history": {
+          "title": "Import history",
+          "file": "File",
+          "date": "Stock date",
+          "lots": "Lots",
+          "changes": "Changes vs previous day",
+          "by": "Loaded by",
+          "status": "Status",
+          "statuses": {
+            "done": "Loaded",
+            "failed": "Aborted",
+            "staging": "In progress"
+          },
+          "empty": "No imports."
+        },
+        "warehouses": {
+          "title": "Warehouses in the file",
+          "count": "{warehouses} warehouses · {locations} locations",
+          "name": "Warehouse (from file)",
+          "location": "Location (from file)",
+          "party": "Branch in CRM",
+          "lots": "Lots",
+          "value": "Value",
+          "own": "Ours",
+          "included": "Include",
+          "assign": "assign branch…",
+          "unassigned": "{count, plural, one {# warehouse has} other {# warehouses have}} no CRM branch. Kombo shows them without contacts.",
+          "ownHint": "Our warehouses are not a source and count as “we have it”.",
+          "clear": "Remove assignment",
+          "empty": "Warehouses appear after the first import.",
+          "saved": "Saved",
+          "readOnly": "Changes need the Manager level in Kombo."
+        },
+        "rules": {
+          "title": "Kombo rules",
+          "save": "Save",
+          "saved": "Rules saved",
+          "block": "AutoStacja block",
+          "hints": "Marks and hints",
+          "minDays": "Minimum lot age",
+          "minDaysHint": "Days lying after which AutoStacja rejects the order.",
+          "minValue": "Minimum value",
+          "minValueHint": "Purchase value from the file (Wartość column).",
+          "basis": "Value counted for",
+          "basisLot": "a single lot",
+          "basisPart": "all lots of the number in the warehouse",
+          "warnDays": "Warn from",
+          "warnDaysHint": "Yellow mark, the part starts lying.",
+          "staleDays": "Data stale after",
+          "staleDaysHint": "Banner when nobody loaded a new file.",
+          "toToday": "Count days to today",
+          "toTodayHint": "Adds the days since the file date, like AutoStacja.",
+          "skipUnavailable": "Skip unavailable",
+          "skipUnavailableHint": "Do not suggest lots when ILOSC_DYSP = 0.",
+          "days": "days",
+          "pln": "PLN",
+          "readOnly": "Changing rules needs the Manager level in Kombo.",
+          "invalid": "Check the values."
+        },
+        "loadError": "Could not load Kombo data."
       }
     }
   },
