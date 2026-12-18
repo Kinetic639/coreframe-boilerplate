@@ -647,17 +647,20 @@ function TasksPanel({
                       aria-pressed={isPinned}
                       onClick={() => pin.mutate({ taskId: task.id, pinned: !isPinned })}
                       className={cn(
-                        "absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                        "group/pin absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        // An unpinned task always shows an empty pin, so pinning is discoverable.
+                        isPinned
+                          ? "text-foreground"
+                          : "text-muted-foreground/40 group-hover:text-muted-foreground"
                       )}
                     >
                       {isPinned ? (
                         <>
-                          <Pin className="size-3.5 fill-current group-hover:hidden" />
-                          <PinOff className="hidden size-3.5 group-hover:block" />
+                          <Pin className="size-3.5 fill-current group-hover/pin:hidden" />
+                          <PinOff className="hidden size-3.5 group-hover/pin:block" />
                         </>
                       ) : (
-                        <Pin className="size-3.5" />
+                        <Pin className="size-3.5 group-hover/pin:fill-current" />
                       )}
                     </button>
                   </TooltipTrigger>
