@@ -37,16 +37,20 @@ export function AmbraAdminMark({
       )}
       style={size ? { width: size, height: size } : undefined}
     >
-      <svg
-        viewBox="5 5 46 48"
-        preserveAspectRatio="none"
-        className="h-full w-full"
-        aria-hidden
-        focusable="false"
-      >
+      {/* The whole Ambra logo (public/branding/ambra-crystal-floating.svg), cropped tight */}
+      <svg viewBox="4 4 48 50" className="h-full w-full" aria-hidden focusable="false">
         <path d="M28 5 L5 53 L16 53 L28 29 Z" fill="#B45309" />
         <path d="M28 5 L51 53 L40 53 L28 29 Z" fill="#F59E0B" />
-        <path d="M28 7.5 L22 20 L28 29 L34 20 Z" fill="#FBBF24" />
+        <path d="M28 7.5 L22 20 L28 29 L34 20 Z" fill="#FBBF24" opacity="0.95" />
+        <polyline
+          points="14,34 28,51 42,34"
+          stroke="#FCD34D"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill="none"
+          opacity="0.9"
+        />
       </svg>
     </span>
   );
