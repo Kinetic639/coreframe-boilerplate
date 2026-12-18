@@ -14,24 +14,80 @@ import {
 import { MODULE_WAREHOUSE, MODULE_HELPDESK, MODULE_PLANNING } from "@/lib/constants/modules";
 import type { ProjectedEvent } from "@/server/audit/types";
 import type { PlanningTaskListRow } from "@/server/services/planning-tasks.service";
-import type { CalendarEventDTO } from "@/lib/types/planning-calendar";
+import type { CalendarEventDTO, PlanningCalendarData } from "@/lib/types/planning-calendar";
+
+export type StartCalendarItem = CalendarEventDTO & {
+  calendarLabel: string;
+  calendarColor: string;
+};
+
+/** How many rows a Start planning panel reads at once (it scrolls). */
+export const START_PANEL_LIMIT = 30;
 
 export interface HomePlanningSummary {
+  orgId: string;
+  userId: string;
+  /** The active branch: "All" shows organization-wide tasks plus this branch's. */
+  branchId: string;
   timeZone: string;
-  todayItems: Array<
-    CalendarEventDTO & {
-      calendarLabel: string;
-      calendarColor: string;
-    }
-  >;
+  /** Today in the organization's zone, `2026-12-18`. */
+  today: string;
+  todayItems: StartCalendarItem[];
+  /** The person's own open tasks ("Mine", the default tab). */
   tasks: PlanningTaskListRow[];
+  mineCount: number;
   openCount: number;
   inProgressCount: number;
-  board: {
-    id: string;
-    title: string;
-    columns: Array<{ id: string; title: string; color: string | null; count: number }>;
-  } | null;
+  /** The tasks the person pinned on Start, newest pin first. */
+  pinnedIds: string[];
+  boards: Array<{ id: string; title: string }>;
+  board: StartBoardSummary | null;
+}
+
+export interface StartBoardSummary {
+  id: string;
+  title: string;
+  columns: Array<{ id: string; title: string; color: string | null; count: number }>;
+}
+
+/** A calendar read as the Start panel's rows: sorted, with each source's label and colour. */
+export function startCalendarItems(data: PlanningCalendarData, limit: number): StartCalendarItem[] {
+  const sources = new Map(data.sources.map((source) => [source.id, source]));
+  return data.events
+    .slice()
+    .sort((a, b) =>
+      (a.startAt ?? a.startDate ?? a.dueDate ?? "").localeCompare(
+        b.startAt ?? b.startDate ?? b.dueDate ?? ""
+      )
+    )
+    .slice(0, limit)
+    .map((event) => {
+      const source = sources.get(event.calendarSourceId);
+      return {
+        ...event,
+        calendarLabel: source?.label ?? event.category,
+        calendarColor: event.color ?? source?.color ?? source?.defaultColor ?? "#6366f1",
+      };
+    });
+}
+
+/** A board as the Start panel shows it: its columns and how many cards each holds. */
+export function startBoardSummary(board: {
+  id: string;
+  title: string;
+  columns: Array<{ id: string; title: string; color: string | null }>;
+  cards: Array<{ column_id: string | null }>;
+}): StartBoardSummary {
+  return {
+    id: board.id,
+    title: board.title,
+    columns: board.columns.map((column) => ({
+      id: column.id,
+      title: column.title,
+      color: column.color,
+      count: board.cards.filter((card) => card.column_id === column.id).length,
+    })),
+  };
 }
 
 export type HomeAction = "tools" | "locations" | "putaway" | "tickets" | "tasks";

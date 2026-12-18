@@ -1,9 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnchorHTMLAttributes, ReactElement, ReactNode } from "react";
 import { PlanningWidget } from "../_components/planning-widget";
 import { homeCopy } from "../_lib/copy";
 import type { HomePlanningSummary, WidgetResult } from "../_lib/model";
+
+const planningRead = vi.fn();
+const setTaskStartPinAction = vi.fn();
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({
@@ -16,7 +20,18 @@ vi.mock("@/i18n/navigation", () => ({
     </a>
   ),
 }));
+vi.mock("@/lib/planning/read", () => ({
+  planningRead: (...args: unknown[]) => planningRead(...args),
+}));
+vi.mock("@/app/actions/planning/task-pins", () => ({
+  setTaskStartPinAction: (...args: unknown[]) => setTaskStartPinAction(...args),
+}));
+vi.mock("react-toastify", () => ({ toast: { error: vi.fn() } }));
 
+beforeEach(() => {
+  planningRead.mockReset();
+  setTaskStartPinAction.mockReset();
+});
 afterEach(cleanup);
 const copy = homeCopy("pl");
 
@@ -24,38 +39,56 @@ function ready(data: HomePlanningSummary): Promise<WidgetResult<HomePlanningSumm
   return Promise.resolve({ state: "ready", data });
 }
 
+function renderWithQuery(ui: ReactElement | null) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+const task = (id: string, title: string) =>
+  ({ id, task_number: `PT-${id}`, title, due_at: null, icon: null, color: null }) as never;
+
+function summary(patch: Partial<HomePlanningSummary> = {}): HomePlanningSummary {
+  return {
+    orgId: "org-1",
+    userId: "user-1",
+    branchId: "11111111-1111-4111-8111-111111111111",
+    timeZone: "Europe/Warsaw",
+    today: "2026-09-12",
+    todayItems: [
+      {
+        id: "planning_task:task-1",
+        title: "Przygotuj części",
+        startAt: "2026-09-12T06:00:00.000Z",
+        allDay: false,
+        color: "#0d9488",
+        category: "task",
+        calendarSourceId: "source:planning_tasks",
+        sourceModule: "planning",
+        sourceType: "planning_task",
+        sourceId: "task-1",
+        metadata: {},
+        calendarLabel: "Zadania",
+        calendarColor: "#0d9488",
+      } as never,
+    ],
+    tasks: [task("task-1", "Przygotuj części")],
+    mineCount: 1,
+    openCount: 3,
+    inProgressCount: 1,
+    pinnedIds: [],
+    boards: [{ id: "board-1", title: "Serwis" }],
+    board: {
+      id: "board-1",
+      title: "Serwis",
+      columns: [{ id: "column-1", title: "W toku", color: "#0d9488", count: 2 }],
+    },
+    ...patch,
+  };
+}
+
 describe("planning dashboard summary", () => {
   it("renders real calendar, task and board values", async () => {
-    const data = {
-      timeZone: "Europe/Warsaw",
-      todayItems: [
-        {
-          id: "planning_task:task-1",
-          title: "Przygotuj części",
-          startAt: "2026-09-12T06:00:00.000Z",
-          allDay: false,
-          color: "#0d9488",
-          category: "task",
-          calendarSourceId: "source:planning_tasks",
-          sourceModule: "planning",
-          sourceType: "planning_task",
-          sourceId: "task-1",
-          metadata: {},
-          calendarLabel: "Zadania",
-          calendarColor: "#0d9488",
-        },
-      ],
-      tasks: [{ id: "task-1", task_number: "PT-000001", title: "Przygotuj części" }],
-      openCount: 3,
-      inProgressCount: 1,
-      board: {
-        id: "board-1",
-        title: "Serwis",
-        columns: [{ id: "column-1", title: "W toku", color: "#0d9488", count: 2 }],
-      },
-    } as HomePlanningSummary;
-
-    render(await PlanningWidget({ resultPromise: ready(data), copy, locale: "pl" }));
+    renderWithQuery(await PlanningWidget({ resultPromise: ready(summary()), copy, locale: "pl" }));
     expect(screen.getAllByText("Przygotuj części")).toHaveLength(2);
     const calendarLabel = screen.getAllByText("Zadania").find((node) => node.closest("a"));
     expect(calendarLabel).toBeInTheDocument();
@@ -63,24 +96,63 @@ describe("planning dashboard summary", () => {
     expect(calendarLabel?.closest("a")?.querySelector("span[aria-hidden='true']")).toHaveStyle({
       background: "#0d9488",
     });
-    expect(screen.getByText("Serwis")).toBeInTheDocument();
+    expect(screen.getByText("W toku")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: copy.openCalendar })).toBeInTheDocument();
+    // The first render reads nothing more: it comes from the server.
+    expect(planningRead).not.toHaveBeenCalled();
+  });
+
+  it("switches tasks to everyone's and to pinned ones", async () => {
+    planningRead.mockResolvedValue({
+      success: true,
+      data: { rows: [task("task-2", "Zadanie zespołu")], totalCount: 1, page: 1, pageSize: 30 },
+    });
+    renderWithQuery(
+      await PlanningWidget({
+        resultPromise: ready(summary({ pinnedIds: ["task-9"] })),
+        copy,
+        locale: "pl",
+      })
+    );
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(copy.tabAll) }));
+    expect(await screen.findByText("Zadanie zespołu")).toBeInTheDocument();
+    const allFilters = planningRead.mock.calls.at(-1)?.[3];
+    expect(allFilters).toMatchObject({ status: ["open", "in_progress"] });
+    expect(allFilters.assignees).toBeUndefined();
+
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(copy.tabPinned) }));
+    await waitFor(() =>
+      expect(planningRead.mock.calls.at(-1)?.[3]).toMatchObject({ task_ids: ["task-9"] })
+    );
+  });
+
+  it("pins a task on Start", async () => {
+    setTaskStartPinAction.mockResolvedValue({
+      success: true,
+      data: { taskId: "task-1", pinned: true },
+    });
+    renderWithQuery(await PlanningWidget({ resultPromise: ready(summary()), copy, locale: "pl" }));
+    fireEvent.click(screen.getByRole("button", { name: copy.pinTask }));
+    await waitFor(() =>
+      expect(setTaskStartPinAction).toHaveBeenCalledWith({ taskId: "task-1", pinned: true })
+    );
+    expect(screen.getByRole("button", { name: copy.unpinTask })).toBeInTheDocument();
   });
 
   it("uses compact truthful empty states", async () => {
-    const data = {
-      timeZone: "UTC",
-      todayItems: [],
-      tasks: [],
-      openCount: 0,
-      inProgressCount: 0,
-      board: null,
-    } as HomePlanningSummary;
-    render(await PlanningWidget({ resultPromise: ready(data), copy, locale: "pl" }));
+    renderWithQuery(
+      await PlanningWidget({
+        resultPromise: ready(
+          summary({ todayItems: [], tasks: [], mineCount: 0, boards: [], board: null })
+        ),
+        copy,
+        locale: "pl",
+      })
+    );
     expect(screen.getByText(copy.todayEmpty)).toBeInTheDocument();
-    expect(screen.getByText(copy.taskListEmpty)).toBeInTheDocument();
-    expect(screen.getByText(copy.kanbanEmpty)).toBeInTheDocument();
+    expect(screen.getByText(copy.mineEmpty)).toBeInTheDocument();
+    expect(screen.getAllByText(copy.kanbanEmpty).length).toBeGreaterThan(0);
   });
 
   it("omits planning content when its authorized read is unavailable", async () => {
