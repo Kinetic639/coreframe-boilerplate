@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 /**
  * How a note looks: its icon and colour. Pure, shared by the server (validation
  * of saved presets) and every place that draws a note (list, editor, Start).
@@ -99,4 +100,23 @@ export function normalizeHex(value: string): string | null {
         .join("")
     : raw;
   return /^[0-9a-f]{6}$/i.test(full) ? `#${full.toUpperCase()}` : null;
+}
+
+/**
+ * A title that takes the look's colour on hover: put the style on the title and
+ * `LOOK_HOVER_TEXT` (or `LOOK_GROUP_HOVER_TEXT` under a `group/look`) in its class.
+ */
+export function lookHoverStyle(look: NoteLook | null): CSSProperties | undefined {
+  return look ? ({ "--look-color": look.color } as CSSProperties) : undefined;
+}
+export const LOOK_HOVER_TEXT = "hover:text-[var(--look-color)]";
+export const LOOK_GROUP_HOVER_TEXT = "group-hover/look:text-[var(--look-color)]";
+
+/** The coloured left edge of a card or row; it thickens when its `group` is hovered. */
+export const LOOK_EDGE =
+  "pointer-events-none absolute inset-y-0 left-0 w-px motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out group-hover:w-[3px]";
+
+/** The accent a note's look gives a card or row (its left edge). */
+export function lookAccent(look: NoteLook | null): CSSProperties | undefined {
+  return look ? { background: look.color } : undefined;
 }

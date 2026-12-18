@@ -20,12 +20,8 @@ import {
 } from "@/components/planning/planning-task-priority-badge";
 import type { PlanningTaskListRow } from "@/server/services/planning-tasks.service";
 import { cn } from "@/lib/utils";
-import { taskLook } from "@/lib/planning/note-look";
-import {
-  LOOK_GROUP_HOVER_TEXT,
-  NoteLookIcon,
-  lookHoverStyle,
-} from "@/components/planning/notes/note-look";
+import { LOOK_GROUP_HOVER_TEXT, lookHoverStyle, taskLook } from "@/lib/planning/note-look";
+import { NoteLookIcon } from "@/components/planning/notes/note-look";
 import type { TaskList } from "./tasks-query";
 import { taskHref, TASK_PAGE_SIZES, type TaskSort, type TaskState } from "./tasks-state";
 import { formatDate, formatDateTime } from "@/lib/date-time/format";
