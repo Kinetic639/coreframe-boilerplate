@@ -5,6 +5,8 @@ import type { SearchEntry } from "@/lib/global-search/types";
 import { GlobalSearchDialog } from "../global-search-dialog";
 import { useGlobalSearchStore } from "../global-search-store";
 import { resetQrRouteIndex } from "../qr-route-index";
+import { CHAT_COMMANDS } from "@/components/v2/messages/commands/chat-commands";
+import { useGamesWindowStore } from "@/lib/stores/v2/games-window-store";
 
 /** /api/qr/index: where QR labels point (the global scanner's map). */
 const qrIndexMock = vi.fn();
@@ -72,6 +74,9 @@ vi.mock("@/app/actions/global-search", () => ({
   globalSearchAction: (...args: unknown[]) => findExactHitsMock(...args),
   getSearchPreviewAction: (...args: unknown[]) => previewMock(...args),
 }));
+/** Chat commands the person may run from Ctrl+K (none unless a test sets them) */
+const paletteCommandsMock = vi.fn(() => [] as typeof CHAT_COMMANDS);
+vi.mock("../use-palette-commands", () => ({ usePaletteCommands: () => paletteCommandsMock() }));
 vi.mock("@/hooks/use-debounce", () => ({ useDebounce: <T,>(value: T) => value }));
 vi.mock("../global-search-scanner", () => ({
   GlobalSearchScanner: ({ onDetected }: { onDetected: (code: unknown) => void }) => (
@@ -170,6 +175,7 @@ describe("GlobalSearchDialog", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    paletteCommandsMock.mockReturnValue([]);
     findExactHitsMock.mockResolvedValue({
       success: true,
       data: { exact: [], results: [], otherBranches: [] },
@@ -298,6 +304,42 @@ describe("GlobalSearchDialog", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(push).toHaveBeenCalledWith("/dashboard/warehouse/inventory");
     expect(useGlobalSearchStore.getState().open).toBe(false);
+  });
+
+  it("runs a chat command typed after / and lists only the commands", () => {
+    paletteCommandsMock.mockReturnValue(CHAT_COMMANDS.filter((c) => c.name !== "pojedynek"));
+    useGamesWindowStore.setState({ view: null });
+    renderDialog();
+    openPalette();
+
+    type("/");
+    expect(screen.getByText("/gra")).toBeInTheDocument();
+    expect(screen.getByText("/lancuch")).toBeInTheDocument();
+    expect(screen.queryByText(byText("Zlecenia"))).not.toBeInTheDocument();
+
+    type("/lan");
+    expect(screen.queryByText("/gra")).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(useGamesWindowStore.getState().view).toEqual({ kind: "daily", tab: "play" });
+    expect(useGlobalSearchStore.getState().open).toBe(false);
+    expect(findExactHitsMock).not.toHaveBeenCalled();
+  });
+
+  it("/gra opens a new lobby with no conversation; an alias works too", () => {
+    paletteCommandsMock.mockReturnValue(CHAT_COMMANDS.filter((c) => c.name !== "pojedynek"));
+    useGamesWindowStore.setState({ view: null });
+    renderDialog();
+    openPalette();
+    type("/play");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(useGamesWindowStore.getState().view).toEqual({ kind: "new", conversationId: null });
+  });
+
+  it("text after / that is no command, or commands not available, is an ordinary search", () => {
+    renderDialog();
+    openPalette();
+    type("/gra");
+    expect(screen.queryByText("groups.commands")).not.toBeInTheDocument();
   });
 
   it("shows only actions in > mode, including branch switching", () => {
