@@ -84,6 +84,7 @@ function resolveConfig(
 function commentAuthor(comment: AppComment, formerMemberLabel: string) {
   return {
     name: comment.author?.name ?? formerMemberLabel,
+    userId: comment.author?.user_id ?? null,
     email: comment.author?.email ?? undefined,
     avatarUrl: comment.author?.avatar_url ?? undefined,
     profileHref: comment.author?.profile_href ?? undefined,

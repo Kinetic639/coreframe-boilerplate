@@ -48,6 +48,7 @@ export function ConversationRow({
         initials={conversationInitials(conversation, meId)}
         src={conversationAvatarUrl(conversation, meId)}
         group={conversation.kind === "group"}
+        userId={peer?.user_id}
         status={peer ? peerStatus : undefined}
         ringClassName={ringClassName}
       />

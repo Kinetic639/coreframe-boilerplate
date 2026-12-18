@@ -15,6 +15,8 @@ import { UserToolsService } from "@/server/services/tools.service";
 import { getLatestActivityAction } from "@/app/actions/audit/get-latest-activity";
 import type { SidebarItem } from "@/lib/types/v2/sidebar";
 import { DashboardV2Providers } from "./_providers";
+import { loadPlatformAdminIds } from "@/server/services/platform-admins.service";
+import { PlatformAdminsProvider } from "@/components/v2/platform-admin/platform-admins-context";
 import { DashboardShell } from "./_components/dashboard-shell";
 import { DashboardColorThemeLoader } from "./_components/dashboard-color-theme-loader";
 
@@ -150,13 +152,15 @@ export default async function DashboardV2Layout({ children }: { children: React.
   // Independent loads run together: entitlements, pinned tools, admin
   // entitlements and the latest activity event do not depend on each other.
   // Entitlements are null-safe (fail-closed if the org has none).
-  const [entitlements, pinnedTools, isAdmin, latestActivityResult, myApps] = await Promise.all([
-    EntitlementsService.loadEntitlements(context.app.activeOrgId),
-    fetchPinnedToolsForSidebar(userId),
-    loadIsAdmin(userId),
-    getLatestActivityAction(),
-    loadMyAmbraApps(context.app.activeOrgId),
-  ]);
+  const [entitlements, pinnedTools, isAdmin, latestActivityResult, myApps, platformAdminIds] =
+    await Promise.all([
+      EntitlementsService.loadEntitlements(context.app.activeOrgId),
+      fetchPinnedToolsForSidebar(userId),
+      loadIsAdmin(userId),
+      getLatestActivityAction(),
+      loadMyAmbraApps(context.app.activeOrgId),
+      createClient().then(loadPlatformAdminIds),
+    ]);
 
   // A portal-only account (plan or permission without the ERP) goes to the app
   // chooser. If the rule could not run, the ERP stays open as before.
@@ -196,18 +200,20 @@ export default async function DashboardV2Layout({ children }: { children: React.
     <>
       <DashboardColorThemeLoader />
       <DashboardV2Providers context={context}>
-        <DashboardShell
-          sidebarModel={sidebarModel}
-          searchEntries={searchEntries}
-          searchSources={searchSources}
-          ambraApps={myApps.apps}
-          isAdmin={isAdmin}
-          accessibleBranches={context.app.accessibleBranches}
-          activeBranchId={context.app.activeBranchId}
-          initialLatestEvent={initialLatestEvent}
-        >
-          {children}
-        </DashboardShell>
+        <PlatformAdminsProvider userIds={platformAdminIds}>
+          <DashboardShell
+            sidebarModel={sidebarModel}
+            searchEntries={searchEntries}
+            searchSources={searchSources}
+            ambraApps={myApps.apps}
+            isAdmin={isAdmin}
+            accessibleBranches={context.app.accessibleBranches}
+            activeBranchId={context.app.activeBranchId}
+            initialLatestEvent={initialLatestEvent}
+          >
+            {children}
+          </DashboardShell>
+        </PlatformAdminsProvider>
       </DashboardV2Providers>
     </>
   );

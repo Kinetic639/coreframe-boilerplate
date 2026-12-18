@@ -14066,7 +14066,8 @@
       "vacation": "Na urlopie",
       "sick": "Na zwolnieniu"
     },
-    "at": "o {time}"
+    "at": "o {time}",
+    "platformAdmin": "Administrator Ambry"
   },
   "games": {
     "window": {

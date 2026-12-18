@@ -219,6 +219,7 @@ function ContactRow({
         <ChatAvatar
           initials={memberInitials(row)}
           src={row.avatar_url}
+          userId={row.user_id}
           status={status ?? undefined}
           size={28}
           ringClassName="ring-background"

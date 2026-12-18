@@ -14,6 +14,7 @@ export function CommentAvatar({ author, density, className }: CommentAvatarProps
   return (
     <UserAvatar
       src={author?.avatarUrl}
+      userId={author?.userId}
       alt={author?.name}
       fullName={author?.name}
       fallback={author?.fallback}

@@ -1,5 +1,6 @@
 "use client";
 
+import { PlatformAdminBadge } from "@/components/v2/platform-admin/platform-admin-badge";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Download, MessageSquare } from "lucide-react";
@@ -80,14 +81,24 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
             initials={memberInitials(member)}
             src={member.avatar_url}
             badge={
-              presence && member.user_id ? (
-                <StatusMark
-                  availability={status.availability}
-                  until={status.until}
-                  tooltip
-                  size={10}
-                  className="absolute -right-0.5 -bottom-0.5 ring-2 ring-background"
-                />
+              member.user_id ? (
+                <>
+                  {presence ? (
+                    <StatusMark
+                      availability={status.availability}
+                      until={status.until}
+                      tooltip
+                      size={10}
+                      className="absolute -right-0.5 -bottom-0.5 ring-2 ring-background"
+                    />
+                  ) : null}
+                  <PlatformAdminBadge
+                    userId={member.user_id}
+                    tooltip
+                    size={13}
+                    className="absolute -bottom-0.5 -left-0.5 ring-2 ring-background"
+                  />
+                </>
               ) : null
             }
           />

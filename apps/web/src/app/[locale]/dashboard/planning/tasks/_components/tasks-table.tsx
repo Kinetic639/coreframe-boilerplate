@@ -176,6 +176,7 @@ export function TasksTable({
         return row.assigned_to ? (
           <span className="flex min-w-0 items-center gap-2">
             <UserAvatar
+              userId={row.assigned_to}
               src={row.assignee_avatar_url}
               fullName={row.assignee_name}
               email={row.assignee_email}

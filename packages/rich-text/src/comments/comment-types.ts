@@ -6,6 +6,8 @@ export type CommentDensity = "default" | "compact";
 
 export interface CommentAuthor {
   name: string;
+  /** The author's user id (the app shows the Ambra badge of an Ambra administrator) */
+  userId?: string | null;
   avatarUrl?: string | null;
   fallback?: string;
   email?: string | null;
