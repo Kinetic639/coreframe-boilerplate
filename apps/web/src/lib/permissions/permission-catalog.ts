@@ -33,6 +33,7 @@ const GROUP_ORDER = [
   "module",
   "warehouse",
   "wdd_matcher",
+  "kombo",
   "workshop",
   "planning",
   "helpdesk",
