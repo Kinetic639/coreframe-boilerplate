@@ -6174,7 +6174,9 @@
         "openFull": "Otwórz pełny widok",
         "edit": "Edytuj",
         "unsavedChanges": "Niezapisane zmiany",
-        "addDescription": "Dodaj bardziej szczegółowy opis…"
+        "addDescription": "Dodaj bardziej szczegółowy opis…",
+        "changeLook": "Zmień wygląd zadania",
+        "look": "Wygląd zadania"
       },
       "boardTools": {
         "badges": {
@@ -13001,7 +13003,8 @@
       "pages": "Strony",
       "actions": "Akcje",
       "exact": "Dokładne trafienie",
-      "recent": "Ostatnio otwierane"
+      "recent": "Ostatnio otwierane",
+      "commands": "Komendy"
     },
     "sections": {
       "warehouse": "Magazyn",

@@ -1,5 +1,17 @@
 # @repo/app-version
 
+## 1.33.0 (2026-12-18)
+
+### Nowe funkcje
+
+- Gry: komendy z czatu działają też w wyszukiwarce Ctrl+K. Wpisz „/”, żeby zobaczyć listę (/gra, /gry, /lancuch, /ranking), i zatwierdź Enterem. /gra otwiera lobby bez przypisanej rozmowy, a /pojedynek zostaje w rozmowie dwóch osób.
+
+- Zadania mogą mieć własną ikonę i kolor, tak jak notatki: gotowe presety, własne presety (wspólne z notatkami), paleta kolorów z próbnikiem i bogaty zestaw ikon. Wygląd zadania widać na karcie kanbanu (ikona i kolorowa krawędź), na liście zadań, w otwartym zadaniu, w widżecie na Starcie i w kalendarzu. Kopie i kolejne powtórzenia zadania zachowują jego wygląd.
+
+### Poprawki
+
+- Większa ikona i nieco większy tytuł w otwartej notatce, na kartach notatek na Start i w podglądzie notatki.
+
 ## 1.32.0 (2026-12-17)
 
 ### Nowe funkcje

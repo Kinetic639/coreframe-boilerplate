@@ -68,6 +68,11 @@ function failureOf(result: { success: false; error: string } | { success: true; 
   return { success: false as const, error: (result as { success: false; error: string }).error };
 }
 
+/** A task's own icon and colour for the calendar chips (left out when it has none). */
+function lookMetadata(row: { icon?: string | null; color?: string | null }) {
+  return row.icon || row.color ? { lookIcon: row.icon ?? null, lookColor: row.color ?? null } : {};
+}
+
 function systemSource(input: {
   id: string;
   label: string;
@@ -457,6 +462,7 @@ export const PlanningCalendarService = {
           priority: row.priority,
           assignedTo: row.assigned_to,
           taskNumber: row.task_number,
+          ...lookMetadata(row),
           ...(recurringTaskIds.has(row.id) ? { recurring: true } : {}),
           ...(occurrenceDay ? { occurrence: true, occurrenceDay } : {}),
         },
@@ -483,6 +489,7 @@ export const PlanningCalendarService = {
             priority: row.priority,
             assignedTo: row.assigned_to,
             taskNumber: row.task_number,
+            ...lookMetadata(row),
           },
         });
       }
@@ -583,6 +590,7 @@ export const PlanningCalendarService = {
             assignedTo: card.assigned_to,
             label: card.label,
             labelColor: card.label_color,
+            ...lookMetadata(card),
             ...(recurringCardIds.has(card.id) ? { recurring: true } : {}),
             ...(occurrenceDay ? { occurrence: true, occurrenceDay } : {}),
           },
@@ -613,6 +621,7 @@ export const PlanningCalendarService = {
                 assignedTo: card.assigned_to,
                 label: card.label,
                 labelColor: card.label_color,
+                ...lookMetadata(card),
               },
             });
           }

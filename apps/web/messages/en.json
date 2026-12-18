@@ -6092,7 +6092,9 @@
         "openFull": "Open full view",
         "edit": "Edit",
         "unsavedChanges": "Unsaved changes",
-        "addDescription": "Add a more detailed description…"
+        "addDescription": "Add a more detailed description…",
+        "changeLook": "Change task look",
+        "look": "Task look"
       },
       "boardTools": {
         "badges": {
@@ -12916,7 +12918,8 @@
       "pages": "Pages",
       "actions": "Actions",
       "exact": "Exact match",
-      "recent": "Recently opened"
+      "recent": "Recently opened",
+      "commands": "Commands"
     },
     "sections": {
       "warehouse": "Warehouse",

@@ -547,16 +547,16 @@ function NoteEditorBody({
                 aria-label={t("look.change")}
                 title={t("look.change")}
                 className={cn(
-                  "mt-1 grid size-8 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   look
                     ? "hover:opacity-80"
                     : "text-muted-foreground/60 hover:bg-accent hover:text-foreground"
                 )}
               >
                 {look ? (
-                  <NoteLookIcon look={look} badge className="size-8" />
+                  <NoteLookIcon look={look} badge className="size-10 rounded-lg" />
                 ) : (
-                  <SmilePlus className="size-4" />
+                  <SmilePlus className="size-5" />
                 )}
               </button>
             )}
@@ -566,7 +566,7 @@ function NoteEditorBody({
             look={headingLook}
             badge
             label={note.isImportant ? t("start.important") : undefined}
-            className="mt-1 size-8"
+            className="mt-0.5 size-10 rounded-lg"
           />
         ) : null}
         <div className="min-w-0 flex-1">
@@ -1381,7 +1381,7 @@ function TitleField({
           event.currentTarget.blur();
         }
       }}
-      className="-mx-1.5 min-h-0 resize-none rounded-md border-0 bg-transparent px-1.5 py-0.5 text-2xl font-semibold leading-snug shadow-none [field-sizing:content] focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-default disabled:opacity-100 md:text-2xl"
+      className="-mx-1.5 min-h-0 resize-none rounded-md border-0 bg-transparent px-1.5 py-0.5 text-[1.75rem] font-semibold leading-snug shadow-none [field-sizing:content] focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-default disabled:opacity-100 md:text-[1.75rem]"
     />
   );
 }

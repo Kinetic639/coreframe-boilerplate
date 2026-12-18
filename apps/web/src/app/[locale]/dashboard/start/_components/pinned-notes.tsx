@@ -328,7 +328,7 @@ function NoteCard({
           <NoteLookIcon
             look={look}
             label={note.isImportant ? t("start.important") : undefined}
-            className="size-3.5"
+            className="size-[18px]"
           />
         ) : null}
         <button
@@ -336,7 +336,7 @@ function NoteCard({
           tabIndex={arranging ? -1 : undefined}
           onClick={onOpen}
           className={cn(
-            "min-w-0 flex-1 truncate text-left text-xs font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "min-w-0 flex-1 truncate text-left text-sm font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             arranging && "pointer-events-none"
           )}
           title={note.title}
@@ -462,10 +462,10 @@ function NotePreviewDialog({
                 <NoteLookIcon
                   look={noteLook(note)!}
                   label={note.isImportant ? t("start.important") : undefined}
-                  className="size-4"
+                  className="size-5"
                 />
               ) : null}
-              <DialogTitle className="min-w-0 flex-1 truncate text-sm font-semibold">
+              <DialogTitle className="min-w-0 flex-1 truncate text-base font-semibold">
                 {note.title}
               </DialogTitle>
               <DialogDescription className="sr-only">{t("startSection.preview")}</DialogDescription>

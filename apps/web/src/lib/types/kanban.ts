@@ -111,6 +111,9 @@ export interface KanbanBoardCard {
   cover_color: string | null;
   cover_attachment_id: string | null;
   cover_url: string | null;
+  /** Its own look: an icon name (NOTE_ICONS) and a colour (#RRGGBB); null = default. */
+  icon: string | null;
+  color: string | null;
   /** A template card ("New card from template"); left out of WIP counts. */
   is_template: boolean;
   /** The task this one is a sub-task of. */

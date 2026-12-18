@@ -54,6 +54,8 @@ export interface PlanningTaskListRow {
   cancelled_at: string | null;
   created_at: string;
   updated_at: string;
+  icon: string | null;
+  color: string | null;
 }
 
 export interface PlanningTaskActivity {
@@ -94,6 +96,8 @@ export interface TaskCalendarRow {
   assigned_to: string | null;
   /** Read only for repeating tasks (the calendar draws their next occurrences). */
   recurrence?: KanbanRecurrence | null;
+  icon?: string | null;
+  color?: string | null;
 }
 
 export type ServiceResult<T> = { success: true; data: T } | { success: false; error: string };
@@ -117,7 +121,7 @@ export interface CalendarListResult<T> {
 }
 
 const TASK_CALENDAR_FIELDS =
-  "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to";
+  "id, task_number, title, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, status, priority, assigned_to, icon, color";
 
 /** Repeating series read for one calendar range, at most. */
 export const CALENDAR_RECURRING_LIMIT = 200;
@@ -262,6 +266,8 @@ function mapTaskRow(row: any, signedAvatarUrls: Map<string, string>): PlanningTa
     cancelled_at: row.cancelled_at ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    icon: row.icon ?? null,
+    color: row.color ?? null,
   };
 }
 
@@ -402,7 +408,7 @@ export const PlanningTasksService = {
           `id, organization_id, task_number, title, status, priority,
            branch_id, board_id, column_id, is_inbox,
            assigned_to, due_at, started_at, completed_at, cancelled_at,
-           created_by, created_at, updated_at,
+           created_by, created_at, updated_at, icon, color,
            board:planning_kanban_boards!board_id(title, visibility, shares:planning_kanban_board_members(count)),
            board_column:planning_kanban_columns!column_id(title),
            assignee:users!assigned_to(first_name, last_name, email, avatar_url, avatar_path),
@@ -517,7 +523,7 @@ export const PlanningTasksService = {
         .select(
           `id, organization_id, task_number, title, description_plain, description_rich,
            status, priority, branch_id, assigned_to, due_at, started_at, completed_at,
-           cancelled_at, created_by, updated_by, created_at, updated_at, deleted_at,
+           cancelled_at, created_by, updated_by, created_at, updated_at, deleted_at, icon, color,
            assignee:users!assigned_to(first_name, last_name, email, avatar_url, avatar_path),
            creator:users!created_by(first_name, last_name, email)`
         )
@@ -591,6 +597,8 @@ export const PlanningTasksService = {
           cancelled_at: mappedRow.cancelled_at,
           created_at: mappedRow.created_at,
           updated_at: mappedRow.updated_at,
+          icon: mappedRow.icon,
+          color: mappedRow.color,
           deleted_at: row.deleted_at ?? null,
           activity,
         },
@@ -649,7 +657,7 @@ export const PlanningTasksService = {
         .select(
           `id, organization_id, task_number, title, description_plain, description_rich,
            status, priority, branch_id, assigned_to, due_at, started_at, completed_at,
-           cancelled_at, created_by, updated_by, created_at, updated_at, deleted_at,
+           cancelled_at, created_by, updated_by, created_at, updated_at, deleted_at, icon, color,
            assignee:users!assigned_to(first_name, last_name, email, avatar_url, avatar_path),
            creator:users!created_by(first_name, last_name, email)`
         )
@@ -709,6 +717,8 @@ export const PlanningTasksService = {
           cancelled_at: mappedRow.cancelled_at,
           created_at: mappedRow.created_at,
           updated_at: mappedRow.updated_at,
+          icon: mappedRow.icon,
+          color: mappedRow.color,
           deleted_at: row.deleted_at ?? null,
           activity: [],
         },
