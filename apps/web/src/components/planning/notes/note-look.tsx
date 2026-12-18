@@ -73,19 +73,25 @@ export function NoteLookPicker({
   value,
   isImportant,
   onChange,
+  resolveLook,
+  title,
   children,
 }: {
   orgId: string;
   value: Own;
   isImportant: boolean;
   onChange: (look: Own) => void;
+  /** How an icon and colour become a look; notes by default. */
+  resolveLook?: (own: Own) => NoteLook | null;
+  /** The picker's heading; "Note look" by default. */
+  title?: string;
   /** The trigger; it receives the draft look while the picker is open. */
   children: (look: NoteLook | null) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Own>(value);
   const shown = open ? draft : value;
-  const look = noteLook({ ...shown, isImportant });
+  const look = resolveLook ? resolveLook(shown) : noteLook({ ...shown, isImportant });
 
   const toggle = (next: boolean) => {
     if (next) setDraft(value);
@@ -101,6 +107,7 @@ export function NoteLookPicker({
           orgId={orgId}
           draft={draft}
           look={look}
+          title={title}
           onDraft={setDraft}
           onReset={() => setDraft({ icon: null, color: null })}
         />
@@ -113,12 +120,14 @@ function LookEditor({
   orgId,
   draft,
   look,
+  title,
   onDraft,
   onReset,
 }: {
   orgId: string;
   draft: Own;
   look: NoteLook | null;
+  title?: string;
   onDraft: (next: Own) => void;
   onReset: () => void;
 }) {
@@ -131,7 +140,7 @@ function LookEditor({
     <div className="flex flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <NoteLookIcon look={current} badge className="size-7" />
-        <p className="min-w-0 flex-1 text-sm font-medium">{t("title")}</p>
+        <p className="min-w-0 flex-1 text-sm font-medium">{title ?? t("title")}</p>
         <Button
           variant="ghost"
           size="sm"

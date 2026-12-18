@@ -83,6 +83,12 @@ export function noteLook(note: {
   return note.isImportant ? IMPORTANT_LOOK : null;
 }
 
+/** A task's look: none until it has its own icon or colour (either may be set alone). */
+export function taskLook(task: { icon: string | null; color: string | null }): NoteLook | null {
+  if (!task.icon && !task.color) return null;
+  return { icon: task.icon ?? "CheckSquare", color: task.color ?? "#64748B" };
+}
+
 /** `#abc` / `abc123` / `#ABC123` → `#AABBCC`; null when it is not a colour. */
 export function normalizeHex(value: string): string | null {
   const raw = value.trim().replace(/^#/, "");

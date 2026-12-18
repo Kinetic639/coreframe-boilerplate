@@ -20,6 +20,8 @@ import {
 } from "@/components/planning/planning-task-priority-badge";
 import type { PlanningTaskListRow } from "@/server/services/planning-tasks.service";
 import { cn } from "@/lib/utils";
+import { taskLook } from "@/lib/planning/note-look";
+import { NoteLookIcon } from "@/components/planning/notes/note-look";
 import type { TaskList } from "./tasks-query";
 import { taskHref, TASK_PAGE_SIZES, type TaskSort, type TaskState } from "./tasks-state";
 import { formatDate, formatDateTime } from "@/lib/date-time/format";
@@ -259,27 +261,33 @@ export function TasksTable({
         : id === "board" && row.board_id
           ? [row.board_title, row.column_title].filter(Boolean).join(" · ") || "—"
           : value(row, id);
-  const identity = (row: Row) => (
-    <span className="min-w-0">
-      <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
-        {row.is_private ? (
-          <Lock
-            className="size-3 shrink-0 text-muted-foreground"
-            role="img"
-            aria-label={row.is_inbox ? labels.privateInbox : labels.privateBoard}
-          >
-            <title>{row.is_inbox ? labels.privateInbox : labels.privateBoard}</title>
-          </Lock>
-        ) : null}
-        <span className="truncate" title={row.title}>
-          {row.title}
+  const identity = (row: Row) => {
+    const look = taskLook(row);
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        {look ? <NoteLookIcon look={look} badge className="size-7" /> : null}
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
+            {row.is_private ? (
+              <Lock
+                className="size-3 shrink-0 text-muted-foreground"
+                role="img"
+                aria-label={row.is_inbox ? labels.privateInbox : labels.privateBoard}
+              >
+                <title>{row.is_inbox ? labels.privateInbox : labels.privateBoard}</title>
+              </Lock>
+            ) : null}
+            <span className="truncate" title={row.title}>
+              {row.title}
+            </span>
+          </span>
+          <span className="block truncate font-mono text-[11px] leading-4 font-normal text-muted-foreground">
+            {row.task_number}
+          </span>
         </span>
       </span>
-      <span className="block truncate font-mono text-[11px] leading-4 font-normal text-muted-foreground">
-        {row.task_number}
-      </span>
-    </span>
-  );
+    );
+  };
   return (
     <MemberProfilesProvider userIds={data.rows.map((row) => row.created_by)}>
       <ListPane

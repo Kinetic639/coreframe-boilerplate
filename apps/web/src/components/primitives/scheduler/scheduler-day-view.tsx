@@ -1,5 +1,6 @@
 "use client";
 
+import { SchedulerEventIcon } from "./scheduler-event-icon";
 import React, { useRef, useState, useEffect } from "react";
 import { isToday, isSameDay, format, addMinutes, differenceInMinutes, startOfDay } from "date-fns";
 import {
@@ -506,7 +507,10 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                   style={customStyle}
                 >
                   {continuesBefore ? "← " : ""}
-                  <span className={eventTitleClass(ev)}>{ev.title}</span>
+                  <span className={eventTitleClass(ev)}>
+                    <SchedulerEventIcon metadata={ev.metadata} />
+                    {ev.title}
+                  </span>
                   {continuesAfter ? " →" : ""}
                 </div>
               );
@@ -850,6 +854,7 @@ export const SchedulerDayView: React.FC<SchedulerDayViewProps> = ({
                     <h4
                       className={`font-extrabold text-sm tracking-tight leading-tight line-clamp-2 shrink-0 ${eventTitleClass(event)}`}
                     >
+                      <SchedulerEventIcon metadata={event.metadata} className="size-3.5" />
                       {event.title}
                     </h4>
 

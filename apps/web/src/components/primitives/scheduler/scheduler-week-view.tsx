@@ -1,5 +1,6 @@
 "use client";
 
+import { SchedulerEventIcon } from "./scheduler-event-icon";
 import React, { useRef, useState, useEffect } from "react";
 import { isToday, isSameDay, format, startOfDay, addMinutes, differenceInMinutes } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
@@ -702,7 +703,10 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                         ...shapeStyle,
                       }}
                     >
-                      <span className={`block truncate ${eventTitleClass(ev)}`}>{ev.title}</span>
+                      <span className={`block truncate ${eventTitleClass(ev)}`}>
+                        <SchedulerEventIcon metadata={ev.metadata} />
+                        {ev.title}
+                      </span>
                     </motion.div>
                   );
                 })}
@@ -1162,6 +1166,7 @@ export const SchedulerWeekView: React.FC<SchedulerWeekViewProps> = ({
                             <span
                               className={`font-extrabold text-xs tracking-tight line-clamp-1 leading-none ${eventTitleClass(event)}`}
                             >
+                              <SchedulerEventIcon metadata={event.metadata} />
                               {event.title}
                             </span>
                           </div>

@@ -46,6 +46,8 @@ import { MemberAvatar } from "@/components/planning/member-avatar";
 import { DUE_STATE_CLASSES, columnName, dueState, priorityLabel } from "./board-format";
 import type { BoardActions } from "./use-board-actions";
 import { retryAttachmentImage } from "@/lib/attachments/image-variants";
+import { taskLook } from "@/lib/planning/note-look";
+import { NoteLookIcon } from "@/components/planning/notes/note-look";
 
 interface BoardCardProps {
   card: KanbanBoardCard;
@@ -114,9 +116,17 @@ export const BoardCard = memo(function BoardCard({
 
   // Under a cover the card's body meets it with a straight edge.
   const hasCover = Boolean(card.cover_url || card.cover_color);
+  const look = taskLook(card);
 
   return (
-    <KanbanCard id={card.id} className="overflow-hidden p-0">
+    <KanbanCard id={card.id} className="relative overflow-hidden p-0">
+      {look ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[3px]"
+          style={{ background: look.color }}
+        />
+      ) : null}
       {card.cover_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -197,6 +207,7 @@ export const BoardCard = memo(function BoardCard({
           />
         ) : (
           <div className="flex items-start gap-2">
+            {look ? <NoteLookIcon look={look} className="mt-0.5 size-4" /> : null}
             <h3 className="line-clamp-3 min-w-0 flex-1 break-words text-sm font-medium">
               {card.title}
             </h3>

@@ -35,6 +35,8 @@ type TaskRow = {
   label?: string | null;
   label_color?: string | null;
   cover_color?: string | null;
+  icon?: string | null;
+  color?: string | null;
   board_position?: number | null;
 };
 
@@ -70,6 +72,8 @@ function patchBoardCard(board: KanbanBoardDetail, row: TaskRow): KanbanBoardDeta
     ...(row.label !== undefined ? { label: row.label } : {}),
     ...(row.label_color !== undefined ? { label_color: row.label_color } : {}),
     ...(row.cover_color !== undefined ? { cover_color: row.cover_color } : {}),
+    ...(row.icon !== undefined ? { icon: row.icon } : {}),
+    ...(row.color !== undefined ? { color: row.color } : {}),
     ...(row.column_id ? { column_id: row.column_id } : {}),
     ...(typeof row.board_position === "number" ? { position: row.board_position } : {}),
     ...(row.updated_at ? { updated_at: row.updated_at } : {}),

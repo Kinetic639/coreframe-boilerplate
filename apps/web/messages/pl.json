@@ -6174,7 +6174,9 @@
         "openFull": "Otwórz pełny widok",
         "edit": "Edytuj",
         "unsavedChanges": "Niezapisane zmiany",
-        "addDescription": "Dodaj bardziej szczegółowy opis…"
+        "addDescription": "Dodaj bardziej szczegółowy opis…",
+        "changeLook": "Zmień wygląd zadania",
+        "look": "Wygląd zadania"
       },
       "boardTools": {
         "badges": {
