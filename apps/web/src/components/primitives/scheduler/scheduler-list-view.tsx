@@ -1,5 +1,6 @@
 "use client";
 
+import { SchedulerEventIcon } from "./scheduler-event-icon";
 import React, { useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { BackgroundEvent, CalendarEvent, SchedulerLocale } from "./scheduler-types";
@@ -221,6 +222,11 @@ export const SchedulerListView: React.FC<SchedulerListViewProps> = ({
                             <h5
                               className={`font-sans font-bold text-sm text-foreground leading-tight group-hover:text-primary transition-colors ${eventTitleClass(event)}`}
                             >
+                              <SchedulerEventIcon
+                                metadata={event.metadata}
+                                colored
+                                className="mr-1.5 size-3.5"
+                              />
                               {event.title}
                             </h5>
 

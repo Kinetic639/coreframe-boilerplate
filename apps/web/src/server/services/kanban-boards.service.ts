@@ -96,6 +96,8 @@ export interface CardCalendarRow {
   calendar_timezone: string | null;
   label: string | null;
   label_color: string | null;
+  icon?: string | null;
+  color?: string | null;
   is_inbox: boolean;
 }
 
@@ -425,7 +427,7 @@ function mapColumn(row: any): KanbanBoardColumn {
 }
 
 const CALENDAR_CARD_FIELDS =
-  "id, board_id, title, status, priority, assigned_to, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox";
+  "id, board_id, title, status, priority, assigned_to, due_at, due_has_time, due_date, calendar_all_day, calendar_start_date, calendar_end_date, calendar_start_at, calendar_end_at, calendar_timezone, label, label_color, is_inbox, icon, color";
 
 const COLUMN_FIELDS =
   "id, board_id, organization_id, title, description, color, status_category, wip_limit, position, archived_at, created_at, updated_at";
@@ -433,7 +435,7 @@ const COLUMN_FIELDS =
 // Every card is a planning_tasks row.
 const TASK_CARD_FIELDS = `id, board_id, column_id, organization_id, task_number, title, description_plain, description_rich,
   status, priority, assigned_to, due_at, due_has_time, label, label_color, is_inbox, board_position, created_by, created_at, updated_at, deleted_at,
-  calendar_all_day, calendar_start_date, calendar_start_at, cover_color, cover_attachment_id, is_template, parent_task_id, recurrence,
+  calendar_all_day, calendar_start_date, calendar_start_at, cover_color, cover_attachment_id, icon, color, is_template, parent_task_id, recurrence,
   field_values:planning_task_custom_field_values(field_id, value),
   creator:users!created_by(first_name, last_name, email),
   assignee:users!assigned_to(first_name, last_name, email),
@@ -590,6 +592,8 @@ function mapCard(row: any): KanbanBoardCard {
     cover_color: row.cover_color ?? null,
     cover_attachment_id: row.cover_attachment_id ?? null,
     cover_url: row.cover_url ?? null,
+    icon: row.icon ?? null,
+    color: row.color ?? null,
     is_template: Boolean(row.is_template),
     parent_task_id: row.parent_task_id ?? null,
     subtask_total: 0,
@@ -1853,7 +1857,7 @@ export const KanbanBoardsService = {
       const { data: currentRaw, error: currentError } = await supabase
         .from("planning_tasks")
         .select(
-          "id, board_id, status, assigned_to, title, priority, due_at, due_has_time, description_plain, description_rich, label, label_color, calendar_all_day, calendar_start_date, calendar_start_at, cover_color, cover_attachment_id"
+          "id, board_id, status, assigned_to, title, priority, due_at, due_has_time, description_plain, description_rich, label, label_color, calendar_all_day, calendar_start_date, calendar_start_at, cover_color, cover_attachment_id, icon, color"
         )
         .eq("organization_id", orgId)
         .eq("id", input.id)
@@ -1877,6 +1881,8 @@ export const KanbanBoardsService = {
         calendar_start_at: string | null;
         cover_color: string | null;
         cover_attachment_id: string | null;
+        icon: string | null;
+        color: string | null;
       };
 
       const update: Record<string, unknown> = {};
@@ -1989,6 +1995,14 @@ export const KanbanBoardsService = {
               ? null
               : current.cover_color;
         history.push(["cover_changed", {}]);
+      }
+      if (
+        (input.icon !== undefined && (input.icon ?? null) !== current.icon) ||
+        (input.color !== undefined && (input.color?.toUpperCase() ?? null) !== current.color)
+      ) {
+        if (input.icon !== undefined) update.icon = input.icon ?? null;
+        if (input.color !== undefined) update.color = input.color?.toUpperCase() ?? null;
+        history.push(["card_updated", {}]);
       }
       if (input.status !== undefined && input.status !== current.status) {
         update.status = input.status;

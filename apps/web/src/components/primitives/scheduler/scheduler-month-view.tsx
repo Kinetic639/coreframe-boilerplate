@@ -1,5 +1,6 @@
 "use client";
 
+import { SchedulerEventIcon } from "./scheduler-event-icon";
 import React from "react";
 import { isSameMonth, isToday, isSameDay, format, startOfDay, getISOWeek } from "date-fns";
 import {
@@ -933,6 +934,7 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
                                 }}
                               >
                                 <span className={`block truncate ${eventTitleClass(ev)}`}>
+                                  <SchedulerEventIcon metadata={ev.metadata} />
                                   {ev.title}
                                 </span>
                               </div>
@@ -978,6 +980,7 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               aria-hidden="true"
             >
               <span className={`truncate ${eventTitleClass(segment.event)}`}>
+                <SchedulerEventIcon metadata={segment.event.metadata} />
                 {segment.event.title}
               </span>
             </div>
@@ -1042,6 +1045,7 @@ export const SchedulerMonthView: React.FC<SchedulerMonthViewProps> = ({
               title={segment.event.title}
             >
               <span className={`truncate ${eventTitleClass(segment.event)}`}>
+                <SchedulerEventIcon metadata={segment.event.metadata} />
                 {segment.event.title}
               </span>
             </div>

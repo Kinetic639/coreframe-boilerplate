@@ -1,6 +1,8 @@
 import { CalendarDays, Columns3, ListTodo } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { NoteLookIcon } from "@/components/planning/notes/note-look";
+import { taskLook } from "@/lib/planning/note-look";
 import type { ComponentProps, CSSProperties } from "react";
 import type { HomeCopy } from "../_lib/copy";
 import type { HomePlanningSummary, WidgetResult } from "../_lib/model";
@@ -117,21 +119,27 @@ export async function PlanningWidget({
         <PanelHeader icon={ListTodo} title={copy.tasks} />
         <div className="divide-y px-3">
           {data.tasks.length ? (
-            data.tasks.map((task) => (
-              <Link
-                key={task.id}
-                href={{
-                  pathname: "/dashboard/planning/tasks/[taskId]",
-                  params: { taskId: task.id },
-                }}
-                className="flex items-center justify-between gap-2 py-2 text-xs hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="truncate font-medium">{task.title}</span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">
-                  {task.task_number}
-                </span>
-              </Link>
-            ))
+            data.tasks.map((task) => {
+              const look = taskLook(task);
+              return (
+                <Link
+                  key={task.id}
+                  href={{
+                    pathname: "/dashboard/planning/tasks/[taskId]",
+                    params: { taskId: task.id },
+                  }}
+                  className="flex items-center justify-between gap-2 py-2 text-xs hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {look ? <NoteLookIcon look={look} className="size-3.5" /> : null}
+                    <span className="truncate font-medium">{task.title}</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] text-muted-foreground">
+                    {task.task_number}
+                  </span>
+                </Link>
+              );
+            })
           ) : (
             <p className="py-3 text-xs text-muted-foreground">{copy.taskListEmpty}</p>
           )}

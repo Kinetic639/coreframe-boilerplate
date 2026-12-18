@@ -15,6 +15,7 @@ import {
   Loader2,
   MessageSquare,
   MoreHorizontal,
+  SmilePlus,
   Tag,
   X,
 } from "lucide-react";
@@ -88,6 +89,8 @@ import {
   unwrapTaskResult,
 } from "./task-editor-queries";
 import { TaskQrSection } from "./task-qr-section";
+import { NoteLookIcon, NoteLookPicker } from "@/components/planning/notes/note-look";
+import { taskLook } from "@/lib/planning/note-look";
 import { TaskRelationsSection } from "./task-relations";
 import { CopyCardDialog } from "./copy-card-dialog";
 import { CustomFieldsSection } from "./custom-fields";
@@ -300,6 +303,8 @@ function TaskEditorBody({
           ? { recurrence: (fields.recurrence ?? null) as KanbanRecurrence | null }
           : {}),
         ...(fields.status !== undefined ? { status: fields.status } : {}),
+        ...(fields.icon !== undefined ? { icon: fields.icon ?? null } : {}),
+        ...(fields.color !== undefined ? { color: fields.color?.toUpperCase() ?? null } : {}),
         ...(fields.due_at !== undefined ? { due_at: fields.due_at, due_has_time: false } : {}),
         ...(fields.dates
           ? {
@@ -543,6 +548,7 @@ function TaskEditorBody({
     toolbar
   );
 
+  const headingLook = taskLook(card);
   const heading = (
     <div className="space-y-4 px-4 pt-4 sm:px-6">
       <div className="space-y-1">
@@ -553,7 +559,41 @@ function TaskEditorBody({
               ? `${board.title}${column ? ` › ${columnName(t, column)}` : ""}`
               : t("taskEditor.noBoard")}
         </p>
-        <div className="min-w-0">{renderTitle ? renderTitle(titleNode) : titleNode}</div>
+        <div className="flex items-start gap-2">
+          {canUpdate ? (
+            <NoteLookPicker
+              orgId={orgId}
+              value={{ icon: card.icon, color: card.color }}
+              isImportant={false}
+              resolveLook={taskLook}
+              title={t("taskEditor.look")}
+              onChange={(next) => save(next)}
+            >
+              {(look) => (
+                <button
+                  type="button"
+                  aria-label={t("taskEditor.changeLook")}
+                  title={t("taskEditor.changeLook")}
+                  className={cn(
+                    "mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    look
+                      ? "hover:opacity-80"
+                      : "text-muted-foreground/60 hover:bg-accent hover:text-foreground"
+                  )}
+                >
+                  {look ? (
+                    <NoteLookIcon look={look} badge className="size-10 rounded-lg" />
+                  ) : (
+                    <SmilePlus className="size-5" />
+                  )}
+                </button>
+              )}
+            </NoteLookPicker>
+          ) : headingLook ? (
+            <NoteLookIcon look={headingLook} badge className="mt-0.5 size-10 rounded-lg" />
+          ) : null}
+          <div className="min-w-0 flex-1">{renderTitle ? renderTitle(titleNode) : titleNode}</div>
+        </div>
       </div>
       {isArchived ? (
         <p className="rounded-md bg-amber-500/10 px-3 py-2 text-sm">

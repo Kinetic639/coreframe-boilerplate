@@ -183,6 +183,17 @@ export const patchKanbanTaskSchema = z.object({
     .nullable()
     .optional(),
   cover_attachment_id: z.string().uuid().nullable().optional(),
+  /** The task's look: an icon name and a colour (null = default). */
+  icon: z
+    .string()
+    .regex(/^[A-Za-z0-9]{1,48}$/)
+    .nullable()
+    .optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .nullable()
+    .optional(),
   /** Offered as a template in its column's "New card from template". */
   is_template: z.boolean().optional(),
   /** The task this one is a sub-task of (null = none). */
