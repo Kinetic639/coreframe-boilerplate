@@ -136,7 +136,7 @@ function OverflowAvatar({
                   </Avatar>
                   <PlatformAdminBadge
                     userId={user.userId}
-                    size={11}
+                    size={9}
                     className="absolute bottom-0 left-0 ring-2 ring-popover"
                   />
                 </span>

@@ -110,7 +110,7 @@ export function NavUser({
       ) : null}
       {showAdminBadge ? (
         <AmbraAdminMark
-          size={13}
+          size={10}
           tooltip
           // Opposite corner to the status mark
           className="absolute -bottom-1 -left-1 ring-2 ring-muted"
