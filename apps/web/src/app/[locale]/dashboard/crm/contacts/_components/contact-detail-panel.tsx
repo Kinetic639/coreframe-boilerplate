@@ -95,7 +95,7 @@ export function MemberContactPanel({ member }: { member: MemberContactDetail }) 
                   <PlatformAdminBadge
                     userId={member.user_id}
                     tooltip
-                    size={13}
+                    size={10}
                     className="absolute -bottom-0.5 -left-0.5 ring-2 ring-background"
                   />
                 </>
