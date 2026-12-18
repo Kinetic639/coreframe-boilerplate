@@ -298,6 +298,7 @@ function normalizeFilters(params: DataViewListParams, filters: TaskListFilters):
     branch_ids: filters.branch_ids?.filter(looksLikeUuid),
     org_wide: filters.org_wide,
     board_ids: filters.board_ids?.filter(looksLikeUuid),
+    task_ids: filters.task_ids?.filter(looksLikeUuid),
     no_board: filters.no_board,
     visibility: filters.visibility,
     due_from: filters.due_from,
@@ -418,6 +419,12 @@ export const PlanningTasksService = {
         .eq("organization_id", orgId)
         .is("deleted_at", null);
 
+      if (resolvedFilters.task_ids) {
+        if (!resolvedFilters.task_ids.length) {
+          return { success: true, data: { rows: [], totalCount: 0, page, pageSize } };
+        }
+        query = query.in("id", resolvedFilters.task_ids);
+      }
       if (resolvedFilters.status?.length) query = query.in("status", resolvedFilters.status);
       if (resolvedFilters.priority?.length) query = query.in("priority", resolvedFilters.priority);
       if (resolvedFilters.branch_id !== undefined) {

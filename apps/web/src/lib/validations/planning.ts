@@ -103,6 +103,8 @@ export interface TaskListFilters {
   no_board?: boolean;
   /** Private (an inbox or a private board) or shared (everything else). */
   visibility?: "private" | "shared";
+  /** Only these tasks (the Start panel's pinned ones). */
+  task_ids?: string[];
   /** ISO timestamps, both ends included. */
   due_from?: string;
   due_to?: string;
